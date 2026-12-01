@@ -1,0 +1,14 @@
+/dist/
+# Built app files are not kept in git: publish them as a release zip.
+# Every app folder and the tools folder under payload/; payload/README.md stays.
+/payload/*/
+/native/out/
+/native/build/
+/native/frameworks/
+/native/runtime/
+/native/plugin/*_ALL_Images.zip
+__pycache__/
+.venv/
+.DS_Store
+# Owner-only build inputs (BMW fault titles, MHD logo): never published.
+/native/private/

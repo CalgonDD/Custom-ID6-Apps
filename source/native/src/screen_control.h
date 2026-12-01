@@ -1,0 +1,53 @@
+/* screen_control.h: how an app's iDrive plugin and its full-screen program (2026-11-26, MShift first) talk.
+ *
+ *   worker  --drive_frame-->  full-screen program   (SCREEN_FRAME_PORT; the worker also sends to the plugin)
+ *   plugin  --"show ..."/"hide"/"quit"-->  full-screen program   (SCREEN_CONTROL_PORT, text, one per packet)
+ *   full-screen program  --screen_status-->  plugin   (to the plugin's DRIVE_PORT socket; 12 bytes, so it can
+ *                                                     never be mistaken for a 16-byte drive_frame)
+ *
+ * The plugin sends "show <target index> <unit> <seq>" on every tick (10 a second) while showing is allowed, and
+ * "hide <seq>" the moment it is not. The program hides by itself when no "show" has arrived for
+ * SCREEN_SHOW_TIMEOUT_MS (plugin gone or iDrive busy) and exits after SCREEN_IDLE_EXIT_MS with no message at all.
+ * Plain C (the program) and C++ (the plugin) both include it. */
+#ifndef SCREEN_CONTROL_H
+#define SCREEN_CONTROL_H
+
+#include <stdint.h>
+
+enum {
+    SCREEN_FRAME_PORT = 42875,      /* 42863 MShift plugin, 42868 MTemps, 42869 MLaunch */
+    SCREEN_CONTROL_PORT = 42876,
+    SCREEN_SURFACE = 1301,          /* 0x515: 256 iDrive, 1280-1282 CarPlay / Android Auto */
+    SCREEN_SHOW_TIMEOUT_MS = 1000,
+    SCREEN_IDLE_EXIT_MS = 5000,
+    SCREEN_STATUS_MAGIC = 0x4D534352u,  /* "MSCR" */
+    /* MHDLive full-screen (2026-11-27): its own ports and surface, so it never meets MShift's program. The plugin
+     * has no drive socket, so the program reports to MHD_SCREEN_STATUS_PORT. */
+    MHD_SCREEN_CONTROL_PORT = 42877,
+    MHD_SCREEN_STATUS_PORT = 42878,
+    MHD_SCREEN_SURFACE = 1302,
+    /* MTemps, MBoost and MLaunch full-screen (2026-11-27, src/dash_screen.c): one program, its own ports and
+     * surface per app. */
+    MTEMPS_SCREEN_CONTROL_PORT = 42881, MTEMPS_SCREEN_STATUS_PORT = 42882, MTEMPS_SCREEN_SURFACE = 1303,
+    MBOOST_SCREEN_CONTROL_PORT = 42883, MBOOST_SCREEN_STATUS_PORT = 42884, MBOOST_SCREEN_SURFACE = 1304,
+    MLAUNCH_SCREEN_CONTROL_PORT = 42885, MLAUNCH_SCREEN_STATUS_PORT = 42886, MLAUNCH_SCREEN_SURFACE = 1305,
+    /* 2026-11-27 (approved Previews/Fullscreen_four_2026-11-27): MStrobe, the same program */
+    MSTROBE_SCREEN_CONTROL_PORT = 42889, MSTROBE_SCREEN_STATUS_PORT = 42890, MSTROBE_SCREEN_SURFACE = 1308,
+    MTOOLS_SCREEN_CONTROL_PORT = 42891, MTOOLS_SCREEN_STATUS_PORT = 42892, MTOOLS_SCREEN_SURFACE = 1309,
+    MCODES_SCREEN_CONTROL_PORT = 42893, MCODES_SCREEN_STATUS_PORT = 42894, MCODES_SCREEN_SURFACE = 1310
+};
+
+#define DASH_MAGIC 0x48534144u   /* "DASH": src/dash_screen.c control packets */
+
+enum screen_state { SCREEN_DOWN = 0, SCREEN_UP = 1, SCREEN_FAILED = 2 };
+
+struct screen_status {
+    uint32_t magic;   /* SCREEN_STATUS_MAGIC */
+    uint32_t state;   /* enum screen_state */
+    uint32_t seq;     /* the seq of the show/hide it answers */
+};
+
+/* The plugin's speed unit setting, as sent in "show". */
+enum { SPEED_MPH = 0, SPEED_KMH = 1 };
+
+#endif

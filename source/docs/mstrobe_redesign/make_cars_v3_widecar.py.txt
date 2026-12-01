@@ -1,0 +1,262 @@
+"""MStrobe mockup v3 car diagrams: an aggressive F8x/G-series style front and rear, blueprint line art.
+
+One source for both outputs:
+  python make_cars.py preview   -> cars_preview.png (lamps off, then lamps on), rendered with PyMuPDF
+  python make_cars.py html      -> mstrobe_redesign_mockup.html (v3), the cars embedded inline
+
+Lamp groups carry ids lampFL/lampFR/lampRL/lampRR and class "lamp head|tail" for the mockup's script.
+Presentation attributes give the off look; the page's CSS (.lamp.on ...) overrides them when lit.
+"""
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LINE, DETAIL, DARK = "#8C8C8C", "#5C6066", "#0B0D10"
+W, H, CX = 560, 248, 280
+
+
+def mirror_x(x):
+    return W - x
+
+
+def p(d, stroke=LINE, width=1.5, fill="none", extra=""):
+    return f'<path d="{d}" stroke="{stroke}" stroke-width="{width}" fill="{fill}" stroke-linejoin="round" stroke-linecap="round" {extra}/>'
+
+
+def mirror_path(d):
+    """Mirror an absolute-coordinate path (M/L/Q/C/Z with x,y pairs) around the centre line."""
+    out, tokens = [], d.replace(",", " ").split()
+    i = 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t.isalpha():
+            out.append(t)
+            i += 1
+            continue
+        x, y = float(tokens[i]), float(tokens[i + 1])
+        out.append(f"{mirror_x(x):g} {y:g}")
+        i += 2
+    return " ".join(out)
+
+
+def both(d, **kw):
+    return p(d, **kw) + p(mirror_path(d), **kw)
+
+
+def ground(y):
+    return (f'<ellipse cx="{CX}" cy="{y}" rx="220" ry="12" fill="#FFFFFF" fill-opacity="0.05"/>'
+            f'<ellipse cx="{CX}" cy="{y}" rx="150" ry="6" fill="#FFFFFF" fill-opacity="0.05"/>')
+
+
+def tyre(x, y):
+    return (f'<rect x="{x}" y="{y}" width="42" height="24" rx="5" fill="{DARK}" stroke="{LINE}" stroke-width="1.5"/>'
+            f'<line x1="{x + 6}" y1="{y + 8}" x2="{x + 36}" y2="{y + 8}" stroke="{DETAIL}" stroke-width="1"/>'
+            f'<line x1="{x + 6}" y1="{y + 15}" x2="{x + 36}" y2="{y + 15}" stroke="{DETAIL}" stroke-width="1"/>')
+
+
+def front(lit=False):
+    hl_fill = "#FFFFFF" if lit else "none"
+    s = [ground(216), tyre(96, 190), tyre(W - 96 - 42, 190)]
+    # Silhouette: low roof, raked A-pillars, wide front arches, deep bumper.
+    s.append(p("M 226 56 Q 218 56 212 62 L 178 92 C 152 96 122 101 104 110 L 86 121 Q 80 127 80 140 "
+               "L 81 178 Q 82 192 98 194 L 462 194 Q 478 192 479 178 L 480 140 Q 480 127 474 121 "
+               "L 456 110 C 438 101 408 96 382 92 L 348 62 Q 342 56 334 56 Z", fill=DARK))
+    s.append(p("M 228 60 L 332 60 L 370 89 L 190 89 Z", stroke=DETAIL, width=1.2))            # windscreen
+    s.append(both("M 178 92 L 154 89 Q 142 89 142 97 L 145 103 L 166 101 Z", width=1.2))      # door mirrors
+    s.append(p("M 104 110 Q 280 98 456 110", stroke=DETAIL, width=1.2))                       # bonnet shut line
+    s.append(both("M 232 92 Q 238 100 244 108", stroke=DETAIL, width=1.2))                    # power dome
+    s.append(f'<circle cx="{CX}" cy="104" r="4.5" fill="none" stroke="{LINE}" stroke-width="1.2"/>')   # roundel
+    # Kidneys: wide, upright, chrome surround, vertical slats.
+    kid = "M 244 113 Q 244 109 249 109 L 274 109 Q 278 109 278 113 L 277 148 Q 277 154 271 154 L 250 154 Q 244 154 244 148 Z"
+    surround = "M 240 110 Q 240 105 246 105 L 276 105 Q 282 105 282 111 L 281 150 Q 281 158 273 158 L 248 158 Q 240 158 240 150 Z"
+    s.append(both(surround, stroke=DETAIL, width=1))
+    s.append(both(kid))
+    for x in (250, 256, 262, 268, 273):
+        s.append(both(f"M {x} 113 L {x} 150", stroke=DETAIL, width=1))
+    # Headlights (the car's right is on the picture's left): angular housing, twin corona rings,
+    # a sharp DRL eyebrow running into the kidney.
+    hl = "M 104 118 L 224 110 Q 236 109 239 114 L 238 120 L 224 135 Q 219 139 210 139 L 134 142 Q 114 143 106 132 Z"
+    for lamp_id, mirror in (("lampFR", False), ("lampFL", True)):
+        m = mirror_path if mirror else (lambda d: d)
+        c1, c2 = (142, 128), (180, 126)
+        if mirror:
+            c1, c2 = (mirror_x(c1[0]), c1[1]), (mirror_x(c2[0]), c2[1])
+        s.append(f'<g id="{lamp_id}" class="lamp head">')
+        s.append(p(m(hl), fill=hl_fill))
+        s.append(f'<circle cx="{c1[0]}" cy="{c1[1]}" r="10" fill="none" stroke="{LINE}" stroke-width="1.5"/>')
+        s.append(f'<circle cx="{c2[0]}" cy="{c2[1]}" r="10" fill="none" stroke="{LINE}" stroke-width="1.5"/>')
+        s.append(p(m("M 116 119 L 228 112 L 222 121"), width=1.2))
+        s.append('</g>')
+    # Lower bumper: big central intake with bars, vertical air curtains, splitter.
+    s.append(p("M 212 162 L 348 162 L 360 186 Q 361 190 356 190 L 204 190 Q 199 190 200 186 Z"))
+    for y in (170, 178):
+        s.append(p(f"M {208 + (y - 162) * 0.45:.1f} {y} L {352 - (y - 162) * 0.45:.1f} {y}", stroke=DETAIL, width=1))
+    s.append(both("M 108 150 L 150 152 L 164 184 L 120 186 Q 106 184 106 170 Z"))
+    s.append(both("M 130 156 L 140 182", stroke=DETAIL, width=1))
+    s.append(p("M 112 194 L 448 194", width=1.5))
+    s.append(p("M 190 199 L 370 199", stroke=DETAIL, width=1.2))
+    return "".join(s)
+
+
+def rear(lit=False):
+    tl_fill = "#E4002B" if lit else "none"
+    bar = "#FFB3BC" if lit else LINE
+    s = [ground(216), tyre(94, 190), tyre(W - 94 - 42, 190)]
+    # Silhouette: fastback roof, much wider hips over the rear arches.
+    s.append(p("M 230 60 Q 222 60 216 66 L 184 90 C 156 94 120 102 100 116 L 84 130 Q 76 138 76 152 "
+               "L 78 180 Q 80 194 98 196 L 462 196 Q 480 194 482 180 L 484 152 Q 484 138 476 130 "
+               "L 460 116 C 440 102 404 94 376 90 L 344 66 Q 338 60 330 60 Z", fill=DARK))
+    s.append(p("M 232 64 L 328 64 L 360 87 L 200 87 Z", stroke=DETAIL, width=1.2))            # rear window
+    s.append(p("M 184 94 Q 280 88 376 94", stroke=DETAIL, width=1.2))                          # boot lid top
+    s.append(p("M 190 100 Q 280 93 370 100", width=1.5))                                       # ducktail lip
+    s.append(both("M 210 99 L 216 138", stroke=DETAIL, width=1.2))                            # boot shut lines
+    s.append(p("M 216 138 L 344 138", stroke=DETAIL, width=1.2))
+    s.append(f'<circle cx="{CX}" cy="112" r="4.5" fill="none" stroke="{LINE}" stroke-width="1.2"/>')
+    s.append(f'<rect x="246" y="144" width="68" height="17" rx="2" fill="none" stroke="{LINE}" stroke-width="1.2"/>')
+    # Taillights: the BMW L, a horizontal light bar along the boot that turns down at the outer edge.
+    housing = "M 96 120 L 192 108 Q 204 107 203 116 L 201 125 L 134 132 L 128 150 Q 126 155 119 155 L 102 155 Q 92 155 92 145 L 92 128 Q 92 121 96 120 Z"
+    lbar = "M 110 146 L 116 125 L 194 116"
+    for lamp_id, mirror in (("lampRL", False), ("lampRR", True)):
+        m = mirror_path if mirror else (lambda d: d)
+        s.append(f'<g id="{lamp_id}" class="lamp tail">')
+        s.append(p(m(housing), fill=tl_fill))
+        s.append(p(m(lbar), stroke=bar, width=2.5, extra='class="lbar"'))
+        s.append('</g>')
+    # Bumper, reflectors, diffuser with fins, quad tailpipes.
+    s.append(p("M 92 166 Q 280 160 468 166", stroke=DETAIL, width=1.2))
+    s.append(both("M 104 174 L 138 172", stroke=LINE, width=2))
+    s.append(p("M 192 178 L 368 178 L 378 196 L 182 196 Z"))
+    for x in (244, 262, 298, 316):
+        s.append(p(f"M {x} 178 L {x} 196", stroke=DETAIL, width=1))
+    for x in (204, 226, 334, 356):
+        s.append(f'<circle cx="{x}" cy="188" r="7.5" fill="{DARK}" stroke="{LINE}" stroke-width="1.5"/>')
+        s.append(f'<circle cx="{x}" cy="188" r="4" fill="none" stroke="{DETAIL}" stroke-width="1"/>')
+    return "".join(s)
+
+
+def svg(body):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">{body}</svg>'
+
+
+def preview():
+    import fitz
+    tiles = [front(False), rear(False), front(True), rear(True)]
+    pngs = []
+    for body in tiles:
+        doc = fitz.open(stream=svg(f'<rect width="{W}" height="{H}" fill="#121417"/>' + body).encode(), filetype="svg")
+        pngs.append(doc[0].get_pixmap(matrix=fitz.Matrix(1.6, 1.6)))
+    from PIL import Image
+    ims = [Image.frombytes("RGB", (pm.width, pm.height), pm.samples) for pm in pngs]
+    tw, th = ims[0].size
+    sheet = Image.new("RGB", (tw * 2 + 10, th * 2 + 10), (40, 40, 40))
+    for i, im in enumerate(ims):
+        sheet.paste(im, ((i % 2) * (tw + 10), (i // 2) * (th + 10)))
+    out = HERE / "cars_preview.png"
+    sheet.save(out)
+    print("wrote", out)
+
+
+def side_tags(left_x, right_x, left_text, right_text):
+    return (f'<text x="{left_x}" y="238" text-anchor="middle" class="sideTag">{left_text}</text>'
+            f'<text x="{right_x}" y="238" text-anchor="middle" class="sideTag">{right_text}</text>')
+
+
+CSS = """
+  :root {
+    --page: #050607; --ink: #FFFFFF; --ink2: #A3A9B0; --ink3: #626870;
+    --line: #2A2F36; --orange: #F28C00; --red: #E4002B; --white: #FFFFFF;
+  }
+  html, body { height: 100%; margin: 0; background: #000; }
+  body { display: flex; align-items: center; justify-content: center;
+    font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { width: 1280px; height: 480px; transform-origin: center; position: relative; overflow: hidden; color: var(--ink);
+    background: radial-gradient(1100px 420px at 50% 30%, #0E1114 0%, var(--page) 70%); }
+  /* Soft-touch dashboard material: a very subtle radial falloff and a 1px top highlight. */
+  .panel { border-radius: 6px; border: 1px solid var(--line);
+    background: radial-gradient(ellipse 80% 90% at 50% 0%, #1A1E23 0%, #111417 55%, #0D0F12 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
+  .cap { letter-spacing: .1em; text-transform: uppercase; }
+  .btn { position: relative; height: 84px; border-radius: 6px; color: var(--ink); outline: none;
+    border: 1px solid #2C3138;
+    background: radial-gradient(ellipse 90% 120% at 50% 0%, #22262C 0%, #181B1F 60%, #141619 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+  .btn .label { font-weight: 700; font-size: 20px; letter-spacing: .06em; }
+  .btn.side .label { font-size: 24px; letter-spacing: 0; }
+  .btn .bar { position: absolute; left: 16px; right: 16px; bottom: 9px; height: 3px; border-radius: 2px; background: #262A30; }
+  /* Focus = the rotary dial's target: crisp BMW orange frame, pressed-in inner shadow. */
+  .btn.focus { border-color: var(--orange);
+    box-shadow: inset 0 0 0 2px var(--orange), inset 0 3px 10px rgba(0, 0, 0, .75), inset 0 0 18px rgba(0, 0, 0, .55);
+    background: radial-gradient(ellipse 90% 120% at 50% 0%, #1E2227 0%, #15181B 70%); }
+  /* Active = playing: a static LED strip with a 2-3px micro-glow. */
+  .btn.active.front .bar { background: var(--white); box-shadow: 0 0 2px #fff, 0 0 5px rgba(255, 255, 255, .55); }
+  .btn.active.rear .bar  { background: var(--red);   box-shadow: 0 0 2px var(--red), 0 0 5px rgba(228, 0, 43, .6); }
+  .btn.active.all .bar   { background: var(--orange); box-shadow: 0 0 2px var(--orange), 0 0 5px rgba(242, 140, 0, .6); }
+  .group { display: flex; gap: 4px; padding: 4px; border-radius: 8px; border: 1px solid #1D2126;
+    background: rgba(255, 255, 255, .015); }
+  /* Cars: blueprint line art; a lit lamp is a solid bright fill. */
+  .lamp.on.head > path:first-of-type { fill: var(--white); stroke: var(--white); }
+  .lamp.on.tail > path:first-of-type { fill: var(--red); stroke: var(--red); }
+  .lamp.on.tail .lbar { stroke: #FFB3BC; }
+  .lamp.on { animation: blink .5s steps(1, end) infinite; }
+  @keyframes blink { 50% { opacity: .25 } }
+  .sideTag { font-size: 12px; fill: var(--ink2); font-weight: 700; letter-spacing: .12em; font-family: Arial, sans-serif; }
+"""
+
+
+def html():
+    import re
+    v2 = (HERE / "mstrobe_redesign_mockup_v2_flat.html").read_text(encoding="utf-8")
+    script = re.search(r"<script>\n(.*?)</script>", v2, re.S).group(1)
+    row = re.search(r'(  <!-- Status line -->.*?)\n</div>\n\n<script>', v2, re.S).group(1)
+    row = row.replace("(same grouping and order as v1)", "(same grouping and order as v1/v2)")
+    front_svg = (f'<svg viewBox="0 0 {W} {H}" class="absolute inset-0 h-full w-full">'
+                 + front() + side_tags(161, mirror_x(161), "R", "L") + "</svg>")
+    rear_svg = (f'<svg viewBox="0 0 {W} {H}" class="absolute inset-0 h-full w-full">'
+                + rear() + side_tags(148, mirror_x(148), "L", "R") + "</svg>")
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MStrobe Premium Mockup</title>
+<!--
+  MStrobe redesign v3: "modern premium OEM" (visual reference; not the car build).
+  Generated by make_cars.py ("python make_cars.py html"); edit the generator, not this file.
+  Earlier versions: v1 glass/neon (mstrobe_redesign_mockup_v1_glass.html), v2 flat matte
+  (mstrobe_redesign_mockup_v2_flat.html). Layout, button grouping and the dial script are unchanged.
+  Canvas: the iDrive page area, 1280 x 480, scaled to fit the window. Rotary simulation: Left/Right
+  arrow keys or the mouse wheel move the focus; Enter or Space presses; clicking also works.
+  Design spec: DESIGN.md.
+-->
+<script src="https://cdn.tailwindcss.com/3.4.1"></script>
+<style>{CSS}</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Top half: the two cars -->
+  <div class="absolute left-[52px] top-[20px] flex w-[1176px] gap-[12px]">
+    <div class="panel relative h-[248px] flex-1">
+      <div class="cap absolute left-4 top-3 text-[13px] font-bold text-[var(--ink2)]">Front</div>
+      {front_svg}
+    </div>
+    <div class="panel relative h-[248px] flex-1">
+      <div class="cap absolute left-4 top-3 text-[13px] font-bold text-[var(--ink2)]">Rear</div>
+      {rear_svg}
+    </div>
+  </div>
+
+{row}
+</div>
+
+<script>
+{script}</script>
+</body>
+</html>
+"""
+    out = HERE / "mstrobe_redesign_mockup.html"
+    out.write_text(page, encoding="utf-8")
+    print("wrote", out)
+
+
+if __name__ == "__main__":
+    {"preview": preview, "html": html}.get(sys.argv[1] if len(sys.argv) > 1 else "preview", preview)()

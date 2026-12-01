@@ -1,0 +1,127 @@
+/* mtemp-qnx: MTemps's data worker.
+ *
+ * Once a second: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12) from the
+ * EGS. Reads only. HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
+ * tunnel too - MBoost does the same and the car answers DA12 over MOST, 2026-11-18). Skipping the gearbox
+ * on MOST.
+ *
+ * Rules:
+ *  - a read that fails but keeps the link (-3, MOST only) pauses just that signal (gearbox 30 s, others 2 s), so a
+ *    module that does not answer through the tunnel never costs the ~2 s wait every cycle;
+ *  - one request per signal per cycle (3 requests a second), the lease is offered back between cycles (session);
+ *  - the parent going away, SIGTERM or a lost link ends the worker; the plugin restarts it with back-off. */
+#define _POSIX_C_SOURCE 200809L
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include "diag_link.h"
+#include "gauge_core.h"
+#include "hmi_trace_sink.h"
+#include "warm_frame.h"
+
+enum { CYCLE_MS = 1000, PAUSE_MS = 2000, TRANS_PAUSE_MS = 30000 };
+
+static void sleep_ms(unsigned ms) {
+    uint64_t end = bd_mono_ms() + ms;
+    while (diag_running) {
+        uint64_t now = bd_mono_ms();
+        if (now >= end) break;
+        poll(0, 0, end - now > 100 ? 100 : (int)(end - now));
+    }
+}
+
+/* 1 decoded, 0 refused or unusable, -1 link lost, -3 failed but the link is kept (MOST). */
+static int temperature(struct diag_link *link, unsigned signal, double *out) {
+    static const unsigned char requests[WARM_COUNT][3] = {{0x01, 0x5c, 0}, {0x01, 0x05, 0}, {0x22, 0xda, 0x12}};
+    static const unsigned char prefixes[WARM_COUNT][3] = {{0x41, 0x5c, 0}, {0x41, 0x05, 0}, {0x62, 0xda, 0x12}};
+    unsigned char reply[16];
+    unsigned negative;
+    const unsigned length = signal == WARM_TRANS ? 3 : 2;
+    const int n = diag_link_request(link, signal == WARM_TRANS ? 0x18 : 0x12, requests[signal], length,
+                                    prefixes[signal], length, reply, sizeof reply, 450, &negative);
+    if (n == -1 || n == -3) return n;
+    if (n < 0 || (unsigned)n <= length) return 0;
+    if (signal == WARM_TRANS) return bd_decode_did(0xda12, reply + length, (size_t)n - length, out);
+    *out = (double)reply[length] - 40.0;   /* OBD PIDs 05 and 5C: A - 40 degC */
+    return *out >= -40.0 && *out <= 215.0;
+}
+
+int main(int argc, char **argv) {
+    const char *host = 0;
+    unsigned port = 6801, cycles = 0, count = 0;
+    int i, fd, lost;
+    pid_t parent;
+    uint64_t paused_until[WARM_COUNT] = {0, 0, 0};
+    struct sockaddr_in address;
+    struct diag_link_cfg config;
+    struct diag_link link;
+    struct warm_frame frame;
+
+    if (argc == 2 && !strcmp(argv[1], "--hmi-trace")) return hmi_trace_sink();   /* shared trace writer */
+    for (i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--host") && i + 1 < argc) host = argv[++i];
+        else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);
+        else if (!strcmp(argv[i], "--cycles") && i + 1 < argc) cycles = (unsigned)strtoul(argv[++i], 0, 10);
+        else return 2;
+    }
+    if (!host || !port || port > 65535) return 2;
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return 1;
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_port = htons(WARM_PORT);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    memset(&config, 0, sizeof config);
+    config.host = host;
+    config.port = port;
+    config.transport = DIAG_AUTO;
+    config.kind = DIAG_LOOP;
+    config.dsi_name = "mtemp";
+    config.session = 1;
+    config.any_ecu = 1;   /* the EGS on MOST */
+    memset(&frame, 0, sizeof frame);
+    diag_link_signals();
+    diag_link_init(&link, &config);
+    parent = getppid();
+    while (diag_running && getppid() == parent && !diag_link_lost(&link) && (!cycles || count < cycles)) {
+        diag_link_tick(&link);
+        if (diag_link_up(&link)) {
+            const int on_most = diag_link_on_most(&link);
+            for (i = 0; i < WARM_COUNT && diag_running; ++i) {
+                const uint64_t now = bd_mono_ms();
+                double value = 0;
+                int rc;
+                if (now < paused_until[i]) continue;   /* a held value goes stale on the plugin's side */
+                rc = temperature(&link, (unsigned)i, &value);
+                if (rc == 1) {
+                    frame.celsius[i] = value;
+                    frame.sample[i] = bd_mono_ms();
+                } else if (rc == -3) {
+                    paused_until[i] = bd_mono_ms() + (i == WARM_TRANS ? TRANS_PAUSE_MS : PAUSE_MS);
+                } else if (rc == 0) {
+                    if (on_most) paused_until[i] = bd_mono_ms() + PAUSE_MS;
+                } else {   /* -1: link lost */
+                    diag_link_drop(&link);
+                    break;
+                }
+            }
+            frame.via_most = on_most;
+            (void)diag_link_should_yield(&link, bd_mono_ms());
+        }
+        (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);
+        ++count;
+        if (!cycles || count < cycles) sleep_ms(CYCLE_MS);
+    }
+    lost = diag_link_lost(&link);
+    diag_link_close(&link);
+    close(fd);
+    return lost ? 1 : 0;
+}

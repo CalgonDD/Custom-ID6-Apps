@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="720"
+     height="96"
+     viewBox="0 0 720 96"
+     fill="#f0f4fb"
+     fill-rule="evenodd">
+
+  <!-- MHD -->
+  <g transform="translate(25 17)">
+    <path d="M0 62V0H12L32 19L52 0H64V62H48V27L32 42L16 27V62Z"/>
+    <path d="M74 0H90V23H122V0H138V62H122V39H90V62H74Z"/>
+    <path d="M148 0H181C203 0 216 11 216 31S203 62 181 62H148Z
+             M164 16V46H180C193 46 200 41 200 31S193 16 180 16Z"/>
+  </g>
+
+  <!-- Divider -->
+  <rect x="259" y="17" width="8" height="62" rx="1"/>
+
+  <!-- COOLING -->
+  <g transform="translate(285 17)">
+    <!-- C -->
+    <path d="M55 10C48 2 39 -1 28 -1C11 -1 1 11 1 31C1 51 11 63 28 63C39 63 48 59 55 52L45 42C40 47 35 49 28 49C19 49 15 42 15 31C15 20 19 13 28 13C35 13 40 16 45 21Z"/>
+
+    <!-- O -->
+    <path transform="translate(61 0)"
+          d="M28 -1C11 -1 1 11 1 31C1 51 11 63 28 63C45 63 55 51 55 31C55 11 45 -1 28 -1ZM28 13C36 13 41 19 41 31C41 43 36 49 28 49C20 49 15 43 15 31C15 19 20 13 28 13Z"/>
+
+    <!-- O -->
+    <path transform="translate(122 0)"
+          d="M28 -1C11 -1 1 11 1 31C1 51 11 63 28 63C45 63 55 51 55 31C55 11 45 -1 28 -1ZM28 13C36 13 41 19 41 31C41 43 36 49 28 49C20 49 15 43 15 31C15 19 20 13 28 13Z"/>
+
+    <!-- L -->
+    <path transform="translate(183 0)"
+          d="M0 0H14V48H56V62H0Z"/>
+
+    <!-- I -->
+    <path transform="translate(244 0)"
+          d="M0 0H44V14H29V48H44V62H0V48H15V14H0Z"/>
+
+    <!-- N -->
+    <path transform="translate(293 0)"
+          d="M0 62V0H14L42 37V0H56V62H42L14 25V62Z"/>
+
+    <!-- G -->
+    <path transform="translate(354 0)"
+          d="M55 10C48 2 39 -1 28 -1C11 -1 1 11 1 31C1 51 11 63 28 63C39 63 49 59 56 52V29H30V42H42C39 47 34 49 28 49C19 49 15 42 15 31C15 20 19 13 28 13C35 13 40 16 45 21Z"/>
+  </g>
+</svg>

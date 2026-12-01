@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MTools pages. All are native iDrive lists (no positions).
+     100 main: Snow on screen, Rain on screen, Meteor shower (checkboxes, one at a time; rain and meteors 2026-11-27),
+               Car picture, Restart iDrive
+     200 car picture: status line, Install from USB, Restore factory picture, Restart iDrive
+     300 / 310 restart confirmation (310 returns to the picture page) -->
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="211" text="MTools" textModel="1">
+    <entryButton id="10" action="11" model="1"/>
+    <actions>
+      <hmiAction id="11" target="100"/>
+      <hmiAction id="21" target="200"/>
+      <hmiAction id="31" target="300"/>
+      <hmiAction id="24" target="310"/>
+      <raAction id="41"/>
+      <raAction id="42"/>
+      <raAction id="43"/>
+      <raAction id="22"/>
+      <raAction id="23"/>
+      <raAction id="32"/>
+    </actions>
+    <models>
+      <textIdModel id="1" textId="1"/>
+      <textIdModel id="2" textId="2"/>
+      <raBoolModel id="3"/>
+      <textIdModel id="4" textId="3"/>
+      <textIdModel id="5" textId="4"/>
+      <raDataModel id="6" modelType="Richtext"/>
+      <textIdModel id="7" textId="5"/>
+      <raDataModel id="8" modelType="Richtext"/>
+      <textIdModel id="9" textId="6"/>
+      <textIdModel id="12" textId="7"/>
+      <raBoolModel id="13"/>
+      <textIdModel id="14" textId="8"/>
+      <raBoolModel id="15"/>
+      <textIdModel id="16" textId="9"/>
+    </models>
+    <hmiStates>
+      <hmiState id="100" textModel="1" tableType="3">
+        <components>
+          <checkbox id="101" action="41" model="3" textModel="2"/>
+          <checkbox id="104" action="42" model="13" textModel="14"/>
+          <checkbox id="105" action="43" model="15" textModel="16"/>
+          <button id="102" action="21" model="4"/>
+          <button id="103" action="31" model="5"/>
+        </components>
+      </hmiState>
+      <hmiState id="200" textModel="4" parentId="100" tableType="3">
+        <components>
+          <label id="201" model="8"><properties><property id="2" value="false"/></properties></label>
+          <button id="202" action="22" model="9"/>
+          <button id="203" action="23" model="12"/>
+          <button id="204" action="24" model="5"/>
+        </components>
+      </hmiState>
+      <hmiState id="300" textModel="5" parentId="100" tableType="3">
+        <components>
+          <label id="301" model="6"><properties><property id="2" value="false"/></properties></label>
+          <button id="302" action="32" model="7"/>
+        </components>
+      </hmiState>
+      <hmiState id="310" textModel="5" parentId="200" tableType="3">
+        <components>
+          <label id="311" model="6"><properties><property id="2" value="false"/></properties></label>
+          <button id="312" action="32" model="7"/>
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>

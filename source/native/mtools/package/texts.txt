@@ -1,0 +1,9 @@
+1=MTools
+2=Snow on screen
+3=Car picture
+4=Restart iDrive
+5=Yes, restart now
+6=Install picture from USB
+7=Restore factory picture
+8=Rain on screen
+9=Meteor shower

@@ -1,0 +1,783 @@
+// MBoost: nine configurable gauges (bars or round dials) from 31 signals, coolant / oil temperature / oil
+// pressure alerts with an optional soft chime, and a settings menu. Petrol only (no diesel profile). Data comes from
+// Look: "Option A" (2026-11-23, tools/make_mboost_art.py): charcoal tiles, 16-segment LED bars, round dials, a
+// bottom status strip; the "Range" colour shows each value as blue/silver/orange/red by its operating range.
+// mboost-collector-qnx (collector.c) as NBG7 frames on BD_UDP_PORT; it reads only the signals on screen and in
+// the alerts (--signals), and keeps our MOST behaviour (gearbox over MOST, failed reads paused, not repeated).
+//
+// Freeze rules (Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md). Polling every
+// 25 ms with no write budget and wrote from every handler: a radio-button press re-sent the whole settings menu
+// (about 80 models) and opening a gauge's signal list sent 31 models, all inside the button event. Here:
+//  - ONLY tick() writes. Show/hide, focus, radio buttons and colour choices change state only (a pending change);
+//    onInit() writes nothing;
+//  - nothing until kSettleMs after any of our pages appears or focus returns, nothing for kQuietMs after a press;
+//  - one write budget per tick for the whole app (kMaxUpdatesPerTick, 100 ms tick): gauges first while the gauge
+//    page is up, the settings menu's models when a settings page is up, the rest catching up over the next ticks;
+//  - every model is compared with what it shows (layout default or our last write): one change is one write;
+//  - settings are saved from the tick (small_file.h, no fsync), the worker is restarted from the tick;
+//  - the worker and the chime run only while the gauge page is shown; hide or finalize stops both.
+#ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
+#define HMI_RESCUE_APP "MBoost"
+#endif
+#include "plugin_factory.h"
+#include "gauge_core.h"
+#include "dial_scales.h"
+#include "boost_prefs.h"
+#include "diagnostic_worker.h"
+#include "debug_trace.h"
+#include "hmi_deadline.h"
+#include "worker_backoff.h"
+#include "dash_models_MBoost.h"
+#include "dash_ctl.h"
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#if defined(__arm__)
+// C++98 target ABI gates. Host builds have 64-bit pointers and cannot prove these.
+typedef char bd_pointer_size[(sizeof(void*)==4) ? 1 : -1];
+typedef char bd_parcel_size[(sizeof(bmw::Parcel)==20) ? 1 : -1];
+typedef char bd_message_size[(sizeof(bmw::Message)==80 && __alignof__(bmw::Message)==8) ? 1 : -1];
+typedef char bd_std_string_size[(sizeof(std::string)==4) ? 1 : -1];
+typedef char bd_delegate_size[(sizeof(bmw::Delegate<bool,const bmw::Parcel&>)==8) ? 1 : -1];
+#endif
+
+namespace {
+const unsigned kDataUpdateMessage = 0x40000003u;
+const unsigned kPollKey = 0x4244504cu;   // BDPL
+// HMI_FAST_DRAW (default with the rescue, owner 2026-11-20): 100 ms tick; =0 gives 250 ms.
+#ifndef HMI_FAST_DRAW
+#ifdef HMI_RESCUE
+#define HMI_FAST_DRAW 1
+#else
+#define HMI_FAST_DRAW 0
+#endif
+#endif
+#if HMI_FAST_DRAW && !defined(HMI_RESCUE)
+#error HMI_FAST_DRAW needs HMI_RESCUE: the faster tick is only meant to run with the freeze rescue
+#endif
+const unsigned kActivePollIntervalMs = HMI_FAST_DRAW ? 100u : 250u;
+const unsigned kIdlePollIntervalMs = 1000u;
+const unsigned kDashPollIntervalMs = 100u;      // gauge page open, full-screen: "show" 10 times a second
+// Trace flood (car pull 2026-11-27 14:30: 5 apps ticking every 200 ms while hidden filled the trace in ~80 s): hidden
+// ticks only while full-screen still has something to do; opening the page posts a tick itself.
+const unsigned kHiddenDashPollMs = 200u;        // hidden while the full-screen program still runs / is up
+// Full-screen (2026-11-27, step 2 of FULLSCREEN_DESIGN_2026-11-26.md): src/dash_screen.c draws the gauge page; it is
+// the plain page and never written. The settings pages stay iDrive pages. Without the program and pack, nothing is
+// shown full-screen.
+#ifndef MBOOST_DASH_PROGRAM   // host tests point these at files that exist
+#define MBOOST_DASH_PROGRAM "/var/opt/hmi/data/ID5/Plugins/MBoost/dash-screen-qnx"
+#define MBOOST_DASH_PACK "/var/opt/hmi/data/ID5/Plugins/MBoost/MBoost_screen.pak"
+#endif
+const DashConfig kDash = {"MBoost", MBOOST_DASH_PROGRAM, MBOOST_DASH_PACK, MBOOST_SCREEN_CONTROL_PORT,
+                          MBOOST_SCREEN_STATUS_PORT, MBOOST_SCREEN_SURFACE};
+const unsigned kQuietMs = 400u;
+const unsigned kSettleMs = 1500u;
+const unsigned kMaxUpdatesPerTick = 3u;
+const char kCollector[] = "/var/opt/hmi/data/ID5/Plugins/MBoost/mboost-collector-qnx";
+const uint64_t kCollectorRetryMs = 2000u;
+const char kPreferences[] = "/var/opt/hmi/data/ID5/MBoost.prefs";
+const char kAssignments[] = "/var/opt/hmi/data/ID5/MBoost.signals";
+const char kOldColorFile[] = "/var/opt/hmi/data/ID5/MBoost-color";   // the pre-2026-11-23 MBoost
+const char kOldUnitsFile[] = "/var/opt/hmi/data/ID5/MBoost-units";
+const unsigned kColorCount = sizeof(kColorNames) / sizeof(kColorNames[0]);
+const unsigned kGauges = 9u, kVerticalSlot = 8u;
+const unsigned kVerticalFirst = 56100u, kVerticalSteps = 16u, kBarSteps = 16u, kStripNormal = 55500u;
+const unsigned kVerticalGradient = 8u;   // the vertical bar's blue-silver-orange-red palette
+// The tall tile (slot 8) also has a ")" arc beside its number (bars style only) and its unit as a small picture,
+// so the number itself fits: 55300 + palette*16 + step (55300 = unlit), unit 55450 + index in kUnitNames.
+const unsigned kArcFirst = 55300u, kUnitFirst = 55450u;
+const char* const kUnitNames[] = {"psi", "bar", "kPa", "deg", "\260C", "\260F", "%", "V", "rpm", "km/h", "mph", "g/s",
+                                  "L/h"};
+unsigned unitPicture(const char* unit) {
+    for (unsigned k = 0; k < sizeof kUnitNames / sizeof kUnitNames[0]; ++k)
+        if (!strcmp(unit, kUnitNames[k])) return kUnitFirst + k;
+    return 58400u;   // no unit (AFR, lambda): transparent
+}
+const unsigned kBannerImage = 58399u, kTransparent = 58400u, kDialFirst = 58401u, kCircularSteps = 12u;
+const unsigned kChimeGapMs = 12000u;
+// Fresh install (no MBoost.signals): top row oil temp, coolant, gearbox, intake air; bottom row oil pressure, rail
+// pressure, timing, AFR; boost in the tall tile. Slots 0-3 are the top row, 4-7 the bottom row, 8 the tall tile.
+const unsigned char kDefaultSignals[9] = {BD_OIL_TEMP, BD_COOLANT, BD_TRANS, BD_IAT, BD_OIL, BD_RAIL, BD_TIMING,
+                                          BD_AFR, BD_BOOST};
+// Range colour: operating zones in the stored units (degrees C). Below cold = blue, normal = silver, from warm =
+// BMW orange, from hot = red. A value must be `margin` past a limit before the zone changes (no flicker).
+enum Zone { kZoneCold, kZoneNormal, kZoneWarm, kZoneHot };
+struct ZoneLimits { unsigned signal; double cold, warm, hot, margin; };
+const ZoneLimits kZones[] = {
+    {BD_COOLANT, 60, 108, 115, 1.5}, {BD_OIL_TEMP, 70, 125, 135, 1.5}, {BD_TRANS, 40, 100, 115, 1.5},
+    {BD_IAT, -100, 50, 65, 1.5}, {BD_CAT_TEMP, -100, 850, 950, 10},
+};
+const unsigned kZonePalette[4] = {1u, 3u, 0u, 7u};   // Blue, White (silver), BMW Orange, Red (kColorNames)
+const unsigned kSilver = 3u, kRed = 7u;
+int rawZone(const ZoneLimits& z, double value) {
+    return value >= z.hot ? kZoneHot : value >= z.warm ? kZoneWarm : value < z.cold ? kZoneCold : kZoneNormal;
+}
+const unsigned kAlertSignals[3] = {BD_COOLANT, BD_OIL_TEMP, BD_OIL};
+const char* const kCaptions[][2] = {
+#define SIGNAL(id, name, lo, hi, unit, wide, narrow) {wide, narrow},
+#include "boost_signals.def"
+#undef SIGNAL
+};
+const char* const kSettingLabels[BOOST_SETTING_COUNT] = {
+    "Pressure", "Speed", "Temperature", "Gauge style", "Alert mode", "Coolant high", "Oil temp high", "Oil pressure low"
+};
+// Our pages (MBoost.xml): 100 gauges; 520 settings, 521-528 its lists, 104 colour, 500 gauge list, 510-518 a gauge.
+const unsigned kPages[] = {100u, 520u, 521u, 522u, 523u, 524u, 525u, 526u, 527u, 528u, 104u, 500u,
+                           510u, 511u, 512u, 513u, 514u, 515u, 516u, 517u, 518u};
+const unsigned kPageCount = sizeof kPages / sizeof kPages[0];
+
+void settingValue(const BoostPreferences& prefs, unsigned row, unsigned choice, char* text, size_t size) {
+    static const char* const values[][3] = {
+        {"psi", "bar", "kPa"}, {"mph", "km/h", 0}, {"\260F", "\260C", 0},
+        {"Bars", "Circular dials", 0}, {"Screen + soft chime", "Screen only", 0},
+    };
+    if (row < BOOST_COOLANT_ALERT) { snprintf(text, size, "%s", values[row][choice]); return; }
+    if (!choice) { snprintf(text, size, "Off"); return; }
+    const unsigned alarm = row - BOOST_COOLANT_ALERT, signal = kAlertSignals[alarm];
+    const unsigned units = prefs.units(signal);
+    const double value = bd_display_selected(signal, boostAlertThreshold(alarm, choice), units);
+    const int decimals = units == 1 ? (alarm == 2 ? 2 : 1) : 0;
+    snprintf(text, size, "%.*f %s", decimals, value, bd_unit_selected(signal, units));
+}
+}
+
+class MBoost : public bmw::PluginApp {
+    int fd_;
+    unsigned generation_;
+    bd_frame frame_;
+    uint64_t received_;
+    pid_t collector_, tone_;
+    WorkerBackoff backoff_;
+    uint64_t retryAt_, settleUntil_, quietUntil_, lastTone_;
+    unsigned visible_;            // bit per kPages entry
+    bool focused_, restartWanted_;
+    unsigned workerMask_;         // the --signals of the running worker
+    BoostPreferences prefs_;
+    BoostAlerts alerts_;
+    unsigned alertMask_;
+    bool chimeWanted_;
+    unsigned char signals_[kGauges];
+    unsigned editing_;            // the gauge whose signal list is open, or kGauges
+    unsigned cursor_;             // round-robin over the gauges
+    // Pending changes from handlers, applied by the tick.
+    int pendingColor_, pendingRow_, pendingChoice_, pendingSignal_, pendingSlot_;
+    // What the screen shows now (layout defaults until our writes).
+    char value_[kGauges][24], caption_[kGauges][16], name_[kGauges][48];
+    unsigned bar_[kGauges], dial_[kGauges], bannerImage_, arc_, unit_;
+    char banner_[64], status_[48], colorLabel_[48], rowLabel_[BOOST_SETTING_COUNT][64];
+    char choiceText_[BOOST_SETTING_COUNT][10][24];
+    bool choiceOn_[BOOST_SETTING_COUNT][10], colorOn_[10], signalOn_[BD_COUNT];
+    // Per gauge, kept by the tick (updateGauges): the bar/dial step shown, with hysteresis (a one-step change must
+    // hold for two ticks, two steps or more go at once), and the Range zone. -1 = none yet.
+    int step_[kGauges], candidate_[kGauges], zone_[kGauges];
+    unsigned candidateTicks_[kGauges], stepScale_;
+    DashCtl dash_;            // full-screen (src/dash_ctl.h)
+    bool cdsRegistered_;
+
+    bool pageVisible(unsigned page) const {
+        for (unsigned i = 0; i < kPageCount; ++i) if (kPages[i] == page) return (visible_ >> i) & 1u;
+        return false;
+    }
+    bool settingsVisible() const { return (visible_ & ~1u) != 0; }
+
+    // Writes, each within the budget; true while budget lasts.
+    bool text(unsigned model, char* shown, size_t size, const char* value, unsigned& budget) {
+        if (dash_.available() && DashCtl::owns(model)) {   // full-screen: recorded, never written to the plain page
+            snprintf(shown, size, "%s", value);
+            dash_.text(model, value);
+            return true;
+        }
+        if (!strcmp(shown, value)) return true;
+        if (!budget) return false;
+        snprintf(shown, size, "%s", value);
+        trace_update(this, "MBoost", model, bmw::BasicString<char>(shown));
+        --budget;
+        return true;
+    }
+    bool image(unsigned model, unsigned& shown, unsigned value, unsigned& budget) {
+        if (dash_.available() && DashCtl::owns(model)) {
+            dash_.image(model, value);
+            shown = value;
+            return true;
+        }
+        if (shown == value) return true;
+        if (!budget) return false;
+        trace_update(this, "MBoost", model, bmw::ImageID(value));
+        shown = value;
+        --budget;
+        return true;
+    }
+    bool flag(unsigned model, bool& shown, bool value, unsigned& budget) {
+        if (shown == value) return true;
+        if (!budget) return false;
+        trace_update(this, "MBoost", model, value);
+        shown = value;
+        --budget;
+        return true;
+    }
+
+    unsigned wantedMask() const {
+        unsigned mask = 0;
+        for (unsigned i = 0; i < kGauges; ++i) mask |= 1u << signals_[i];
+        for (unsigned i = 0; i < 3; ++i)
+            if (prefs_.choice[BOOST_COOLANT_ALERT + i]) mask |= 1u << kAlertSignals[i];
+        if (prefs_.choice[BOOST_OIL_PRESSURE_ALERT]) mask |= 1u << BD_RPM;   // the oil pressure alert needs RPM
+        return mask;
+    }
+    void loadAssignments() {
+        memcpy(signals_, kDefaultSignals, kGauges);
+        FILE* file = fopen(kAssignments, "rb");
+        if (!file) return;
+        unsigned char data[3 + kGauges];
+        const size_t length = fread(data, 1, sizeof data, file);
+        const bool complete = fgetc(file) == EOF && !ferror(file);
+        fclose(file);
+        if (!complete || length != sizeof data || data[0] != 'B' || data[1] != 3) return;
+        for (unsigned i = 0; i < kGauges; ++i) if (data[3 + i] >= BD_COUNT) return;
+        memcpy(signals_, data + 3, kGauges);
+        // Active ethanol is no longer offered (owner, 2026-11-23); a slot saved with it gets its default back.
+        for (unsigned i = 0; i < kGauges; ++i) if (signals_[i] == BD_ETHANOL) signals_[i] = kDefaultSignals[i];
+    }
+    bool saveAssignments() const {
+        unsigned char data[3 + kGauges] = {'B', 3, 0};   // version 3: petrol only, one set of nine
+        memcpy(data + 3, signals_, kGauges);
+        return saveSmallFile(kAssignments, data, sizeof data);
+    }
+
+    void reap() {
+        if (tone_ > 0) reap_worker(tone_);
+        const bool wasRunning = collector_ > 0;
+        reap_worker(collector_);
+        if (!wasRunning || collector_ > 0) return;
+        const uint64_t next = backoff_.ended(bd_mono_ms(), kCollectorRetryMs, pageVisible(100u));
+        if (next > retryAt_) retryAt_ = next;
+    }
+    void stopCollector() {
+        reap();
+        if (collector_ > 0) kill(collector_, SIGTERM);
+    }
+    void stopTone() {
+        reap();
+        if (tone_ > 0) kill(tone_, SIGTERM);
+    }
+    void shutdown() {
+        visible_ = 0;
+        ++generation_;
+        stopCollector();
+        stopTone();
+        if (fd_ >= 0) { close(fd_); fd_ = -1; }
+        dash_.shutdown();
+    }
+    void postPoll() {
+        bmw::Parcel data;
+        data.writeUInt32(kPollKey);
+        data.writeUInt32(generation_);
+        post(bmw::Message(kDataUpdateMessage, data), pageVisible(100u) && dash_.available() ? kDashPollIntervalMs :
+                                                     visible_ ? kActivePollIntervalMs :
+                                                     dash_.wantsFastTick() ? kHiddenDashPollMs : kIdlePollIntervalMs);
+    }
+
+    // Handlers: state only.
+    bool pageEvent(unsigned index, bool show) {
+        const unsigned bit = 1u << index;
+        if (show == ((visible_ & bit) != 0)) return true;
+        trace_event("MBoost", show ? "page_shown" : "page_hidden");
+        const unsigned before = visible_;
+        visible_ = show ? visible_ | bit : visible_ & ~bit;
+        if (show) {
+            settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs);
+            const unsigned page = kPages[index];
+            if (page >= 510u && page < 510u + kGauges) editing_ = page - 510u;
+        } else if (kPages[index] >= 510u && kPages[index] - 510u == editing_) {
+            editing_ = kGauges;
+        }
+        if (index == 0 && show) { retryAt_ = 0; backoff_.reset(); dash_.pageShown(); }
+        if (index == 0 && !show) dash_.pageHidden();
+        dash_.settings(settingsVisible());   // a settings page over the gauges: no full-screen
+        if (index == 0 && !show) {
+            stopCollector();
+            stopTone();
+            received_ = 0;
+            memset(&frame_, 0, sizeof frame_);
+        }
+        if (!before && visible_) { ++generation_; postPoll(); }
+        return true;
+    }
+    template <unsigned Index> bool pageVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("MBoost", "visibility", this, Index);
+        bool show;
+        return event.readBool(show) ? pageEvent(Index, show) : true;
+    }
+    template <unsigned Index> bool pageFocus(const bmw::Parcel& event) {
+        HmiTraceCall scope("MBoost", "focus", this, Index);
+        bool focused;
+        if (!event.readBool(focused)) return true;
+        focused_ = focused;
+        if (Index == 0) dash_.focus(focused);
+        if (focused) settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs);
+        return true;
+    }
+    void pressed() { quietUntil_ = hmi_defer_until(quietUntil_, bd_mono_ms(), kQuietMs); }
+    template <unsigned Color> bool chooseColor(const bmw::Parcel&) {
+        HmiTraceCall scope("MBoost", "color", this, Color);
+        pendingColor_ = Color;
+        pressed();
+        return true;
+    }
+    template <unsigned Row, unsigned Choice> bool chooseSetting(const bmw::Parcel&) {
+        HmiTraceCall scope("MBoost", "setting", this, Row * 20 + Choice);
+        pendingRow_ = Row;
+        pendingChoice_ = Choice;
+        pressed();
+        return true;
+    }
+    template <unsigned Signal> bool chooseSignal(const bmw::Parcel&) {
+        HmiTraceCall scope("MBoost", "signal", this, Signal);
+        if (editing_ < kGauges && Signal != BD_ETHANOL) { pendingSlot_ = static_cast<int>(editing_); pendingSignal_ = Signal; }
+        pressed();
+        return true;
+    }
+
+    // Tick parts.
+    void applyPending() {
+        if (pendingColor_ >= 0) {
+            BoostPreferences changed = prefs_;
+            changed.color = kRangeColor;   // only Range is offered: a stray colour action changes nothing
+            if (changed.color != prefs_.color) {
+                const bool saved = changed.save(kPreferences);
+                prefs_ = changed;
+                snprintf(status_wanted_, sizeof status_wanted_, "%s", saved ? "" : "Could not save settings");
+            }
+            pendingColor_ = -1;
+        }
+        if (pendingRow_ >= 0) {
+            const unsigned row = static_cast<unsigned>(pendingRow_), choice = static_cast<unsigned>(pendingChoice_);
+            // Gauge style is no longer offered (owner, 2026-11-23: options change settings, never the look).
+            if (row < BOOST_SETTING_COUNT && row != BOOST_STYLE && choice < kBoostChoices[row] &&
+                prefs_.choice[row] != choice) {
+                BoostPreferences changed = prefs_;
+                changed.choice[row] = static_cast<unsigned char>(choice);
+                const bool saved = changed.save(kPreferences);
+                prefs_ = changed;
+                snprintf(status_wanted_, sizeof status_wanted_, "%s", saved ? "" : "Could not save settings");
+                if (row >= BOOST_COOLANT_ALERT) { alerts_.reset(row - BOOST_COOLANT_ALERT); restartWanted_ = true; }
+            }
+            pendingRow_ = -1;
+        }
+        if (pendingSignal_ >= 0) {
+            const unsigned slot = static_cast<unsigned>(pendingSlot_), signal = static_cast<unsigned>(pendingSignal_);
+            if (slot < kGauges && signal < BD_COUNT && signals_[slot] != signal) {
+                // Applied for this session even when the file cannot be written (as the settings above).
+                signals_[slot] = static_cast<unsigned char>(signal);
+                restartWanted_ = true;
+                for (unsigned i = 0; i < 3; ++i) alerts_.reset(i);
+                snprintf(status_wanted_, sizeof status_wanted_, "%s",
+                         saveAssignments() ? "" : "Could not save gauge selection");
+            }
+            pendingSignal_ = -1;
+        }
+        if (restartWanted_ && workerMask_ != wantedMask()) {
+            stopCollector();
+            received_ = 0;
+            memset(&frame_, 0, sizeof frame_);
+            retryAt_ = 0;
+        }
+        restartWanted_ = false;
+    }
+    char status_wanted_[48];
+
+    void startCollector(uint64_t now) {
+        // Full-screen: the collector starts with the page, not after the write settle (nothing goes to iDrive).
+        if (!pageVisible(100u) || collector_ > 0 || fd_ < 0 || now < retryAt_ ||
+            (!dash_.available() && now < settleUntil_)) return;
+        char host[16], mask[16];
+        if (installed_gateway(kCollector, host)) {
+            workerMask_ = wantedMask();
+            snprintf(mask, sizeof mask, "%u", workerMask_);
+            const char* args[] = {kCollector, "--host", host, "--session", "--signals", mask, 0};
+            collector_ = trace_launch("MBoost", this, args, -1);
+            if (collector_ > 0) backoff_.launched(now);
+        }
+        retryAt_ = now + backoff_.pause(kCollectorRetryMs);
+    }
+    void drain() {
+        char data[BD_MAX_PACKET];
+        for (unsigned n = 0; fd_ >= 0 && n < 16; ++n) {
+            const ssize_t k = recv(fd_, data, sizeof data, 0);
+            if (k <= 0) break;
+            bd_frame next;
+            if (pageVisible(100u) && bd_parse(data, static_cast<size_t>(k), &next) && next.sent_ms &&
+                next.sent_ms <= bd_mono_ms() && (!received_ || next.sent_ms >= received_)) {
+                frame_ = next;
+                received_ = next.sent_ms;
+            }
+        }
+    }
+    // Alerts: state only (banner and chime wanted).
+    void evaluateAlerts(uint64_t now, uint64_t elapsed) {
+        unsigned mask = 0;
+        bool entered_any = false;
+        for (unsigned i = 0; i < 3; ++i) {
+            const unsigned option = prefs_.choice[BOOST_COOLANT_ALERT + i];
+            const unsigned signal = kAlertSignals[i];
+            if (i == 2 && received_ && bd_is_fresh(&frame_, BD_RPM, elapsed) && frame_.value[BD_RPM] < 600)
+                alerts_.reset(i);   // oil pressure only counts with the engine running
+            const bool valid = received_ && bd_is_fresh(&frame_, signal, elapsed) &&
+                (i != 2 || (bd_is_fresh(&frame_, BD_RPM, elapsed) && frame_.value[BD_RPM] >= 600));
+            const uint64_t sample = valid && received_ > frame_.age_ms[signal] ? received_ - frame_.age_ms[signal] : 0;
+            bool entered = false;
+            if (alerts_.evaluate(i, option != 0, sample != 0, frame_.value[signal],
+                                 option ? boostAlertThreshold(i, option) : 0, sample, entered))
+                mask |= 1u << i;
+            entered_any = entered_any || entered;
+        }
+        alertMask_ = mask;
+        if (entered_any && !prefs_.choice[BOOST_CHIME] && (!lastTone_ || now - lastTone_ >= kChimeGapMs))
+            chimeWanted_ = true;
+    }
+    void bannerText(char* out, size_t size, uint64_t elapsed) const {
+        static const char* const text[] = {"COOLANT HOT", "OIL TEMP HIGH", "OIL PRESSURE LOW"};
+        static const unsigned priority[] = {2, 0, 1};
+        out[0] = 0;
+        if (!alertMask_) {   // live data and no alert: the normal strip says so
+            bool live = false;
+            for (unsigned i = 0; i < kGauges && !live; ++i) live = received_ && bd_is_fresh(&frame_, signals_[i], elapsed);
+            if (live) snprintf(out, size, "OK - ALL SYSTEMS NORMAL");
+            return;
+        }
+        for (unsigned i = 0; i < 3; ++i) {
+            if (!(alertMask_ & (1u << priority[i]))) continue;
+            if (out[0]) strncat(out, " | ", size - strlen(out) - 1);
+            strncat(out, text[priority[i]], size - strlen(out) - 1);
+        }
+    }
+    void gaugeWanted(unsigned i, uint64_t elapsed, char* label, size_t size, unsigned& barImage, unsigned& dialImage) const {
+        const unsigned signal = signals_[i];
+        const bool circular = prefs_.choice[BOOST_STYLE] != 0, vertical = i == kVerticalSlot;
+        const unsigned steps = vertical ? kVerticalSteps : kBarSteps;
+        barImage = circular ? kTransparent : vertical ? kVerticalFirst : kBarFirst;
+        dialImage = circular ? kDialFirst : kTransparent;
+        if (!(received_ && bd_is_fresh(&frame_, signal, elapsed))) { snprintf(label, size, "--"); return; }
+        const double value = frame_.value[signal];
+        const unsigned units = prefs_.units(signal);
+        const char* unit = bd_unit_selected(signal, units);
+        double reading = bd_display_selected(signal, value, units);
+        if (signal == BD_BOOST && fabs(reading) < 0.05) reading = 0;
+        const int decimals = signal == BD_BATTERY || signal == BD_LAMBDA_TARGET ? 2 :
+            signal == BD_RPM || signal == BD_RAIL || signal == BD_ETHANOL ? 0 : 1;
+        if (vertical) snprintf(label, size, "%.*f", decimals, reading);   // its unit is a picture (unit_)
+        else snprintf(label, size, "%.*f%s%s", decimals, reading, *unit && *unit != '%' ? " " : "", unit);
+        unsigned palette, verticalPalette;
+        colorsFor(i, palette, verticalPalette);
+        if (step_[i] < 0) return;
+        const unsigned step = static_cast<unsigned>(step_[i]);
+        if (circular) dialImage += palette * (kCircularSteps + 1) + step;
+        else if (step) barImage += (vertical ? verticalPalette : palette) * steps + step;
+    }
+    // The tall tile's arc (bars style; hidden with dials) and unit picture.
+    void heroWanted(unsigned& arcImage, unsigned& unitImage) const {
+        const unsigned signal = signals_[kVerticalSlot];
+        unitImage = unitPicture(bd_unit_selected(signal, prefs_.units(signal)));
+        if (prefs_.choice[BOOST_STYLE] != 0) { arcImage = kTransparent; return; }
+        arcImage = kArcFirst;
+        unsigned palette, verticalPalette;
+        colorsFor(kVerticalSlot, palette, verticalPalette);
+        if (step_[kVerticalSlot] > 0) arcImage += verticalPalette * kVerticalSteps + static_cast<unsigned>(step_[kVerticalSlot]);
+    }
+    // Which palette gauge i uses now: the chosen colour, Multicolor's per-gauge swatch, or (Range) the zone's
+    // colour; red in every mode while that gauge's signal has an active alert.
+    void colorsFor(unsigned i, unsigned& palette, unsigned& verticalPalette) const {
+        const unsigned color = prefs_.color, signal = signals_[i];
+        bool alert = false;
+        for (unsigned a = 0; a < 3; ++a) if ((alertMask_ & (1u << a)) && kAlertSignals[a] == signal) alert = true;
+        if (color == kRangeColor) {
+            palette = zone_[i] >= 0 ? kZonePalette[zone_[i]] : kSilver;
+            verticalPalette = zone_[i] >= 0 ? palette : kVerticalGradient;
+        } else {
+            palette = color == kMulticolor ? kMulticolor + (i % 8) : color;
+            verticalPalette = color;
+        }
+        if (alert) palette = verticalPalette = kRed;
+    }
+    // Once per tick, before any write: the step each gauge should show (with hysteresis) and its Range zone.
+    void updateGauges(uint64_t elapsed) {
+        const bool circular = prefs_.choice[BOOST_STYLE] != 0;
+        const unsigned scale = circular ? kCircularSteps : kBarSteps;
+        if (scale != stepScale_) { stepScale_ = scale; for (unsigned i = 0; i < kGauges; ++i) step_[i] = -1; }
+        for (unsigned i = 0; i < kGauges; ++i) {
+            const unsigned signal = signals_[i];
+            if (!(received_ && bd_is_fresh(&frame_, signal, elapsed))) { step_[i] = zone_[i] = -1; continue; }
+            const double value = frame_.value[signal];
+            const int raw = static_cast<int>((bd_bar(signal, value) * scale + 500) / 1000);
+            if (step_[i] < 0 || raw - step_[i] >= 2 || step_[i] - raw >= 2) {
+                step_[i] = raw;
+                candidateTicks_[i] = 0;
+            } else if (raw != step_[i]) {
+                if (candidate_[i] == raw && ++candidateTicks_[i] >= 2) { step_[i] = raw; candidateTicks_[i] = 0; }
+                else if (candidate_[i] != raw) { candidate_[i] = raw; candidateTicks_[i] = 1; }
+            } else {
+                candidateTicks_[i] = 0;
+            }
+            int zone = -1;
+            for (unsigned z = 0; z < sizeof kZones / sizeof kZones[0]; ++z) {
+                if (kZones[z].signal != signal) continue;
+                const int now = rawZone(kZones[z], value);
+                const bool clear = rawZone(kZones[z], value - kZones[z].margin) ==
+                                   rawZone(kZones[z], value + kZones[z].margin);
+                zone = zone_[i] < 0 || (now != zone_[i] && clear) ? now : zone_[i];
+            }
+            zone_[i] = zone;
+        }
+    }
+    void flushGauges(uint64_t now, unsigned& budget) {
+        const uint64_t elapsed = received_ ? now - received_ : static_cast<uint64_t>(BD_STALE_MS);
+        char banner[64];
+        bannerText(banner, sizeof banner, elapsed);
+        text(119u, banner_, sizeof banner_, banner, budget);
+        image(68u, bannerImage_, alertMask_ ? kBannerImage : kStripNormal, budget);
+        for (unsigned n = 0; n < kGauges && budget; ++n) {
+            const unsigned i = (cursor_ + n) % kGauges;
+            char label[24];
+            unsigned barImage, dialImage;
+            gaugeWanted(i, elapsed, label, sizeof label, barImage, dialImage);
+            char caption[16];
+            snprintf(caption, sizeof caption, "%s", kCaptions[signals_[i]][i == kVerticalSlot]);
+            for (char* c = caption; *c; ++c) if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
+            bool done = text(300u + i, value_[i], sizeof value_[i], label, budget) &&
+                        image(320u + i, bar_[i], barImage, budget) &&
+                        image(330u + i, dial_[i], dialImage, budget) &&
+                        text(370u + i, caption_[i], sizeof caption_[i], caption, budget);
+            if (done && i == kVerticalSlot) {
+                unsigned arcImage, unitImage;
+                heroWanted(arcImage, unitImage);
+                done = image(361u, arc_, arcImage, budget) && image(362u, unit_, unitImage, budget);
+            }
+            if (!done) { cursor_ = i; return; }
+        }
+        cursor_ = (cursor_ + 1) % kGauges;
+    }
+    void flushSettings(unsigned& budget) {
+        char line[96], value[32];
+        if (!text(118u, status_, sizeof status_, status_wanted_, budget)) return;
+        snprintf(line, sizeof line, "Gauge color: %s", kColorNames[prefs_.color]);
+        if (!text(110u, colorLabel_, sizeof colorLabel_, line, budget)) return;
+        for (unsigned row = 0; row < BOOST_SETTING_COUNT; ++row) {
+            settingValue(prefs_, row, prefs_.choice[row], value, sizeof value);
+            snprintf(line, sizeof line, "%s: %s", kSettingLabels[row], value);
+            if (!text(120u + row, rowLabel_[row], sizeof rowLabel_[row], line, budget)) return;
+        }
+        for (unsigned color = 0; color < kColorCount; ++color)
+            if (!flag(5200u + color, colorOn_[color], prefs_.color == color, budget)) return;
+        for (unsigned row = 0; row < BOOST_SETTING_COUNT; ++row)
+            for (unsigned choice = 0; choice < kBoostChoices[row]; ++choice) {
+                settingValue(prefs_, row, choice, value, sizeof value);
+                if (!text(700u + row * 20u + choice, choiceText_[row][choice], sizeof choiceText_[row][choice], value, budget) ||
+                    !flag(5000u + row * 20u + choice, choiceOn_[row][choice], prefs_.choice[row] == choice, budget))
+                    return;
+            }
+        for (unsigned i = 0; i < kGauges; ++i) {
+            snprintf(line, sizeof line, "Gauge %u: %s", i + 1, bd_name(signals_[i]));
+            if (!text(340u + i, name_[i], sizeof name_[i], line, budget)) return;
+        }
+        if (editing_ < kGauges)   // the open gauge's list: only the two radio states that change
+            for (unsigned signal = 0; signal < BD_COUNT; ++signal)
+                if (signal != BD_ETHANOL &&   // not in the lists any more
+                    !flag(5300u + signal, signalOn_[signal], signals_[editing_] == signal, budget)) return;
+    }
+
+    // Car data for full-screen's step-aside rules (as MShift; registered from a tick, not onInit()).
+    bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
+    bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
+    bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    void registerCarData() {
+        typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
+        Cds d;
+        d.m_obj = this;
+        bmw::BasicString<char> gear("driving.gear");
+        d.m_exec = &Cds::execImpl<MBoost, &MBoost::onGear>;
+        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        bmw::BasicString<char> pdc("sensors.PDCStatus");
+        d.m_exec = &Cds::execImpl<MBoost, &MBoost::onPdc>;
+        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        bmw::BasicString<char> context("hmi.graphicalContext");
+        d.m_exec = &Cds::execImpl<MBoost, &MBoost::onContext>;
+        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cdsRegistered_ = true;
+        trace_event("MBoost", "cds_registered gear pdc graphicalContext");
+    }
+
+    void tick() {
+        HmiTraceCall scope("MBoost", "tick", this, generation_, !dash_.available());
+        reap();
+        if (!cdsRegistered_ && dash_.available()) registerCarData();
+        if (!visible_) { dash_.tick(); if (collector_ > 0 || tone_ > 0 || dash_.wantsFastTick()) postPoll(); return; }
+        const uint64_t now = bd_mono_ms();
+        applyPending();
+        startCollector(now);
+        drain();
+        const uint64_t elapsed = received_ ? now - received_ : static_cast<uint64_t>(BD_STALE_MS);
+        if (pageVisible(100u)) { evaluateAlerts(now, elapsed); updateGauges(elapsed); }
+        if (chimeWanted_ && pageVisible(100u) && tone_ <= 0) {
+            const char* args[] = {kCollector, "--alert-tone", 0};
+            tone_ = trace_launch("MBoost", this, args, -1);
+            lastTone_ = now;
+        }
+        chimeWanted_ = false;
+        if (dash_.available()) {
+            // Full-screen: the gauges every tick with no write budget (recorded, nothing goes to iDrive); the
+            // settings pages are still iDrive pages, written as before.
+            unsigned all = 1000u;
+            if (pageVisible(100u)) flushGauges(now, all);
+            if (focused_ && now >= settleUntil_ && now >= quietUntil_) {
+                unsigned budget = kMaxUpdatesPerTick;
+                flushSettings(budget);
+            }
+            dash_.tick();
+        } else if (focused_ && now >= settleUntil_ && now >= quietUntil_) {
+            unsigned budget = kMaxUpdatesPerTick;
+            if (settingsVisible()) { flushSettings(budget); if (pageVisible(100u)) flushGauges(now, budget); }
+            else { flushGauges(now, budget); flushSettings(budget); }   // the menu catches up in the background
+        }
+        postPoll();   // only after this tick's writes
+    }
+
+public:
+    MBoost(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned mn,
+           bmw::RHMIInterfaceVersion rhmi, const bmw::Bundle& cfg, const bmw::Bundle& res)
+        : bmw::PluginApp(d, name, maj, mn, rhmi, cfg, res), fd_(-1), generation_(0), received_(0), collector_(-1),
+          tone_(-1), retryAt_(0), settleUntil_(0), quietUntil_(0), lastTone_(0), visible_(0), focused_(true),
+          restartWanted_(false), workerMask_(0), alertMask_(0), chimeWanted_(false), editing_(kGauges), cursor_(0),
+          pendingColor_(-1), pendingRow_(-1), pendingChoice_(0), pendingSignal_(-1), pendingSlot_(-1), stepScale_(0),
+          cdsRegistered_(false) {
+        memset(&frame_, 0, sizeof frame_);
+        memset(value_, 0, sizeof value_); memset(caption_, 0, sizeof caption_); memset(name_, 0, sizeof name_);
+        memset(banner_, 0, sizeof banner_); memset(status_, 0, sizeof status_); memset(colorLabel_, 0, sizeof colorLabel_);
+        memset(rowLabel_, 0, sizeof rowLabel_); memset(choiceText_, 0, sizeof choiceText_);
+        memset(choiceOn_, 0, sizeof choiceOn_); memset(colorOn_, 0, sizeof colorOn_); memset(signalOn_, 0, sizeof signalOn_);
+        status_wanted_[0] = 0;
+        for (unsigned i = 0; i < kGauges; ++i) {   // MBoost.xml defaults
+            bar_[i] = i == kVerticalSlot ? kVerticalFirst : kBarFirst;
+            dial_[i] = kTransparent;
+            signals_[i] = kDefaultSignals[i];
+            step_[i] = candidate_[i] = zone_[i] = -1;
+            candidateTicks_[i] = 0;
+        }
+        bannerImage_ = kStripNormal;
+        arc_ = kArcFirst;      // MBoost.xml defaults of models 361/362
+        unit_ = kTransparent;
+    }
+    virtual ~MBoost() {
+#ifdef HMI_RESCUE
+        rescue_stop();
+#endif
+        shutdown(); trace_stop();
+    }
+    virtual bool onFinalize() {
+#ifdef HMI_RESCUE
+        rescue_stop();
+#endif
+        shutdown(); trace_stop(); return true;
+    }
+    virtual bool onInit();
+    virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
+        if (key != kPollKey) return bmw::PluginApp::invokeDataUpdate(key, data);
+        unsigned generation;
+        if (!data.readUInt32(generation)) return false;
+        if (fd_ < 0 || generation != generation_) return true;
+        tick();
+        return true;
+    }
+};
+
+bool MBoost::onInit() {
+    trace_start(kCollector);
+#ifdef HMI_RESCUE
+    rescue_start();
+#endif
+    if (!prefs_.load(kPreferences, kColorCount)) prefs_.migrate(kOldColorFile, kOldUnitsFile, kColorCount);
+    // Only the Range look (owner, 2026-11-23): the Gauge color menu is gone and only Range's images are installed,
+    // so a colour saved by an earlier version is ignored.
+    prefs_.color = kRangeColor;
+    prefs_.choice[BOOST_STYLE] = 0;   // bars only: the designed look (no Gauge style option, no dial images)
+    loadAssignments();
+    struct sockaddr_in a;
+    fd_ = socket(AF_INET, SOCK_DGRAM, 0);
+    memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons(BD_UDP_PORT);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (fd_ >= 0 && (fcntl(fd_, F_SETFL, O_NONBLOCK) < 0 || fcntl(fd_, F_SETFD, FD_CLOEXEC) < 0 ||
+        bind(fd_, reinterpret_cast<struct sockaddr*>(&a), sizeof a) < 0)) {
+        close(fd_); fd_ = -1;
+    }
+    typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
+    typedef bool (*Handler)(void*, const bmw::Parcel&);
+    Action action;
+    action.m_obj = this;
+#define PAGE(i) &Action::execImpl<MBoost, &MBoost::pageVisibility<i> >
+    static const Handler shows[] = {PAGE(0), PAGE(1), PAGE(2), PAGE(3), PAGE(4), PAGE(5), PAGE(6), PAGE(7), PAGE(8),
+                                    PAGE(9), PAGE(10), PAGE(11), PAGE(12), PAGE(13), PAGE(14), PAGE(15), PAGE(16),
+                                    PAGE(17), PAGE(18), PAGE(19), PAGE(20)};
+#undef PAGE
+#define FOCUS(i) &Action::execImpl<MBoost, &MBoost::pageFocus<i> >
+    static const Handler focuses[] = {FOCUS(0), FOCUS(1), FOCUS(2), FOCUS(3), FOCUS(4), FOCUS(5), FOCUS(6), FOCUS(7),
+                                      FOCUS(8), FOCUS(9), FOCUS(10), FOCUS(11), FOCUS(12), FOCUS(13), FOCUS(14),
+                                      FOCUS(15), FOCUS(16), FOCUS(17), FOCUS(18), FOCUS(19), FOCUS(20)};
+#undef FOCUS
+    typedef char page_handlers[(sizeof shows / sizeof shows[0] == kPageCount &&
+                                sizeof focuses / sizeof focuses[0] == kPageCount) ? 1 : -1];
+    (void)sizeof(page_handlers);
+    for (unsigned i = 0; i < kPageCount; ++i) {
+        action.m_exec = shows[i];
+        addHandler(kPages[i], 11u, action);
+        action.m_exec = focuses[i];
+        addHandler(kPages[i], 1u, action);
+    }
+#define COLOR(c) &Action::execImpl<MBoost, &MBoost::chooseColor<c> >
+    static const Handler colors[] = {COLOR(0), COLOR(1), COLOR(2), COLOR(3), COLOR(4), COLOR(5), COLOR(6), COLOR(7),
+                                     COLOR(kMulticolor), COLOR(kRangeColor)};
+#undef COLOR
+    typedef char color_handlers[(sizeof colors / sizeof colors[0] == kColorCount) ? 1 : -1];
+    (void)sizeof(color_handlers);
+    for (unsigned i = 0; i < kColorCount; ++i) { action.m_exec = colors[i]; addHandler(40u + i, action); }
+    static const Handler settings[][10] = {
+#define C(row, choice) &Action::execImpl<MBoost, &MBoost::chooseSetting<row, choice> >
+#define TWO(row) C(row, 0), C(row, 1)
+#define SIX(row) TWO(row), C(row, 2), C(row, 3), C(row, 4), C(row, 5)
+#define TEN(row) SIX(row), C(row, 6), C(row, 7), C(row, 8), C(row, 9)
+        {TWO(BOOST_PRESSURE), C(BOOST_PRESSURE, 2)}, {TWO(BOOST_SPEED)},
+        {TWO(BOOST_TEMPERATURE)}, {TWO(BOOST_STYLE)}, {TWO(BOOST_CHIME)},
+        {TEN(BOOST_COOLANT_ALERT)}, {TEN(BOOST_OIL_TEMP_ALERT)},
+        {SIX(BOOST_OIL_PRESSURE_ALERT)}
+#undef TEN
+#undef SIX
+#undef TWO
+#undef C
+    };
+    for (unsigned row = 0; row < BOOST_SETTING_COUNT; ++row)
+        for (unsigned choice = 0; choice < kBoostChoices[row]; ++choice) {
+            action.m_exec = settings[row][choice];
+            addHandler(2400u + 20u * row + choice, action);
+        }
+    static const Handler signalChoices[] = {
+#define SIGNAL(id, name, lo, hi, unit, wide, narrow) &Action::execImpl<MBoost, &MBoost::chooseSignal<BD_##id> >,
+#include "boost_signals.def"
+#undef SIGNAL
+    };
+    for (unsigned i = 0; i < BD_COUNT; ++i) { action.m_exec = signalChoices[i]; addHandler(600u + i, action); }
+    const bool fullscreen = dash_.init(this, kDash);
+    trace_event("MBoost", fullscreen ? "build fullscreen=1" : "build fullscreen=0");
+    if (fullscreen) postPoll();   // car data subscriptions from the first tick
+    return true;   // nothing is written here: the first page to appear gets its models after settling
+}
+
+extern "C" {
+PluginAppInfo pluginAppInfo = {1, "MBoost", "owner-development", 1, create_app<MBoost>, destroy_app};
+}

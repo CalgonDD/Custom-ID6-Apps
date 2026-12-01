@@ -1,0 +1,217 @@
+"""Exercise the actual MCodes worker against a local HSFZ simulator."""
+from pathlib import Path
+import socket
+import struct
+import subprocess
+import threading
+import unittest
+
+from test_transport import exact, frame
+
+BUILD = Path(__file__).resolve().parents[1] / "build"
+
+
+class MCodesTest(unittest.TestCase):
+    def run_scan(self, modules, respond, args=None):
+        errors, requests = [], []
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(10)
+
+            def gateway():
+                try:
+                    while True:
+                        conn, _ = listener.accept()
+                        with conn:
+                            conn.settimeout(8)
+                            while True:
+                                try:
+                                    size, control = struct.unpack(">IH", exact(conn, 6))
+                                except (EOFError, ConnectionError):
+                                    return
+                                self.assertEqual(control, 1)
+                                data = exact(conn, size)
+                                ecu, request = data[1], data[2:]
+                                requests.append((ecu, request))
+                                if ecu == 0x10 and request == bytes.fromhex("223f07"):
+                                    replies = [bytes.fromhex("623f070000") + bytes(modules)]
+                                else:
+                                    replies = respond(ecu, request)
+                                if replies is None:
+                                    conn.sendall(b"\x00\x00\x00\x09")
+                                    break  # Deliberately leave a partial header, then reconnect.
+                                for reply in replies:
+                                    conn.sendall(frame(1, bytes((ecu, 0xF4)) + reply))
+                except Exception as exc:
+                    errors.append(exc)
+
+            thread = threading.Thread(target=gateway, daemon=True)
+            thread.start()
+            result = subprocess.run([str(BUILD / "mcodes"), "--host", "127.0.0.1", "--port", str(listener.getsockname()[1]), *(args or ["--scan"])], capture_output=True, text=True, timeout=20)
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+            if errors:
+                raise errors[0]
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(result.stdout.endswith("DONE\n"), result.stdout)
+            return result.stdout, requests
+
+    def test_unavailable_info_does_not_discard_valid_faults(self):
+        def reply(_, req):
+            return [bytes.fromhex("5902ff13810427" if req[0] == 0x19 else "7f2231")]
+        out, _ = self.run_scan([0x12], reply)
+        self.assertIn("F 12 138104 27 -1\n", out)
+        self.assertIn("M 12 1 -1\n", out)
+        self.assertIn("R 1 1 1\n", out)
+
+    def test_unrelated_did_reply_is_ignored(self):
+        def reply(_, req):
+            if req[0] == 0x19:
+                return [bytes.fromhex("5902ff")]
+            return [bytes.fromhex("62200112345627"), bytes.fromhex("622000")]
+        out, _ = self.run_scan([0x12], reply)
+        self.assertIn("M 12 0 -1\n", out)
+        self.assertNotIn("I 12", out)
+
+    def test_non_fault_status_bits_do_not_become_faults(self):
+        def reply(_, req):
+            return [bytes.fromhex("5902ff123456107654324000000000" if req[0] == 0x19 else "622000")]
+        out, _ = self.run_scan([0x12], reply)
+        self.assertIn("M 12 0 -1\n", out)
+        self.assertNotIn("F 12", out)
+
+    def test_malformed_or_refused_read_is_not_confirmed_clean(self):
+        for response in ("5902ff123456", "7f1931"):
+            with self.subTest(response=response):
+                out, _ = self.run_scan([0x12], lambda *_: [bytes.fromhex(response)])
+                self.assertIn("X 12\n", out)
+                self.assertIn("R 1 0 1\nT\n", out)
+                self.assertNotIn("M 12 0", out)
+
+    def test_scan_reads_the_engine_only(self):
+        # Even with the gateway listing many modules, only the DME is asked - and the list is never fetched.
+        def reply(ecu, req):
+            self.assertEqual(ecu, 0x12, "a module other than the DME was addressed")
+            return [bytes.fromhex("5902ff1f054927" if req[0] == 0x19 else "622000")]
+        out, requests = self.run_scan([0x10, 0x12, 0x18, 0x40, 0x63, 0x78], reply)
+        self.assertEqual({ecu for ecu, _ in requests}, {0x12})
+        self.assertNotIn((0x10, bytes.fromhex("223f07")), requests)
+        self.assertIn("F 12 1F0549 27 -1\n", out)
+        self.assertIn("R 1 1 1\n", out)
+        self.assertNotIn("\nT\n", out)
+
+    def test_clear_erases_the_engine_only_then_reads_it_again(self):
+        def reply(ecu, req):
+            self.assertEqual(ecu, 0x12, "clear reached a module other than the DME (or every module at once)")
+            if req[0] == 0x14:
+                return [bytes.fromhex("54")]
+            if req[0] == 0x31:
+                return [bytes.fromhex("71010f06")]
+            return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
+        out, requests = self.run_scan([0x10, 0x12, 0x78], reply, ["--clear"])
+        self.assertEqual(requests[:2], [(0x12, bytes.fromhex("14ffffff")), (0x12, bytes.fromhex("31010f06"))])
+        self.assertNotIn(0xDF, {ecu for ecu, _ in requests})
+        self.assertIn("C 1 1\n", out)
+        self.assertIn("M 12 0 -1\nR 1 1 1\n", out)
+
+    def test_clear_busy_is_retried_once(self):
+        # NRC 21 (busy): one retry; it then succeeds.
+        clears = []
+        def reply(ecu, req):
+            if req[0] == 0x14:
+                clears.append(req)
+                return [bytes.fromhex("7f1421" if len(clears) == 1 else "54")]
+            if req[0] == 0x31:
+                return [bytes.fromhex("71010f06")]
+            return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
+        out, requests = self.run_scan([0x12], reply, ["--clear"])
+        self.assertEqual(len(clears), 2)
+        self.assertIn("C 1 1\n", out)
+        self.assertNotIn("\nE ", out)
+
+    def test_clear_refused_falls_back_to_the_extended_session_and_restores_it(self):
+        # NRC 22 in the default session: 10 03, the clear again, the read-back, then 10 01 - in that order.
+        state = {"extended": False}
+        def reply(ecu, req):
+            if req == bytes.fromhex("1003"):
+                state["extended"] = True
+                return [bytes.fromhex("5003")]
+            if req == bytes.fromhex("1001"):
+                state["extended"] = False
+                return [bytes.fromhex("5001")]
+            if req[0] == 0x14:
+                return [bytes.fromhex("54" if state["extended"] else "7f1422")]
+            if req[0] == 0x31:
+                return [bytes.fromhex("71010f06")]
+            return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
+        out, requests = self.run_scan([0x12], reply, ["--clear"])
+        order = [r.hex() for _, r in requests]
+        self.assertEqual(order[:4], ["14ffffff", "1003", "14ffffff", "31010f06"])
+        self.assertLess(order.index("19020c"), order.index("1001"))   # read back inside the extended session
+        self.assertEqual(order[-1], "1001")
+        self.assertIn("C 1 1\n", out)
+
+    def test_clear_refused_twice_is_reported_and_still_read_back(self):
+        def reply(ecu, req):
+            if req == bytes.fromhex("1003"):
+                return [bytes.fromhex("5003")]
+            if req == bytes.fromhex("1001"):
+                return [bytes.fromhex("5001")]
+            if req[0] == 0x14:
+                return [bytes.fromhex("7f1422")]
+            return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
+        out, requests = self.run_scan([0x12], reply, ["--clear"])
+        self.assertEqual(sum(1 for _, r in requests if r[0] == 0x14), 2)      # default + extended, no more
+        self.assertNotIn(bytes.fromhex("31010f06"), [r for _, r in requests])  # no info erase after a refusal
+        self.assertIn("E Clear refused (NRC 22). Park with the ignition on and the engine off.\n", out)
+        self.assertIn("C 0 0\n", out)
+        self.assertIn("M 12 0 -1\n", out)
+
+    def test_display_limit_is_reported_instead_of_silently_truncated(self):
+        records = b"".join(i.to_bytes(3, "big") + b"\x08" for i in range(170))
+        def reply(_, req):
+            return [b"\x59\x02\xff" + records if req[0] == 0x19 else bytes.fromhex("622000")]
+        out, _ = self.run_scan([0x12], reply)
+        self.assertEqual(sum(line.startswith("F ") for line in out.splitlines()), 160)
+        self.assertIn("M 12 170 -1\n", out)
+        self.assertIn("\nT\n", out)
+
+    def test_unverified_info_payload_is_not_invented_as_fault_codes(self):
+        def reply(_, req):
+            return [bytes.fromhex("5902ff" if req[0] == 0x19 else "6220008040802780402900")]
+        out, _ = self.run_scan([0x12], reply)
+        self.assertIn("M 12 0 -1\n", out)
+        self.assertNotIn("I 12", out)
+        self.assertNotIn("F 12", out)
+
+    def test_flap_ownership_is_saved_before_force_and_cleared_after_release(self):
+        state = BUILD / "state/MCodes-flap-mode"
+        (BUILD / "state/MHDLive-exhaust").write_text("1\n")
+        state.write_text("0\n")
+        def reply(_, req):
+            self.assertEqual(req[:3], bytes.fromhex("2f60fd"))
+            if req[3] == 3:
+                self.assertEqual(state.read_text(), "1\n")
+            return [bytes((req[0] + 0x40,)) + req[1:4]]
+        out, requests = self.run_scan([], reply, ["--flap", "1"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(state.read_text(), "1\n")
+        out, _ = self.run_scan([], reply, ["--release"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(state.read_text(), "0\n")
+
+    def test_mhd_ownership_blocks_flap_force_inside_worker(self):
+        state = BUILD / "state/MHDLive-exhaust"
+        state.write_text("2\n")
+        try:
+            out, requests = self.run_scan([], lambda *_: self.fail("A blocked force must send no diagnostic command"), ["--flap", "1"])
+            self.assertIn("E MHDLive is forcing the exhaust\n", out)
+            self.assertEqual(requests, [])
+        finally:
+            state.write_text("1\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

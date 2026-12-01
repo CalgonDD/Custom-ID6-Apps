@@ -1,0 +1,98 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- MLaunch, full-screen "Split Stealth" (owner-approved 2026-11-30; tools/make_mlaunch_fullscreen.py writes this file).
+     Page 100 is the plain picture plus the four mode tiles as real buttons, each with a selectAction (560-563) so the
+     plugin knows where the knob is; src/dash_screen.c draws everything over it. OPTION switches the tiles between the
+     MPH and KM/H mode sets. -->
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="215" text="MLaunch">
+    <entryButton id="1" action="10" previewModel="950">
+      <properties>
+        <property id="23" value="2" />
+      </properties>
+    </entryButton>
+    <actions>
+      <hmiAction id="10" target="100" />
+      <raAction id="45" />
+      <raAction id="46" />
+      <raAction id="51" />
+      <raAction id="52" />
+      <raAction id="53" />
+      <raAction id="54" />
+      <raAction id="560" />
+      <raAction id="561" />
+      <raAction id="562" />
+      <raAction id="563" />
+    </actions>
+    <models>
+      <imageIdModel id="17" imageId="58261" />
+      <imageIdModel id="126" imageId="55998" />
+      <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
+      <imageIdModel id="951" imageId="59000" />
+    </models>
+    <hmiStates>
+      <hmiState id="100" text="MLaunch">
+        <optionComponents>
+          <button id="30" action="45" text="Units: mph" />
+          <button id="31" action="46" text="Units: km/h" />
+        </optionComponents>
+        <components>
+          <image id="299" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="310" action="51" selectAction="560" imageModel="17">
+            <properties>
+              <property id="20" value="40" />
+              <property id="21" value="396" />
+              <property id="9" value="287" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+          <button id="311" action="52" selectAction="561" imageModel="17">
+            <properties>
+              <property id="20" value="344" />
+              <property id="21" value="396" />
+              <property id="9" value="287" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+          <button id="312" action="53" selectAction="562" imageModel="17">
+            <properties>
+              <property id="20" value="648" />
+              <property id="21" value="396" />
+              <property id="9" value="287" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+          <button id="313" action="54" selectAction="563" imageModel="17">
+            <properties>
+              <property id="20" value="952" />
+              <property id="21" value="396" />
+              <property id="9" value="287" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="196" text="Preview">
+        <components>
+          <image id="960" model="951">
+            <properties>
+              <property id="3" value="true" />
+              <property id="9" value="549" />
+              <property id="10" value="484" />
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+            </properties>
+          </image>
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>

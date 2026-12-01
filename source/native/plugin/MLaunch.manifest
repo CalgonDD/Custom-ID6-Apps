@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<plugin>
+  <name>MLaunch</name>
+  <type>App</type>
+  <file>{pluginDir}/MLaunch</file>
+  <config>
+    <autoStart>yes</autoStart>
+    <dependencies>
+      <pluginAppConnector>
+        <type>Etch</type>
+        <id>120</id>
+        <asyncCallbacks>yes</asyncCallbacks>
+      </pluginAppConnector>
+    </dependencies>
+    <parameters>
+      <DescFile>{pluginDir}/MLaunch.xml</DescFile>
+      <ImageDBFile>{pluginDir}/MLaunch_ALL_Images.zip</ImageDBFile>
+      <TextDBFile>{pluginDir}/MLaunch_ALL_Texts.zip</TextDBFile>
+    </parameters>
+  </config>
+</plugin>

@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<plugin>
+  <name>MShift</name>
+  <type>App</type>
+  <file>{pluginDir}/MShift</file>
+  <config>
+    <autoStart>yes</autoStart>
+    <dependencies>
+      <pluginAppConnector>
+        <type>Etch</type>
+        <id>104</id>
+        <asyncCallbacks>yes</asyncCallbacks>
+      </pluginAppConnector>
+    </dependencies>
+    <parameters>
+      <DescFile>{pluginDir}/MShift.xml</DescFile>
+      <ImageDBFile>{pluginDir}/MShift_ALL_Images.zip</ImageDBFile>
+      <TextDBFile>{pluginDir}/MShift_ALL_Texts.zip</TextDBFile>
+    </parameters>
+  </config>
+</plugin>

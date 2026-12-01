@@ -1,0 +1,1429 @@
+#define _POSIX_C_SOURCE 200809L
+#include "gauge_core.h"
+#include "diagnostic_lease.h"
+#include "diag_link.h"
+#include "gateway_selection.h"
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "hmi_trace_sink.h"
+
+static volatile sig_atomic_t running = 1;
+static uint64_t job_deadline;
+/* Plain-HSFZ-only state (see the transfer()/connect_gw() guard below):
+   only MCodes touches this now that MHDLive is fully on diag_link too
+   (status and writes alike), since diag_link_request() tracks the link's
+   own health instead. */
+#if defined(DIAG_ONLY)
+static int stream_failed;
+static const char *connection_host;
+static unsigned connection_port;
+#endif
+#if defined(DIAG_ONLY) || defined(MHDLIVE_ONLY)
+#ifndef ID6_DATA_ROOT
+#define ID6_DATA_ROOT "/var/opt/hmi/data/ID5"
+#endif
+static const char flap_state_file[]=ID6_DATA_ROOT "/MCodes-flap-mode";
+static const char mhd_exhaust_file[]=ID6_DATA_ROOT "/MHDLive-exhaust";
+
+static unsigned state_digit(const char *path) {
+    char c=0; FILE *f=fopen(path,"r");
+    if (!f) return errno==ENOENT ? 0 : 9;
+    if (fread(&c,1,1,f)!=1) c=0;
+    fclose(f);
+    return c>='0' && c<='3' ? (unsigned)(c-'0') : 9;
+}
+static int save_state(const char *path, unsigned value) {
+    char temp[192]; FILE *f;
+    if (state_digit(path)==value) return 1;
+    if (snprintf(temp,sizeof temp,"%s.tmp%ld",path,(long)getpid()) >= (int)sizeof temp) return 0;
+    f=fopen(temp,"w"); if (!f) return 0;
+    if (fprintf(f,"%u\n",value)<0) { fclose(f); remove(temp); return 0; }
+    if (fclose(f)!=0 || rename(temp,path)!=0) { remove(temp); return 0; }
+    return 1;
+}
+#endif
+/* diag_link.c's own diag_running (declared in diag_link.h) is a second flag,
+   checked by diag_link_up()/diag_link_request() for the apps that use the
+   MOST fallback below. Every worker now links diag_link.c (build.sh), so
+   this symbol always resolves, even for the apps (MCodes) that never call
+   into it - keeping one signal handler for the whole file instead of a
+   second, easy-to-forget one per app. */
+static void stop(int sig) { (void)sig; running = 0; diag_running = 0; }
+
+static int ready(int fd, short events, uint64_t deadline) {
+    struct pollfd p;
+    int rc;
+    p.fd = fd; p.events = events; p.revents = 0;
+    while (running) {
+        uint64_t now = bd_mono_ms();
+        if (job_deadline && deadline>job_deadline) deadline=job_deadline;
+        if (now >= deadline) return 0;
+        rc = poll(&p, 1, (int)(deadline - now));
+        if (rc < 0 && errno == EINTR) continue;
+        return rc > 0 && (p.revents & events);
+    }
+    return 0;
+}
+/* transfer()/connect_address() back plain HSFZ only (exchange() and
+   connect_gw() below): MBoost, MShift and MHDLive (status and writes
+   alike) go through diag_link_request()/diag_link_up() instead (see
+   diag_link.h), so these would otherwise be unused (and fail -Werror) in
+   those apps' builds. Only MCodes still uses them. */
+#if defined(DIAG_ONLY)
+static int transfer(int fd, unsigned char *buf, size_t n, int sending, uint64_t deadline) {
+    while (n && running) {
+        ssize_t k;
+        if (!ready(fd, sending ? POLLOUT : POLLIN, deadline)) { stream_failed=1; return 0; }
+        k = sending ? send(fd, buf, n, 0) : recv(fd, buf, n, 0);
+        if (k < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+        if (k <= 0) { stream_failed=1; return 0; }
+        buf += k; n -= (size_t)k;
+    }
+    if (n) stream_failed=1;
+    return n == 0;
+}
+static int connect_address(const char *host, unsigned port) {
+    struct sockaddr_in a;
+    int fd, error = 0, no_delay = 1;
+    socklen_t len = sizeof error;
+    memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons((uint16_t)port);
+    if (!running) { errno=ECANCELED; return -1; }
+    if (!host || !*host || inet_pton(AF_INET, host, &a.sin_addr) != 1) { errno=EINVAL; return -1; }
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof no_delay);
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) { close(fd); return -1; }
+    if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0 && errno != EINPROGRESS) {
+        close(fd); return -1;
+    }
+    if (!ready(fd, POLLOUT, bd_mono_ms() + 1000)) {
+        close(fd); errno=running ? ETIMEDOUT : ECANCELED; return -1;
+    }
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) || error) {
+        int saved=error ? error : errno;
+        close(fd); errno=saved; return -1;
+    }
+    stream_failed=0;
+    return fd;
+}
+#endif
+
+#if defined(DIAG_ONLY)
+static int connect_gw(const char *host, unsigned port);
+#endif
+static gateway_selection selected_gateway;
+static const char* gateway_worker_path;
+
+// A timed-out TCP transaction cannot be reused: a late or partial response has
+// no transaction id. Close it before another request, preserving the UDP lease.
+#if defined(DIAG_ONLY)
+static int usable_connection(int *fd) {
+    if (*fd>=0 && !stream_failed) return 1;
+    if (*fd>=0) close(*fd);
+    *fd=-1;
+    if (!running || (job_deadline && bd_mono_ms()>=job_deadline)) return 0;
+    *fd=connect_gw(connection_host,connection_port);
+    return *fd>=0;
+}
+
+#endif
+/* Finds the diagnostic gateway fresh over the ENET link: a UDP broadcast to
+   169.254.255.255:6811 asking "who's there", matching a reply tagged
+   DIAGADR10 - exactly what the installer's own discovery already does
+   (source/enet.go's broadcast()) when it first finds the gateway to write
+   into gateway-ip.txt. Rediscover at startup and after sustained connection
+   failure; a successful connection validates a candidate before it is cached.
+   Discovery cannot activate an inaccessible physical network. 1.8 s timeout, the installer's
+   own value; returns 0 (host untouched) if nothing answers.
+   Unlike the installer (which runs on a desktop PC that may have several
+   network adapters and must pick the right one), this runs on the car's own
+   head unit, with exactly one path to the gateway - so, like connect_gw()
+   just below, this sends without binding to a particular local address and
+   lets routing find it. */
+/* The tag must be exactly DIAGADR10 (not followed by another digit, e.g. DIAGADR100), and
+   the whole window is listened to: if two different gateways answer, nothing is trusted (returns 0). */
+static int discover_gateway(char host[16]) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    int one = 1, found = 0, ambiguous = 0;
+    struct in_addr first;
+    struct sockaddr_in dest;
+    unsigned char probe[6] = {0, 0, 0, 0, 0, 0x11};
+    if (fd < 0) return 0;
+    if (setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof one)<0 ||
+        fcntl(fd,F_SETFL,O_NONBLOCK)<0) { close(fd); return 0; }
+    memset(&dest, 0, sizeof dest);
+    dest.sin_family = AF_INET;
+    dest.sin_port = htons(6811);
+    dest.sin_addr.s_addr = htonl(0xa9fefffful);   /* 169.254.255.255 */
+    if (sendto(fd, probe, sizeof probe, 0, (struct sockaddr *)&dest, sizeof dest) == (ssize_t)sizeof probe) {
+        uint64_t deadline = bd_mono_ms() + 1800;
+        first.s_addr = 0;
+        while (!ambiguous && ready(fd, POLLIN, deadline)) {
+            unsigned char buf[256];
+            struct sockaddr_in from;
+            socklen_t flen = sizeof from;
+            ssize_t n = recvfrom(fd, buf, sizeof buf, 0, (struct sockaddr *)&from, &flen);
+            int i;
+            uint32_t reply_ip;
+            unsigned char second, third;
+            if (n < 6 || buf[4] != 0 || buf[5] != 0x11) continue;
+            /* Only trust a reply from an address that is itself a usable
+               169.254.x.x host (matching enet.go's own usableIP check) -
+               never write something else into gateway-ip.txt. */
+            reply_ip = ntohl(from.sin_addr.s_addr);
+            second = (unsigned char)((reply_ip >> 16) & 0xffu);
+            third = (unsigned char)((reply_ip >> 8) & 0xffu);
+            if ((reply_ip >> 24) != 0xa9u || second != 0xfeu || third == 0 || third == 0xff) continue;
+            for (i = 6; i + 9 <= (int)n; ++i)
+                if (!memcmp(buf + i, "DIAGADR10", 9) && !(i + 9 < (int)n && buf[i + 9] >= '0' && buf[i + 9] <= '9')) {
+                    if (found && first.s_addr != from.sin_addr.s_addr) ambiguous = 1;
+                    else { first = from.sin_addr; found = 1; }
+                    break;
+                }
+        }
+    }
+    close(fd);
+    if (!found || ambiguous) return 0;
+    {
+        const char *s = inet_ntoa(first);
+        if (!s) return 0;
+        strncpy(host, s, 15);
+        host[15] = 0;
+    }
+    return 1;
+}
+/* Rewrites this worker's own gateway-ip.txt beside its binary (the same path
+   installed_gateway() in diagnostic_worker.h computes), so the next run's
+   fallback, if discovery ever fails, starts from the fresh address too.
+   Written to a temporary file first and rename()d into place: a plain
+   fopen(path,"w") truncates the real file immediately, so a process killed
+   between that and the write (or fclose) left it empty - which, before
+   installed_gateway() stopped treating a damaged file as a reason to
+   refuse starting at all, could disable the whole recovery path this exists
+   for. rename() within the same directory is atomic: a reader only ever
+   sees the old content or the new, never a partial write. */
+/* Used only by commit_selected_address() below (plain HSFZ, no MOST
+   fallback): MBoost, MShift and MHDLive never write gateway-ip.txt back
+   themselves - only MCodes does. */
+#if defined(DIAG_ONLY)
+static void refresh_gateway_file(const char *argv0, const char *host) {
+    const char *slash = strrchr(argv0, '/');
+    char path[192], tmp_path[208];
+    FILE *file;
+    if (!slash) return;
+    if (snprintf(path, sizeof path, "%.*s/gateway-ip.txt",
+                (int)(slash - argv0), argv0) >= (int)sizeof path) return;
+    file=fopen(path,"r");
+    if (file) {
+        char previous[32];
+        int same=fgets(previous,sizeof previous,file)!=0;
+        fclose(file);
+        if (same) {
+            previous[strcspn(previous,"\r\n")]=0;
+            if (!strcmp(previous,host)) return;
+        }
+    }
+    if (snprintf(tmp_path, sizeof tmp_path, "%s.tmp%d", path, (int)getpid()) >= (int)sizeof tmp_path) return;
+    file = fopen(tmp_path, "w");
+    if (!file) return;
+    fprintf(file, "%s\n", host);
+    if (fclose(file) != 0) { remove(tmp_path); return; }
+    if (rename(tmp_path, path) != 0) remove(tmp_path);
+}
+#endif
+/* Discovery proposes a candidate. Persist only after an actual successful
+ * diagnostic TCP open; keep the old endpoint for a bounded fallback attempt.
+ * Re-discovery receives selected_gateway.selected itself, so gateway_select
+ * copies it before resetting the choice. */
+static const char *fresh_gateway(const char *argv0, const char *saved, char out[16]) {
+    int found=discover_gateway(out);
+    gateway_worker_path=argv0;
+    gateway_select(&selected_gateway,saved,found ? out : 0);
+    return selected_gateway.selected;
+}
+
+/* Plain HSFZ only, no MOST fallback: only MCodes' own jobs (scan/clear/
+   battery/flap) use this now, keeping these writes off the MOST tunnel. MBoost, MShift and MHDLive
+   (status and writes alike) use diag_link_request() instead (see
+   diag_link.h), so this and exchange() below would otherwise be unused
+   (and fail -Werror) in those three apps' own builds. */
+#if defined(DIAG_ONLY)
+struct gateway_open_context { unsigned port; };
+static int open_selected_address(void* context,const char* address) {
+    struct gateway_open_context* settings=(struct gateway_open_context*)context;
+    return connect_address(address,settings->port);
+}
+static void commit_selected_address(void* context,const char* address) {
+    (void)context;
+    refresh_gateway_file(gateway_worker_path,address);
+}
+static int connect_gw(const char *host,unsigned port) {
+    if (host==selected_gateway.selected) {
+        struct gateway_open_context context;
+        context.port=port;
+        return gateway_open(&selected_gateway,&context,open_selected_address,commit_selected_address);
+    }
+    return connect_address(host,port);
+}
+
+/* The fixed callers below supply the UDS service, target, and response prefix. */
+static int exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned uds_size,
+                    const unsigned char *prefix, unsigned prefix_size,
+                    unsigned char *reply, unsigned reply_size, unsigned timeout_ms,
+                    unsigned *negative) {
+    /* 8-byte header + up to 8 bytes of UDS payload - MHDLive's own state
+       readback (read_mhd_byte() below, 0x23 ReadMemoryByAddress: service +
+       format byte + 4-byte address + 2-byte size = 8) is the longest
+       request any caller sends; this used to allow only 4, silently
+       rejecting that one and leaving its readback permanently unknown. */
+    unsigned char request[16] = {0,0,0,0,0,1,0xf4,0};
+    unsigned char header[6], body[4096];
+    uint64_t deadline;
+    if (uds_size > sizeof request - 8) return -1;
+    if (stream_failed) return -1;
+    deadline = bd_mono_ms() + timeout_ms;
+    request[3] = (unsigned char)(uds_size+2);
+    request[7] = (unsigned char)ecu;
+    memcpy(request+8,uds,uds_size);
+    *negative=0;
+    if (!transfer(fd,request,8+uds_size,1,deadline)) return -1;
+    while (running) {
+        uint32_t len;
+        unsigned ctrl;
+        if (!transfer(fd,header,6,0,deadline)) return -1;
+        len=((uint32_t)header[0]<<24)|((uint32_t)header[1]<<16)|((uint32_t)header[2]<<8)|header[3];
+        ctrl=((unsigned)header[4]<<8)|header[5];
+        if (len>sizeof body) { stream_failed=1; return -1; }
+        if (!transfer(fd,body,len,0,deadline)) return -1;
+        if (ctrl==0x12) {
+            unsigned char alive[8]={0,0,0,2,0,0x13,0,0xf4};
+            if (!transfer(fd,alive,8,1,deadline)) return -1;
+            continue;
+        }
+        if (ctrl!=1 || len<3 || body[0]!=ecu || body[1]!=0xf4) continue;
+        if (len==5 && body[2]==0x7f && body[3]==uds[0]) {
+            if (body[4]==0x78) continue;
+            *negative=body[4];
+            return -2;
+        }
+        if (len-2<prefix_size || memcmp(body+2,prefix,prefix_size)) continue;
+        if (len-2>reply_size) return -1;
+        memcpy(reply,body+2,len-2);
+        return (int)(len-2);
+    }
+    return -1;
+}
+#endif
+
+static unsigned number(const char *s, unsigned lo, unsigned hi) {
+    char *end; unsigned long n = strtoul(s, &end, 10);
+    if (!*s || *end || n < lo || n > hi) { fprintf(stderr, "Invalid number: %s\n", s); exit(2); }
+    return (unsigned)n;
+}
+
+#if defined(DIAG_ONLY)
+/* MCodes app worker (mcodes-qnx): one job per run. Method from the
+   MHD capture on this car and the BMW apps studied in
+   Reference\Diagnostic_apps\Analysis (BMW_diagnostic_apps_comparison_2026-11-12.md).
+   Scan and clear cover the engine (DME, 0x12) only - see clear_dme().
+   Output lines, read by the iDrive app (addresses hex, counts decimal):
+     M <addr> <faults> <info>          module answered
+     X <addr>                          module listed by the gateway but silent
+     F <addr> <dtc> <status> <km>      fault memory entry (km -1 = unknown)
+     I <addr> <dtc> <status>           info memory entry
+     C <faults> <info>                 DME fault / info memory erase confirmed (1) or not (0)
+     V <millivolts>                    battery voltage (OBD 01 42), -1 unknown
+     P <E|P|-> <OK|NRC xx|NONE xx>     exhaust flap type and result
+     E <message>                       problem, for the status line
+     T                                  scan/clear stopped early - not every module in list was reached
+     N MOST                             this job runs over the MOST tunnel (no OBD gateway)
+     DONE
+   Every request and reply is also written to /var/opt/hmi/data/ID5/MCodes-<job>.txt
+   so the installer's diagnostics pull can bring real replies back for checking. */
+static FILE *trace_file;
+static unsigned char frame_body[4096];
+/* Every one-shot job has an overall ceiling, including discovery, connecting
+   and waiting for the lease. Scan/clear get 55 s, battery/flap 12 s, and a
+   teardown release gets 20 s so an earlier forcing request can finish.
+   Without this, a module that keeps answering "busy, wait" (7F xx 78) can
+   stretch a single request past 40 s on its own (diag_request's own pending
+   retries below), and scan() has no limit on how many modules it then tries
+   - a clean no-fault scan of all 21 fallback modules already takes close to
+   50 s with no margin at all. Every wait in this file is clamped to this
+   deadline, so the whole job gives up instead of running past it. */
+static unsigned printed_codes;
+static int truncated_codes;
+/* Set when the OBD gateway can't be reached and the job falls back to the MOST tunnel (see main()).
+   Only the DME has been confirmed answering through the tunnel; every other module is tried, logged
+   in the trace file, and - if silent - skipped for the rest of the run (most_silent), so a pass that
+   only reaches the DME doesn't spend the tunnel's 2 s minimum wait on each silent module twice. */
+static struct diag_link most_link;
+static int use_most;
+static unsigned char most_silent[256];
+
+static void trace(const char *dir, unsigned ecu, const unsigned char *b, unsigned n) {
+    unsigned i;
+    if (!trace_file) return;
+    fprintf(trace_file, "%s %02X", dir, ecu);
+    for (i = 0; i < n; ++i) fprintf(trace_file, " %02X", b[i]);
+    fputs("\n", trace_file);
+    fflush(trace_file);
+}
+static void pause_ms(unsigned ms) {
+    struct timespec t;
+    t.tv_sec = ms / 1000; t.tv_nsec = (long)(ms % 1000) * 1000000L;
+    if (job_deadline) {
+        uint64_t now=bd_mono_ms();
+        if (now>=job_deadline) return;
+        if (ms>job_deadline-now) ms=(unsigned)(job_deadline-now);
+        t.tv_sec=ms/1000; t.tv_nsec=(long)(ms%1000)*1000000L;
+    }
+    nanosleep(&t, 0);
+}
+/* HSFZ: 4-byte length, control 0001, tester F4, target, UDS. */
+static int diag_send(int fd, unsigned ecu, const unsigned char *uds, unsigned n, uint64_t deadline) {
+    unsigned char frame[8 + 32];
+    if (n > 32) return 0;
+    frame[0] = 0; frame[1] = 0; frame[2] = 0; frame[3] = (unsigned char)(n + 2);
+    frame[4] = 0; frame[5] = 1; frame[6] = 0xf4; frame[7] = (unsigned char)ecu;
+    memcpy(frame + 8, uds, n);
+    trace(">", ecu, uds, n);
+    return transfer(fd, frame, 8 + n, 1, deadline);
+}
+/* Next diagnostic reply addressed to the tester (body[0] = source). Answers the
+   gateway's alive check; skips its echo of each request (control 0002).
+   Returns the body length, 0 on timeout, -1 if the connection is unusable. */
+static int diag_frame(int fd, uint64_t deadline) {
+    unsigned char header[6];
+    while (running) {
+        uint32_t len;
+        unsigned ctrl;
+        if (!transfer(fd, header, 6, 0, deadline)) return 0;
+        len = ((uint32_t)header[0] << 24) | ((uint32_t)header[1] << 16) | ((uint32_t)header[2] << 8) | header[3];
+        ctrl = ((unsigned)header[4] << 8) | header[5];
+        if (len > sizeof frame_body) { stream_failed=1; return -1; }
+        if (!transfer(fd, frame_body, len, 0, deadline)) return 0;
+        if (ctrl == 0x12) {
+            unsigned char alive[8] = {0, 0, 0, 2, 0, 0x13, 0, 0xf4};
+            if (!transfer(fd, alive, 8, 1, deadline)) return -1;
+            continue;
+        }
+        if (ctrl == 1 && len >= 3 && frame_body[1] == 0xf4) return (int)len;
+    }
+    return 0;
+}
+/* One request to one module. Returns the positive reply length (copied from its
+   service byte), -2 for a negative reply (*nrc), -1 for no answer. "Busy, wait"
+   (7F xx 78) extends the wait by 7 s, as BimmerLink does. */
+static int matching_reply(const unsigned char *q, unsigned qn, const unsigned char *r, unsigned rn) {
+    unsigned prefix=1;
+    if (!rn || r[0]!=(unsigned char)(q[0]+0x40)) return 0;
+    if (q[0]==0x22) prefix=3;
+    else if (q[0]==0x2f) prefix=4;
+    else if (q[0]==0x31) prefix=4;
+    else if (q[0]==0x19) prefix=qn>1 && q[1]==0x04 ? 5 : 2;
+    return qn>=prefix && rn>=prefix && (prefix==1 || !memcmp(q+1,r+1,prefix-1));
+}
+/* diag_request() over the MOST tunnel: same return values, same reply rules (the prefix below is
+   what matching_reply() checks), same trace lines. The tunnel waits at least 2 s and handles
+   "busy, wait" itself (5 s cap); replies over 512 bytes (about 127 codes from one module) are
+   dropped by the tunnel and show up here as no answer. */
+static int most_diag_request(unsigned ecu, const unsigned char *uds, unsigned n,
+                             unsigned char *reply, unsigned size, unsigned timeout_ms, unsigned *nrc) {
+    unsigned char prefix[5];
+    unsigned p=1, i;
+    uint64_t now=bd_mono_ms();
+    int r;
+    *nrc=0;
+    if (!running || ecu>0xff || most_silent[ecu]) return -1;
+    if (job_deadline) {
+        if (now>=job_deadline) return -1;
+        if (timeout_ms>job_deadline-now) timeout_ms=(unsigned)(job_deadline-now);
+    }
+    if (uds[0]==0x22) p=3;
+    else if (uds[0]==0x2f || uds[0]==0x31) p=4;
+    else if (uds[0]==0x19) p=n>1 && uds[1]==0x04 ? 5 : 2;
+    if (p>n) p=n;
+    prefix[0]=(unsigned char)(uds[0]+0x40);
+    for (i=1;i<p;++i) prefix[i]=uds[i];
+    trace(">", ecu, uds, n);
+    diag_link_tick(&most_link);   /* re-arms the 60 s SIGALRM bound: a DSI send has no timeout */
+    r=diag_link_request(&most_link,ecu,uds,n,prefix,p,reply,size,timeout_ms,nrc);
+    if (r>=0) { trace("<", ecu, reply, (unsigned)r); return r; }
+    if (r==-2) {
+        unsigned char negative[3]={0x7f,uds[0],(unsigned char)*nrc};
+        trace("<", ecu, negative, 3);
+        return -2;
+    }
+    if (trace_file) {
+        fprintf(trace_file,"# %02X: no answer over MOST (%s)\n",ecu,
+                r==-1 ? "link lost" : "timeout, tunnel refused, or reply over 512 bytes");
+        fflush(trace_file);
+    }
+    /* The DME is never written off: flap() retries it with the other flap type after a miss. */
+    if (r==-3 && ecu!=0x12) most_silent[ecu]=1;
+    return -1;
+}
+static int diag_request(int *fd, unsigned ecu, const unsigned char *uds, unsigned n,
+                        unsigned char *reply, unsigned size, unsigned timeout_ms, unsigned *nrc) {
+    uint64_t deadline = bd_mono_ms() + timeout_ms;
+    int len, pending = 0;
+    if (use_most) return most_diag_request(ecu, uds, n, reply, size, timeout_ms, nrc);
+    if (job_deadline && deadline > job_deadline) deadline = job_deadline;
+    *nrc = 0;
+    if (!usable_connection(fd)) return -1;
+    if (!diag_send(*fd, ecu, uds, n, deadline)) return -1;
+    while (running) {
+        len = diag_frame(*fd, deadline);
+        if (len <= 0) return -1;
+        if (frame_body[0] != ecu) continue;
+        trace("<", ecu, frame_body + 2, (unsigned)len - 2);
+        if (len >= 5 && frame_body[2] == 0x7f && frame_body[3] == uds[0]) {
+            if (frame_body[4] == 0x78 && pending++ < 6) {
+                deadline = bd_mono_ms() + 7000;
+                if (job_deadline && deadline > job_deadline) deadline = job_deadline;
+                continue;
+            }
+            *nrc = frame_body[4];
+            return -2;
+        }
+        if (frame_body[2] != (unsigned char)(uds[0] + 0x40)) continue;
+        if (!matching_reply(uds,n,frame_body+2,(unsigned)len-2)) continue;
+        if ((unsigned)len-2>size) return -3;
+        memcpy(reply, frame_body + 2, (size_t)len - 2);
+        return len - 2;
+    }
+    return -1;
+}
+/* Fault memory (19 02 0C: pending or confirmed, as every BMW app reads it) and
+   info memory (22 20 00) of one module. Returns faults + info entries, or -1 if
+   the module did not answer. print = 0 counts only. */
+static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int print) {
+    const unsigned char faults_req[]={0x19,0x02,0x0c}, info_req[]={0x22,0x20,0x00};
+    unsigned char reply[4094]; unsigned nrc; int n,i,faults=0,info=-1;
+    n=diag_request(fd,addr,faults_req,sizeof faults_req,reply,sizeof reply,timeout_ms,&nrc);
+    if (n<3 || reply[1]!=0x02 || (n-3)%4) {
+        if (print) printf("X %02X\n",addr);
+        return -1;
+    }
+    for (i=3;i+4<=n;i+=4) {
+        if (!(reply[i+3] & reply[2] & 0x0c)) continue;
+        ++faults;
+        if (print) {
+            if (printed_codes++<160)
+                printf("F %02X %02X%02X%02X %02X -1\n",addr,reply[i],reply[i+1],reply[i+2],reply[i+3]);
+            else truncated_codes=1;
+        }
+    }
+    // 22 20 00 is manufacturer-specific. Its record layout has not been
+    // validated against this car's raw replies; preserve it in the trace,
+    // rather than guessing four-byte records and reporting them as codes.
+    diag_request(fd,addr,info_req,sizeof info_req,reply,sizeof reply,timeout_ms,&nrc);
+    // -1 means info memory is unverified, independently of valid fault data.
+    if (print) printf("M %02X %d %d\n",addr,faults,info);
+    return faults+(info>0 ? info : 0);
+}
+
+/* Returns 1 if every module in list was actually read, 0 if the deadline or
+   a stop request cut the pass short - the caller must not treat a short
+   pass as a clean "every module checked" result. */
+static int scan(int *fd, unsigned char *list, int count, int from_gateway) {
+    int i, answered=0;
+    for (i=0;i<count && running;++i) {
+        if (job_deadline && bd_mono_ms()>=job_deadline) break;
+        if (read_module(fd,list[i],from_gateway ? 2500 : 1000,1)>=0) ++answered;
+        fflush(stdout);
+    }
+    printf("R %d %d %d\n",count,answered,from_gateway);
+    return running && i==count && answered==count && !truncated_codes;
+}
+
+/* Engine (DME, 0x12) only - the owner's choice (2026-11-18):
+   other modules' stored entries have no descriptions here and read as noise. So clearing erases the
+   DME's fault memory (14 FF FF FF) and info memory (31 01 0F 06) only - sent to the DME itself, never
+   to every module at once - and then reads it again. Returns 1 only if the re-read completed. */
+/* Clear, reworked (2026-11-20):
+   - 15 s per clear (was 4 s: a DME that took longer could be reported as failed after it had cleared);
+   - NRC 21 (busy) is retried once after 350 ms; a request with no answer is NEVER sent again, because it may
+     have been carried out;
+   - NRC 22 / 31 / 7E / 7F: the DME is put in its extended session (10 03), the clear sent there once, the codes
+     read back in that same session, then the default session (10 01) restored;
+   - a refusal is reported as an "E" line (shown in the page header) and the codes are still read back. */
+static int clear_dme(int *fd, unsigned char *list) {
+    enum { CLEAR_MS = 15000 };
+    const unsigned char erase[] = {0x14, 0xff, 0xff, 0xff}, erase_info[] = {0x31, 0x01, 0x0f, 0x06};
+    const unsigned char extended_req[] = {0x10, 0x03}, default_req[] = {0x10, 0x01};
+    unsigned char reply[16];
+    unsigned nrc = 0;
+    int n, ok, info = 0, extended = 0, result;
+    n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+    if (n == -2 && nrc == 0x21 && running) {
+        pause_ms(350);
+        n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+    }
+    if (n == -2 && (nrc == 0x22 || nrc == 0x31 || nrc == 0x7e || nrc == 0x7f) && running) {
+        const unsigned first = nrc;
+        unsigned session_nrc = 0;
+        if (diag_request(fd, 0x12, extended_req, sizeof extended_req, reply, sizeof reply, 2000, &session_nrc) >= 2) {
+            extended = 1;
+            n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+        } else {
+            nrc = first;
+        }
+    }
+    ok = n >= 0;
+    if (!ok) {
+        if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
+            printf("E Clear refused (NRC %02X). Park with the ignition on and the engine off.\n", nrc);
+        else if (n == -2 && nrc == 0x33)
+            puts("E Clear refused (NRC 33): the DME wants authorised diagnostics.");
+        else if (n == -2)
+            printf("E Clear refused by the DME (NRC %02X).\n", nrc);
+        else
+            puts("E Clear not confirmed (no answer). Codes read again below; check them before clearing again.");
+    } else if (running) {
+        info = diag_request(fd, 0x12, erase_info, sizeof erase_info, reply, sizeof reply, CLEAR_MS, &nrc) >= 0;
+    }
+    printf("C %d %d\n", ok, info);
+    pause_ms(500);
+    result = scan(fd, list, 1, 1);    /* read back, in the extended session when the clear needed it */
+    if (extended) (void)diag_request(fd, 0x12, default_req, sizeof default_req, reply, sizeof reply, 2000, &nrc);
+    return result && ok;
+}
+
+/* Battery voltage from the standard OBD reading; the BMW service and battery
+   readings are only logged for now, until their layout is checked on the car. */
+static void battery(int *fd) {
+    static const unsigned char service_modules[] = {0x12, 0x29, 0x60, 0x78};
+    static const unsigned char dme_reads[][3] = {{0x22, 0x40, 0x22}, {0x22, 0x40, 0x23}, {0x22, 0x58, 0x6a}, {0x22, 0x40, 0xaa}};
+    unsigned char volt[] = {0x01, 0x42}, prefix[] = {0x41, 0x42}, service[] = {0x22, 0x10, 0x01}, reply[512];
+    unsigned nrc;
+    int n, i;
+    n = use_most ? most_diag_request(0x12, volt, sizeof volt, reply, sizeof reply, 1500, &nrc)
+                 : exchange(*fd, 0x12, volt, sizeof volt, prefix, sizeof prefix, reply, sizeof reply, 1500, &nrc);
+    printf("V %d\n", n == 4 ? reply[2] * 256 + reply[3] : -1);
+    for (i = 0; i < (int)sizeof service_modules; ++i)
+        diag_request(fd, service_modules[i], service, sizeof service, reply, sizeof reply, 2500, &nrc);
+    for (i = 0; i < (int)(sizeof dme_reads / sizeof dme_reads[0]); ++i)
+        diag_request(fd, 0x12, dme_reads[i], 3, reply, sizeof reply, 2000, &nrc);
+}
+
+/* Exhaust flap through BMW's own output control on the DME (2F, as BimmerLink
+   does it), so it works without MHD. 2F 60 xx 00 hands control back to the DME
+   and also tells the flap type: FD = electric, C1 = vacuum.
+   mode 0 = car controls it, 1 = hold open, 2 = hold closed. Confirmed on this
+   car (electric flap): mode 1 (open) is the LOW value, mode 2 (closed) is the
+   HIGH value -- the reverse of the first guess. */
+static void flap(int *fd, unsigned mode) {
+    unsigned char request[8] = {0x2f, 0x60, 0xfd, 0x00}, reply[16];
+    unsigned nrc, value;
+    int n, size = 4;
+    if (mode && state_digit(mhd_exhaust_file)>1) { puts("E MHDLive is forcing the exhaust"); return; }
+    char type = 'E';
+    n = diag_request(fd, 0x12, request, 4, reply, sizeof reply, 2000, &nrc);
+    if (n < 3) {
+        request[2] = 0xc1;
+        type = 'P';
+        n = diag_request(fd, 0x12, request, 4, reply, sizeof reply, 2000, &nrc);
+    }
+    if (n < 3) { printf("P - NONE %02X\n", nrc); return; }
+    if (mode == 0) {
+        if (save_state(flap_state_file,0)) printf("P %c OK\n", type);
+        else puts("E Released; could not save flap ownership");
+        return;
+    }
+    if (!running) return;
+    if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
+    request[3] = 0x03;   /* short-term adjustment */
+    if (type == 'E') {
+        value = mode == 1 ? 0x03e8 : 0x2328;
+        request[4] = (unsigned char)(value >> 8);
+        request[5] = (unsigned char)value;
+        size = 6;
+    } else {
+        request[4] = 0xff;
+        request[5] = (unsigned char)(mode == 1 ? 0 : 1);
+        request[6] = 0xfe;
+        request[7] = 0xff;
+        size = 8;
+    }
+    n = diag_request(fd, 0x12, request, (unsigned)size, reply, sizeof reply, 2000, &nrc);
+    if (n >= 3) printf("P %c OK\n", type);
+    else if (n == -2) printf("P %c NRC %02X\n", type, nrc);
+    else printf("P %c NONE 00\n", type);
+}
+
+int main(int argc, char **argv) {
+    if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+    const char *host = 0, *job = 0;
+    char path[96], fresh[16];
+    unsigned port = 6801, flap_mode = 0;
+    unsigned char list[64];
+    int i, lock = -1, fd, count, from_gateway, tries, release_only=0;
+    for (i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--host") && i + 1 < argc && !host) host = argv[++i];
+        else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = number(argv[++i], 1, 65535);
+        else if (!job && (!strcmp(argv[i], "--scan") || !strcmp(argv[i], "--clear") || !strcmp(argv[i], "--battery"))) job = argv[i] + 2;
+        else if (!job && !strcmp(argv[i], "--release")) { job="flap"; release_only=1; }
+        else if (!job && !strcmp(argv[i], "--flap") && i + 1 < argc) { job = "flap"; flap_mode = number(argv[++i], 0, 2); }
+        else return 2;
+    }
+    if (!host || !job) return 2;
+    signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
+    job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 55000u : release_only ? 20000u : 12000u);
+    snprintf(path, sizeof path, "/var/opt/hmi/data/ID5/MCodes-%s.txt", job);
+    { char previous[112];
+      snprintf(previous,sizeof previous,"%s.previous",path);
+      rename(path,previous);
+    }
+    trace_file = fopen(path, "w");
+    if (trace_file) { fprintf(trace_file,"# saved gateway: %s\n",*host ? host : "missing/invalid"); fflush(trace_file); }
+    host = fresh_gateway(argv[0], host, fresh);
+    if (trace_file) { fprintf(trace_file,"# selected gateway: %s:%u\n",*host ? host : "unavailable",port); fflush(trace_file); }
+    connection_host=host; connection_port=port;
+    /* The gauge workers give the connection up when someone waits for it. */
+    for (tries=0; running && (release_only ? bd_mono_ms()<job_deadline : tries<10) && (lock=reserve_gateway())<0 && errno==EADDRINUSE; ++tries) pause_ms(300);
+    if (lock < 0) {
+        if (trace_file) { fputs("# diagnostic lease unavailable\n",trace_file); fclose(trace_file); }
+        puts("E Diagnostics busy. Try again.\nDONE"); return 0;
+    }
+    /* The gateway can take a few seconds to come up after the car wakes
+       with nothing in the OBD port (observed on the car; see the ENET
+       gateway link notes). The continuous gauge/map workers ride this out
+       for free by retrying every tick; a one-shot job like this has no
+       later tick to fall back on, so it gets a few short tries of its own
+       before giving up. Bounded by job_deadline like every other wait here,
+       so scan/clear still keep their own budget for the actual job. */
+    fd = connect_gw(host, port);
+    for (i = 0; fd < 0 && running && i < 4 && bd_mono_ms() < job_deadline; ++i) {
+        pause_ms(500);
+        fd = connect_gw(host, port);
+    }
+    if (fd < 0) {
+        /* No OBD/ENET gateway: try the head unit's own MOST tunnel instead. The same requests go
+           through it (diag_request() switches on use_most); this process already holds the lease,
+           so a one-shot link takes none of its own. any_ecu: every module is asked, so the trace
+           shows which ones answer over MOST - only the DME is known to. */
+        struct diag_link_cfg cfg;
+        if (trace_file) {
+            fprintf(trace_file,"# gateway connection failed (errno %d); trying the MOST tunnel\n",errno);
+            fflush(trace_file);
+        }
+        memset(&cfg,0,sizeof cfg);
+        cfg.transport=DIAG_MOST; cfg.kind=DIAG_ONESHOT; cfg.dsi_name="mcodes"; cfg.any_ecu=1;
+        diag_link_init(&most_link,&cfg);
+        if (!running || bd_mono_ms()>=job_deadline || !diag_link_up(&most_link)) {
+            if (trace_file) { fputs("# MOST tunnel unavailable too\n",trace_file); fclose(trace_file); }
+            diag_link_close(&most_link);
+            puts("E Car not reachable over OBD or MOST. Ignition on?\nDONE");
+            close(lock);
+            return 0;
+        }
+        use_most=1;
+        /* Every request to a silent module costs the tunnel's 2 s minimum, so a 21-module pass alone
+           can take ~45 s; scan/clear get 90 s from here instead of 55 s from the start. The app
+           itself has no timeout; it only stops the worker when its page closes. */
+        job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 90000u :
+                                   release_only || !strcmp(job,"battery") ? 20000u : 12000u);
+        diag_link_event(&most_link,"MCodes %s job over the MOST tunnel",release_only ? "release" : job);
+        /* "N MOST": the app notes "via MOST" on the Fault Codes page; older app builds ignore the line. */
+        puts("N MOST");
+        fflush(stdout);
+        if (trace_file) { fputs("# transport: MOST tunnel (DME confirmed; other modules unverified)\n",trace_file); fflush(trace_file); }
+    } else if (trace_file) { fprintf(trace_file,"# connected gateway: %s:%u\n",host,port); fflush(trace_file); }
+    if (!strcmp(job, "battery")) battery(&fd);
+    else if (!strcmp(job, "flap")) flap(&fd, flap_mode);
+    else {
+        /* Engine (DME) only: see clear_dme(). The list is fixed, so it counts as complete ("R 1 x 1"). */
+        list[0] = 0x12;
+        count = 1;
+        from_gateway = 1;
+        /* T marks a scan/clear that did not finish checking every module in
+           list - the deadline or a stop request cut it short. Without this,
+           the app could only see however many M/X lines happened to arrive
+           and had no way to tell "every module came back clean" apart from
+           "we gave up partway and simply never asked the rest". */
+        if (!(!strcmp(job, "clear") ? clear_dme(&fd, list)
+                                     : scan(&fd, list, count, from_gateway)))
+            puts("T");
+    }
+    if (!running && !strcmp(job,"flap") && flap_mode) {
+        /* diag_running too: stop() cleared it, and the MOST path refuses requests without it. */
+        running=1; diag_running=1; stream_failed=1; job_deadline=bd_mono_ms()+5000;
+        flap(&fd,0);
+    }
+    if (truncated_codes) puts("T");
+    puts("DONE");
+    if (trace_file) fclose(trace_file);
+    if (fd >= 0) close(fd);
+    if (use_most) diag_link_close(&most_link);
+    close(lock);
+    return 0;
+}
+#elif defined(ENGINE_CODES_ONLY)
+static void fault_codes(int fd, int clear) {
+    /* Fault, pending, confirmed, failed since clear, or warning requested.
+     * Bits 0x10 and 0x40 only report incomplete tests. */
+    enum { fault_status = 0xaf };
+    const unsigned char read_request[]={0x19,0x02,fault_status}, read_reply[]={0x59,0x02};
+    const unsigned char clear_request[]={0x14,0xff,0xff,0xff}, clear_reply[]={0x54};
+    unsigned char reply[4094];
+    unsigned negative;
+    unsigned supported_fault_status;
+    int n, i, count=0, shown=0;
+    if (fd<0) { puts("Diagnostic gateway unavailable"); return; }
+    if (clear) {
+        n=exchange(fd,0x12,clear_request,4,clear_reply,1,reply,sizeof reply,1800,&negative);
+        if (n!=1) {
+            if (n==-2) printf("Clear rejected (NRC %02X)\n",negative);
+            else puts("Clear result unknown: read codes again");
+            return;
+        }
+    }
+    n=exchange(fd,0x12,read_request,3,read_reply,2,reply,sizeof reply,1800,&negative);
+    if (n==-2) { printf("Read rejected (NRC %02X)\n",negative); return; }
+    if (n<3 || (n-3)%4!=0) { puts(clear ? "Clear acknowledged; recheck unavailable" : "No valid code response"); return; }
+    supported_fault_status=reply[2] & fault_status;
+    for (i=3;i<n;i+=4)
+        if (reply[i+3] & supported_fault_status) ++count;
+    printf("Engine: %d %s%s\n",count,
+           count==1 ? "code" : "codes",clear ? " after clear" : "");
+    for (i=3;i<n && shown<128;i+=4) {
+        if (!(reply[i+3] & supported_fault_status)) continue;
+        printf("%02X%02X%02X  status %02X\n",reply[i],reply[i+1],reply[i+2],reply[i+3]);
+        ++shown;
+    }
+    if (count>128) puts("More codes returned; first 128 shown");
+}
+
+int main(int argc, char **argv) {
+    if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+    const char *host=0;
+    unsigned port=6801;
+    int mode=0, lock, gw, i;
+    for (i=1;i<argc;++i) {
+        if (!strcmp(argv[i],"--host") && i+1<argc && !host) host=argv[++i];
+        else if (!strcmp(argv[i],"--port") && i+1<argc) port=number(argv[++i],1,65535);
+        else if (!strcmp(argv[i],"--codes") && !mode) mode=1;
+        else if (!strcmp(argv[i],"--clear") && !mode) mode=2;
+        else break;
+    }
+    if (i!=argc || !host || !mode) {
+        fprintf(stderr,"Usage: %s --host IPv4 [--port 6801] (--codes | --clear)\n",argv[0]);
+        return 2;
+    }
+    signal(SIGINT,stop); signal(SIGTERM,stop); signal(SIGPIPE,SIG_IGN);
+    lock=reserve_gateway();
+    if (lock<0) {
+        puts(errno==EADDRINUSE ? "Diagnostics busy. Wait a moment and try again."
+                               : "Could not reserve the diagnostics connection");
+        return 0;
+    }
+    gw=connect_gw(host,port);
+    fault_codes(gw,mode==2);
+    if (gw>=0) close(gw);
+    close(lock);
+    return 0;
+}
+#elif defined(MHDLIVE_ONLY)
+/* MHD+ live state, as captured from the MHD app on this car (NBTevo DME 8.6.1,
+   MHD marker "MHD2"; MHD_Captures). Reads use UDS 0x23 ReadMemoryByAddress
+   (read-only): 0x4004ED48 = active map slot (0..3), 0x4004EDB6 = exhaust mode
+   (0 OEM, 1 force open, 2 force closed), 0x4004ED92 = Max Cooling (0 off, 1 on).
+   These addresses belong to MHD's code on this flash and could move after an
+   MHD update, so out-of-range values are reported as unknown, never guessed.
+   Commands use 0x2F and are echoed by the DME: 2F 01 <map-1> switches map,
+   2F 02 <mode> sets the exhaust, 2F 03 <0|1> sets Max Cooling. */
+/* HSFZ, falling back to MOST (see diag_link.h): used by --status and now
+   also by the --map/--exhaust/--cooling writes below. Other MHD apps
+   take exactly the same approach - map/flap/cooling all go
+   through diag_link_up()/diag_link_request(), no read/write split. 2F writes are untested over MOST, which
+   is a real caveat (the car's own field test found the exhaust flap still
+   fails over MOST while map/cooling work), not a reason to keep this
+   worker off the tunnel entirely. */
+static int read_mhd_byte_link(struct diag_link *link, unsigned address, unsigned limit) {
+    unsigned char request[]={0x23,0x24,(unsigned char)(address>>24),(unsigned char)(address>>16),
+                             (unsigned char)(address>>8),(unsigned char)address,0x00,0x01};
+    unsigned char prefix[]={0x63}, reply[8];
+    unsigned negative;
+    int attempt, n;
+    for (attempt=0;attempt<2;++attempt) {
+        if (!diag_link_up(link)) return -1;
+        n=diag_link_request(link,0x12,request,sizeof request,prefix,sizeof prefix,reply,
+                            diag_link_on_most(link) ? 16 : sizeof reply,800,&negative);
+        if (n==2 && reply[1]<=limit) return reply[1];
+        if (n==-1) diag_link_drop(link);
+        if (attempt==0) {
+            struct timespec pause={0,200000000L};
+            nanosleep(&pause,0);
+        }
+    }
+    return -1;
+}
+
+static void print_state_link(struct diag_link *link) {
+    int map=read_mhd_byte_link(link,0x4004ED48u,3), exhaust=read_mhd_byte_link(link,0x4004EDB6u,2), cooling;
+    if (exhaust>=0) save_state(mhd_exhaust_file,(unsigned)exhaust+1);
+    cooling=read_mhd_byte_link(link,0x4004ED92u,1);
+    printf("STATE %d %d %d\n",map<0 ? 0 : map+1,exhaust<0 ? 0 : exhaust+1,cooling<0 ? 0 : cooling+1);
+}
+
+/* Engine speed from OBD mode 01 PID 0C, or -1 if it cannot be read. */
+static int engine_rpm_link(struct diag_link *link) {
+    unsigned char req[]={0x01,0x0c}, prefix[]={0x41,0x0c}, reply[8];
+    unsigned negative;
+    int n=diag_link_request(link,0x12,req,sizeof req,prefix,sizeof prefix,reply,sizeof reply,500,&negative);
+    if (n!=4) return -1;
+    return ((int)reply[2]*256+reply[3])/4;
+}
+
+int main(int argc, char **argv) {
+    if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+    static const char *const exhaust_names[]={"OEM","Force Open","Force Closed"};
+    const char *host=0;
+    char fresh[16];
+    unsigned port=6801, slot=0, mode=0, cool=0, negative;
+    int n, i, status=0, have_mode=0, have_cool=0, rpm;
+    unsigned char request[3], prefix[3], reply[16];
+    struct diag_link link;
+    struct diag_link_cfg cfg;
+    for (i=1;i<argc;++i) {
+        if (!strcmp(argv[i],"--host") && i+1<argc && !host) host=argv[++i];
+        else if (!strcmp(argv[i],"--port") && i+1<argc) port=number(argv[++i],1,65535);
+        else if (!strcmp(argv[i],"--map") && i+1<argc && !slot) slot=number(argv[++i],1,4);
+        else if (!strcmp(argv[i],"--exhaust") && i+1<argc && !have_mode) { mode=number(argv[++i],0,2); have_mode=1; }
+        else if (!strcmp(argv[i],"--cooling") && i+1<argc && !have_cool) { cool=number(argv[++i],0,1); have_cool=1; }
+        else if (!strcmp(argv[i],"--status")) status=1;
+        else return 2;
+    }
+    if (!host || (!!slot+have_mode+have_cool+status)!=1) return 2;
+    signal(SIGINT,stop); signal(SIGTERM,stop); signal(SIGPIPE,SIG_IGN);
+    job_deadline=bd_mono_ms()+15000;
+    host=fresh_gateway(argv[0],host,fresh);
+    /* HSFZ first, MOST once it's unreachable - diag_link_up() tries both
+       within this one call, for a one-shot worker (see diag_link.c). Same
+       transport for --status and the writes below: other MHD apps
+       does not split them either (see the comment above read_mhd_byte_link).
+       This also covers the one-shot startup race (the gateway taking a few
+       seconds to come up after the car wakes with nothing in the OBD port)
+       for free, since a failed HSFZ attempt here falls straight to MOST
+       instead of needing its own retry loop. */
+    memset(&cfg,0,sizeof cfg);
+    cfg.host=host; cfg.port=port; cfg.transport=DIAG_AUTO; cfg.kind=DIAG_ONESHOT;
+    cfg.dsi_name="mhdlive";
+    diag_link_init(&link,&cfg);
+    if (!diag_link_reserve_oneshot(&link)) {
+        puts("STATE 0 0 0\nDiagnostics busy. Wait a moment and try again.");
+        return 0;
+    }
+    if (!diag_link_up(&link)) {
+        puts("STATE 0 0 0\nDiagnostic gateway unavailable");
+        diag_link_close(&link);
+        return 0;
+    }
+    if (status) {
+        print_state_link(&link);
+        puts("");
+    } else if (have_mode && mode && state_digit(flap_state_file)) {
+        puts("STATE 0 0 0\nMCodes is holding the flap");
+    } else if (have_cool && cool==1 && ((rpm=engine_rpm_link(&link))<500)) {
+        /* MHD only allows Max Cooling on with the engine running (over 500 rpm). */
+        print_state_link(&link);
+        if (rpm<0) puts("Max Cooling not turned on: engine speed could not be read.");
+        else puts("Max Cooling not turned on: start the engine first.");
+    } else {
+        unsigned old_exhaust=state_digit(mhd_exhaust_file);
+        if (have_mode && mode && !save_state(mhd_exhaust_file,mode+1)) {
+            puts("STATE 0 0 0\nExhaust unchanged: could not save ownership.");
+            diag_link_close(&link); return 0;
+        }
+        request[0]=0x2f; prefix[0]=0x6f;
+        request[1]=prefix[1]=(unsigned char)(slot ? 0x01 : have_mode ? 0x02 : 0x03);
+        request[2]=prefix[2]=(unsigned char)(slot ? slot-1 : have_mode ? mode : cool);
+        n=diag_link_request(&link,0x12,request,sizeof request,prefix,sizeof prefix,reply,sizeof reply,1600,&negative);
+        if (n>=3) { /* let MHD apply it before reading back */
+            struct timespec pause={0,300000000L};
+            nanosleep(&pause,0);
+        }
+        if (have_mode && n>=3) save_state(mhd_exhaust_file,mode+1);
+        else if (have_mode && n==-2 && old_exhaust<=3) save_state(mhd_exhaust_file,old_exhaust);
+        print_state_link(&link);
+        if (slot) {
+            if (n>=3) printf("Confirmed: Map %u\n",slot);
+            else if (n==-2) printf("Map %u refused by DME (NRC %02X)\n",slot,negative);
+            else puts("Map result unknown. Check Current Map in MHD.");
+        } else if (have_mode) {
+            if (n>=3) printf("Confirmed: Exhaust %s\n",exhaust_names[mode]);
+            else if (n==-2) printf("Exhaust %s refused by DME (NRC %02X)\n",exhaust_names[mode],negative);
+            else puts("Exhaust result unknown.");
+        } else {
+            if (n>=3) printf("Confirmed: Max Cooling %s\n",cool ? "On" : "Off");
+            else if (n==-2) printf("Max Cooling %s refused by DME (NRC %02X)\n",cool ? "On" : "Off",negative);
+            else puts("Max Cooling result unknown.");
+        }
+    }
+    diag_link_close(&link);
+    return 0;
+}
+#elif defined(MSHIFT_ONLY)
+#include "drive_frame.h"
+
+static int read_live_pid(struct diag_link *link, unsigned char pid, int width, int *value) {
+    unsigned char req[]={0x01,pid}, prefix[]={0x41,pid}, reply[4];
+    unsigned negative;
+    int n=diag_link_request(link,0x12,req,sizeof req,prefix,sizeof prefix,reply,sizeof reply,250,&negative);
+    *value=-1;
+    if (n==width+2) *value=width==1 ? reply[2] : ((unsigned)reply[2]*256+reply[3])/4;
+    return n!=-1;   /* -2 (negative reply) and -3 (MOST, link kept) both just mean "no value this time" */
+}
+
+int main(int argc, char **argv) {
+    if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+    const char *host=0;
+    char fresh[16];
+    unsigned port=6801, udp_port=DRIVE_PORT, screen_port=0, cycles=0, count=0;
+    pid_t parent=getppid();
+    struct sockaddr_in dest, screen_dest;
+    int sock, i, most_lost=0, speed_only=0, last_kph=-1;
+    uint64_t discover_at=0, speed_due=0;
+    /* Pacing: engine speed every cycle (35 ms) and road speed only every 65 ms,
+       the last value reused in between, so the shift light gets fresher RPM for the same number of speed
+       reads. --speed-only (MLaunch): road speed alone every 40 ms, rpm sent as -1. */
+    unsigned cycle_ms=35, speed_ms=65;
+    struct diag_link link;
+    struct diag_link_cfg cfg;
+    for (i=1;i<argc;++i) {
+        if (!strcmp(argv[i],"--host") && i+1<argc && !host) host=argv[++i];
+        else if (!strcmp(argv[i],"--port") && i+1<argc) port=number(argv[++i],1,65535);
+        else if (!strcmp(argv[i],"--udp-port") && i+1<argc) udp_port=number(argv[++i],1,65535);
+        else if (!strcmp(argv[i],"--cycles") && i+1<argc) cycles=number(argv[++i],1,1000);
+        else if (!strcmp(argv[i],"--speed-only")) speed_only=1;
+        /* MShift full-screen (2026-11-26): every frame also goes to the full-screen program (src/screen_control.h). */
+        else if (!strcmp(argv[i],"--screen-port") && i+1<argc) screen_port=number(argv[++i],1,65535);
+        else return 2;
+    }
+    if (speed_only) { cycle_ms=40; speed_ms=0; }
+    if (!host || parent<=1) return 2;
+    signal(SIGINT,stop); signal(SIGTERM,stop); signal(SIGPIPE,SIG_IGN);
+    /* Once, at start-up, not inside the loop below: it reconnects every
+       DIAGNOSTIC_RETRY_MS/_YIELD_MS (a few hundred ms), far too often for a
+       1.8 s broadcast each time. */
+    host=fresh_gateway(argv[0],host,fresh);
+    discover_at=bd_mono_ms()+5000;
+    /* session=1: this worker always takes the loopback lease (it always
+       shared the gateway with other workers, unlike MBoost's optional
+       --session), same as before - diag_link_up() now does that
+       reserve/release internally. transport is always auto: HSFZ first,
+       MOST once it's unreachable (see MOST.md). */
+    memset(&cfg,0,sizeof cfg);
+    cfg.host=host; cfg.port=port; cfg.transport=DIAG_AUTO; cfg.kind=DIAG_LOOP;
+    cfg.dsi_name="mshift"; cfg.session=1;
+    diag_link_init(&link,&cfg);
+    sock=socket(AF_INET,SOCK_DGRAM,0);
+    if (sock<0) return 1;
+    memset(&dest,0,sizeof dest);
+    dest.sin_family=AF_INET;
+    dest.sin_port=htons((uint16_t)udp_port);
+    inet_pton(AF_INET,"127.0.0.1",&dest.sin_addr);
+    screen_dest=dest;
+    screen_dest.sin_port=htons((uint16_t)screen_port);
+    while (running && getppid()==parent && (!cycles || count<cycles)) {
+        struct drive_frame f;
+        int rpm=-1,kph=-1;
+        uint64_t start=bd_mono_ms(), elapsed;
+        if (link.fd<0 && !diag_link_on_most(&link) && start>=discover_at) {
+            host=fresh_gateway(argv[0],host,fresh);
+            discover_at=bd_mono_ms()+5000;
+        }
+        diag_link_tick(&link);
+        if (!diag_link_up(&link)) {
+            /* HSFZ dropped after having worked (cable pulled mid-drive): exit so
+               the plugin starts a fresh worker, which can fall back to MOST. */
+            if (diag_link_lost(&link)) { most_lost=1; break; }
+        } else {
+            int ok=1;
+            if (!speed_only) ok=read_live_pid(&link,0x0c,2,&rpm);
+            if (ok && start>=speed_due) {
+                ok=read_live_pid(&link,0x0d,1,&kph);
+                if (ok) { last_kph=kph; speed_due=start+speed_ms; }
+            } else {
+                kph=last_kph;
+            }
+            if (!ok) {
+                diag_link_drop(&link);
+                if (diag_link_lost(&link)) { most_lost=1; break; }
+            } else {
+                f.sampled_ms=bd_mono_ms();
+                f.rpm=rpm;
+                f.kph=kph;
+                if (sendto(sock,&f,sizeof f,0,(struct sockaddr *)&dest,sizeof dest)!=(ssize_t)sizeof f) break;
+                if (screen_port) sendto(sock,&f,sizeof f,0,(struct sockaddr *)&screen_dest,sizeof screen_dest);   /* best effort */
+                if (diag_link_should_yield(&link,f.sampled_ms)) diag_link_drop(&link);
+            }
+        }
+        ++count;
+        elapsed=bd_mono_ms()-start;
+        if (running) poll(0,0,elapsed<cycle_ms ? (int)(cycle_ms-elapsed) : 5);
+    }
+    diag_link_close(&link);
+    close(sock);
+    return most_lost ? 1 : 0;
+}
+#else
+static int trace_reads = 0;
+static void pause_ms(int ms) { while (running && poll(0, 0, ms) < 0 && errno == EINTR) {} }
+
+static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *value) {
+    unsigned char request[]={0x22,(unsigned char)(did>>8),(unsigned char)did};
+    unsigned char prefix[]={0x62,request[1],request[2]};
+    unsigned char reply[4094];
+    unsigned negative, i;
+    /* MOST replies are capped well under HSFZ's 4094: see most/most_proto.h. */
+    int n=diag_link_request(link,ecu,request,3,prefix,3,reply,
+                            diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
+    int decoded;
+    if (n==-2) {
+        fprintf(stderr,"ECU %02X DID %04X NRC %02X\n",ecu,did,negative);
+        return 0;
+    }
+    if (n==-3) return -3;   /* this read failed but the link is kept (MOST only) */
+    if (n<0) return -1;
+    decoded=bd_decode_did(did,reply+3,(size_t)n-3,value);
+    if (trace_reads) {
+        fprintf(stderr,"RAW mono_ms=%llu ecu=%02X did=%04X payload=",
+                (unsigned long long)bd_mono_ms(),ecu,did);
+        for (i=3;i<(unsigned)n;++i) fprintf(stderr,"%02X",reply[i]);
+        if (decoded) fprintf(stderr," decoded=%.6f\n",*value);
+        else fprintf(stderr," unavailable%s\n",did==0x4a49 && n==5 &&
+                     reply[3]==255 && reply[4]==255 ?
+                     " reason=ambiguous-FFFF" : " reason=invalid-or-out-of-range");
+    }
+    return decoded;
+}
+
+/* The extra MBoost signals (2026-11-23): standard OBD mode 01 PIDs from the DME,
+   read only when a gauge or an alert uses them (--signals), each at most every 2 s. Gasoline only: the
+   diesel substitutes (01 0F for intake air, 01 0B for boost) are left out on this petrol car. Coolant and rail
+   pressure are OBD fallbacks, read only while their BMW DID gives nothing. */
+static const struct { unsigned char pid; unsigned slot; } obd_pids[] = {
+    {0x33, BD_BARO}, {0x5c, BD_OIL_TEMP}, {0x42, BD_BATTERY},
+    {0x0c, BD_RPM}, {0x0d, BD_SPEED}, {0x04, BD_LOAD},
+    {0x0b, BD_MAP}, {0x10, BD_MAF}, {0x11, BD_THROTTLE},
+    {0x46, BD_AMBIENT}, {0x5e, BD_FUEL_RATE},
+    {0x2f, BD_FUEL_LEVEL}, {0x49, BD_ACCELERATOR},
+    {0x05, BD_COOLANT}, {0x23, BD_RAIL},
+    {0x0e, BD_SPARK_ADVANCE}, {0x43, BD_ABS_LOAD},
+    {0x06, BD_STFT_B1}, {0x07, BD_LTFT_B1},
+    {0x08, BD_STFT_B2}, {0x09, BD_LTFT_B2},
+    {0x44, BD_LAMBDA_TARGET}, {0x3c, BD_CAT_TEMP},
+    {0x4c, BD_THROTTLE_TARGET}
+};
+enum { OBD_PIDS = sizeof obd_pids / sizeof obd_pids[0], OBD_PERIOD_MS = 2000 };
+
+/* Same contract as read_did: 1 decoded, 0 unavailable or refused, -1 link lost, -3 kept (MOST). */
+static int read_pid(struct diag_link *link, unsigned char pid, double *value) {
+    unsigned char request[]={0x01,pid}, prefix[]={0x41,pid}, reply[16];
+    unsigned negative;
+    int n=diag_link_request(link,0x12,request,2,prefix,2,reply,sizeof reply,500,&negative);
+    if (n==-2) return 0;
+    if (n==-3) return -3;
+    if (n<0) return -1;
+    return n>=2 && bd_decode_obd(pid,reply+2,(size_t)n-2,value);
+}
+
+/* PID 40 advertises 41..60; some DMEs stay silent on an unsupported fuel-rate PID (5E), which also holds up the
+   other HSFZ reads. Asked once per worker. */
+static int read_fuel_rate(struct diag_link *link, int *check_support, int *supported, double *value) {
+    if (*check_support) {
+        const unsigned char query[]={0x01,0x40}, prefix[]={0x41,0x40};
+        unsigned char reply[16];
+        unsigned negative;
+        int n=diag_link_request(link,0x12,query,sizeof query,prefix,sizeof prefix,reply,sizeof reply,500,&negative);
+        if (n==-1) return -1;
+        if (n==-3) return -3;
+        *check_support=0;
+        if (n==6) *supported=(reply[5] & 0x04)!=0;
+    }
+    return *supported ? read_pid(link,0x5e,value) : 0;
+}
+
+#ifdef __QNX__
+int boost_alert_tone(void);   /* boost_tone.c: the soft alert chime, in its own short-lived process */
+#endif
+
+static int send_frame(int sock, struct sockaddr_in *dest, bd_frame *f, uint64_t *observed) {
+    char packet[BD_MAX_PACKET];
+    uint64_t now = bd_mono_ms();
+    unsigned i;
+    int len;
+    f->sent_ms=now;
+    for (i = 0; i < BD_COUNT; ++i) {
+        uint64_t age = now - observed[i];
+        f->age_ms[i] = age > 999999 ? 999999 : (unsigned)age;
+    }
+    len = bd_encode(f, packet, sizeof packet);
+    return len > 0 && sendto(sock, packet, (size_t)len, 0,
+        (struct sockaddr *)dest, sizeof *dest) == len;
+}
+int main(int argc, char **argv) {
+    if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+#ifdef __QNX__
+    if (argc==2 && !strcmp(argv[1],"--alert-tone")) return boost_alert_tone();
+#endif
+    const char *host = 0;
+    char fresh[16];
+    unsigned port = 6801, udp_port = BD_UDP_PORT, cycles = 0, count = 0, i;
+    /* Signals to read (bit = BD_ index): what the gauges and alerts show. Default: the original nine. */
+    unsigned selected = (1u << 9) - 1;
+    unsigned did_values = 0;   /* channels whose current value came from a BMW DID (not the OBD fallback) */
+    uint64_t obd_due[OBD_PIDS] = {0}, obd_failed_until[OBD_PIDS] = {0};
+    int check_fuel_support = 1, fuel_supported = 1;
+    int demo = 0, sock, no_trans = 0, session = 0, most_lost = 0;
+    struct diag_link link;
+    struct diag_link_cfg cfg;
+    pid_t parent = getppid();
+    struct sockaddr_in dest;
+    bd_frame f;
+    uint64_t observed[BD_COUNT] = {0};
+    double ambient = 0;
+    uint64_t ambient_time = 0;
+    int have_ambient = 0;
+    const unsigned tick_ms = 150;
+    const unsigned minimum_idle_ms = 10;
+    /* Each slow signal has its own deadline. Stagger temperature reads
+     * after the first scan so they do not delay the fast gauges together. */
+    const unsigned dids[] = {0x4201,0x4205,0x5889,0x4a49,0x580f,0xda12,0x56d7,0x586f,0x4300};
+    const unsigned periods[] = {1000,0,0,0,2000,2000,0,0,2000};
+    const unsigned first_delay[] = {900,0,0,0,500,1150,0,0,1700};
+    /* dids/periods/first_delay are indexed together throughout this loop;
+       if a future edit grows one without the other two, this fails to build
+       instead of reading past the end of whichever array stayed short
+       (the same guard dial_scales.h/shift_assets.h's own consumers use). */
+    typedef char dids_arrays_same_length[
+        (sizeof periods==sizeof dids && sizeof first_delay==sizeof dids) ? 1 : -1];
+    (void)sizeof(dids_arrays_same_length);
+    uint64_t due[sizeof dids/sizeof dids[0]] = {0};
+    uint64_t failed_until[sizeof dids/sizeof dids[0]] = {0};
+    uint64_t discover_at=0;
+    uint64_t next_ethanol=0;
+    int scanned=0;
+    for (i = 1; i < (unsigned)argc; ++i) {
+        if (!strcmp(argv[i], "--demo")) demo = 1;
+        else if (!strcmp(argv[i], "--session")) session = 1;
+        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = number(argv[++i],1,(1u<<BD_COUNT)-1);
+        else if (!strcmp(argv[i], "--trace")) trace_reads = 1;
+        else if (!strcmp(argv[i], "--no-trans")) no_trans = 1;
+        else if (!strcmp(argv[i], "--host") && i+1 < (unsigned)argc) host = argv[++i];
+        else if (!strcmp(argv[i], "--port") && i+1 < (unsigned)argc) port = number(argv[++i],1,65535);
+        else if (!strcmp(argv[i], "--udp-port") && i+1 < (unsigned)argc) udp_port = number(argv[++i],1,65535);
+        else if (!strcmp(argv[i], "--cycles") && i+1 < (unsigned)argc) cycles = number(argv[++i],1,1000000);
+        else { fprintf(stderr, "Usage: %s (--host IPv4 | --demo) [--port 6801] [--udp-port 42860] [--cycles N] [--no-trans] [--trace] [--session]\n", argv[0]); return 2; }
+    }
+    if ((!host && !demo) || (host && demo)) { fprintf(stderr, "Choose --host or --demo, never both.\n"); return 2; }
+    signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
+    if (session && (parent <= 1 || demo)) return 2;
+    /* Once, at start-up, not inside the loop below: it reconnects every
+       DIAGNOSTIC_RETRY_MS/_YIELD_MS (a few hundred ms), far too often for a
+       1.8 s broadcast each time. */
+    if (!demo) host = fresh_gateway(argv[0], host, fresh);
+    discover_at=bd_mono_ms()+5000;
+    /* host now points at gateway_selection.h's own static buffer (see
+       fresh_gateway()), so later reassignments of host in the loop below
+       update cfg.host's target in place - no need to re-copy it into cfg
+       on every rediscovery. transport is always auto: HSFZ first, MOST
+       once it's unreachable (diag_link_up()'s own fallback; see MOST.md). */
+    memset(&cfg,0,sizeof cfg);
+    cfg.host=demo?0:host; cfg.port=port; cfg.transport=DIAG_AUTO; cfg.kind=DIAG_LOOP;
+    cfg.dsi_name="mboost"; cfg.session=session;
+    /* The gearbox (EGS 0x18, DA12) answered through the MOST tunnel on the owner's F22 (2026-11-18), so the
+       transmission gauge also works without OBD. any_ecu lets MOST requests reach it; MBoost only ever asks
+       the DME and the EGS. */
+    cfg.any_ecu=1;
+    diag_link_init(&link,&cfg);
+    sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock < 0) { perror("UDP socket"); return 1; }
+    memset(&dest,0,sizeof dest); dest.sin_family=AF_INET; dest.sin_port=htons((uint16_t)udp_port);
+    inet_pton(AF_INET,"127.0.0.1",&dest.sin_addr); /* local process IPC only */
+    memset(&f,0,sizeof f); f.demo=(unsigned)demo;
+    fprintf(stderr, "%s: 2016 340i candidate profile; validate against ISTA/logger.\n",
+        demo ? "DEMO / NO VEHICLE CONNECTION" : host ? "READ ONLY / HSFZ" : "READ ONLY / MOST");
+    while (running && (!cycles || count < cycles) && (!session || getppid() == parent)) {
+        uint64_t start = bd_mono_ms();
+        f.seq++;
+        if (demo) {
+            double t = count * (tick_ms / 1000.0);
+            f.value[0]=12+8*sin(t); f.value[1]=13.2+.6*sin(t);
+            f.value[2]=8+3*sin(t); f.value[3]=44+2*sin(t); f.value[4]=88;
+            f.value[BD_RAIL]=95+22*sin(t); f.value[BD_OIL]=2.5+.5*sin(t);
+            f.value[BD_COOLANT]=86+3*sin(t);
+            f.value[BD_ETHANOL]=38;
+            f.value[BD_OIL_TEMP]=98+4*sin(t); f.value[BD_BATTERY]=14.2;
+            f.value[BD_RPM]=2800+600*sin(t); f.value[BD_SPEED]=80; f.value[BD_LOAD]=53;
+            f.value[BD_MAP]=185; f.value[BD_MAF]=62; f.value[BD_THROTTLE]=45;
+            f.value[BD_BARO]=101; f.value[BD_AMBIENT]=23; f.value[BD_FUEL_RATE]=14;
+            f.value[BD_FUEL_LEVEL]=69; f.value[BD_ACCELERATOR]=48;
+            f.value[BD_SPARK_ADVANCE]=12; f.value[BD_ABS_LOAD]=94;
+            f.value[BD_STFT_B1]=2.3; f.value[BD_LTFT_B1]=-1.5;
+            f.value[BD_STFT_B2]=1.6; f.value[BD_LTFT_B2]=-0.8;
+            f.value[BD_LAMBDA_TARGET]=.95; f.value[BD_CAT_TEMP]=580;
+            f.value[BD_THROTTLE_TARGET]=46;
+            f.valid=(1u<<BD_COUNT)-1;
+            for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
+        } else {
+            /* Captured before this tick's own connect/retry attempt, same as
+               before: a tick that only just (re)connected still reads
+               everything once, ignoring the periods[]/first_delay[] stagger
+               below, which only applies once the link has stayed up. */
+            int was_up = link.fd>=0 || diag_link_on_most(&link);
+            int full_scan = session ? !scanned : !was_up;
+            int up;
+            if (link.fd<0 && !diag_link_on_most(&link) && start>=discover_at) {
+                host=fresh_gateway(argv[0],host,fresh);
+                discover_at=bd_mono_ms()+5000;
+            }
+            diag_link_tick(&link);
+            up = diag_link_up(&link);
+            /* HSFZ dropped after having worked (cable pulled mid-drive): the DID loop
+               below never runs while the link is down, so check here and exit; the
+               plugin restarts the worker and the fresh process can choose MOST. */
+            if (!up && diag_link_lost(&link)) { most_lost=1; running=0; diag_running=0; }
+            int stopped = 0;   /* the DID scan ended early on a lost link: no OBD reads this cycle */
+            for (i=0; up && i < sizeof dids / sizeof dids[0] && running; ++i) {
+                double v = 0;
+                int rc;
+                int on_most = diag_link_on_most(&link);
+                if (!(selected & (1u << (i ? i-1 : BD_BOOST)))) continue;   /* ambient only serves boost */
+                if (no_trans && dids[i] == 0xda12) continue;
+                if ((session || on_most) && start < failed_until[i]) continue;
+                if (!full_scan && periods[i] && start < due[i]) continue;
+                if (full_scan) due[i]=start+first_delay[i];
+                else if (periods[i]) {
+                    due[i]+=periods[i];
+                    if (due[i]<=start) due[i]=start+periods[i];
+                }
+                if (i != 0) f.valid &= ~(1u << (i-1));
+                rc = read_did(&link, dids[i] == 0xda12 ? 0x18 : 0x12, dids[i], &v);
+                /* A gearbox that does not answer through the tunnel (another car, another gateway): each
+                   miss costs the ~2 s MOST wait, so pause just this read for 30 s and go on with the DME
+                   reads after it instead of ending the tick. */
+                if (rc == -3 && on_most && dids[i] == 0xda12) {
+                    failed_until[i]=bd_mono_ms()+30000;
+                    f.valid &= ~(1u << BD_TRANS);
+                    continue;
+                }
+                /* (2026-11-21): a tunnel read that failed but kept the link skips just this
+                   DID for 2 s and the cycle goes on with the next one. Before, the break ended the whole round
+                   without a pause, so one DID that kept failing on MOST cost the ~2 s wait every cycle. */
+                if (rc == -3) { failed_until[i]=bd_mono_ms()+2000; continue; }
+                if (rc < 0) {
+                    diag_link_drop(&link);
+                    if (diag_link_lost(&link)) { most_lost=1; running=0; diag_running=0; }
+                    else if (session) failed_until[i]=bd_mono_ms()+2000;
+                    else {
+                        f.valid=0;
+                        have_ambient=0;
+                    }
+                    stopped = 1;
+                    break;
+                }
+                if (i == 0) {
+                    have_ambient=rc != 0;
+                    if (have_ambient) { ambient=v; ambient_time=bd_mono_ms(); }
+                    continue;
+                }
+                if (!rc) {   /* refused or unavailable: on MOST or in a session, ask again in 2 s, not every cycle */
+                    if (session || on_most) failed_until[i]=bd_mono_ms()+2000;
+                    continue;
+                }
+                if (i == 1) {
+                    if (!have_ambient || bd_mono_ms()-ambient_time > 1800) continue;
+                    v = (v-ambient) * .145037738; /* kPa absolute - measured ambient -> gauge psi */
+                }
+                if (i == 2) v *= 14.7; /* measured lambda -> gasoline-equivalent AFR */
+                did_values |= 1u << (i-1);
+                f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= 1u << (i-1);
+                /* A tunnel read is slow, so each new value goes out at once. */
+                if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+            }
+            /* Published MHD+ MG1 monitor layout: the tune's active ethanol
+               percentage, distinct from the raw ECA sensor. Its own timer, not
+               the dids[] staggering above, since it is a different UDS
+               service (2C, not 22). Not over MOST (link.fd<0 there): the
+               tunnel's echo check and 2 s wait do not suit this read, same
+               ethanol is not read on MOST. */
+            if (up && link.fd>=0 && (selected & (1u<<BD_ETHANOL)) && start>=next_ethanol) {
+                const unsigned char query[]={0x2c,0x88,0x01}, prefix[]={0x6c,0x88};
+                unsigned char reply[38];
+                unsigned negative;
+                int n=diag_link_request(&link,0x12,query,sizeof query,prefix,sizeof prefix,reply,sizeof reply,180,&negative);
+                f.valid &= ~(1u<<BD_ETHANOL);
+                if (n==38 && reply[17]<=100) {
+                    observed[BD_ETHANOL]=bd_mono_ms();
+                    f.value[BD_ETHANOL]=reply[17];
+                    f.valid |= 1u<<BD_ETHANOL;
+                    next_ethanol=observed[BD_ETHANOL]+5000;
+                } else {
+                    next_ethanol=bd_mono_ms()+30000;
+                    if (n==-1) diag_link_drop(&link);
+                }
+            }
+            /* The OBD channels: each selected one at most every 2 s, staggered after the first scan. */
+            for (i=0; up && !stopped && running && i < OBD_PIDS; ++i) {
+                const unsigned k = obd_pids[i].slot;
+                const int fallback = k == BD_COOLANT || k == BD_RAIL;
+                double v = 0;
+                int rc;
+                if (!(selected & (1u<<k))) continue;
+                if (fallback && (did_values & f.valid & (1u<<k)) &&
+                    bd_mono_ms()-observed[k] < (k == BD_RAIL ? BD_STALE_MS : BD_TEMP_STALE_MS)) continue;
+                if (start < obd_due[i] || start < obd_failed_until[i]) continue;
+                if (full_scan && i && !obd_due[i] && !fallback) { obd_due[i]=start+100+i*65; continue; }
+                obd_due[i]=start+OBD_PERIOD_MS;
+                rc = k == BD_FUEL_RATE ? read_fuel_rate(&link,&check_fuel_support,&fuel_supported,&v)
+                                       : read_pid(&link,obd_pids[i].pid,&v);
+                if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
+                if (rc < 0) {
+                    diag_link_drop(&link);
+                    if (diag_link_lost(&link)) { most_lost=1; running=0; diag_running=0; }
+                    else if (session) obd_failed_until[i]=bd_mono_ms()+2000;
+                    break;
+                }
+                if (!rc) { if (!fallback || !(did_values & (1u<<k))) f.valid &= ~(1u<<k); continue; }
+                did_values &= ~(1u<<k);
+                f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= 1u<<k;
+                if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+            }
+            if (diag_link_on_most(&link)) scanned=1;
+            else if (link.fd>=0) {
+                scanned=1;
+                (void)diag_link_should_yield(&link,bd_mono_ms());
+            }
+        }
+        if (!send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+        ++count;
+        {
+            uint64_t elapsed = bd_mono_ms()-start;
+            unsigned interval = session && link.fd<0 && !diag_link_on_most(&link) ? 55 : tick_ms;
+            unsigned idle_ms = elapsed < interval ? (unsigned)(interval-elapsed) : 0;
+            if (!demo && idle_ms < minimum_idle_ms) idle_ms = minimum_idle_ms;
+            if (idle_ms) pause_ms((int)idle_ms);
+        }
+    }
+    diag_link_close(&link);
+    close(sock);
+    return most_lost ? 1 : 0;
+}
+#endif

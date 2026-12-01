@@ -1,0 +1,296 @@
+// MTemps (TEST_WARM) and MLaunch (TEST_LAUNCH) plugins in the real class: frames arrive over the real
+// loopback UDP socket the plugin binds, stamped with the fake clock; the BMW scheduler is the host double in
+// tests/stubs/bmw_list.h. Checks the freeze rules (nothing at start-up, while settling, unfocused or hidden;
+// one write per tick in the ramp, the per-tick budget after; nothing from a button handler) and, for
+// MLaunch, that the time shown equals the timer's own result for the same samples, whatever the tick.
+#include "bmw_list.h"
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+
+uint64_t hmi_test_now=10000;
+HmiTestWrite hmi_test_writes[4096];
+unsigned hmi_test_write_count=0;
+extern "C" int hmi_test_clock_gettime(clockid_t clock,struct timespec* out){
+    uint64_t now=hmi_test_now+(clock==CLOCK_REALTIME ? 1700000000000ull : 0ull);
+    out->tv_sec=now/1000;out->tv_nsec=(now%1000)*1000000;return 0;
+}
+extern "C" int hmi_test_open(const char*,int,...){errno=ENOENT;return -1;}
+void* operator new(size_t size){void* p=malloc(size);if(!p)abort();return p;}
+void operator delete(void* p) throw(){free(p);}
+#define DIAGNOSTIC_WORKER_H
+static inline bool installed_gateway(const char*,char (&host)[16]){host[0]=0;return false;}
+#ifdef TEST_LAUNCH
+// MLaunch is full-screen only (Split Stealth, 2026-11-30): the drawing program "starts" (a stand-in pid that stays
+// alive), the speed worker does not (frames are sent straight to the plugin's port).
+static inline pid_t launch(const char* const* args,int,bool=false){
+    for(unsigned i=0;args[i];++i)if(!strcmp(args[i],"--pack"))return 4242;
+    errno=ENOENT;return -1;
+}
+static inline void reap_worker(pid_t& child){if(child!=4242)child=-1;}
+static inline int test_kill(pid_t,int){return 0;}
+#define kill test_kill
+#define MLAUNCH_DASH_PROGRAM "build/dash-screen"
+#define MLAUNCH_DASH_PACK "plugin/MLaunch_screen.pak"
+#else
+static inline pid_t launch(const char* const*,int,bool=false){errno=ENOENT;return -1;}
+static inline void reap_worker(pid_t& child){child=-1;}
+#endif
+#define DEBUG_TRACE_H
+static inline void trace_event(const char*,const char*){}
+static inline void trace_start(const char*){}
+static inline void trace_stop(){}
+class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
+#ifdef HMI_RESCUE
+#include "../src/hmi_rescue.h"
+template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){rescue_write_begin();app->updateModel(id,value);rescue_write_end();}
+#else
+template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){app->updateModel(id,value);}
+#endif
+static inline pid_t trace_launch(const char*,const void*,const char* const* args,int output){return launch(args,output);}
+#if defined(TEST_WARM)
+#include "../src/mtemps.cpp"
+#elif defined(TEST_LAUNCH)
+#include "../src/mlaunch.cpp"
+#else
+#error define TEST_WARM or TEST_LAUNCH
+#endif
+
+static int sender=-1;
+#ifdef TEST_WARM   // the freeze-rule helpers: MLaunch writes nothing to iDrive (Split Stealth, 2026-11-30)
+static unsigned max_per_instant(unsigned begin){
+    unsigned best=0,run=0;uint64_t last=~0ull;
+    for(unsigned i=begin;i<hmi_test_write_count;++i){
+        if(hmi_test_writes[i].at!=last){run=0;last=hmi_test_writes[i].at;}
+        if(++run>best)best=run;
+    }
+    return best;
+}
+static uint64_t first_at(unsigned begin){ return begin<hmi_test_write_count ? hmi_test_writes[begin].at : ~0ull; }
+static unsigned count(unsigned begin,unsigned model){
+    unsigned n=0;
+    for(unsigned i=begin;i<hmi_test_write_count;++i)if(hmi_test_writes[i].model==model)++n;
+    return n;
+}
+static inline unsigned last(unsigned begin,unsigned model){
+    unsigned image=0;
+    for(unsigned i=begin;i<hmi_test_write_count;++i)if(hmi_test_writes[i].model==model)image=hmi_test_writes[i].image;
+    return image;
+}
+#endif
+static void send_to(unsigned port,const void* data,size_t size){
+    struct sockaddr_in to;memset(&to,0,sizeof to);
+    to.sin_family=AF_INET;to.sin_port=htons(port);to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    assert(sendto(sender,data,size,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==(ssize_t)size);
+}
+
+#if defined(TEST_WARM)
+static void warm(bmw::PluginApp* app,uint64_t until,double oil,double coolant,double trans,bool with_trans=true){
+    while(hmi_test_now<until){
+        warm_frame f;memset(&f,0,sizeof f);
+        f.sample[WARM_OIL]=f.sample[WARM_COOLANT]=hmi_test_now;f.sample[WARM_TRANS]=with_trans ? hmi_test_now : 0;
+        f.celsius[WARM_OIL]=oil;f.celsius[WARM_COOLANT]=coolant;f.celsius[WARM_TRANS]=trans;
+        send_to(WARM_PORT,&f,sizeof f);usleep(200);
+        app->advance(hmi_test_now+1000<until ? hmi_test_now+1000 : until);
+    }
+}
+int main(){
+    sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
+    static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
+    bmw::PluginApp* app=pluginAppInfo.create(dispatcher,"host-test",bundle,bundle);
+    assert(app->onInit());
+    assert(hmi_test_write_count==0);                     // nothing at start-up
+    uint64_t opened=hmi_test_now;
+    app->event(100,11,true);app->event(100,1,true);
+    assert(hmi_test_write_count==0);                     // nothing from the show event
+    warm(app,opened+1499,40,35,20);
+    assert(hmi_test_write_count==0);                     // nothing while settling
+    warm(app,opened+3499,40,35,20);                      // up to the end of the 2 s ramp
+    assert(hmi_test_write_count>0 && first_at(0)>=opened+1500 && max_per_instant(0)==1);   // ramp: 1 per tick
+    unsigned before=hmi_test_write_count;
+    warm(app,opened+9000,41,36,21);
+    assert(max_per_instant(before)<=3);
+    assert(count(0,71)>=1 && count(0,74)>=1 && count(0,77)>=1 && count(0,60)>=1 && count(0,53)>=1);
+    // Option C: 41/36/21 C as right-aligned digit glyphs 58700+d (slot 0 stays blank), the dials on their steps
+    // (oil 41/85*14 = 6, coolant 36/75*14 = 6, gearbox 21/40*14 = 7), and the 2500 rpm guide (oil below 60 C).
+    assert(count(0,70)==0 && last(0,71)==58704 && last(0,72)==58701 && last(0,74)==58703 && last(0,75)==58706 &&
+           last(0,77)==58702 && last(0,78)==58701);
+    assert(last(0,60)==58106 && last(0,61)==58106 && last(0,62)==58107 && last(0,54)==58161);
+    assert(barStep(WARM_OIL,85)==15 && barStep(WARM_OIL,129)==19 && barStep(WARM_OIL,130)==20 &&
+           barStep(WARM_TRANS,-5)==0);
+    // Unchanged values: nothing more is written.
+    before=hmi_test_write_count;
+    app->advance(hmi_test_now+600);
+    assert(count(before,71)==0 && count(before,72)==0 && count(before,60)==0);
+    // OPTION over the page: nothing while unfocused, nothing until settled again.
+    app->event(100,1,false);before=hmi_test_write_count;
+    warm(app,hmi_test_now+3000,60,50,30);
+    assert(hmi_test_write_count==before);
+    const uint64_t refocus=hmi_test_now;app->event(100,1,true);
+    warm(app,refocus+4000,60,50,30);
+    assert(hmi_test_write_count>before && first_at(before)>=refocus+1500);
+    // No gearbox reading (e.g. an EGS that does not answer): the other two still show.
+    before=hmi_test_write_count;
+    warm(app,hmi_test_now+8000,70,60,0,false);
+    assert(count(before,77)>=1 && count(before,71)>=1);
+    assert(last(before,77)==58710 && last(before,78)==58710 && last(0,54)==58162);   // "--"; oil 60-70 C: 3500 rpm
+    // Fahrenheit (OPTIONS > Temperature units, 2026-11-26): the button writes nothing; on the page the Fahrenheit
+    // background, the Celsius row blanked and the reading in the Fahrenheit row (models 79-87, glyphs 58720+):
+    // 90/70/40 C = 194/158/104 F.
+    app->event(100,1,false);before=hmi_test_write_count;
+    app->event(0,42,false);
+    assert(hmi_test_write_count==before);
+    const uint64_t back=hmi_test_now;app->event(100,1,true);
+    warm(app,back+12000,90,70,40);
+    assert(last(before,65)==58151);
+    for(unsigned k=0;k<9;++k)assert(last(0,70+k)==58711 || (k%3==0 && last(0,70+k)==0));   // slot 0: blank by default
+    assert(last(0,79)==58721 && last(0,80)==58729 && last(0,81)==58724);   // 194
+    assert(last(0,82)==58721 && last(0,83)==58725 && last(0,84)==58728);   // 158
+    assert(last(0,85)==58721 && last(0,86)==58720 && last(0,87)==58724);   // 104
+    // Back to Celsius: the Fahrenheit row is blanked and the Celsius row and background come back.
+    app->event(0,41,false);
+    warm(app,hmi_test_now+12000,90,70,40);
+    assert(last(0,65)==58150 && last(0,79)==58731 && last(0,85)==58731 && last(0,71)==58709 && last(0,72)==58700);
+    // Hidden: nothing.
+    app->event(100,11,false);before=hmi_test_write_count;
+    warm(app,hmi_test_now+3000,70,60,30);
+    assert(hmi_test_write_count==before);
+    assert(app->onFinalize());pluginAppInfo.destroy(app);close(sender);
+    printf("MTemps: nothing at start-up/show/settle/unfocused/hidden, 1 write per tick in the ramp, at most 3 after,"
+           " deltas only, gearbox missing handled, Fahrenheit row and background.\n");
+    return 0;
+}
+
+#elif defined(TEST_LAUNCH)
+// Split Stealth (2026-11-30): MLaunch is full-screen only; everything it shows goes to the program in "show"
+// datagrams, read here from the real loopback control port. Speed samples every 40 ms like mlaunch-qnx.
+typedef int (*speed_fn)(uint64_t t);
+static launch_timer reference;
+static bool feed_reference=false;
+static int control=-1;
+static uint32_t show[2048];
+static unsigned show_words=0;
+static void read_shows(){
+    static uint32_t buf[2048];ssize_t got;
+    while((got=recv(control,buf,sizeof buf,0))>=16)
+        if(buf[0]==DASH_MAGIC && buf[1]==1u){memcpy(show,buf,(size_t)got);show_words=(unsigned)got/4u;}
+}
+// The picture (or text) a model has in the last "show"; ~0u / "?" if it is not in it.
+static unsigned shown_image(unsigned model){
+    for(unsigned at=4,i=0;i<show[3] && at+3<=show_words;++i){
+        if(show[at]==model)return show[at+1]==0u ? show[at+2] : ~0u;
+        at+=3+(show[at+1]==1u ? (show[at+2]+3u)/4u : 0u);
+    }
+    return ~0u;
+}
+static const char* shown_text(unsigned model){
+    static char out[128];
+    for(unsigned at=4,i=0;i<show[3] && at+3<=show_words;++i){
+        if(show[at]==model && show[at+1]==1u){
+            const unsigned len=show[at+2]<127u ? show[at+2] : 127u;
+            memcpy(out,&show[at+3],len);out[len]=0;return out;
+        }
+        at+=3+(show[at+1]==1u ? (show[at+2]+3u)/4u : 0u);
+    }
+    return "?";
+}
+static void drive(bmw::PluginApp* app,uint64_t until,speed_fn kph,uint64_t t0){
+    while(hmi_test_now<until){
+        drive_frame f;memset(&f,0,sizeof f);
+        f.sampled_ms=hmi_test_now;f.rpm=-1;f.kph=kph(hmi_test_now-t0);
+        if(feed_reference)lt_update(&reference,f.sampled_ms,f.kph);
+        send_to(kLaunchPort,&f,sizeof f);usleep(200);
+        app->advance(hmi_test_now+40<until ? hmi_test_now+40 : until);
+    }
+    read_shows();
+}
+static int standstill(uint64_t){ return 0; }
+static int launch_run(uint64_t t){ return t<1000 ? 0 : static_cast<int>((t-1000)/20 > 150 ? 150 : (t-1000)/20); }  // +1 km/h per 20 ms
+static int slow_run(uint64_t t){ return t<1000 ? 0 : static_cast<int>((t-1000)/25 > 150 ? 150 : (t-1000)/25); }  // +1 km/h per 25 ms
+int main(){
+    sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
+    control=socket(AF_INET,SOCK_DGRAM,0);assert(control>=0);
+    struct sockaddr_in a;memset(&a,0,sizeof a);
+    a.sin_family=AF_INET;a.sin_port=htons(MLAUNCH_SCREEN_CONTROL_PORT);a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    assert(bind(control,reinterpret_cast<struct sockaddr*>(&a),sizeof a)==0);
+    assert(fcntl(control,F_SETFL,O_NONBLOCK)==0);
+    static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
+    bmw::PluginApp* app=pluginAppInfo.create(dispatcher,"host-test",bundle,bundle);
+    assert(app->onInit());
+    app->event(100,11,true);app->event(100,1,true);
+    const uint64_t opened=hmi_test_now;
+    drive(app,opened+2500,standstill,opened);
+    assert(hmi_test_write_count==0);                                     // full-screen only: iDrive is never written
+    assert(shown_image(kMWord)==kPWord0+1 && shown_image(kMTree)==kPTree0+2);   // READY, the ready bulb
+    assert(shown_image(kMMode)==kPMode0+LT_0_60 && shown_image(kMUnit)==kPUnitMph);
+    assert(shown_image(kMTile0)==kPTile0+1 && shown_image(kMTile0+1)==kPTile0+2);   // 0-60 mph chosen
+    assert(shown_image(kMRing0)==kPRing && shown_image(kMRing0+1)==kPBlank);        // the knob on the first tile
+    assert(!strcmp(shown_text(kTBest),"--") && !strcmp(shown_text(kTSpeed),"0"));
+
+    // A 0-60 mph run: the shown time is the timer's own result for the same 40 ms samples; a first time is a best.
+    lt_set_mode(&reference,LT_0_60);feed_reference=true;
+    const uint64_t t0=hmi_test_now;
+    for(uint64_t t=opened;t<t0;t+=40)lt_update(&reference,t,0);
+    // a tile pushed in the middle of the run changes nothing
+    drive(app,t0+1500,launch_run,t0);
+    assert(shown_image(kMWord)==kPWord0+2 && shown_image(kMTree)==kPTree0+3);   // RUNNING, the green bulb
+    app->event(0,kTileAction0+2,true);
+    drive(app,t0+5000,launch_run,t0);
+    feed_reference=false;
+    assert(reference.state==LT_DONE && reference.result_ms>1000 && reference.result_ms<3500);
+    char want[16],got[16];
+    lt_format_seconds(reference.result_ms,want,sizeof want);
+    assert(!strcmp(shown_text(kTTimeGold),want) && !strcmp(shown_text(kTTime),""));   // gold: a new best
+    snprintf(got,sizeof got,"%s s",want);
+    assert(!strcmp(shown_text(kTBest),got) && !strcmp(shown_text(kTLast),got));
+    assert(shown_image(kMWord)==kPWord0+4 && shown_image(kMBar)==kPBar0+32u*2u+kBarSteps);   // NEW BEST, gold bar
+    assert(shown_image(kMMode)==kPMode0+LT_0_60);                         // the tile push was ignored
+    assert(!strncmp(shown_text(kTSplit),"0-30 ",5) && !strncmp(shown_text(kTPeak),"PEAK ",5));
+    assert(!strcmp(shown_text(kTGapGood),"") && !strcmp(shown_text(kTGapBad),""));   // nothing to compare with yet
+
+    // Stop, then a slower second run: white time, the gap to the best in red.
+    drive(app,hmi_test_now+2000,standstill,hmi_test_now);
+    const uint64_t t1=hmi_test_now;
+    drive(app,t1+6000,slow_run,t1);
+    assert(shown_image(kMWord)==kPWord0+3 && strcmp(shown_text(kTTime),"") && !strcmp(shown_text(kTTimeGold),""));
+    assert(shown_text(kTGapBad)[0]=='+' && !strcmp(shown_text(kTGapGood),""));
+
+    // The knob onto the third tile: the ring moves there at once.
+    app->event(0,kTileSelect0+2,true);read_shows();
+    assert(shown_image(kMRing0+2)==kPRing && shown_image(kMRing0)==kPBlank);
+
+    // OPTION -> km/h: the tiles switch to the KM/H set at the same place (0-60 km/h), with its own badge.
+    app->event(100,1,false);app->event(0,kActionUnitsKmh,true);app->event(100,1,true);
+    drive(app,hmi_test_now+1000,standstill,hmi_test_now);
+    assert(shown_image(kMMode)==kPMode0+LT_0_60_KMH && shown_image(kMUnit)==kPUnitKmh);
+    assert(shown_image(kMTile0)==kPTile0+8u+1u && !strcmp(shown_text(kTBest),"--"));   // its own (empty) records
+    // A tile while stopped picks that tile's mode in the current set: place 2 = 0-200 km/h.
+    app->event(0,kTileAction0+2,true);drive(app,hmi_test_now+500,standstill,hmi_test_now);
+    assert(shown_image(kMMode)==kPMode0+LT_0_200_KMH);
+    // back to mph keeps the place: 60-130 mph
+    app->event(0,kActionUnitsMph,true);drive(app,hmi_test_now+500,standstill,hmi_test_now);
+    assert(shown_image(kMMode)==kPMode0+LT_60_130 && shown_image(kMUnit)==kPUnitMph);
+
+    // A stall mid-run (no samples): the run is abandoned, "no data" shown; nothing is guessed.
+    app->event(0,kTileAction0,true);drive(app,hmi_test_now+500,standstill,hmi_test_now);
+    const uint64_t t2=hmi_test_now;
+    drive(app,t2+1500,launch_run,t2);
+    app->advance(hmi_test_now+2000);read_shows();
+    assert(shown_image(kMWord)==kPWord0+6 && shown_image(kMTree)==kPTree0);
+
+    assert(hmi_test_write_count==0);
+    assert(app->onFinalize());pluginAppInfo.destroy(app);close(sender);close(control);
+    printf("MLaunch (Split Stealth): nothing written to iDrive; shown time %s s = the timer's result for the same samples"
+           " (gold best, red gap after a slower run); a tile is ignored mid-run; knob ring; mph/km/h sets keep the"
+           " tile place; a stall shows no data.\n",want);
+    return 0;
+}
+#endif

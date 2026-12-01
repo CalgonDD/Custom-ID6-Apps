@@ -1,0 +1,284 @@
+# MShift from scratch: a redesign guide
+
+How to plan, build and ship your own version of MShift, the shift-light and RPM/speed app for the NBT Evo ID6 head
+unit (firmware NBTevo_V20153I, 1280×480) in the 2016 M240i.
+
+Everything here comes from the current MShift (`native/src/mshift.cpp`, the `MSHIFT_ONLY` worker in
+`native/src/collector.c`) and from what the car has shown. Paths are relative to
+`D:\BMW APP DEV\Projects\ID6_App_Installer\source\`. The companion guide `MBOOST_REDESIGN_GUIDE.md` covers the
+shared groundwork (toolchain, framework, freeze rescue) in more depth.
+
+> **MShift is the most latency-sensitive app in the lineup.** It wants the newest RPM on screen as fast as possible,
+> but every screen update is a freeze risk. The whole design is a balance between those two. *Only the tick writes,
+> only what changed, most important first, a few per tick.*
+
+---
+
+## Contents
+
+1. [Prerequisites & requirements](#1-prerequisites--requirements)
+2. [Architecture & implementation guide](#2-architecture--implementation-guide)
+3. [Design options & possibilities](#3-design-options--possibilities)
+4. [Pitfalls & things to avoid](#4-pitfalls--things-to-avoid)
+5. [Testing & validation](#5-testing--validation)
+6. [Appendix: reference numbers](#6-appendix-reference-numbers)
+
+---
+
+## 1. Prerequisites & requirements
+
+### 1.1 Hardware
+
+| Item | Why |
+| --- | --- |
+| The car (NBT Evo ID6, V20153I) | The only real test of feel and of freezes |
+| ENET cable | HSFZ (TCP 6801) is fast enough for a live shift light. MOST works too but is much slower |
+| Windows PC with MSYS2 | Host tests |
+| A safe place to rev the engine (stationary) | Checking the light thresholds |
+
+### 1.2 Software
+
+- **QNX SDP 6.5 toolchain** (`qcc -V4.4.2,gcc_ntoarmv7le`, C++ as **gnu++98**, `-fno-exceptions`, `-Werror`).
+- **BMW private frameworks:** `native/frameworks/libAppFramework.A.so` and `libCoreFramework.A.so`.
+- **MSYS2 g++/make** for `native/Makefile` tests. **Python** with Pillow for the art (`native/tools/make_drive_apps.py`, `shift_art.py`).
+
+### 1.3 Knowledge
+
+- **The plugin framework:**
+  - `updateModel` with `ImageID` and text;
+  - `addHandler(state, 11/1, …)` for visibility and focus;
+  - `addHandler(action, …)` for buttons;
+  - `post(Message, delay)` as the tick.
+- **OBD-II mode 01:** `01 0C` RPM (`(A·256+B)/4`) and `01 0D` road speed (km/h, integer).
+- **HSFZ framing, the gateway lease, and MOST fallback** (`diag_link.c`).
+- **The freeze history and the rescue thread** (`hmi_rescue.h`). MShift was the app the A/B freeze tests were run with (`MSHIFT_WRITE_MODE`).
+
+### 1.4 Ground rules
+
+- Read only. MShift never writes to a module.
+- The owner does all installs and car tests.
+- On MOST, only the guarded requests (see `dsi_request_allowed`).
+
+---
+
+## 2. Architecture & implementation guide
+
+### 2.1 Overview
+
+```
+  libMShift.so (plugin, in the HMI)                 mshift-qnx (worker, own process)
+  ┌──────────────────────────────────┐   UDP        ┌────────────────────────────────┐
+  │ handlers: page/focus/target btn  │ 127.0.0.1    │ diag_link: HSFZ → MOST fallback │
+  │   → state only                   │  :42863      │ every 35 ms: 01 0C (RPM)        │
+  │ tick 100 ms: newest frame →      │◄─────────────│ every 65 ms: 01 0D (speed)      │
+  │   shift flag, lights, bar,       │ drive_frame  │ sends {sampled_ms, rpm, kph}    │
+  │   RPM digits, speed digits       │ (binary)     │ exits if parent dies / link lost│
+  │   ≤3 writes, deltas only         │              └────────────────────────────────┘
+  │ rescue thread                    │
+  └──────────────────────────────────┘
+```
+
+### 2.2 Build order
+
+#### Step 1: The frame (`drive_frame.h`)
+
+A tiny binary struct, `{uint64_t sampled_ms; int32_t rpm; int32_t kph;}`. `-1` means "not read". Port `42863`.
+It goes stale after `DRIVE_STALE_MS` = 750 ms. MLaunch reuses the same frame on its own port, so keep it
+generic.
+
+#### Step 2: The worker (`collector.c`, `MSHIFT_ONLY`)
+
+```
+find the gateway once at start-up (fresh_gateway; re-discover at most every 5 s while HSFZ is down)
+link = diag_link (DIAG_AUTO, session=1 → always takes and offers back the lease)
+loop while running and parent alive:
+    tick the link
+    if up:
+        rpm = read 01 0C                         (every cycle, 35 ms)
+        if speed is due: kph = read 01 0D        (every 65 ms; reuse the last value in between)
+        on failure: drop the link; if lost for good, exit so a fresh worker can fall back to MOST
+        else: send {now, rpm, kph}; yield the lease if another app is waiting
+    wait out the rest of the 35 ms cycle
+```
+
+- Arguments: `--host`, `--port`, `--udp-port`, `--cycles` (tests), `--speed-only` (MLaunch mode: speed every 40 ms, RPM -1).
+- **One worker for two apps.** The same binary built as `mlaunch-qnx` serves MLaunch. Changes here affect both.
+
+#### Step 3: The assets (`shift_assets.h`, generated by `tools/make_drive_apps.py`)
+
+| Image set | IDs | Model |
+| --- | --- | --- |
+| RPM bar, normal / warning | 55800+n / 55833+n (0–32 segments, 250 rpm each) | 54 |
+| Approach lights | 55866+n (0–13; 13 = all on) | 55 |
+| Target marker | 55880+target (5 targets) | 56 |
+| Shift flag off / on | 55914 / 55915 | 57 |
+| Big digits, normal / warning | 55890+glyph / 55902+glyph (0–9, '-', blank) | 60–63 (RPM), 70–72 (speed) |
+| Marks | 55920+ | |
+
+Targets: `{5800, 6000, 6250, 6500, 6700}` rpm, default index 3 (6500).
+
+#### Step 4: The plugin state
+
+- The socket, the worker pid and its back-off, `visible_`, `focused_`, the settings page's own visible and focused flags, `settle_until_`, `label_at_`, the target index.
+- **What each model shows now**:
+  - `bar_`, `lights_`, `shift_`;
+  - `digit_images_[]` per digit model;
+  - `target_dirty_`, `label_dirty_`.
+
+**Lean draw** (`MSHIFT_LEAN_DRAW=1`): the cache starts at the *layout's own defaults*. Bar 0, no lights, shift off,
+`--` digits and the default target are all already on screen. So a page opening with no data writes **nothing**.
+The old way re-sent every model on every open, and that first-draw burst caused the 03:38 freeze.
+
+#### Step 5: The handlers (state only)
+
+| Handler | Registered on | Does |
+| --- | --- | --- |
+| `visibility` | state 100, event 11 | Sets `visible_`, settle timer; on hide stops the worker |
+| `focus` | state 100, event 1 | Sets `focused_`; on return re-arms the settle |
+| `settingsVisibility` / `settingsFocus` | state 101, events 11/1 | Settings page flags; defer the label |
+| `setTarget<0..4>` | actions 41–45 | Sets the target, marks label + marker dirty, 0.4 s quiet |
+
+> ⚠ Today `setTarget` also **saves the target file from the handler** (small `open/write/close`, no fsync). A
+> redesign should move the save into the tick, as MBoost and MLaunch now do. An earlier settings-save
+> change was deliberately *not* taken because it went the other way (more work in the handler).
+
+#### Step 6: The tick and the draw order
+
+Each tick (100 ms with the rescue; 250 ms otherwise):
+
+1. Reap the worker. Restart it with back-off if the page is visible.
+2. Drain the socket and keep the newest frame.
+3. If the page is visible and focused, and the settle and quiet times are over, `draw(now, budget)` with **budget 3** (1 during the ramp).
+
+`draw` priorities (most important first):
+
+1. **Shift flag** (model 57): the reason the app exists.
+2. **Target marker** (56), only after a change.
+3. **Approach lights** (55): `lights = (rpm − (target − 2000)) · 12 / 2000`, or 13 when shifting.
+4. **Bar** (54): `(rpm + 125) / 250` segments, warning colour at or above the target.
+5. **Digits:**
+    - RPM is rounded to whole hundreds, so fewer digits change;
+    - speed is converted to mph (`kph · 0.621371`);
+    - RPM and speed **alternate which goes first** each tick so neither starves;
+    - only the digit images that changed are sent.
+
+`--` shows when the frame is older than 750 ms.
+
+#### Step 7: Ramp and settle
+
+- **Settle:** 1.5 s after the page shows or focus returns.
+- **Ramp:** 1 write per tick for 1 s (5 s at 250 ms) before the full budget.
+- **Quiet:** 0.4 s after a button press.
+
+#### Step 8: Build, stage, install
+
+- `build.sh`: `cxx … src/mshift.cpp … -o out/libMShift.so` and `worker -DMSHIFT_ONLY src/collector.c out/core.o -o out/mshift-qnx`.
+- Then `tools/stage_payload.py` (MShift, connector **104**) → `--check` → `tools/build_release.py`.
+- The setting file is `/var/opt/hmi/data/ID5/MShift-shift-light`. Uninstall removes it.
+
+---
+
+## 3. Design options & possibilities
+
+### 3.1 Data source
+
+| Option | Latency | Notes |
+| --- | --- | --- |
+| **OBD 01 0C over HSFZ** (current) | ~35 ms per sample | Simple, standard |
+| BMW DME identifier for RPM (`22 xxxx`) | Similar | Maybe a finer resolution; needs the right DID per DME |
+| **MOST FBlock 05.00 notifications** (CAN copied to MOST, 0xCD0 is probably RPM) | Pushed, no polling | Works without the cable; being probed (`mstrobe-qnx --vehicle-probe`). The biggest possible upgrade |
+| OBD over MOST tunnel | Hundreds of ms | Too slow for a shift light; fine for "is the engine running" |
+
+### 3.2 What to show
+
+| Option | Pros | Cons |
+| --- | --- | --- |
+| Lights + bar + digits (current) | Everything at a glance | Up to ~10 changing models |
+| Lights + shift flag only | 2 models, very responsive | No numbers |
+| Big gear indicator (from EGS) | Very useful with manual mode | Extra request; EGS over MOST is slow |
+| Full-screen flash at shift point | Unmissable | One large image swap. Test that it's not a freeze trigger |
+
+### 3.3 Tick and budget
+
+| Choice | Effect |
+| --- | --- |
+| 100 ms / 3 writes (current, needs rescue) | Car-tested: 74 of 338 writes got stuck, all rescued in ~7 ms, no crash |
+| 250 ms / 3 | Safer without the rescue, visibly laggier |
+| Predict RPM between frames | Smoother lights, but it can show a value the engine never reached |
+
+### 3.4 Shift-point logic
+
+- **Fixed targets** (current: 5 choices).
+- **Per-gear targets:** needs the gear (EGS) and a table.
+- **Rate-aware:** light earlier when RPM rises quickly, so the light lands on target after reaction time. Good for track use.
+- **Hysteresis:** stop the flag flickering when RPM sits on the target. Only clear it below `target − 100`.
+
+---
+
+## 4. Pitfalls & things to avoid
+
+1. **The first-draw burst.**
+    - What happens: re-sending every model on page open caused the 03:38 freeze (ten writes in ~1 s, before any live data).
+    - Instead: start from the layout defaults and send differences only.
+2. **Writing from handlers.**
+    - What happens: a write from a button handler caused the 10:54 freeze, and a gauge write right after the OPTION panel closed caused the 13:12 freeze.
+    - Instead: state only in handlers; the label is written by a later tick.
+3. **Pages without a focus handler.**
+    - What happens: the settings page had none, so its label could be written while OPTION was open.
+    - Instead: register visibility **and** focus for every page.
+4. **Digit churn.**
+    - What happens: showing raw RPM changes 3–4 digit images per sample.
+    - Instead: round to 100 rpm and send changed digits only.
+5. **One value starving the other.**
+    - What happens: with a budget of 3, RPM digits always going first would freeze the speed display.
+    - Instead: alternate the order every tick.
+6. **Stale frames shown as live.**
+    - What happens: a frozen shift light is dangerous.
+    - Instead: show `--` and clear the flag after 750 ms with no data.
+7. **Long blocking in the worker loop.**
+    - What happens: one 2 s MOST timeout stalls everything.
+    - Instead: on a failure, drop and re-establish. HSFZ lost mid-drive means exit, so a fresh worker can choose MOST.
+8. **Re-discovering the gateway every cycle.**
+    - What happens: the broadcast takes 1.8 s.
+    - Instead: do it at start-up and at most every 5 s while HSFZ is down.
+9. **Hogging the lease.**
+    - What happens: MShift polls hardest of all the apps.
+    - Instead: always offer the lease back (`diag_link_should_yield`).
+10. **Changing the shared worker.**
+    - What happens: `--speed-only` is MLaunch's lifeline.
+    - Instead: test both builds after any worker change.
+11. **Saving from the handler** (see Step 5). Move it to the tick.
+12. **Fast draw without the rescue.** It's a compile error on purpose (`HMI_FAST_DRAW needs HMI_RESCUE`).
+
+---
+
+## 5. Testing & validation
+
+| Stage | How | Pass when |
+| --- | --- | --- |
+| Worker | `tests/test_drive_apps.py` (fake gateway): live RPM/speed decode, waits for a busy gateway, speed-only mode | Correct values, cadence ≈35/65 ms, lease handed back. (Two tests fail on Windows only, getppid) |
+| Plugin rules | `build/test-plugin-MShift`, `-slow`, `-rescue` | No write in settle, unfocused, hidden or quiet; ≤3 per tick; lean draw = 0 writes with no data |
+| Write modes | `MSHIFT_MODE_BINS` (`test_mshift_modes.cpp`, `test_mshift_lean.cpp`) | Mode 1 writes nothing; mode 2 ≤1/s; lean ramp honoured |
+| Back-off | `build/test-backoff-MShift` | A worker dying young slows relaunches |
+| Rescue | `build/test-hmi-rescue` | Stuck write ≥50 ms is rescued, priority restored |
+| Art | Render the page from `MShift.xml` + images (as done for MBoost previews) | Digits align; warning colours; all 5 targets |
+| Car (owner) | Open/close repeatedly with the engine off; engine on and rev to each target while stationary; open OPTION while revving; cable out mid-run; a diagnostics pull with trace | Light at the right RPM; no freeze; every stuck write rescued |
+
+---
+
+## 6. Appendix: reference numbers
+
+| Thing | Value |
+| --- | --- |
+| Connector | 104 |
+| Pages | 100 (gauge), 101 (shift-light setting) |
+| Actions | 41–45 → targets 5800/6000/6250/6500/6700 rpm (default 6500) |
+| Models | 53 label, 54 bar, 55 lights, 56 target marker, 57 shift flag, 60–63 RPM digits, 70–72 speed digits |
+| UDP | 42863, `drive_frame` (binary), stale 750 ms |
+| Worker | `mshift-qnx`; RPM 35 ms, speed 65 ms; `--speed-only` 40 ms |
+| Tick | 100 ms (fast, with rescue) / 250 ms; hidden 1000 ms |
+| Settle / ramp / quiet | 1.5 s / 1 s (5 s slow) / 0.4 s |
+| Budget | 3 writes per tick |
+| Worker retry | 1 s, doubling while it dies young |
+| Setting file | `/var/opt/hmi/data/ID5/MShift-shift-light` |
+| Images | 55800–55920+ (`shift_assets.h`) |

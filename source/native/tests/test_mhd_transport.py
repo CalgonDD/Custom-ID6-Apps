@@ -1,0 +1,124 @@
+"""Regression test for the exchange() request-length bug: read_mhd_byte()'s
+0x23 ReadMemoryByAddress request is 8 bytes, but exchange() used to reject
+anything over 4 (an 8-byte request header, 4 bytes left for the UDS payload)
+and return -1 before ever sending it - MHDLive's own state readback
+(Current Map / Exhaust / Max Cooling on its status page) was silently always
+"unknown", even though the switch commands (3-byte 0x2F requests, under the
+old 4-byte cap too) worked fine. Exercises the real compiled mhdlive-worker binary
+against a fake loopback gateway standing in for the car - no car needed.
+
+Run as part of `make test` in native/. The simulator executes host binaries;
+QNX linking and the actual head-unit UI require separate checks.
+"""
+import socket
+import struct
+import subprocess
+import threading
+import unittest
+from pathlib import Path
+
+BIN = str(Path(__file__).resolve().parents[1] / "build/mhdlive-worker")
+
+
+def frame(ctrl, body):
+    return struct.pack(">IH", len(body), ctrl) + body
+
+
+def exact(conn, n):
+    out = b""
+    while len(out) < n:
+        data = conn.recv(n - len(out))
+        if not data:
+            raise EOFError
+        out += data
+    return out
+
+
+ADDRESS_REPLY = {0x4004ED48: "map_byte", 0x4004EDB6: "exhaust_byte", 0x4004ED92: "cooling_byte"}
+
+
+class MhdTransportTest(unittest.TestCase):
+    def run_status(self, map_byte=2, exhaust_byte=1, cooling_byte=0):
+        """map_byte/exhaust_byte/cooling_byte are the DME's raw reply bytes
+        for the three 0x23 ReadMemoryByAddress reads print_state() makes
+        (map slot 0-3, exhaust mode 0-2, cooling 0-1). The gateway answers
+        each request by its own address bytes rather than assuming a fixed
+        order or count, since read_mhd_byte() retries once on an
+        out-of-range reply before giving up on that one field."""
+        replies = {"map_byte": map_byte, "exhaust_byte": exhaust_byte, "cooling_byte": cooling_byte}
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        server.settimeout(4)
+        requests = []
+        errors = []
+
+        def gateway():
+            try:
+                conn, _ = server.accept()
+                with conn:
+                    conn.settimeout(3)
+                    while True:
+                        try:
+                            header = exact(conn, 6)
+                        except EOFError:
+                            break
+                        length, ctrl = struct.unpack(">IH", header)
+                        self.assertEqual(ctrl, 1)
+                        req = exact(conn, length)
+                        requests.append(req)
+                        # 0xF4 tester, target 0x12 (DME), 0x23 ReadMemoryByAddress,
+                        # 0x24 format, 4-byte address, 2-byte size - 8 UDS bytes,
+                        # the exact length exchange() used to reject outright.
+                        self.assertEqual(req[0], 0xF4)
+                        self.assertEqual(req[1], 0x12)
+                        self.assertEqual(req[2], 0x23)
+                        self.assertEqual(len(req), 2 + 8)
+                        address = int.from_bytes(req[4:8], "big")
+                        field = ADDRESS_REPLY[address]
+                        conn.sendall(frame(1, bytes([0x12, 0xF4, 0x63, replies[field]])))
+            except Exception as exc:
+                errors.append(exc)
+
+        t = threading.Thread(target=gateway, daemon=True)
+        t.start()
+        try:
+            result = subprocess.run(
+                [BIN, "--host", "127.0.0.1", "--port", str(server.getsockname()[1]), "--status"],
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            server.close()
+            t.join(2)
+            self.assertFalse(t.is_alive())
+            if errors:
+                raise errors[0]
+            return result.stdout, requests
+        finally:
+            server.close()
+
+    def test_state_reads_actually_reach_the_dme(self):
+        # Before the fix: exchange() returned -1 for the 8-byte request
+        # without ever calling transfer() to send it, so `requests` would
+        # stay empty and the DME would never even see these reads.
+        _, requests = self.run_status()
+        self.assertEqual(len(requests), 3)
+        for req in requests:
+            self.assertEqual(len(req), 10)  # 2-byte HSFZ addressing + 8-byte UDS
+
+    def test_readback_values_reach_the_status_line(self):
+        # map_byte=2 -> slot 3 (1-based), exhaust_byte=1 -> Force Open (2),
+        # cooling_byte=0 -> off (1). Before the fix this was always "STATE 0 0 0"
+        # regardless of what the DME held, since read_mhd_byte() always got -1.
+        stdout, _ = self.run_status(map_byte=2, exhaust_byte=1, cooling_byte=0)
+        self.assertEqual(stdout.splitlines()[0], "STATE 3 2 1")
+
+    def test_out_of_range_reply_is_reported_unknown_not_guessed(self):
+        # read_mhd_byte()'s own limit check (reply[1]<=limit) should still
+        # reject a value outside the field's real range after the fix, not
+        # just the length cap that used to block every read outright.
+        stdout, _ = self.run_status(map_byte=9, exhaust_byte=1, cooling_byte=0)
+        self.assertEqual(stdout.splitlines()[0], "STATE 0 2 1")
+
+
+if __name__ == "__main__":
+    unittest.main()

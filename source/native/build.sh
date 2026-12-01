@@ -1,0 +1,95 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export QNX_HOST="${QNX_HOST:-/opt/qnx650/host/linux/x86}"
+export QNX_TARGET="${QNX_TARGET:-/opt/qnx650/target/qnx6}"
+export QNX_CONFIGURATION="${QNX_CONFIGURATION:-/etc/qnx}"
+frameworks="${NBTEVO_FRAMEWORKS_DIR:-$PWD/frameworks}"
+runtime="${NBTEVO_RUNTIME_DIR:-$PWD/runtime}"
+for lib in libAppFramework.A.so libCoreFramework.A.so; do
+    test -f "$frameworks/$lib" || { echo "Missing private framework: $frameworks/$lib" >&2; exit 1; }
+done
+export PATH="$QNX_HOST/usr/bin:$PATH"
+mkdir -p out
+for pair in libm.so:libm.so.2 libsocket.so:libsocket.so.3 libstdc++.so:libstdc++.so.6; do
+    name=${pair%:*}
+    versioned=${pair#*:}
+    if test -f "$runtime/$versioned"; then ln -sf "$runtime/$versioned" "out/$name"; fi
+done
+ntoarm-gcc -dumpversion
+ntoarm-gcc -dumpmachine
+c() { qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 -Wall -Wextra -Werror "$@"; }
+cxx() { qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra -Werror "$@"; }
+# Every worker carries the HSFZ-then-MOST link (diag_link.c + most/*.c), same
+# as a shared worker() helper - including MCodes, which never calls
+# into it (its jobs write to the car, so they stay on plain HSFZ, like
+# other write paths). Linking it everywhere, rather
+# than only where it's used, keeps collector.c's one shared signal handler
+# (stop(), which clears diag_link.c's diag_running too) valid in every
+# binary instead of needing a per-app exception. dlopen and pthreads are in
+# QNX libc; the DSI library itself is opened only at run time, so nothing
+# private is linked.
+worker() { c -Isrc -O2 "$@" src/diag_link.c src/most/*.c -Lout -lm -lsocket; }
+# Freeze rescue for MBoost, MHDLive and MCodes (MShift has its own switch below):
+#   APPS_RESCUE=1|0  on / off (default on). Car test: FREEZE_AB_TEST_RESULTS_2026-11-18.md
+apps_rescue=""
+if test "${APPS_RESCUE:-1}" = 1; then apps_rescue="-DHMI_RESCUE"; fi
+echo "MBoost/MHDLive/MCodes rescue: ${apps_rescue:-off}"
+# FAST_DRAW=1|0: MBoost and MShift tick every 100 ms / 250 ms. Unset = the source's default (owner, 2026-11-20):
+# 100 ms whenever the rescue is in (and MShift is in write mode 0), else 250 ms.
+fast_draw=""
+if test -n "${FAST_DRAW:-}"; then fast_draw="-DHMI_FAST_DRAW=$FAST_DRAW"; fi
+echo "MBoost/MShift draw: ${fast_draw:-default (100 ms with the rescue)}"
+c -Isrc -O2 -fPIC -c src/gauge_core.c -o out/core.o
+cxx -Isrc -Isdk -O2 -fno-strict-aliasing -fno-exceptions -fPIC -shared $apps_rescue $fast_draw src/mboost.cpp out/core.o \
+    "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket \
+    -Wl,--allow-shlib-undefined -Wl,-soname,libMBoost.so -o out/libMBoost.so
+worker src/collector.c src/boost_tone.c out/core.o -o out/mboost-collector-qnx
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mhdlive.cpp \
+    "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
+    -Wl,--allow-shlib-undefined -Wl,-soname,libMHDLive.so -o out/libMHDLive.so
+# MShift freeze test builds (Diagnostics/Crash_analysis_work/FREEZE_MITIGATION_PROPOSAL_2026-11-18.md):
+#   MSHIFT_WRITE_MODE=0|1|2  normal / no screen writes / slow writes   (default 0)
+#   MSHIFT_LEAN_DRAW=1|0     lean first draw / old first draw           (default 1)
+#   MSHIFT_RESCUE=1|0        tHMI_App priority rescue on / off          (default on: it fixes the freeze)
+mshift_flags="-DMSHIFT_WRITE_MODE=${MSHIFT_WRITE_MODE:-0} -DMSHIFT_LEAN_DRAW=${MSHIFT_LEAN_DRAW:-1}"
+if test "${MSHIFT_RESCUE:-1}" = 1; then mshift_flags="$mshift_flags -DHMI_RESCUE"; fi
+echo "MShift build: $mshift_flags"
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $mshift_flags $fast_draw src/mshift.cpp out/core.o \
+    "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket \
+    -Wl,--allow-shlib-undefined -Wl,-soname,libMShift.so -o out/libMShift.so
+worker -DMHDLIVE_ONLY src/collector.c src/gauge_core.c -o out/mhdlive-qnx
+worker -DMSHIFT_ONLY src/collector.c out/core.o -o out/mshift-qnx
+# MCodes' fault titles: native/private/ (owner's build) before native/data/ (public stand-in).
+cxx -Isrc -Iprivate -Idata -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mcodes.cpp \
+    "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
+    -Wl,--allow-shlib-undefined -Wl,-soname,libMCodes.so -o out/libMCodes.so
+worker -DDIAG_ONLY src/collector.c src/gauge_core.c -o out/mcodes-qnx
+# MStrobe: same freeze rescue switch as
+# MBoost/MHDLive/MCodes. mstrobe-qnx is a
+# one-shot HSFZ-only writer with a bounded connect retry (see each worker's header).
+# MTemps and MLaunch (built on the freeze rules).
+# mlaunch-qnx is the MShift worker run with --speed-only.
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mtemps.cpp out/core.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket     -Wl,--allow-shlib-undefined -Wl,-soname,libMTemps.so -o out/libMTemps.so
+worker src/warm_worker.c out/core.o -o out/mtemp-qnx
+c -Isrc -O2 -fPIC -c src/launch_timer.c -o out/launch_timer.o
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mlaunch.cpp out/launch_timer.o out/core.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket     -Wl,--allow-shlib-undefined -Wl,-soname,libMLaunch.so -o out/libMLaunch.so
+worker -DMSHIFT_ONLY src/collector.c out/core.o -o out/mlaunch-qnx
+# MStrobe gates (src/mstrobe_worker.c): MSTROBE_GATES=1 restores the Park/speed checks and Track mode
+# (also put the Track mode OPTION entry back into plugin/MStrobe.xml). Default 0: no checks.
+mstrobe_flags="-DMSTROBE_GATES=${MSTROBE_GATES:-0}"
+echo "MStrobe build: $mstrobe_flags"
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue $mstrobe_flags src/mstrobe.cpp \
+    "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
+    -Wl,--allow-shlib-undefined -Wl,-soname,libMStrobe.so -o out/libMStrobe.so
+worker $mstrobe_flags src/mstrobe_worker.c src/most_vehicle.c out/core.o -o out/mstrobe-qnx
+# MShift full-screen (2026-11-26): draws the page over the whole panel; libscreen is opened at run time.
+c -Isrc -O2 src/mshift_screen.c -lsocket -o out/mshift-screen-qnx
+# MHDLive full-screen (2026-11-27): the nine MHD controls over the whole panel, same layer code as MShift.
+c -Isrc -O2 src/mhd_screen.c -lsocket -o out/mhdlive-screen-qnx
+# MTemps / MBoost / MLaunch full-screen (2026-11-27): one program for the three, each with its own pack.
+c -Isrc -O2 src/dash_screen.c -lsocket -o out/dash-screen-qnx
+# Airplay: the iDrive app that runs the AirPlay receiver (a separate GPL-3 program: third-party/AirPlay-receiver-source.zip)
+# and tells it when its picture may show; carplay_handover.h hands CarPlay its picture back after mirroring.
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/airplay_app.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libAirplay.so -o out/libAirplay.so
+c -O2 -static fileops.c -o out/appinstaller-fileops

@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Validate locally built QNX artifacts and stage them for the desktop installer."""
+
+import argparse
+import sys
+from pathlib import Path
+from shutil import copyfile
+import struct
+import subprocess
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+APPS = (
+    ("MBoost", "mboost-collector-qnx", "100"),
+    ("MShift", "mshift-qnx", "104"),
+    ("MHDLive", "mhdlive-qnx", "103"),
+    ("MCodes", "mcodes-qnx", "105"),
+    ("MStrobe", "mstrobe-qnx", "218"),
+    ("MTemps", "mtemp-qnx", "115"),
+    ("MLaunch", "mlaunch-qnx", "120"),
+    # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
+    ("MTools", "mtools-snow-qnx", "247"),
+    # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).
+    ("Airplay", "airplay-receiver-qnx", "248"),
+)
+
+# Include image IDs selected at runtime, not only the XML's initial values.
+RUNTIME_IMAGES = {
+    # MBoost (Option A art, 2026-11-23, native/tools/make_mboost_art.py; Range colours and bars only since the colour
+    # and style options went, so only palettes 0/1/3/7 (+ 8 for the tall tile) exist): 16-segment bars 55000-55256 (16 palettes),
+    # the tall tile's arc 55300-55444 and unit pictures 55450-55462, the normal strip 55500, vertical bars 56100-56244 (9 palettes), the background 56300, and alert strip /
+    # transparent / dials 58399-58608 (16 palettes x 13).
+    "MBoost": {55000, 55300, 56100, 55500, 56300, 58399, 58400} | set(range(55450, 55463)) |
+              {55000 + p * 16 + s for p in (0, 1, 3, 7) for s in range(1, 17)} |
+              {56100 + p * 16 + s for p in (0, 1, 3, 7, 8) for s in range(1, 17)} |
+              {55300 + p * 16 + s for p in (0, 1, 3, 7, 8) for s in range(1, 17)},
+    # MShift M-View (2026-11-23, native/tools/make_mshift_art.py): the live speed scale 55951-55996 (model 58);
+    # 2026-11-26 settings: 16 shift-light targets 5,500-7,000 (labels 55701+, markers 55721+, status numbers 55741+),
+    # the status line's fixed part 55760 / NO DATA 55930, the MPH / KM/H legends 55761 / 55762 and nothing 55763.
+    "MShift": set(range(55800, 55817)) | set(range(55833, 55850)) | set(range(55866, 55880)) |
+              set(range(55890, 55916)) | set(range(55701, 55717)) | set(range(55721, 55737)) |
+              set(range(55741, 55757)) | set(range(55760, 55764)) | {55930} | set(range(55951, 55997)),
+    "MHDLive": set(range(56000, 56016)),
+    "MCodes": {57002, 57010, 57011, 57012, 55998},
+    # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
+    "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
+    "MTools": {57750, 55998, 59000},
+    "Airplay": {55998, 59000},   # the page picture and the hover preview (native/tools/make_airplay_app.py)
+    # src/mtemps.cpp, Option C (native/tools/make_mtemps_art.py, 2026-11-23): 21 dial-arc steps, the page,
+    # the rev guide (blank / 2500 / 3500) and the big digit glyphs 0-9, '-', blank (shared by the three readings).
+    # 2026-11-26 temperature units: the Fahrenheit page 58151 and the smaller Fahrenheit digits 58720-58731.
+    "MTemps": set(range(58100, 58121)) | {58150, 58151, 58160, 58161, 58162} | set(range(58700, 58712)) |
+              set(range(58720, 58732)),
+    # Split Stealth (2026-11-30): everything is in MLaunch_screen.pak; the iDrive page only uses the pictures its
+    # XML names (the plain picture, the buttons' blank 58261, the hover preview).
+    "MLaunch": set(),
+}
+
+
+# Extra files an app installs next to its usual seven (install.go plugin.extras): MShift's full-screen program
+# (native/src/mshift_screen.c) and its picture pack (native/tools/make_screen_pack.py), 2026-11-26.
+EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak")),
+          "MHDLive": (("out", "mhdlive-screen-qnx"), ("plugin", "MHDLive_screen.pak")),   # 2026-11-27 full-screen
+          # 2026-11-27: MTemps, MBoost and MLaunch full-screen (native/src/dash_screen.c, tools/make_dash_pack.py)
+          "MTemps": (("out", "dash-screen-qnx"), ("plugin", "MTemps_screen.pak")),
+          "MBoost": (("out", "dash-screen-qnx"), ("plugin", "MBoost_screen.pak")),
+          "MLaunch": (("out", "dash-screen-qnx"), ("plugin", "MLaunch_screen.pak")),
+          # 2026-11-27: MStrobe full-screen (approved Previews/Fullscreen_four_2026-11-27)
+          "MCodes": (("out", "dash-screen-qnx"), ("plugin", "MCodes_screen.pak")),
+          "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
+          # the car-picture tool (owner's app); full-screen too (2026-11-27)
+          "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak")),
+          # the full-screen waiting page the receiver shows while no iPhone mirrors
+          "Airplay": (("plugin", "Airplay_screen.pak"),)}
+PACK_MAGIC = b"MSP1"
+
+
+def source_of(native, folder, name):
+    """The folder a built file comes from: native/private/<folder> when the owner's private build has it there
+    (MHDLive's pack with MHD Tuning's logo, 2026-11-30: not published), else native/<folder>."""
+    private = native / "private" / folder
+    return private if (private / name).is_file() else native / folder
+
+
+def require_arm(path, elf_type):
+    with path.open("rb") as binary:
+        head = binary.read(20)
+    if head[:6] != b"\x7fELF\x01\x01" or len(head) != 20:
+        raise ValueError(f"{path}: expected a little-endian ELF32 file")
+    if struct.unpack_from("<HH", head, 16) != (elf_type, 40):
+        raise ValueError(f"{path}: unexpected ARM ELF type")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="verify the staged payload")
+    args = parser.parse_args()
+    # Owner rule (2026-11-27): the apps in alphabetical order in the iDrive list (native/tools/set_list_order.py).
+    order = subprocess.run([sys.executable, "-B", str(ROOT / "native" / "tools" / "set_list_order.py"), "--check"],
+                           capture_output=True, text=True)
+    if order.returncode != 0:
+        raise SystemExit("apps not in alphabetical order; run native/tools/set_list_order.py\n" + order.stdout)
+    native = ROOT / "native"
+    payload = ROOT / "payload"
+    copies = []
+    for app, worker, connector in APPS:
+        destination = payload / app
+        plugin = destination if args.check else native / "plugin"
+        binary = destination if args.check else native / "out"
+        manifest = plugin / f"{app}.manifest"
+        description = plugin / f"{app}.xml"
+        images = plugin / f"{app}_ALL_Images.zip"
+        texts = plugin / f"{app}_ALL_Texts.zip"
+        library = binary / f"lib{app}.so"
+        executable = binary / worker
+        config = ElementTree.parse(manifest)
+        if config.findtext("name") != app or config.findtext("config/dependencies/pluginAppConnector/id") != connector:
+            raise ValueError(f"{manifest}: app name or connector mismatch")
+        if config.findtext("config/parameters/TextDBFile") != "{pluginDir}/" + texts.name:
+            raise ValueError(f"{manifest}: missing or mismatched TextDBFile parameter")
+        ids = {f'{node.attrib["imageId"]}.png' for node in ElementTree.parse(description).iter("imageIdModel")}
+        ids |= {f"{identifier}.png" for identifier in RUNTIME_IMAGES[app]}
+        with ZipFile(images) as archive:
+            if archive.testzip() is not None or not ids <= set(archive.namelist()):
+                raise ValueError(f"{images}: invalid archive or missing initial/runtime image")
+        with ZipFile(texts) as archive:
+            if archive.testzip() is not None or not archive.namelist():
+                raise ValueError(f"{texts}: invalid or empty archive")
+        require_arm(library, 3)
+        require_arm(executable, 2)
+        copies.extend((path, destination / path.name) for path in (manifest, description, images, texts, library, executable))
+        for folder, name in EXTRAS.get(app, ()):
+            extra = (destination if args.check else source_of(native, folder, name)) / name
+            if name.endswith("-qnx"):
+                require_arm(extra, 2)
+            elif extra.read_bytes()[:4] != PACK_MAGIC:
+                raise ValueError(f"{extra}: not a full-screen picture pack")
+            copies.append((extra, destination / name))
+    # appinstaller-fileops: the install helper.
+    for name in ("appinstaller-fileops",):
+        helper = payload / "tools" / name
+        executable = helper if args.check else native / "out" / helper.name
+        require_arm(executable, 2)
+        copies.append((executable, helper))
+    if args.check:
+        for staged, _ in copies:
+            kind = "plugin" if staged.suffix in (".xml", ".manifest", ".zip", ".pak") else "out"
+            current = source_of(native, kind, staged.name) / staged.name
+            if not current.is_file() or current.read_bytes() != staged.read_bytes():
+                raise ValueError(f"{staged}: differs from the current native build; stage again")
+    if not args.check:
+        for source, destination in copies:
+            destination.parent.mkdir(exist_ok=True)
+            copyfile(source, destination)
+    print(f"Verified all {len(APPS)} app payloads and the ARM helper.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, ElementTree.ParseError) as error:
+        raise SystemExit(f"{error}\nSee docs/BUILD.md for the required build inputs.") from None

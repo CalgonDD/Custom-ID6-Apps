@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MTools pages, full-screen (2026-11-27, tools/make_mtools_fullscreen.py; the list version: MTools_list_pages.xml).
+     Every page is the plain picture plus real buttons at the places of the tiles src/dash_screen.c draws over it;
+     each button's selectAction (500-509) tells the plugin where the knob is.
+     100 main: Snow, Rain, Meteor shower (one at a time), Car picture, Restart iDrive
+     200 car picture: Install from USB, Restore factory picture, Restart iDrive
+     300 / 310 restart confirmation (Back first, so the knob starts there; 310 goes back to the picture page) -->
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="211" text="MTools" textModel="1">
+    <entryButton id="10" action="11" model="1" previewModel="950"/>
+    <actions>
+      <hmiAction id="11" target="100"/>
+      <hmiAction id="21" target="200"/>
+      <hmiAction id="31" target="300"/>
+      <hmiAction id="24" target="310"/>
+      <hmiAction id="35" target="100"/>
+      <hmiAction id="36" target="200"/>
+      <raAction id="41"/>
+      <raAction id="42"/>
+      <raAction id="43"/>
+      <raAction id="22"/>
+      <raAction id="23"/>
+      <raAction id="32"/>
+      <raAction id="500"/>
+      <raAction id="501"/>
+      <raAction id="502"/>
+      <raAction id="503"/>
+      <raAction id="504"/>
+      <raAction id="505"/>
+      <raAction id="506"/>
+      <raAction id="507"/>
+      <raAction id="508"/>
+      <raAction id="509"/>
+    </actions>
+    <models>
+      <textIdModel id="1" textId="1"/>
+      <textIdModel id="4" textId="3"/>
+      <textIdModel id="5" textId="4"/>
+      <imageIdModel id="17" imageId="57750"/>
+      <imageIdModel id="126" imageId="55998"/>
+      <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
+      <imageIdModel id="951" imageId="59000" />
+    </models>
+    <hmiStates>
+      <hmiState id="100" textModel="1">
+        <components>
+          <image id="290" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="101" action="41" selectAction="500" imageModel="17">
+            <properties>
+              <property id="20" value="70" />
+              <property id="21" value="90" />
+              <property id="9" value="270" />
+              <property id="10" value="160" />
+            </properties>
+          </button>
+          <button id="104" action="42" selectAction="501" imageModel="17">
+            <properties>
+              <property id="20" value="364" />
+              <property id="21" value="90" />
+              <property id="9" value="270" />
+              <property id="10" value="160" />
+            </properties>
+          </button>
+          <button id="105" action="43" selectAction="502" imageModel="17">
+            <properties>
+              <property id="20" value="658" />
+              <property id="21" value="90" />
+              <property id="9" value="270" />
+              <property id="10" value="160" />
+            </properties>
+          </button>
+          <button id="102" action="21" selectAction="503" imageModel="17">
+            <properties>
+              <property id="20" value="70" />
+              <property id="21" value="310" />
+              <property id="9" value="270" />
+              <property id="10" value="120" />
+            </properties>
+          </button>
+          <button id="103" action="31" selectAction="504" imageModel="17">
+            <properties>
+              <property id="20" value="364" />
+              <property id="21" value="310" />
+              <property id="9" value="270" />
+              <property id="10" value="120" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="200" textModel="4" parentId="100">
+        <components>
+          <image id="291" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="202" action="22" selectAction="505" imageModel="17">
+            <properties>
+              <property id="20" value="100" />
+              <property id="21" value="200" />
+              <property id="9" value="340" />
+              <property id="10" value="180" />
+            </properties>
+          </button>
+          <button id="203" action="23" selectAction="506" imageModel="17">
+            <properties>
+              <property id="20" value="470" />
+              <property id="21" value="200" />
+              <property id="9" value="340" />
+              <property id="10" value="180" />
+            </properties>
+          </button>
+          <button id="204" action="24" selectAction="507" imageModel="17">
+            <properties>
+              <property id="20" value="840" />
+              <property id="21" value="200" />
+              <property id="9" value="340" />
+              <property id="10" value="180" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="300" textModel="5" parentId="100">
+        <components>
+          <image id="292" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="303" action="35" selectAction="508" imageModel="17">
+            <properties>
+              <property id="20" value="330" />
+              <property id="21" value="260" />
+              <property id="9" value="290" />
+              <property id="10" value="100" />
+            </properties>
+          </button>
+          <button id="302" action="32" selectAction="509" imageModel="17">
+            <properties>
+              <property id="20" value="660" />
+              <property id="21" value="260" />
+              <property id="9" value="290" />
+              <property id="10" value="100" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="310" textModel="5" parentId="200">
+        <components>
+          <image id="293" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="313" action="36" selectAction="508" imageModel="17">
+            <properties>
+              <property id="20" value="330" />
+              <property id="21" value="260" />
+              <property id="9" value="290" />
+              <property id="10" value="100" />
+            </properties>
+          </button>
+          <button id="312" action="32" selectAction="509" imageModel="17">
+            <properties>
+              <property id="20" value="660" />
+              <property id="21" value="260" />
+              <property id="9" value="290" />
+              <property id="10" value="100" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="196" text="Preview">
+        <components>
+          <image id="960" model="951">
+            <properties>
+              <property id="3" value="true" />
+              <property id="9" value="549" />
+              <property id="10" value="484" />
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+            </properties>
+          </image>
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>

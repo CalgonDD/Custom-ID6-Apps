@@ -1,0 +1,252 @@
+<?xml version='1.0' encoding='utf-8'?>
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="218" text="MCodes">
+    <entryButton id="1" action="10" previewModel="120">
+      <properties>
+        <property id="23" value="2" />
+      </properties>
+    </entryButton>
+    <actions>
+      <hmiAction id="10" target="100" />
+      <raAction id="21" />
+      <raAction id="22" />
+      <raAction id="23" />
+      <raAction id="24" />
+      <raAction id="25" />
+      <raAction id="26" />
+      <raAction id="27" />
+      <raAction id="28" />
+      <raAction id="640" />
+      <raAction id="641" />
+      <raAction id="642" />
+      <raAction id="643" />
+      <raAction id="644" />
+      <raAction id="645" />
+      <raAction id="646" />
+      <raAction id="647" />
+      <raAction id="648" />
+      <raAction id="649" />
+      <raAction id="650" />
+      <raAction id="651" />
+      <hmiAction id="30" target="101" />
+      <hmiAction id="31" target="102" />
+      <hmiAction id="32" target="103" />
+      <hmiAction id="33" target="104" />
+    </actions>
+    <models>
+      <raDataModel id="50" modelType="Richtext" />
+      <raDataModel id="70" modelType="Richtext" />
+      <raDataModel id="71" modelType="Richtext" />
+      <raDataModel id="72" modelType="Richtext" />
+      <raDataModel id="73" modelType="Richtext" />
+      <raDataModel id="74" modelType="Richtext" />
+      <raDataModel id="75" modelType="Richtext" />
+      <raDataModel id="77" modelType="Richtext" />
+      <raDataModel id="78" modelType="Richtext" />
+      <raDataModel id="84" modelType="Richtext" />
+      <raDataModel id="85" modelType="Richtext" />
+      <raDataModel id="86" modelType="Richtext" />
+      <raDataModel id="87" modelType="Richtext" />
+      <raDataModel id="88" modelType="Richtext" />
+      <raDataModel id="89" modelType="Richtext" />
+      <raDataModel id="90" modelType="Richtext" />
+      <raDataModel id="91" modelType="Richtext" />
+      <raDataModel id="92" modelType="Richtext" />
+      <raDataModel id="93" modelType="Richtext" />
+      <raDataModel id="94" modelType="Richtext" />
+      <raDataModel id="95" modelType="Richtext" />
+      <imageIdModel id="80" imageId="57010" />
+      <imageIdModel id="81" imageId="57002" />
+      <imageIdModel id="82" imageId="57030" />
+      <raPreviewModel id="120" modelType="StatePreview" previewState="106" />
+      <imageIdModel id="121" imageId="57020" />
+      <imageIdModel id="126" imageId="55998" />
+    </models>
+    <hmiStates>
+      <hmiState id="100" text="MCodes">
+        <components>
+          <image id="299" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="500" action="30" selectAction="640" imageModel="81">
+            <properties>
+              <property id="20" value="115" />
+              <property id="21" value="120" />
+              <property id="9" value="330" />
+              <property id="10" value="220" />
+            </properties>
+          </button>
+          <button id="501" action="32" selectAction="641" imageModel="81">
+            <properties>
+              <property id="20" value="475" />
+              <property id="21" value="120" />
+              <property id="9" value="330" />
+              <property id="10" value="220" />
+            </properties>
+          </button>
+          <button id="502" action="33" selectAction="642" imageModel="81">
+            <properties>
+              <property id="20" value="835" />
+              <property id="21" value="120" />
+              <property id="9" value="330" />
+              <property id="10" value="220" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="101" parentId="100" text="Engine Fault Codes">
+        <optionComponents>
+          <button id="312" action="23" text="Next page" />
+          <button id="313" action="24" text="Previous page" />
+          <button id="314" action="31" text="Clear fault codes..." />
+        </optionComponents>
+        <components>
+          <image id="298" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="503" action="21" selectAction="643" imageModel="81">
+            <properties>
+              <property id="20" value="64" />
+              <property id="21" value="380" />
+              <property id="9" value="270" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+          <button id="504" action="31" selectAction="644" imageModel="81">
+            <properties>
+              <property id="20" value="358" />
+              <property id="21" value="380" />
+              <property id="9" value="270" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+          <button id="505" action="24" selectAction="645" imageModel="81">
+            <properties>
+              <property id="20" value="652" />
+              <property id="21" value="380" />
+              <property id="9" value="270" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+          <button id="506" action="23" selectAction="646" imageModel="81">
+            <properties>
+              <property id="20" value="946" />
+              <property id="21" value="380" />
+              <property id="9" value="270" />
+              <property id="10" value="68" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="102" parentId="101" text="Clear engine fault codes?">
+        <components>
+          <image id="297" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="507" action="22" selectAction="647" imageModel="81">
+            <properties>
+              <property id="20" value="470" />
+              <property id="21" value="330" />
+              <property id="9" value="340" />
+              <property id="10" value="90" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="103" parentId="100" text="Battery &amp; service">
+        <components>
+          <image id="296" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="508" action="25" selectAction="648" imageModel="81">
+            <properties>
+              <property id="20" value="490" />
+              <property id="21" value="370" />
+              <property id="9" value="300" />
+              <property id="10" value="70" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="104" parentId="100" text="Exhaust flap">
+        <components>
+          <image id="295" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="509" action="26" selectAction="649" imageModel="81">
+            <properties>
+              <property id="20" value="255" />
+              <property id="21" value="80" />
+              <property id="9" value="230" />
+              <property id="10" value="230" />
+            </properties>
+          </button>
+          <button id="510" action="27" selectAction="650" imageModel="81">
+            <properties>
+              <property id="20" value="525" />
+              <property id="21" value="80" />
+              <property id="9" value="230" />
+              <property id="10" value="230" />
+            </properties>
+          </button>
+          <button id="511" action="28" selectAction="651" imageModel="81">
+            <properties>
+              <property id="20" value="795" />
+              <property id="21" value="80" />
+              <property id="9" value="230" />
+              <property id="10" value="230" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="106" text="MCodes">
+        <components>
+          <image id="260" model="121">
+            <properties>
+              <property id="3" value="true" />
+              <property id="9" value="549" />
+              <property id="10" value="484" />
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+            </properties>
+          </image>
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>

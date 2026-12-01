@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="720"
+     height="96"
+     viewBox="0 0 720 96"
+     fill="#f0f4fb"
+     fill-rule="evenodd">
+
+  <!-- MHD -->
+  <g transform="translate(95 17)">
+    <path d="M0 62V0H12L32 19L52 0H64V62H48V27L32 42L16 27V62Z"/>
+    <path d="M74 0H90V23H122V0H138V62H122V39H90V62H74Z"/>
+    <path d="M148 0H181C203 0 216 11 216 31S203 62 181 62H148Z
+             M164 16V46H180C193 46 200 41 200 31S193 16 180 16Z"/>
+  </g>
+
+  <!-- Divider: 8 px thick, with 18 px clearance on each side -->
+  <rect x="329" y="17" width="8" height="62" rx="1"/>
+
+  <!-- LIVE -->
+  <g transform="translate(355 17)">
+    <!-- L -->
+    <path d="M0 0H16V46H64V62H0Z"/>
+
+    <!-- I -->
+    <path transform="translate(74 0)"
+          d="M0 0H48V16H32V46H48V62H0V46H16V16H0Z"/>
+
+    <!-- V -->
+    <path transform="translate(132 0)"
+          d="M0 0H17L32 39L47 0H64L41 62H23Z"/>
+
+    <!-- E -->
+    <path transform="translate(206 0)"
+          d="M0 0H64V16H16V23H52V39H16V46H64V62H0Z"/>
+  </g>
+</svg>
