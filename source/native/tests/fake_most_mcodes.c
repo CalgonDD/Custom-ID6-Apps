@@ -1,0 +1,32 @@
+/* Host MCodes worker only: what the fake DSI does when the worker falls back to MOST.
+ * ID6_FAKE_MOST unset: no library, as on a unit without DSI. "up": a DME answering MCodes' own
+ * requests (fault read, info read, clear, info clear, battery voltage, both flap requests). The fake
+ * stamps every tunnel reply with ECU 0x12 whatever was asked, so a request to any other module gets
+ * a reply naming the wrong ECU - which the worker must ignore and report as silent. */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "most/dsi_abi.h"
+#include "fake_dme.h"
+#include "fake_dsi.h"
+
+int most_fake_bind(void)
+{
+    static const uint8_t codes[] = {0x59,0x02,0xFF,0x12,0x34,0x56,0x2F};   /* one confirmed code */
+    static const uint8_t cleared[] = {0x54}, info_cleared[] = {0x71,0x01,0x0F,0x06};
+    static const uint8_t volts[] = {0x41,0x42,0x31,0x2D};                   /* 12589 mV */
+    static const uint8_t flap_release[] = {0x6F,0x60,0xFD,0x00}, flap_hold[] = {0x6F,0x60,0xFD,0x03};
+    const char *mode = getenv("ID6_FAKE_MOST");
+    fprintf(stderr, "FAKE-MOST bind %s\n", mode ? mode : "unset");
+    if (!mode || strcmp(mode, "up")) return -1;
+    fake_dsi_reset();
+    fake_dme_start(FAKE_UP);
+    fake_dme_raw("19020C", codes, sizeof codes);
+    fake_dme_raw("14FFFFFF", cleared, sizeof cleared);
+    fake_dme_raw("31010F06", info_cleared, sizeof info_cleared);
+    fake_dme_raw("0142", volts, sizeof volts);
+    fake_dme_raw("2F60FD00", flap_release, sizeof flap_release);
+    fake_dme_raw("2F60FD03", flap_hold, sizeof flap_hold);
+    return 0;
+}

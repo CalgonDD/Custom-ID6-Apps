@@ -1,0 +1,546 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+var hostFileOps string
+
+func TestMain(m *testing.M) {
+	os.Exit(func() int {
+		dir, err := os.MkdirTemp("", "gauge-fileops-test-")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer os.RemoveAll(dir)
+		hostFileOps = filepath.Join(dir, fileOpsName)
+		compiler := os.Getenv("HOST_CC")
+		if compiler == "" {
+			compiler = "cc"
+		}
+		cmd := exec.Command(compiler, "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", filepath.ToSlash(hostFileOps), "native/fileops.c")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "build file operations test helper: %v\n%s", err, out)
+			return 1
+		}
+		hostFileOps = testShellPath(hostFileOps)
+		if err := loadTestPayload(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return m.Run()
+	}())
+}
+
+// Windows tests use Cygwin's POSIX compiler and shell; the application and
+// race detector still run as native Windows Go processes.
+func testShellPath(path string) string {
+	if runtime.GOOS != "windows" {
+		return path
+	}
+	out, err := exec.Command("cygpath", "-u", path).Output()
+	if err != nil {
+		panic(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func executableOnHost(path string) bool {
+	if runtime.GOOS == "windows" {
+		// Windows cannot mark an ARM program executable (see shellFixture.run): a regular file is the PC's check.
+		info, err := os.Stat(path)
+		return err == nil && info.Mode().IsRegular()
+	}
+	return exec.Command("sh", "-c", "test -x "+testShellPath(path)).Run() == nil
+}
+
+func loadTestPayload() error {
+	payload := fstest.MapFS{
+		"payload/tools/" + fileOpsName: {Data: []byte("host-test helper")},
+	}
+	for _, app := range apps {
+		prefix := "payload/" + app.name + "/"
+		for _, name := range []string{app.name + ".manifest", app.name + ".xml"} {
+			data, err := os.ReadFile(filepath.Join("native", "plugin", name))
+			if err != nil {
+				return err
+			}
+			payload[prefix+name] = &fstest.MapFile{Data: data}
+		}
+		for _, name := range append([]string{app.name + "_ALL_Images.zip", app.name + "_ALL_Texts.zip", "lib" + app.name + ".so", app.worker}, app.extras...) {
+			payload[prefix+name] = &fstest.MapFile{Data: []byte(name)}
+		}
+	}
+	bundled = payload
+	return nil
+}
+
+type identifyOnly struct {
+	version string
+	t       *testing.T
+}
+
+func (r identifyOnly) run(cmd string, _ []byte, _ int) ([]byte, error) {
+	r.t.Helper()
+	if cmd != "cat /opt/sys/etc/nbt_version.txt" {
+		r.t.Fatalf("unexpected command on blocked firmware: %s", cmd)
+	}
+	return []byte(r.version + "\r\n"), nil
+}
+
+func TestFirmwareIsApprovedByFrameworkPair(t *testing.T) {
+	other := compatibilityFixture{app: []byte("other app"), core: []byte("other core"), display: "- resolution: x=1280, y=480\n"}
+	input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", DisplayResolution: "1280x480"}
+	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
+	// Unknown names and listed names with other framework files are refused after the fingerprint check.
+	for version, want := range map[string]string{"NBTevo_H16205L": "no approved framework pair",
+		"NBTevo_Z24000I": "no approved framework pair", "NBTevo_M17345I": "differs from the listed profile"} {
+		fixture := other
+		fixture.identifyOnly = identifyOnly{version, t}
+		typed := input
+		typed.Version = version
+		if got := inspect(fixture, typed, reportsHead); got.Ready || got.Version != version || !strings.Contains(got.Result, want) {
+			t.Errorf("%s: %+v", version, got)
+		}
+	}
+	// A capture-only profile is recognised but not installed.
+	pending := other
+	pending.identifyOnly = identifyOnly{"NBTevo_J16383I", t}
+	saved := profiles["NBTevo_J16383I"]
+	profiles["NBTevo_J16383I"] = frameworkPair{digest(pending.app), digest(pending.core)}
+	input.Version = "NBTevo_J16383I"
+	if got := inspect(pending, input, reportsHead); got.Ready || !strings.Contains(got.Result, "not been checked") {
+		t.Error(got)
+	}
+	profiles["NBTevo_J16383I"] = saved
+	// An approved pair is accepted under a different firmware name.
+	alias := other
+	alias.identifyOnly = identifyOnly{"NBTevo_Z24000I", t}
+	savedV := profiles["NBTevo_V20153I"]
+	profiles["NBTevo_V20153I"] = frameworkPair{digest(alias.app), digest(alias.core)}
+	defer func() { profiles["NBTevo_V20153I"] = savedV }()
+	input.Version = "NBTevo_Z24000I"
+	if got := inspect(alias, input, reportsHead); !got.Ready {
+		t.Error(got)
+	}
+	got := inspect(identifyOnly{"NBTevo_N18092I", t}, vehicleInput{Version: "NBTevo_Y24073J"}, checkGateway)
+	if got.Ready || !strings.Contains(got.Result, "differs") {
+		t.Fatal(got)
+	}
+}
+
+// NBTevo_N18092I (an M235i's firmware): its listed framework pair is approved, not capture-only, and a car
+// reporting N18092I with that pair passes the compatibility check.
+func TestN18092IIsAccepted(t *testing.T) {
+	pair := profiles["NBTevo_N18092I"]
+	if pair.app == "" || pair.core == "" || captureOnly["NBTevo_N18092I"] || !approvedFrameworkPair(pair) {
+		t.Fatalf("N18092I profile not approved: %+v", pair)
+	}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
+	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "NBTevo_N18092I", DisplayResolution: "1280x480"}
+	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.Version != "NBTevo_N18092I" {
+		t.Fatalf("N18092I refused: %+v", got)
+	}
+}
+
+// The iDrive version and the display resolution are both required; a car whose version file is unreadable
+// over SSH is accepted only with the typed version, and a typo (digit 1 for the final letter I) is refused.
+func TestVersionAndResolutionAreRequired(t *testing.T) {
+	pair := profiles["NBTevo_N18092I"]
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"", t} // the version file gives nothing
+	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
+	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	reportsHead := func(_, _ string) (string, error) { return "169.254.21.10", nil }
+	for _, c := range []struct{ version, display, want string }{
+		{"", "1280x480", "Enter the full NBTevo code"},
+		{"NBTevo_N180921", "1280x480", "Enter the full NBTevo code"},
+		{"N18092I", "1280x480", "Enter the full NBTevo code"},
+		{"NBTevo_N18092I", "", "Choose the iDrive display resolution"},
+	} {
+		in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: c.version, DisplayResolution: c.display}
+		if got := inspect(fixture, in, reportsHead); got.Ready || !strings.Contains(got.Result, c.want) {
+			t.Errorf("%q/%q: %+v", c.version, c.display, got)
+		}
+	}
+	in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "nbtevo_n18092i", DisplayResolution: "1280x480"}
+	if got := inspect(fixture, in, reportsHead); !got.Ready || got.Version != "NBTevo_N18092I" {
+		t.Fatalf("typed version refused: %+v", got)
+	}
+}
+
+func TestFirmwareProfilesAreLoaded(t *testing.T) {
+	if len(profiles) != 26 || profiles["NBTevo_W20204I"] != profiles["NBTevo_V20153I"] || !captureOnly["NBTevo_J16383I"] ||
+		profiles["NBTevo_T24081I"] != profiles["NBTevo_Y24073J"] {
+		t.Fatal(len(profiles))
+	}
+}
+
+type shellFixture struct {
+	dir                   string
+	failMapRename         bool
+	corruptStagedRead     bool
+	failUninstallRename   bool
+	failUnlock            bool
+	failPluginRemoval     bool
+	populateBeforeRemoval bool
+	failStageMkdir        bool
+}
+
+func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
+	// Simulate the head unit with real local shell/filesystem semantics.
+	const missingUtilities = "printf() { return 126; }\nls() { return 126; }\nrmdir() { echo 'rmdir: cannot execute - No such file or directory' >&2; return 126; }\nmv() { return 126; }\n"
+	shellDir := testShellPath(f.dir)
+	cmd := strings.ReplaceAll(command, root, shellDir)
+	if f.failStageMkdir && strings.HasPrefix(command, "umask 022 && mkdir ") && strings.HasSuffix(command, "/new-MBoost") {
+		return nil, fmt.Errorf("simulated staging mkdir failure")
+	}
+	if strings.HasSuffix(command, "/"+fileOpsName+" check") {
+		start := strings.LastIndex(cmd, " && ")
+		cmd = cmd[:start] + " && " + hostFileOps + " check"
+	}
+	if f.corruptStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-MBoost/MBoost.xml") {
+		return []byte("truncated upload"), nil
+	}
+	if strings.HasPrefix(command, "find ") {
+		cmd += " | sed 's|" + shellDir + "|" + root + "|'"
+	}
+	if command == "/bin/sh -s" {
+		input = bytes.ReplaceAll(input, []byte(root), []byte(shellDir))
+		input = bytes.ReplaceAll(input, []byte(`"$ops"`), []byte("test_fileops"))
+		guard := ""
+		if f.failMapRename {
+			guard = `case "$1:$2:$3" in move:*/new-MHDLive:*/Plugins/MHDLive) return 1;; esac; `
+		}
+		if f.failUninstallRename {
+			guard = `case "$1:$2:$3" in move:*/Plugins/MHDLive:*/removed-MHDLive) return 1;; esac; `
+		}
+		if f.failUnlock {
+			guard += `if test "$1" = unlock; then return 1; fi; `
+		}
+		if f.failPluginRemoval {
+			guard += `case "$1:$2" in unlock:*/Plugins/MBoost) return 1;; esac; `
+		}
+		if f.populateBeforeRemoval {
+			guard += `case "$1:$2" in unlock:*/Plugins/MBoost) echo arrived > "$2/arrived.txt";; esac; `
+		}
+		input = append([]byte(missingUtilities+"test_fileops() { "+guard+hostFileOps+" \"$@\"; }\n"), input...)
+	}
+	if runtime.GOOS == "windows" {
+		// Windows' POSIX shell counts a file as executable only by its extension or a #! line, never an ARM ELF
+		// program, so "test -x" on an uploaded worker always fails here. On the car it is a real check; here
+		// "it is there" is the closest the PC can test (2026-11-30: the 8 Windows-only install test failures).
+		cmd = strings.ReplaceAll(cmd, "test -x ", "test -f ")
+		input = bytes.ReplaceAll(input, []byte("test -x "), []byte("test -f "))
+	}
+	process := exec.Command("sh", "-c", missingUtilities+cmd)
+	process.Stdin = bytes.NewReader(input)
+	out, err := process.Output()
+	if failure, ok := err.(*exec.ExitError); ok {
+		return out, fmt.Errorf("%w: %s", err, bytes.TrimSpace(failure.Stderr))
+	}
+	return out, err
+}
+
+func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
+	for _, failure := range []bool{false, true} {
+		t.Run(fmt.Sprint(failure), func(t *testing.T) {
+			dir := t.TempDir()
+			old := filepath.Join(dir, "Plugins", "MBoost")
+			if err := os.MkdirAll(old, 0755); err != nil {
+				t.Fatal(err)
+			}
+			manifest := []byte("<plugin><name>MBoost</name></plugin>")
+			if err := os.WriteFile(filepath.Join(old, "MBoost.manifest"), manifest, 0644); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := install(shellFixture{dir: dir, failMapRename: failure}, "169.254.21.3", panel{1440, 540}, false, apps)
+			if failure {
+				if err == nil || !strings.Contains(err.Error(), "Could not publish MHDLive") {
+					t.Fatalf("expected rollback, got %v", err)
+				}
+				got, e := os.ReadFile(filepath.Join(old, "MBoost.manifest"))
+				if e != nil || !bytes.Equal(got, manifest) {
+					t.Fatal("original plugin was not restored", e)
+				}
+				for _, name := range []string{"MShift", "MHDLive"} {
+					if _, e := os.Stat(filepath.Join(dir, "Plugins", name)); !os.IsNotExist(e) {
+						t.Fatalf("%s was published", name)
+					}
+				}
+				if _, e := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(e) {
+					t.Fatalf("rollback left an install lock: %v", e)
+				}
+				if _, e := install(shellFixture{dir: dir}, "169.254.21.3", panel{1440, 540}, false, apps); e != nil {
+					t.Fatalf("retry after rollback: %v", e)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			backup := filepath.Join(dir, filepath.Base(tx), "old-MBoost", "MBoost.manifest")
+			got, e := os.ReadFile(backup)
+			if e != nil || !bytes.Equal(got, manifest) {
+				t.Fatal("backup was not preserved", e)
+			}
+			if _, e := os.Stat(filepath.Join(dir, "Plugins", "EngineCodes")); !os.IsNotExist(e) {
+				t.Fatalf("unrelated EngineCodes menu was installed: %v", e)
+			}
+			for _, app := range apps {
+				live := filepath.Join(dir, "Plugins", app.name)
+				got, e := os.ReadFile(filepath.Join(live, "gateway-ip.txt"))
+				if e != nil || string(got) != "169.254.21.3\n" {
+					t.Fatalf("wrong gateway for %s", app.name)
+				}
+				xml, e := os.ReadFile(filepath.Join(live, app.name+".xml"))
+				base, _ := fs.ReadFile(bundled, "payload/"+app.name+"/"+app.name+".xml")
+				if e != nil || !bytes.Equal(xml, scaleLayout(base, app.name, panel{1440, 540})) {
+					t.Fatalf("%s: expected the scaled wide layout: %v", app.name, e)
+				}
+				// Native menu-only apps have no explicit geometry
+				// to scale; MBoost's canvas must actually change at this resolution.
+				if app.name == "MBoost" && bytes.Equal(xml, base) {
+					t.Fatal("MBoost canvas was not scaled")
+				}
+				if !executableOnHost(filepath.Join(live, app.worker)) {
+					t.Fatalf("%s is not executable", app.worker)
+				}
+			}
+		})
+	}
+}
+
+func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
+	dir := t.TempDir()
+	live := filepath.Join(dir, "Plugins", "MBoost")
+	if err := os.MkdirAll(live, 0755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := []byte("<plugin><name>MBoost</name></plugin>")
+	path := filepath.Join(live, "MBoost.manifest")
+	if err := os.WriteFile(path, manifest, 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, "169.254.21.3", panel{1280, 480}, false, apps)
+	if err == nil || !strings.Contains(err.Error(), "upload verification failed for MBoost.xml") {
+		t.Fatalf("expected upload verification failure, got %v", err)
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(actual, manifest) {
+		t.Fatal("existing plugin was changed", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(err) {
+		t.Fatal("publication started after a failed staged readback", err)
+	}
+}
+
+func TestPublicationLeavesAnExistingLockAlone(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "AppInstaller-install-lock")
+	if err := os.Mkdir(lock, 0755); err != nil {
+		t.Fatal(err)
+	}
+	fixture := shellFixture{dir: dir}
+	if _, err := fixture.run("/bin/sh -s", publicationScript(root+"/"+backupPrefix+"test", apps), 1024); err == nil || !strings.Contains(err.Error(), "lock already exists") {
+		t.Fatalf("expected a lock error, got %v", err)
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "AppInstaller-install-lock")
+	tx := filepath.Join(dir, backupPrefix+"ae68da9e4a9d7ec9")
+	for _, path := range []string{lock, filepath.Join(tx, "old-MBoost"), filepath.Join(tx, "new-MShift"), filepath.Join(dir, "Plugins", "MBoost")} {
+		if err := os.MkdirAll(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker := filepath.Join(tx, "fresh-MHDLive")
+	if err := os.WriteFile(marker, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	newTx, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, true, apps)
+	if newTx != "" || err == nil {
+		t.Fatalf("expected a read-only lock report, got %q, %v", newTx, err)
+	}
+	for _, line := range []string{"Lock type: directory", "Live app paths:", "MBoost: directory", backupPrefix + "ae68da9e4a9d7ec9", "old-MBoost: directory", "new-MShift: directory", "fresh-MHDLive: file"} {
+		if !strings.Contains(err.Error(), line) {
+			t.Fatalf("report missing %q: %v", line, err)
+		}
+	}
+	for _, path := range []string{lock, filepath.Join(tx, "old-MBoost"), marker} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	transactions, err := filepath.Glob(filepath.Join(dir, backupPrefix+"????????????????"))
+	if err != nil || len(transactions) != 1 || transactions[0] != tx {
+		t.Fatalf("blocked attempt created another transaction: %v, %v", transactions, err)
+	}
+}
+
+func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "AppInstaller-install-lock")
+	previous := filepath.Join(dir, backupPrefix+"0123456789abcdef")
+	for _, path := range []string{lock, filepath.Join(dir, "Plugins")} {
+		if err := os.Mkdir(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, app := range apps {
+		if err := os.MkdirAll(filepath.Join(previous, "new-"+app.name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	partial := filepath.Join(dir, backupPrefix+"fedcba9876543210", "new-MBoost")
+	if err := os.MkdirAll(partial, 0755); err != nil {
+		t.Fatal(err)
+	}
+	fixture := shellFixture{dir: dir}
+	_, err := install(fixture, "169.254.21.3", panel{1280, 480}, false, apps)
+	blocked, ok := err.(*blockedInstall)
+	if !ok || !blocked.canRecover {
+		t.Fatalf("expected a recoverable staged transaction: %v", err)
+	}
+	// Recheck on confirmation. A file appearing in the lock rules out recovery.
+	guard := filepath.Join(lock, ".owner")
+	if err := os.WriteFile(guard, []byte("active"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = install(fixture, "169.254.21.3", panel{1280, 480}, true, apps)
+	if blocked, ok := err.(*blockedInstall); !ok || blocked.canRecover {
+		t.Fatalf("expected a nonempty lock to block recovery: %v", err)
+	}
+	if err := os.Remove(guard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := install(fixture, "169.254.21.3", panel{1280, 480}, true, apps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatal("install lock remains", err)
+	}
+	for _, app := range apps {
+		if _, err := os.Stat(filepath.Join(previous, "new-"+app.name)); err != nil {
+			t.Fatal("previous staging was changed", err)
+		}
+		if !executableOnHost(filepath.Join(dir, "Plugins", app.name, app.worker)) {
+			t.Fatal("new worker is missing or not executable")
+		}
+	}
+}
+
+type compatibilityFixture struct {
+	identifyOnly
+	app, core []byte
+	display   string
+}
+
+func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
+	switch cmd {
+	case "cat /opt/sys/etc/nbt_version.txt":
+		return []byte(r.version), nil
+	case "uname -a":
+		return []byte("QNX hu-omap 6.5.0 2015/12/01 TI-OMAP5432-uEVM armle\n"), nil
+	case "cat /opt/hmi/ID5/lib/" + appFramework:
+		return r.app, nil
+	case "cat /opt/hmi/ID5/lib/" + coreFramework:
+		return r.core, nil
+	case "/opt/sys/bin/LayerManagerControl get screen 0":
+		return []byte(r.display), nil
+	}
+	if strings.HasPrefix(cmd, "for f in ") {
+		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
+	}
+	if cmd == writableCheck {
+		return nil, nil
+	}
+	r.t.Fatalf("unexpected check: %s", cmd)
+	return nil, nil
+}
+
+func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
+	const version = "NBTevo_V20153I"
+	fixture := compatibilityFixture{
+		identifyOnly: identifyOnly{version, t},
+		app:          []byte("app framework"), core: []byte("core framework"),
+		display: "- resolution: x=1440, y=540\n",
+	}
+	saved := profiles[version]
+	profiles[version] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	defer func() { profiles[version] = saved }()
+	input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: version, DisplayResolution: "1440x540"}
+	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
+	got := inspect(fixture, input, reportsHead)
+	if !got.Ready || got.screen != (panel{1440, 540}) || !strings.Contains(got.Touch, "Touch coded") {
+		t.Fatal(got)
+	}
+	mismatch := fixture
+	mismatch.core = []byte("other core")
+	if got := inspect(mismatch, input, reportsHead); got.Ready || !strings.Contains(got.Result, coreFramework) {
+		t.Fatal(got)
+	}
+	fixture.display = ""
+	input.DisplayResolution = ""
+	if got := inspect(fixture, input, reportsHead); got.Ready || got.Display != "Unknown" || !strings.Contains(got.Result, "Choose the iDrive display resolution") {
+		t.Fatal(got)
+	}
+	input.DisplayResolution = "1280x480"
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1280, 480}) || got.Display != "1280 × 480" {
+		t.Fatal(got)
+	}
+	if got := inspect(mismatch, input, reportsHead); got.Ready {
+		t.Fatal(got)
+	}
+	fixture.display = "- resolution: x=1920, y=720\n"
+	if got := inspect(fixture, input, reportsHead); got.Ready || !strings.Contains(got.Result, "differs") {
+		t.Fatal(got)
+	}
+	input.DisplayResolution = "1920x720"
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1920, 720}) || !strings.Contains(got.Display, "Experimental") {
+		t.Fatal(got)
+	}
+	input.DisplayResolution = ""
+	if got := inspect(fixture, input, reportsHead); got.Ready || got.Display != "1920 × 720" || !strings.Contains(got.Result, "Choose the iDrive display resolution") {
+		t.Fatal(got)
+	}
+	fixture.display = ""
+	input.DisplayResolution = "1600x600"
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1600, 600}) {
+		t.Fatal(got)
+	}
+	input.DisplayResolution = "800x720"
+	if got := inspect(fixture, input, reportsHead); got.Ready || !strings.Contains(got.Result, "aspect ratio") {
+		t.Fatal(got)
+	}
+	input.DisplayResolution = "800x480"
+	fixture.display = "- resolution: x=800, y=480\n"
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{800, 480}) {
+		t.Fatal(got)
+	}
+	if got := inspect(fixture, input, func(_, _ string) (string, error) { return "", fmt.Errorf("connection refused") }); got.Ready || !strings.Contains(got.Result, "port 6801") {
+		t.Fatal(got)
+	}
+	if got := inspect(fixture, input, func(_, _ string) (string, error) { return "169.254.21.100", nil }); got.Ready || !strings.Contains(got.Result, "different head unit") {
+		t.Fatal(got)
+	}
+}

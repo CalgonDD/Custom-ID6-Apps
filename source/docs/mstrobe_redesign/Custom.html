@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MStrobe Premium Mockup - M240i Edition</title>
+<!--
+  MStrobe redesign v3: "modern premium OEM" (visual reference; not the car build).
+  Custom SVG paths manually matched to F22 M240i coupe.
+-->
+<script src="https://cdn.tailwindcss.com/3.4.1"></script>
+<style>
+  :root {
+    --page: #050607; --ink: #FFFFFF; --ink2: #A3A9B0; --ink3: #626870;
+    --line: #2A2F36; --orange: #F28C00; --red: #E4002B; --white: #FFFFFF;
+  }
+  html, body { height: 100%; margin: 0; background: #000; }
+  body { display: flex; align-items: center; justify-content: center;
+    font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { width: 1280px; height: 480px; transform-origin: center; position: relative; overflow: hidden; color: var(--ink);
+    background: radial-gradient(1100px 420px at 50% 30%, #0E1114 0%, var(--page) 70%); }
+  /* Soft-touch dashboard material */
+  .panel { border-radius: 6px; border: 1px solid var(--line);
+    background: radial-gradient(ellipse 80% 90% at 50% 0%, #1A1E23 0%, #111417 55%, #0D0F12 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
+  .cap { letter-spacing: .1em; text-transform: uppercase; }
+  .btn { position: relative; height: 84px; border-radius: 6px; color: var(--ink); outline: none;
+    border: 1px solid #2C3138;
+    background: radial-gradient(ellipse 90% 120% at 50% 0%, #22262C 0%, #181B1F 60%, #141619 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+  .btn .label { font-weight: 700; font-size: 20px; letter-spacing: .06em; }
+  .btn.side .label { font-size: 24px; letter-spacing: 0; }
+  .btn .bar { position: absolute; left: 16px; right: 16px; bottom: 9px; height: 3px; border-radius: 2px; background: #262A30; }
+  /* Focus = the rotary dial's target */
+  .btn.focus { border-color: var(--orange);
+    box-shadow: inset 0 0 0 2px var(--orange), inset 0 3px 10px rgba(0, 0, 0, .75), inset 0 0 18px rgba(0, 0, 0, .55);
+    background: radial-gradient(ellipse 90% 120% at 50% 0%, #1E2227 0%, #15181B 70%); }
+  /* Active = playing */
+  .btn.active.front .bar { background: var(--white); box-shadow: 0 0 2px #fff, 0 0 5px rgba(255, 255, 255, .55); }
+  .btn.active.rear .bar  { background: var(--red);   box-shadow: 0 0 2px var(--red), 0 0 5px rgba(228, 0, 43, .6); }
+  .btn.active.all .bar   { background: var(--orange); box-shadow: 0 0 2px var(--orange), 0 0 5px rgba(242, 140, 0, .6); }
+  .group { display: flex; gap: 4px; padding: 4px; border-radius: 8px; border: 1px solid #1D2126;
+    background: rgba(255, 255, 255, .015); }
+  /* Cars (F22 M240i) */
+  .lamp.on.head .ring { stroke: var(--white); stroke-width: 2.6; filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, .9)); }
+  .lamp.on.tail .tube { stroke: var(--red); stroke-width: 2.8; filter: drop-shadow(0 0 1.5px rgba(228, 0, 43, .95)); }
+  .lamp.on .ring, .lamp.on .tube { animation: blink .5s steps(1, end) infinite; }
+  @keyframes blink { 50% { opacity: .2 } }
+  .sideTag { font-size: 12px; fill: var(--ink2); font-weight: 700; letter-spacing: .12em; font-family: Arial, sans-serif; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Top half: the two cars -->
+  <div class="absolute left-[52px] top-[20px] flex w-[1176px] gap-[12px]">
+    
+    <!-- FRONT M240i -->
+    <div class="panel relative h-[248px] flex-1">
+      <div class="cap absolute left-4 top-3 text-[13px] font-bold text-[var(--ink2)]">Front</div>
+      <svg viewBox="0 0 560 244" class="absolute inset-0 h-full w-full">
+        <ellipse cx="280" cy="214" rx="220" ry="12" fill="#FFFFFF" fill-opacity="0.05"/>
+        <!-- Body Silhouette -->
+        <path d="M 215 50 L 345 50 L 380 95 L 430 105 L 445 140 L 450 180 Q 445 200 435 205 L 125 205 Q 115 200 110 180 L 115 140 L 130 105 L 180 95 Z" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10" stroke-linejoin="round" />
+        <!-- Roof / Windshield -->
+        <path d="M 215 50 L 205 97" stroke="#5C6066" stroke-width="1.2" />
+        <path d="M 345 50 L 355 97" stroke="#5C6066" stroke-width="1.2" />
+        <path d="M 180 95 L 380 95" stroke="#5C6066" stroke-width="1.2" />
+        <!-- Hood Creases -->
+        <path d="M 180 95 L 230 115" stroke="#3A3F45" stroke-width="1" />
+        <path d="M 380 95 L 330 115" stroke="#3A3F45" stroke-width="1" />
+        <!-- Kidneys (Left & Right) -->
+        <path d="M 235 115 L 273 115 Q 278 115 278 125 L 278 135 Q 278 145 268 145 L 245 145 Q 235 145 233 135 Z" stroke="#8C8C8C" stroke-width="1.5" fill="none" />
+        <path d="M 325 115 L 287 115 Q 282 115 282 125 L 282 135 Q 282 145 292 145 L 315 145 Q 325 145 327 135 Z" stroke="#8C8C8C" stroke-width="1.5" fill="none" />
+        <!-- Kidney Slats -->
+        <line x1="245" y1="116" x2="245" y2="144" stroke="#5C6066" stroke-width="1"/><line x1="255" y1="116" x2="255" y2="144" stroke="#5C6066" stroke-width="1"/><line x1="265" y1="116" x2="265" y2="144" stroke="#5C6066" stroke-width="1"/>
+        <line x1="295" y1="116" x2="295" y2="144" stroke="#5C6066" stroke-width="1"/><line x1="305" y1="116" x2="305" y2="144" stroke="#5C6066" stroke-width="1"/><line x1="315" y1="116" x2="315" y2="144" stroke="#5C6066" stroke-width="1"/>
+        <!-- Center Intake -->
+        <path d="M 215 165 L 345 165 L 360 190 L 200 190 Z" stroke="#8C8C8C" stroke-width="1.2" fill="none" />
+        <line x1="210" y1="175" x2="350" y2="175" stroke="#3A3F45" stroke-width="1"/>
+        <!-- Side Intakes -->
+        <path d="M 120 160 L 195 165 L 185 190 L 125 185 Z" stroke="#8C8C8C" stroke-width="1.2" fill="none" />
+        <path d="M 440 160 L 365 165 L 375 190 L 435 185 Z" stroke="#8C8C8C" stroke-width="1.2" fill="none" />
+        <line x1="122" y1="172" x2="190" y2="172" stroke="#3A3F45" stroke-width="1"/><line x1="438" y1="172" x2="370" y2="172" stroke="#3A3F45" stroke-width="1"/>
+        <!-- Splitter Lip -->
+        <path d="M 115 195 Q 280 208 445 195" stroke="#8C8C8C" stroke-width="1.5" fill="none" />
+        
+        <!-- Headlights -->
+        <g id="lampFL" class="lamp head">
+          <path d="M 330 120 L 415 112 L 438 125 L 432 140 L 385 142 L 330 140 Z" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10" />
+          <circle class="ring" cx="360" cy="128" r="9" fill="none" stroke="#5C6066" stroke-width="1.5"/>
+          <circle class="ring" cx="395" cy="126" r="9" fill="none" stroke="#5C6066" stroke-width="1.5"/>
+        </g>
+        <g id="lampFR" class="lamp head">
+          <path d="M 230 120 L 145 112 L 122 125 L 128 140 L 175 142 L 230 140 Z" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10" />
+          <circle class="ring" cx="200" cy="128" r="9" fill="none" stroke="#5C6066" stroke-width="1.5"/>
+          <circle class="ring" cx="165" cy="126" r="9" fill="none" stroke="#5C6066" stroke-width="1.5"/>
+        </g>
+        <text x="165" y="236" text-anchor="middle" class="sideTag">R</text>
+        <text x="395" y="236" text-anchor="middle" class="sideTag">L</text>
+      </svg>
+    </div>
+
+    <!-- REAR M240i -->
+    <div class="panel relative h-[248px] flex-1">
+      <div class="cap absolute left-4 top-3 text-[13px] font-bold text-[var(--ink2)]">Rear</div>
+      <svg viewBox="0 0 560 244" class="absolute inset-0 h-full w-full">
+        <ellipse cx="280" cy="214" rx="220" ry="12" fill="#FFFFFF" fill-opacity="0.05"/>
+        <!-- Body Silhouette -->
+        <path d="M 220 50 L 340 50 L 370 95 L 420 105 L 445 130 L 450 170 Q 445 195 435 195 L 125 195 Q 115 195 110 170 L 115 130 L 140 105 L 190 95 Z" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10" stroke-linejoin="round" />
+        <!-- Roof/Window Lines -->
+        <path d="M 220 50 L 195 95" stroke="#5C6066" stroke-width="1.2" />
+        <path d="M 340 50 L 365 95" stroke="#5C6066" stroke-width="1.2" />
+        <path d="M 190 95 Q 280 90 370 95" stroke="#8C8C8C" stroke-width="2" /> <!-- Lip Spoiler -->
+        <!-- Trunk Cutlines -->
+        <path d="M 185 100 L 175 135" stroke="#3A3F45" stroke-width="1" />
+        <path d="M 375 100 L 385 135" stroke="#3A3F45" stroke-width="1" />
+        <!-- Bumper/Diffuser -->
+        <path d="M 115 155 Q 280 145 445 155" stroke="#5C6066" stroke-width="1.2" />
+        <path d="M 170 170 L 390 170 L 380 200 L 180 200 Z" stroke="#8C8C8C" stroke-width="1.5" fill="none" />
+        <!-- Diffuser Fins -->
+        <line x1="240" y1="170" x2="240" y2="198" stroke="#3A3F45" stroke-width="1"/>
+        <line x1="280" y1="170" x2="280" y2="198" stroke="#3A3F45" stroke-width="1"/>
+        <line x1="320" y1="170" x2="320" y2="198" stroke="#3A3F45" stroke-width="1"/>
+        <!-- Reflectors -->
+        <line x1="125" y1="165" x2="155" y2="162" stroke="#8C8C8C" stroke-width="1.5"/>
+        <line x1="435" y1="165" x2="405" y2="162" stroke="#8C8C8C" stroke-width="1.5"/>
+        <!-- Exhausts (Single Dual) -->
+        <circle cx="155" cy="185" r="10" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10"/>
+        <circle cx="155" cy="185" r="5" stroke="#5C6066" stroke-width="1" fill="none"/>
+        <circle cx="405" cy="185" r="10" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10"/>
+        <circle cx="405" cy="185" r="5" stroke="#5C6066" stroke-width="1" fill="none"/>
+        
+        <!-- Taillights -->
+        <g id="lampRL" class="lamp tail">
+          <path d="M 115 125 L 185 118 L 185 135 L 155 140 L 150 150 L 118 148 Z" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10" stroke-linejoin="round" />
+          <path d="M 125 142 L 145 142 L 150 132 L 180 126" stroke="#5C6066" stroke-width="2.5" fill="none" class="tube" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g id="lampRR" class="lamp tail">
+          <path d="M 445 125 L 375 118 L 375 135 L 405 140 L 410 150 L 442 148 Z" stroke="#8C8C8C" stroke-width="1.5" fill="#0B0D10" stroke-linejoin="round" />
+          <path d="M 435 142 L 415 142 L 410 132 L 380 126" stroke="#5C6066" stroke-width="2.5" fill="none" class="tube" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <text x="160" y="236" text-anchor="middle" class="sideTag">L</text>
+        <text x="400" y="236" text-anchor="middle" class="sideTag">R</text>
+      </svg>
+    </div>
+
+  </div>
+
+  <!-- Status line -->
+  <div class="absolute left-[56px] top-[282px] flex w-[1168px] items-center justify-between">
+    <div id="status" class="text-[20px] font-bold text-[var(--ink)]">Select a light pattern</div>
+    <div class="cap text-[12px] font-bold text-[var(--ink3)]">Turn to select · Press to play</div>
+  </div>
+
+  <!-- Bottom half: the button row -->
+  <div id="row" class="absolute left-[46px] top-[322px] flex w-[1188px] items-center gap-[10px]">
+    <div class="group">
+      <button class="btn side front w-[78px]" data-lamps="FL" data-kind="front"><span class="label">L</span><span class="bar"></span></button>
+      <button class="btn front w-[150px]" data-lamps="FL FR" data-kind="front"><span class="label">FRONT</span><span class="bar"></span></button>
+      <button class="btn side front w-[78px]" data-lamps="FR" data-kind="front"><span class="label">R</span><span class="bar"></span></button>
+    </div>
+    <div class="group">
+      <button class="btn side rear w-[78px]" data-lamps="RL" data-kind="rear"><span class="label">L</span><span class="bar"></span></button>
+      <button class="btn rear w-[150px]" data-lamps="RL RR" data-kind="rear"><span class="label">REAR</span><span class="bar"></span></button>
+      <button class="btn side rear w-[78px]" data-lamps="RR" data-kind="rear"><span class="label">R</span><span class="bar"></span></button>
+    </div>
+    <button class="btn all w-[150px]" data-lamps="FL FR RL RR" data-kind="all"><span class="label">BOTH</span><span class="bar"></span></button>
+    <button class="btn all w-[150px]" data-lamps="INSANE" data-kind="all"><span class="label">INSANE</span><span class="bar"></span></button>
+    <button class="btn stop w-[130px]" data-lamps="" data-kind="stop"><span class="label">STOP</span><span class="bar"></span></button>
+  </div>
+</div>
+
+<script>
+  // Fit the 1280x480 canvas to the window.
+  const stage = document.getElementById("stage");
+  function fit() { stage.style.transform = `scale(${Math.min(innerWidth / 1280, innerHeight / 480, 1.5)})`; }
+  addEventListener("resize", fit); fit();
+
+  // Rotary simulation: the focus moves along the row; Enter/Space presses.
+  const buttons = [...document.querySelectorAll("#row .btn")];
+  const lamps = { FL: lampFL, FR: lampFR, RL: lampRL, RR: lampRR };
+  const status = document.getElementById("status");
+  let focus = 1, insane = null;
+  function showFocus() { buttons.forEach((b, i) => b.classList.toggle("focus", i === focus)); }
+  function light(list) { Object.entries(lamps).forEach(([k, el]) => el.classList.toggle("on", list.includes(k))); }
+  function press(b) {
+    clearInterval(insane); insane = null;
+    buttons.forEach(x => x.classList.remove("active"));
+    const what = b.dataset.lamps, name = b.querySelector(".label").textContent;
+    const group = b.closest(".group"), title = group ? group.querySelectorAll(".label")[1].textContent : name;
+    if (b.dataset.kind === "stop") { light([]); status.textContent = "Stopped"; return; }
+    b.classList.add("active");
+    if (what === "INSANE") {
+      const seq = [["FL"], ["RR"], ["FR", "RL"], [], ["FL", "RR"], ["FR"], ["RL"], ["FL", "FR", "RL", "RR"]];
+      let i = 0; light(seq[0]);
+      insane = setInterval(() => light(seq[++i % seq.length]), 500);
+      status.textContent = "Playing  ·  Insane";
+      return;
+    }
+    light(what.split(" "));
+    const side = name === "L" ? "left " : name === "R" ? "right " : "";
+    status.textContent = `Playing  ·  ${title.charAt(0) + title.slice(1).toLowerCase()} ${side}`.trim();
+  }
+  addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") focus = Math.min(buttons.length - 1, focus + 1);
+    else if (e.key === "ArrowLeft") focus = Math.max(0, focus - 1);
+    else if (e.key === "Enter" || e.key === " ") { press(buttons[focus]); e.preventDefault(); return; }
+    else return;
+    showFocus(); e.preventDefault();
+  });
+  addEventListener("wheel", e => { focus = Math.max(0, Math.min(buttons.length - 1, focus + Math.sign(e.deltaY))); showFocus(); });
+  buttons.forEach((b, i) => b.addEventListener("click", () => { focus = i; showFocus(); press(b); }));
+  showFocus();
+  press(buttons[1]);
+</script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MStrobe Redesign Mockup</title>
+<!--
+  MStrobe redesign: visual reference mockup (not the car build).
+  The canvas is the iDrive 6 page area, 1280 x 480, scaled to fit the window.
+  Rotary dial simulation: Left/Right arrow keys or the mouse wheel move the focus; Enter or Space "presses".
+
+  Design system
+  - Background: near-black graphite with a cool top-down gradient (#05070A -> #0C1117), plus a faint
+    radial "light pool" behind each car so the diagrams read as lit objects, not wireframes.
+  - Surfaces: smoked glass (#111821 at 92%, 1px #1F2A37 hairline, inner top highlight) for the diagram
+    panels and the buttons.
+  - Text: #EEF3F9 primary, #8995A6 secondary, #556173 tertiary. Labels in caps, tracking 0.14em.
+  - Accents: ice white-blue for headlights (#DFF4FF core, #7FD4FF glow); signal red for rear lamps
+    (#FF2D3D core, #FF5A66 glow); M colours (#0066B1 / #1C69D4 / #E4002B) only for the thin brand stripe.
+  - Focus (where the dial is): an ice-blue double ring (1px #9BE3FF + 10px glow), and the button lifts
+    2px. Distinct from "active" at a glance, even in daylight.
+  - Active (what is playing): a warm glow under the button (red for rear / white for front), an animated
+    light bar at the bottom edge, and the matching lamps pulsing on the car diagram.
+  - STOP: neutral until focused, then a red ring, because it is the safety action.
+  - Typography: BMW Type Next in the car (iDrive's own font); here a close stand-in, Inter / system
+    sans, weights 600 for button labels and 500 for the status line.
+-->
+<script src="https://cdn.tailwindcss.com/3.4.1"></script>
+<style>
+  :root {
+    --bg0: #05070A; --bg1: #0C1117; --glass: rgba(17, 24, 33, .92); --line: #1F2A37;
+    --ink: #EEF3F9; --ink2: #8995A6; --ink3: #556173;
+    --ice: #DFF4FF; --iceGlow: #7FD4FF; --focus: #9BE3FF;
+    --red: #FF2D3D; --redGlow: #FF5A66;
+  }
+  html, body { height: 100%; margin: 0; background: #000; }
+  body { display: flex; align-items: center; justify-content: center; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+  #stage { width: 1280px; height: 480px; transform-origin: center; position: relative; overflow: hidden;
+    background: radial-gradient(900px 260px at 50% 12%, rgba(127, 212, 255, .06), transparent 70%),
+                linear-gradient(180deg, var(--bg1), var(--bg0)); color: var(--ink); }
+  .panel { background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 20px 40px rgba(0,0,0,.45); }
+  .cap { letter-spacing: .14em; text-transform: uppercase; }
+  .btn { position: relative; height: 84px; border-radius: 14px; background: linear-gradient(180deg, #171F2A, #0F151D);
+    border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; color: var(--ink); }
+  .btn .label { font-weight: 600; font-size: 22px; letter-spacing: .12em; }
+  .btn.side .label { font-size: 26px; letter-spacing: 0; }
+  .btn .bar { position: absolute; left: 22%; right: 22%; bottom: 10px; height: 3px; border-radius: 3px; background: #273241; }
+  /* Focus = where the rotary dial is */
+  .btn.focus { transform: translateY(-2px); border-color: var(--focus);
+    box-shadow: 0 0 0 1px var(--focus), 0 0 18px 2px rgba(155, 227, 255, .45), inset 0 1px 0 rgba(255,255,255,.12); }
+  .btn.stop.focus { border-color: #FF6B76; box-shadow: 0 0 0 1px #FF6B76, 0 0 18px 2px rgba(255, 90, 102, .45); }
+  /* Active = currently playing */
+  .btn.active.front { background: linear-gradient(180deg, #1B2836, #101824); }
+  .btn.active.rear  { background: linear-gradient(180deg, #2A161B, #170D11); }
+  .btn.active .bar { animation: bar 0.9s ease-in-out infinite; }
+  .btn.active.front .bar { background: var(--ice); box-shadow: 0 0 10px var(--iceGlow); }
+  .btn.active.rear .bar  { background: var(--red); box-shadow: 0 0 10px var(--redGlow); }
+  .btn.active.all .bar   { background: linear-gradient(90deg, var(--ice), var(--red)); box-shadow: 0 0 10px #c9a0ff; }
+  @keyframes bar { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+  .group { display: flex; gap: 6px; padding: 6px; border-radius: 18px; background: rgba(255,255,255,.02); border: 1px solid #161E28; }
+  /* Car lamps */
+  .lamp { transition: opacity .12s; opacity: .18; }
+  .lamp.on { animation: blink .5s steps(1, end) infinite; }
+  .head.on { filter: drop-shadow(0 0 6px var(--iceGlow)) drop-shadow(0 0 16px var(--iceGlow)); }
+  .tail.on { filter: drop-shadow(0 0 6px var(--redGlow)) drop-shadow(0 0 16px var(--redGlow)); }
+  @keyframes blink { 0% { opacity: 1 } 50% { opacity: .15 } }
+  .sideTag { font-size: 11px; fill: var(--ink3); letter-spacing: .2em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- M stripe -->
+  <div class="absolute left-[52px] top-[14px] flex h-[3px] w-[60px] overflow-hidden rounded-full">
+    <div class="flex-1 bg-[#0066B1]"></div><div class="flex-1 bg-[#1C2A5B]"></div><div class="flex-1 bg-[#E4002B]"></div>
+  </div>
+
+  <!-- Top half: the two cars -->
+  <div class="absolute left-[52px] top-[26px] flex w-[1176px] gap-[16px]">
+    <div class="panel relative h-[244px] flex-1 overflow-hidden">
+      <div class="absolute inset-0" style="background: radial-gradient(360px 140px at 50% 60%, rgba(127,212,255,.08), transparent 70%)"></div>
+      <div class="cap absolute left-5 top-4 text-[13px] text-[var(--ink2)]">Front</div>
+      <svg viewBox="0 0 560 244" class="absolute inset-0 h-full w-full">
+        <!-- body -->
+        <path d="M120 176 L136 116 Q146 92 176 86 L384 86 Q414 92 424 116 L440 176 Q442 192 424 196 L136 196 Q118 192 120 176 Z"
+              fill="url(#bodyF)" stroke="#2C3A4B" stroke-width="1.5"/>
+        <path d="M188 86 L212 56 Q222 46 238 46 L322 46 Q338 46 348 56 L372 86 Z" fill="#0E151E" stroke="#2C3A4B" stroke-width="1.5"/>
+        <!-- kidneys -->
+        <rect x="246" y="118" width="30" height="34" rx="9" fill="#0A0F15" stroke="#3A4A5E"/>
+        <rect x="284" y="118" width="30" height="34" rx="9" fill="#0A0F15" stroke="#3A4A5E"/>
+        <!-- headlights: left/right as seen by the driver = right/left of the picture -->
+        <g id="lampFR" class="lamp head">
+          <path d="M146 122 L212 116 L206 136 L156 140 Z" fill="var(--ice)"/>
+          <circle cx="176" cy="129" r="9" fill="none" stroke="var(--ice)" stroke-width="2.5"/>
+        </g>
+        <g id="lampFL" class="lamp head">
+          <path d="M414 122 L348 116 L354 136 L404 140 Z" fill="var(--ice)"/>
+          <circle cx="384" cy="129" r="9" fill="none" stroke="var(--ice)" stroke-width="2.5"/>
+        </g>
+        <text x="176" y="222" text-anchor="middle" class="sideTag">R</text>
+        <text x="384" y="222" text-anchor="middle" class="sideTag">L</text>
+        <defs><linearGradient id="bodyF" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1A2430"/><stop offset="1" stop-color="#0D131A"/></linearGradient></defs>
+      </svg>
+    </div>
+    <div class="panel relative h-[244px] flex-1 overflow-hidden">
+      <div class="absolute inset-0" style="background: radial-gradient(360px 140px at 50% 60%, rgba(255,90,102,.07), transparent 70%)"></div>
+      <div class="cap absolute left-5 top-4 text-[13px] text-[var(--ink2)]">Rear</div>
+      <svg viewBox="0 0 560 244" class="absolute inset-0 h-full w-full">
+        <path d="M120 176 L134 112 Q144 90 176 86 L384 86 Q416 90 426 112 L440 176 Q442 192 424 196 L136 196 Q118 192 120 176 Z"
+              fill="url(#bodyR)" stroke="#2C3A4B" stroke-width="1.5"/>
+        <path d="M186 86 L214 58 Q224 48 240 48 L320 48 Q336 48 346 58 L374 86 Z" fill="#0E151E" stroke="#2C3A4B" stroke-width="1.5"/>
+        <rect x="250" y="146" width="60" height="18" rx="4" fill="#0A0F15" stroke="#3A4A5E"/>
+        <!-- taillights (L-shape), seen from behind: left of picture = car's left -->
+        <g id="lampRL" class="lamp tail">
+          <path d="M140 116 L222 112 L222 124 L156 128 L152 146 L140 146 Z" fill="var(--red)"/>
+        </g>
+        <g id="lampRR" class="lamp tail">
+          <path d="M420 116 L338 112 L338 124 L404 128 L408 146 L420 146 Z" fill="var(--red)"/>
+        </g>
+        <text x="180" y="222" text-anchor="middle" class="sideTag">L</text>
+        <text x="380" y="222" text-anchor="middle" class="sideTag">R</text>
+        <defs><linearGradient id="bodyR" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1A2430"/><stop offset="1" stop-color="#0D131A"/></linearGradient></defs>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Status line -->
+  <div class="absolute left-[56px] top-[280px] flex w-[1168px] items-center justify-between">
+    <div id="status" class="text-[20px] font-medium text-[var(--ink)]">Select a light pattern</div>
+    <div class="cap text-[12px] text-[var(--ink3)]">Turn to select · Press to play</div>
+  </div>
+
+  <!-- Bottom half: the button row -->
+  <div id="row" class="absolute left-[46px] top-[322px] flex w-[1188px] items-center gap-[10px]">
+    <div class="group">
+      <button class="btn side front w-[78px]" data-lamps="FL" data-kind="front"><span class="label">L</span><span class="bar"></span></button>
+      <button class="btn front w-[150px]" data-lamps="FL FR" data-kind="front"><span class="label">FRONT</span><span class="bar"></span></button>
+      <button class="btn side front w-[78px]" data-lamps="FR" data-kind="front"><span class="label">R</span><span class="bar"></span></button>
+    </div>
+    <div class="group">
+      <button class="btn side rear w-[78px]" data-lamps="RL" data-kind="rear"><span class="label">L</span><span class="bar"></span></button>
+      <button class="btn rear w-[150px]" data-lamps="RL RR" data-kind="rear"><span class="label">REAR</span><span class="bar"></span></button>
+      <button class="btn side rear w-[78px]" data-lamps="RR" data-kind="rear"><span class="label">R</span><span class="bar"></span></button>
+    </div>
+    <button class="btn all w-[150px]" data-lamps="FL FR RL RR" data-kind="all"><span class="label">BOTH</span><span class="bar"></span></button>
+    <button class="btn all w-[150px]" data-lamps="INSANE" data-kind="all"><span class="label">INSANE</span><span class="bar"></span></button>
+    <button class="btn stop w-[130px]" data-lamps="" data-kind="stop"><span class="label">STOP</span><span class="bar"></span></button>
+  </div>
+</div>
+
+<script>
+  // Fit the 1280x480 canvas to the window.
+  const stage = document.getElementById("stage");
+  function fit() { stage.style.transform = `scale(${Math.min(innerWidth / 1280, innerHeight / 480, 1.5)})`; }
+  addEventListener("resize", fit); fit();
+
+  // Rotary simulation: the focus moves along the row; Enter/Space presses.
+  const buttons = [...document.querySelectorAll("#row .btn")];
+  const lamps = { FL: lampFL, FR: lampFR, RL: lampRL, RR: lampRR };
+  const status = document.getElementById("status");
+  let focus = 1, insane = null;
+  function showFocus() { buttons.forEach((b, i) => b.classList.toggle("focus", i === focus)); }
+  function light(list) { Object.entries(lamps).forEach(([k, el]) => el.classList.toggle("on", list.includes(k))); }
+  function press(b) {
+    clearInterval(insane); insane = null;
+    buttons.forEach(x => x.classList.remove("active"));
+    const what = b.dataset.lamps, name = b.querySelector(".label").textContent;
+    const group = b.closest(".group"), title = group ? group.querySelectorAll(".label")[1].textContent : name;
+    if (b.dataset.kind === "stop") { light([]); status.textContent = "Stopped"; return; }
+    b.classList.add("active");
+    if (what === "INSANE") {
+      const seq = [["FL"], ["RR"], ["FR", "RL"], [], ["FL", "RR"], ["FR"], ["RL"], ["FL", "FR", "RL", "RR"]];
+      let i = 0; light(seq[0]);
+      insane = setInterval(() => light(seq[++i % seq.length]), 500);
+      status.textContent = "Playing  ·  Insane";
+      return;
+    }
+    light(what.split(" "));
+    const side = name === "L" ? "left " : name === "R" ? "right " : "";
+    status.textContent = `Playing  ·  ${title.charAt(0) + title.slice(1).toLowerCase()} ${side}`.trim();
+  }
+  addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") focus = Math.min(buttons.length - 1, focus + 1);
+    else if (e.key === "ArrowLeft") focus = Math.max(0, focus - 1);
+    else if (e.key === "Enter" || e.key === " ") { press(buttons[focus]); e.preventDefault(); return; }
+    else return;
+    showFocus(); e.preventDefault();
+  });
+  addEventListener("wheel", e => { focus = Math.max(0, Math.min(buttons.length - 1, focus + Math.sign(e.deltaY))); showFocus(); });
+  buttons.forEach((b, i) => b.addEventListener("click", () => { focus = i; showFocus(); press(b); }));
+  showFocus();
+  press(buttons[1]);   // show an active state on load: FRONT playing, focus on it
+</script>
+</body>
+</html>

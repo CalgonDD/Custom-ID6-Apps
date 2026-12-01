@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding='utf-8'?>
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="212" text="MTemps">
+    <entryButton id="1" action="10" previewModel="950">
+      <properties>
+        <property id="23" value="2" />
+      </properties>
+    </entryButton>
+    <actions>
+      <hmiAction id="10" target="100" />
+      <hmiAction id="40" target="101" />
+      <raAction id="41" />
+      <raAction id="42" />
+    </actions>
+    <models>
+      <imageIdModel id="65" imageId="58150" />
+      <imageIdModel id="70" imageId="58711" />
+      <imageIdModel id="71" imageId="58710" />
+      <imageIdModel id="72" imageId="58710" />
+      <imageIdModel id="73" imageId="58711" />
+      <imageIdModel id="74" imageId="58710" />
+      <imageIdModel id="75" imageId="58710" />
+      <imageIdModel id="76" imageId="58711" />
+      <imageIdModel id="77" imageId="58710" />
+      <imageIdModel id="78" imageId="58710" />
+      <raDataModel id="53" modelType="Richtext" />
+      <imageIdModel id="54" imageId="58160" />
+      <imageIdModel id="60" imageId="58100" />
+      <imageIdModel id="61" imageId="58100" />
+      <imageIdModel id="62" imageId="58100" />
+      <imageIdModel id="79" imageId="58731" />
+      <imageIdModel id="80" imageId="58731" />
+      <imageIdModel id="81" imageId="58731" />
+      <imageIdModel id="82" imageId="58731" />
+      <imageIdModel id="83" imageId="58731" />
+      <imageIdModel id="84" imageId="58731" />
+      <imageIdModel id="85" imageId="58731" />
+      <imageIdModel id="86" imageId="58731" />
+      <imageIdModel id="87" imageId="58731" />
+      <raDataModel id="55" modelType="Richtext" />
+      <imageIdModel id="126" imageId="55998" />
+      <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
+      <imageIdModel id="951" imageId="59000" />
+    </models>
+    <hmiStates>
+      <hmiState id="100" text="MTemps">
+        <optionComponents>
+          <button id="30" action="40" text="Temperature units" />
+        </optionComponents>
+        <components>
+          <image id="299" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+        </components>
+      </hmiState>
+      <hmiState id="101" parentId="100" text="Temperature units">
+        <components>
+          <label id="300" model="55" />
+          <button id="301" action="41" text="Celsius" />
+          <button id="302" action="42" text="Fahrenheit" />
+        </components>
+      </hmiState>
+      <hmiState id="196" text="Preview">
+        <components>
+          <image id="960" model="951">
+            <properties>
+              <property id="3" value="true" />
+              <property id="9" value="549" />
+              <property id="10" value="484" />
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+            </properties>
+          </image>
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>

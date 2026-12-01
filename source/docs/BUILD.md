@@ -1,0 +1,128 @@
+# Build and validate
+
+Run commands from `source/`. Native changes require a licensed QNX SDP 6.5 toolchain targeting ARM GCC 4.4.2, plus the private matching BMW frameworks. The desktop interface is Windows x64 with WebView2; the release builder produces a Windows EXE and ZIP.
+
+## Host tests
+
+The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
+
+On Windows, `python tools/test_windows.py --posix-bin "C:/path/to/cygwin/bin"` runs the suites below with explicit compiler selection. Install Cygwin `gcc-g++` alongside GCC. An optional `--cxx-prefix "C:/path/to/matching/cc1plus-directory"` (or `ID6_CXX_PREFIX`) lets the existing GCC driver use an isolated matching C++ frontend without modifying the Cygwin installation; the directory must contain `cc1plus.exe`. The MinGW executable is named `x86_64-w64-mingw32-gcc.exe`, not `gcc.exe`; the latter is Cygwin's POSIX compiler. The runner launches continuous-worker tests through Cygwin Bash and Cygwin Python so their parent-process guard sees a valid Cygwin parent. Launching those tests with native Windows Python can make the shift worker exit as an orphan. No production orphan guard is disabled.
+
+The transport simulator uses the runner's native Windows Python, with Cygwin's DLL directory on its subprocess PATH. Its deliberate 30 ms reply delay overshot to roughly 41 ms under Cygwin Python in repeated measurements, violating the test's assumed pacing. The collector executable and its 215 ms timing threshold are unchanged. Other worker tests retain Cygwin Python. The Makefile exposes `TRANSPORT_PYTHON` for this choice; plain `make test` otherwise defaults to `PYTHON`. Host wall-clock results do not establish QNX head-unit timing.
+
+```sh
+go test -race ./...
+go vet ./...
+make -C native test
+python3 -m unittest discover -s tools -p 'test_*.py'
+node tools/test_trust_flow.js
+node --check web/app.js
+```
+
+The worker tests use loopback simulators. They do not exercise BMW PluginApp, MOST/RHMI rendering, real ECU timing or physical actuators. Native tests use isolated `native/build/state` ownership files; production QNX builds retain the fixed ID5 data paths.
+
+## HMI regression checks and diagnostic trace (2026-11-16)
+
+The native test target includes `test-hmi`: four executables compile the actual
+plugin .cpp classes against `tests/stubs/bmw_list.h`, using a deterministic
+clock and dispatcher. They exercise registered handlers and timers for early
+clicks, focus loss/return, hiding/finalization, and per-tick budgets. MBoost and
+MShift also exercise overlapping main/settings visibility. Worker launches,
+preference-file access and the trace sender are stubbed. The QNX build retains
+its real SDK include path; the host double is never staged. This is not a
+simulation of BMW's scheduler, IPC, ABI or rendering. Host-only GCC diagnostic
+exceptions cover legacy anonymous-enum linkage, intentional text truncation
+and disjoint member arrays; QNX warning flags are unchanged.
+
+The target also runs the shared deadline policy sweep, gateway fallback policy
+(including repeated failed rediscovery), and two trace-sink simulator tests.
+Python tool discovery includes the offline trace analyzer tests. The Go suite
+executes the trace pull script against both current and rotated fixture files.
+
+All four QNX workers accept a local-only `--hmi-trace` service mode. Plugin
+initialization starts it; exclusive loopback UDP bind on port 42864 permits only
+one writer. This mode never opens the diagnostic gateway. On QNX it starts
+in its own session; ordinary diagnostic launches retain their existing
+inheritance. The writer is designed to survive
+HMI death to preserve evidence and exits after all four installed worker paths
+are absent (checked at least every five seconds while idle). It deliberately
+has no parent-death guard. Existing diagnostic modes keep their previous
+lifecycle guards and deadlines. Installing a replacement binary does not
+replace an already running trace sink; after future sink protocol changes a
+controlled owner-run restart/relaunch strategy must be considered.
+
+Callbacks send best-effort nonblocking datagrams instead of writing trace
+files. Records include wall-clock epoch seconds, monotonic milliseconds,
+PID/TID, app, sequence, sender-reported failures, instance, and call IDs.
+Model calls, event handlers, ticks and diagnostic launches have entry/return
+records. Startup still uses synchronous process-manager IPC; nonblocking
+socket mode is not a hard real-time latency proof. The first startup packets
+can precede the sink binding and be lost; no automatic restart is attempted
+from a user callback if the sink dies. Missing trace data is not a clean bill
+of health. Each module assumes the existing serialized-callback/single-app
+instance framework contract.
+
+The sink keeps `HMI-apps-trace.txt` and `HMI-apps-trace.previous.txt`, up to
+256 KiB each. Diagnostics capture both. Sequence discontinuities and unmatched
+entries require core/watchdog correlation; UDP acceptance does not guarantee
+persistence. To inspect an owner-provided capture **offline**, from `source/`:
+
+```sh
+python tools/analyze_hmi_trace.py /path/to/report.txt
+# Or give the rotated file first, followed by the current file:
+python tools/analyze_hmi_trace.py /path/to/HMI-apps-trace.previous.txt /path/to/HMI-apps-trace.txt
+```
+
+Never use a post-restart thread snapshot to infer the crashed process's state.
+Record the installed/loaded payload hashes and compare matching runtime
+libraries before trusting a backtrace. The root project `UPDATE.md` describes
+the current changes and target checks still required.
+
+## ARM payload
+
+1. Put the authorized reference framework pair in private `native/frameworks`: `libAppFramework.A.so` and `libCoreFramework.A.so`. Do not redistribute them. Set `NBTEVO_FRAMEWORKS_DIR` to use another private location.
+2. Set `QNX_HOST`, `QNX_TARGET` and `QNX_CONFIGURATION` if the default SDP installation differs. The Python builder supports Windows and Linux SDP host tools and passes linker arguments directly, including the comma-containing QNX options.
+
+   The Win32 QNX linker also rejects absolute framework arguments containing spaces. The builder copies the private framework pair into ignored `native/out/link-inputs` and passes relative names. It therefore supports the actual `BMW APP DEV` folder and space-containing framework overrides without relocating the project. These private copies are not staged or embedded in the installer.
+3. If required, set `NBTEVO_RUNTIME_DIR` to the captured reference runtime directory containing `libm.so.2`, `libsocket.so.3` and `libstdc++.so.6`. These are private link inputs, not installer payload files.
+4. After layout/artwork changes regenerate resources with Python/Pillow. Preserve the owner's `native/art` images and bundled fonts.
+
+```sh
+python3 native/tools/make_bars.py
+python3 native/tools/make_drive_apps.py
+python3 tools/build_native.py
+python3 tools/stage_payload.py
+python3 tools/stage_payload.py --check
+```
+
+The builder compiles and links four shared libraries, four worker executables and the static file-operations helper with `-Wall -Wextra -Werror`. Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
+
+## Airplay receiver
+
+`build.sh` builds the Airplay app (`libAirplay.so`) with the other apps. Its worker, `airplay-receiver-qnx`, is a
+separate GPL-3 program: its complete source is `third-party/AirPlay-receiver-source.zip` (our receiver code, the
+UxPlay 1.73.7 `lib/` it uses, patches, and `car_receiver/build_qnx.sh`, which builds it with OpenSSL 1.1.1w and
+libplist 2.8.1 for QNX 6.5 ARMv7; the README in the zip lists the exact source downloads). Put the built program in
+`native/out/` before `tools/stage_payload.py`.
+
+## ABI and new firmware
+
+The existing firmware hash gate is unchanged. Compare private candidate/reference frameworks with `native/tools/audit_framework_abi.py` for each of MBoost, MShift, MHDLive, MCodes and MStrobe. The tool requires pyelftools and Capstone and reports imported-symbol coverage, selected function prefixes, imported data symbols and vtables.
+
+```sh
+python3 native/tools/audit_framework_abi.py --reference-dir /private/reference --installed-dir /private/candidate --plugin native/out/libMCodes.so --report /private/mcodes-abi.json
+```
+
+Static similarity does not establish runtime compatibility. Do authorized captures and a parked load/lifecycle check. Keep ECU signal definitions separate and leave unverified values blank.
+
+## Windows release
+
+With the ARM outputs staged and checked, run:
+
+```sh
+python3 tools/build_release.py
+```
+
+An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
+
+Use [the installer guide](../README.md#connect-and-install). The live folders are `/var/opt/hmi/data/ID5/Plugins/MBoost`, `MShift`, `MHDLive`, `MCodes` and `MStrobe`. Recovery must use the reported transaction folder and only the affected apps. Do not confuse a successful local build with an installation or an on-car test.

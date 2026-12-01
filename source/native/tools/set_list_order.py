@@ -1,0 +1,52 @@
+"""The apps in alphabetical order in the iDrive list (owner rule, 2026-11-27).
+
+iDrive lists apps by applicationWeight, higher first. Weights are handed out from TOP down in alphabetical
+order (case-insensitive), one per app.
+Usage: python tools/set_list_order.py [--check]"""
+import re
+import sys
+from pathlib import Path
+
+NATIVE = Path(__file__).resolve().parents[1]
+TOP = 220   # Airplay (first alphabetically) 220, so every other app keeps its weight (2026-11-30)
+RESERVED = {217}   # a weight no longer used (2026-11-30): the other apps keep theirs
+# Every XML that sets an installed app's weight: the plugin XMLs, the design layouts, MTools' package copy.
+APPS = ["Airplay", "MBoost", "MCodes", "MHDLive", "MLaunch", "MShift", "MStrobe", "MTemps", "MTools"]
+
+
+def weights():
+    out, w = {}, TOP
+    for app in sorted(APPS, key=str.lower):
+        while w in RESERVED:
+            w -= 1
+        out[app], w = w, w - 1
+    return out
+
+
+def files(app):
+    out = [NATIVE / "plugin" / f"{app}.xml", NATIVE / "tools" / "layouts" / f"{app}.xml"]
+    if app == "MTools":
+        out.append(NATIVE / "mtools" / "package" / "MTools.xml")
+    return [p for p in out if p.exists()]
+
+
+def main(check):
+    wrong = []
+    for app, weight in weights().items():
+        for path in files(app):
+            raw = path.read_bytes().decode("utf-8")
+            new, n = re.subn(r'(<pluginApp\b[^>]*\bapplicationWeight=")\d+(")', rf"\g<1>{weight}\g<2>", raw, count=1)
+            assert n == 1, path
+            if new != raw:
+                wrong.append(f"{path.relative_to(NATIVE)} -> {weight}")
+                if not check:
+                    path.write_bytes(new.encode("utf-8"))
+    if check and wrong:
+        print("not in alphabetical order:", *wrong, sep="\n  ")
+        return 1
+    print("changed:" if wrong else "already in order", *wrong, sep="\n  ")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main("--check" in sys.argv))

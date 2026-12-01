@@ -1,0 +1,87 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func mtoolsApp(t *testing.T) plugin {
+	t.Helper()
+	for _, app := range apps {
+		if app.name == "MTools" {
+			return app
+		}
+	}
+	t.Fatal("MTools is not in the installer's app list")
+	return plugin{}
+}
+
+// The owner's MTools (2026-11-27): connector 247, the snow program as worker, the picture tool as an extra, and
+// its snow setting removed (which hides snow) when it is uninstalled.
+func TestMToolsIsAnInstallerApp(t *testing.T) {
+	app := mtoolsApp(t)
+	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak"}) {
+		t.Fatalf("unexpected MTools entry: %+v", app)
+	}
+	for _, other := range apps {
+		if other.name != "MTools" && other.connector == "247" {
+			t.Fatalf("%s also uses connector 247", other.name)
+		}
+	}
+	for _, flag := range []string{"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"} {
+		if !slices.Contains(appExtraFiles["MTools"], flag) {
+			t.Fatalf("uninstalling MTools must take its %s flag away", flag)
+		}
+	}
+	if displayName("MTools") == "MTools" {
+		t.Fatal("MTools should have a describing display name")
+	}
+}
+
+// Uninstalling MTools puts the factory car picture back BEFORE the app folder is moved away, refuses to continue
+// if that fails, and leaves the factory picture backup in place. Other apps' uninstalls never run it.
+func TestMToolsUninstallRestoresTheFactoryPictureFirst(t *testing.T) {
+	script := string(uninstallScript("/var/opt/hmi/data/ID5/tx", []plugin{mtoolsApp(t)}, true))
+	restore := strings.Index(script, `"$tool" --restore`)
+	move := strings.Index(script, `"$ops" move "$live" "$tx/removed-$app"`)
+	if restore < 0 || move < 0 || restore > move {
+		t.Fatalf("the picture restore must come before the app is removed (restore at %d, move at %d)", restore, move)
+	}
+	for _, want := range []string{`if test -d "$root/MTools-picture"`, "0|17) ;;", "MTools was kept installed"} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("uninstall script lacks %q", want)
+		}
+	}
+	if strings.Contains(script, "MTools-picture\"") && strings.Contains(script, `move "$root/MTools-picture"`) {
+		t.Fatal("the factory picture backup must be kept")
+	}
+	// The step only runs when MTools is among the apps being removed (the same guard as MCodes' flap release).
+	guard := strings.Index(script, `case " $apps " in
+    *" MTools "*)`)
+	end := strings.Index(script[max(guard, 0):], ";;")
+	if guard < 0 || end < 0 || !strings.Contains(script[guard:guard+end], `"$tool" --restore`) {
+		t.Fatal("the picture restore must sit inside the MTools-only case")
+	}
+	if other := string(uninstallScript("/var/opt/hmi/data/ID5/tx", []plugin{apps[0]}, true)); !strings.Contains(other, "apps='"+apps[0].name+"'") {
+		t.Fatal("another app's uninstall must not list MTools")
+	}
+}
+
+// The generated uninstall script (with MTools) must be valid shell.
+func TestMToolsUninstallScriptParses(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh on this host")
+	}
+	path := filepath.Join(t.TempDir(), "uninstall.sh")
+	if err := os.WriteFile(path, uninstallScript("/var/opt/hmi/data/ID5/tx", nil, true), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(sh, "-n", path).CombinedOutput(); err != nil {
+		t.Fatalf("uninstall script does not parse: %v\n%s", err, out)
+	}
+}

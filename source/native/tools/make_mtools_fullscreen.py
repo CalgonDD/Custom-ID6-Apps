@@ -1,0 +1,217 @@
+"""Full-screen MTools (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27/MTools_1_main.png, _2_car_picture,
+_3_restart; "I would prefer MTools to be the same so it follows the rest of the app design"). Writes:
+
+  native/plugin/MTools_screen.pak    one version-2 pack (tools/fs_pack.py) for src/dash_screen.c holding all three views;
+                                     the plugin shows one by switching models:
+                                       650-652  the page backgrounds (section titles, note, status box, question)
+                                       660-669  the ten tile places (main 0-4, car picture 5-7, restart 8-9)
+                                       670-679  the knob ring over each tile place (blank, or the ring)
+                                       8 / 6    the car-picture status line / the restart page's line (texts)
+  native/mtools/package/MTools.xml   positioned pages: each the plain picture (model 126 -> 55998) plus the real
+                                     buttons at the tiles' places, each with a selectAction (500-509) so the plugin
+                                     knows where the knob is; Back buttons (hmiActions 35 -> 100, 36 -> 200) on the
+                                     restart pages, listed first so the knob starts on Back (as approved); the still
+                                     hover preview (model 950 -> state 196, image 59000) like the other apps.
+                                     The list version stays in native/mtools/package/MTools_list_pages.xml.
+  native/mtools/package/images/      55998.png (plain picture) and 59000.png (hover preview), zipped by build_mtools.sh
+  native/mtools/src/dash_models_MTools.h   the models and picture ids for the plugin
+
+Usage (from native/): python tools/make_mtools_fullscreen.py"""
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import add_still_previews  # noqa: E402
+import fs_pack  # noqa: E402
+import fs_tiles  # noqa: E402
+import plain_page  # noqa: E402
+import preview  # noqa: E402
+
+NATIVE = Path(__file__).resolve().parents[1]
+PACKAGE = NATIVE / "mtools" / "package"
+BG = 0x08090B
+W, H = 1280, 480
+DIM, TEXT = fs_tiles.DIM, fs_tiles.TEXT
+BG_MODELS = (650, 651, 652)                    # main, car picture, restart
+TILE_MODEL0, RING_MODEL0 = 660, 670
+BG_IMAGES = (55960, 55961, 55962)
+BLANK = 55929
+# The ten tile places: (x, y, w, h) - from tools/preview_fs_four.py mtools()
+PLACES = [(70 + i * 294, 90, 270, 160) for i in range(3)] + [(70 + i * 294, 310, 270, 120) for i in range(2)] + \
+         [(100 + i * 370, 200, 340, 180) for i in range(3)] + [(330, 260, 290, 100), (660, 260, 290, 100)]
+# Tile pictures (id: (title, sub, badge, title size, place)): what each place can show
+TILES = {
+    55940: ("Snow", "Off", None, 30, 0), 55941: ("Snow", None, "On", 30, 0),
+    55942: ("Rain", "Off", None, 30, 1), 55943: ("Rain", None, "On", 30, 1),
+    55944: ("Meteor\nshower", "Off", None, 30, 2), 55945: ("Meteor\nshower", None, "On", 30, 2),
+    55946: ("Car picture", "install from USB / restore", None, 26, 3),
+    55947: ("Restart iDrive", "asks first", None, 26, 4),
+    55948: ("Install picture\nfrom USB", None, None, 26, 5), 55949: ("Restore factory\npicture", None, None, 26, 6),
+    55950: ("Restart iDrive", "shows the new picture", None, 26, 7),
+    # Restart pages (owner 2026-11-30): Back on the left, Yes on the right, so the knob (which starts on Back, the
+    # first button) moves the way it turns. Before, Back was drawn on the right and turning right jumped left.
+    55951: ("Back", None, None, 24, 8), 55952: ("Yes, restart now", None, None, 24, 9),
+}
+RINGS = {(270, 160): 55930, (270, 120): 55931, (340, 180): 55932, (290, 100): 55933}
+STATUS_BOX = (70, 70, W - 140, 80)
+STATUS_STYLE = (19, False, TEXT, "lm")
+RESTART_STYLE = (21, False, DIM, "lm")
+
+
+def background(page):
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    if page == 0:
+        d.text((70, 62), "SCREEN EFFECTS", font=fs_tiles.font(17), fill=DIM)
+        d.text((70, 282), "CAR", font=fs_tiles.font(17), fill=DIM)
+        d.multiline_text((950, 370), "One effect at a time:\nchoosing one switches\nthe other off.", font=fs_tiles.font(18),
+                         fill=DIM)
+    elif page == 1:
+        d.text((W - 24, 22), "CAR PICTURE", font=fs_tiles.font(18), fill=DIM, anchor="rm")
+        x, y, w, h = STATUS_BOX
+        d.rounded_rectangle([x, y, x + w, y + h], 10, fill=(26, 30, 38))
+    else:
+        d.text((W - 24, 22), "RESTART IDRIVE", font=fs_tiles.font(18), fill=DIM, anchor="rm")
+        d.text((W // 2, 150), "Restart iDrive now?", font=fs_tiles.font(34, True), fill=TEXT, anchor="mm")
+    return im
+
+
+def pack():
+    fs_pack.set_header("MTools", "Tools")
+    comps, defaults = [], {}
+    images = {BLANK: None}
+    for m, i in zip(BG_MODELS, BG_IMAGES):
+        comps.append((m, 0, 0, W, H))
+        defaults[m] = BLANK
+        images[i] = background(BG_MODELS.index(m))
+    for k, (x, y, w, h) in enumerate(PLACES):
+        comps.append((TILE_MODEL0 + k, x, y, w, h))
+        defaults[TILE_MODEL0 + k] = BLANK
+    for k, (x, y, w, h) in enumerate(PLACES):
+        p = fs_tiles.RING_PAD
+        comps.append((RING_MODEL0 + k, x - p, y - p, w + 2 * p, h + 2 * p))
+        defaults[RING_MODEL0 + k] = BLANK
+    for image_id, (title, sub, badge, size, place) in TILES.items():
+        _, _, w, h = PLACES[place]
+        images[image_id] = fs_tiles.tile(w, h, title, sub, badge, size)
+    for (w, h), image_id in RINGS.items():
+        images[image_id] = fs_tiles.ring(w, h)
+    models = [c[0] for c in comps] + [8, 6]
+    styles = {STATUS_STYLE: 1, RESTART_STYLE: 2}
+    x, y, w, h = STATUS_BOX
+    texts = [(8, x + 30, y + h // 2, w - 60, 1, 0), (6, 0, 200, W, 2, 1)]
+    path = NATIVE / "plugin" / "MTools_screen.pak"
+    kept = fs_pack.write_pack(path, BG, comps, defaults, images, models, texts, styles)
+    ring_of = [RINGS[(w, h)] for _, _, w, h in PLACES]
+    (NATIVE / "mtools" / "src" / "dash_models_MTools.h").write_text(
+        "/* Generated by tools/make_mtools_fullscreen.py: what the full-screen MTools program (src/dash_screen.c,\n"
+        " * plugin/MTools_screen.pak) draws and the plugin switches. */\n"
+        f"static const unsigned kDashModels[] = {{{', '.join(str(m) for m in models)}}};\n"
+        f"static const unsigned kDashModelCount = {len(models)}u;\n"
+        f"static const unsigned kFsBgModel0 = {BG_MODELS[0]}u, kFsTileModel0 = {TILE_MODEL0}u, kFsRingModel0 = {RING_MODEL0}u;\n"
+        f"static const unsigned kFsBgImage0 = {BG_IMAGES[0]}u, kFsBlank = {BLANK}u;\n"
+        "/* tile pictures: snow off/on, rain off/on, meteor off/on, car picture, restart (main), install, restore,\n"
+        " * restart (car picture page), back, yes restart */\n"
+        f"static const unsigned kFsTileImage0 = {min(TILES)}u;\n"
+        f"static const unsigned kFsRingImage[10] = {{{', '.join(str(r) for r in ring_of)}}};\n", encoding="utf-8")
+    return path, kept
+
+
+def button(ind, bid, action, select, place):
+    x, y, w, h = PLACES[place]
+    return (f'{ind}<button id="{bid}" action="{action}" selectAction="{select}" imageModel="17">\n'
+            f'{ind}  <properties>\n{ind}    <property id="20" value="{x}" />\n{ind}    <property id="21" value="{y}" />\n'
+            f'{ind}    <property id="9" value="{w}" />\n{ind}    <property id="10" value="{h}" />\n'
+            f'{ind}  </properties>\n{ind}</button>\n')
+
+
+def plain(ind, cid):
+    return (f'{ind}<image id="{cid}" model="{plain_page.MODEL}">\n{ind}  <properties>\n'
+            f'{ind}    <property id="20" value="0" />\n{ind}    <property id="21" value="0" />\n'
+            f'{ind}    <property id="9" value="{W}" />\n{ind}    <property id="10" value="{H}" />\n'
+            f'{ind}    <property id="2" value="false" />\n{ind}    <property id="3" value="true" />\n'
+            f'{ind}  </properties>\n{ind}</image>\n')
+
+
+def xml():
+    old = (PACKAGE / "MTools.xml").read_text(encoding="utf-8")
+    keep = PACKAGE / "MTools_list_pages.xml"
+    if 'selectAction="500"' not in old and not keep.exists():
+        keep.write_text(old, encoding="utf-8")   # the list version, for reference (never installed)
+    weight = re.search(r'applicationWeight="(\d+)"', old).group(1)
+    i = " " * 10
+    pages = {
+        100: ("1", None, [(101, 41, 500, 0), (104, 42, 501, 1), (105, 43, 502, 2), (102, 21, 503, 3), (103, 31, 504, 4)]),
+        200: ("4", "100", [(202, 22, 505, 5), (203, 23, 506, 6), (204, 24, 507, 7)]),
+        300: ("5", "100", [(303, 35, 508, 8), (302, 32, 509, 9)]),
+        310: ("5", "200", [(313, 36, 508, 8), (312, 32, 509, 9)]),
+    }
+    states = ""
+    for sid, (text_model, parent, buttons) in pages.items():
+        attrs = f'id="{sid}" textModel="{text_model}"' + (f' parentId="{parent}"' if parent else "")
+        comps = plain(i, 290 + list(pages).index(sid)) + "".join(button(i, *b) for b in buttons)
+        states += f'      <hmiState {attrs}>\n        <components>\n{comps}        </components>\n      </hmiState>\n'
+    states += ('      <hmiState id="196" text="Preview">\n        <components>\n'
+               f'          <image id="960" model="951">\n            <properties>\n'
+               f'              <property id="3" value="true" />\n              <property id="9" value="{preview.WIDTH}" />\n'
+               f'              <property id="10" value="{preview.HEIGHT}" />\n              <property id="20" value="0" />\n'
+               '              <property id="21" value="0" />\n            </properties>\n          </image>\n'
+               '        </components>\n      </hmiState>\n')
+    selects = "".join(f'      <raAction id="{a}"/>\n' for a in range(500, 510))
+    text = f'''<?xml version="1.0" encoding="UTF-8"?>
+<!-- MTools pages, full-screen (2026-11-27, tools/make_mtools_fullscreen.py; the list version: MTools_list_pages.xml).
+     Every page is the plain picture plus real buttons at the places of the tiles src/dash_screen.c draws over it;
+     each button's selectAction (500-509) tells the plugin where the knob is.
+     100 main: Snow, Rain, Meteor shower (one at a time), Car picture, Restart iDrive
+     200 car picture: Install from USB, Restore factory picture, Restart iDrive
+     300 / 310 restart confirmation (Back first, so the knob starts there; 310 goes back to the picture page) -->
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="{weight}" text="MTools" textModel="1">
+    <entryButton id="10" action="11" model="1" previewModel="950"/>
+    <actions>
+      <hmiAction id="11" target="100"/>
+      <hmiAction id="21" target="200"/>
+      <hmiAction id="31" target="300"/>
+      <hmiAction id="24" target="310"/>
+      <hmiAction id="35" target="100"/>
+      <hmiAction id="36" target="200"/>
+      <raAction id="41"/>
+      <raAction id="42"/>
+      <raAction id="43"/>
+      <raAction id="22"/>
+      <raAction id="23"/>
+      <raAction id="32"/>
+{selects}    </actions>
+    <models>
+      <textIdModel id="1" textId="1"/>
+      <textIdModel id="4" textId="3"/>
+      <textIdModel id="5" textId="4"/>
+      <imageIdModel id="17" imageId="57750"/>
+      <imageIdModel id="{plain_page.MODEL}" imageId="{plain_page.IMAGE_ID}"/>
+      <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
+      <imageIdModel id="951" imageId="59000" />
+    </models>
+    <hmiStates>
+{states}    </hmiStates>
+  </pluginApp>
+</pluginApps>
+'''
+    (PACKAGE / "MTools.xml").write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+
+
+def pictures():
+    out = PACKAGE / "images"
+    out.mkdir(exist_ok=True)
+    plain_page.picture("MTools", "Tools", BG).convert("RGB").save(out / f"{plain_page.IMAGE_ID}.png", optimize=True)
+    add_still_previews.artwork("TOOLS").save(add_still_previews.ART / "MTools.png")
+    (out / "59000.png").write_bytes(preview.png(preview.picture("MTools", lambda: None).convert("RGB")))
+
+
+if __name__ == "__main__":
+    path, kept = pack()
+    xml()
+    pictures()
+    print(f"{path.name}: {kept} pictures, {path.stat().st_size // 1024} KB")

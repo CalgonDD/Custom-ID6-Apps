@@ -1,0 +1,1745 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+//go:embed payload
+var embeddedPayload embed.FS
+
+var bundled fs.FS = embeddedPayload
+
+const (
+	root        = "/var/opt/hmi/data/ID5"
+	installLock = root + "/AppInstaller-install-lock"
+	// backupPrefix names each run's backup/staging folder (plus 16 hex digits).
+	backupPrefix = "AppInstaller-Backup-"
+	fileOpsName  = "appinstaller-fileops"
+	// airplayReceiverDir: where the Airplay app's receiver keeps its log (outside Plugins, so iDrive never loads it).
+	airplayReceiverDir = root + "/AirPlayReceiver"
+)
+
+// writableCheck mirrors the check inspect() uses to decide whether the live
+// Plugins folder can actually be published to. It does NOT require Plugins
+// to already exist: on a car that has never had any HMI plugin installed,
+// it simply isn't there yet, and install() creates it on demand - only
+// root (ID5) itself needs to be writable so that creation can happen.
+const writableCheck = "test -w " + root + " && { test ! -e " + root + "/Plugins || { test -d " + root + "/Plugins && test -w " + root + "/Plugins; }; }"
+
+// remountCandidates are tried from most to least specific: NBT Evo units
+// commonly mount /var (or a sub-path of it) read-only by default, and the
+// exact mount point varies by firmware/variant, so this just tries each
+// plausible one rather than requiring the car's own `mount` output format
+// to be parsed.
+var remountCandidates = []string{root, "/var/opt/hmi/data", "/var/opt/hmi", "/var/opt", "/var"}
+
+// remountWritable tries to remount whichever filesystem backs the Plugins
+// folder as read-write. It is only ever run when the user explicitly asks
+// for it (a tick box), never automatically during inspect/install, since
+// flipping a read-only safety mount on a real vehicle is a deliberate
+// choice, not something to do silently.
+//
+// If every candidate fails, the returned error carries real diagnostics
+// pulled from the car (the mount table and each directory's permissions)
+// instead of just "it didn't work" - the exact mount point and remount
+// syntax vary enough across NBT Evo firmware/variants that guessing twice
+// isn't worth another round trip.
+func remountWritable(r remoteRunner) (string, error) {
+	isWritable := func() bool {
+		_, err := r.run(writableCheck, nil, 128)
+		return err == nil
+	}
+	if isWritable() {
+		return "", nil
+	}
+	var attempts []string
+	for _, mountpoint := range remountCandidates {
+		if _, err := r.run("mount -uw "+mountpoint, nil, 2048); err != nil {
+			attempts = append(attempts, mountpoint+": "+err.Error())
+			continue
+		}
+		if isWritable() {
+			return mountpoint, nil
+		}
+		attempts = append(attempts, mountpoint+": remounted but still not writable")
+	}
+	diagnostics, diagErr := r.run(remountDiagnosticsScript, nil, 16384)
+	if diagErr != nil {
+		return "", fmt.Errorf("none of the remounts worked (%s); could not collect diagnostics: %w", strings.Join(attempts, "; "), diagErr)
+	}
+	return "", fmt.Errorf("none of the remounts worked:\n%s\n\n%s", strings.Join(attempts, "\n"), strings.TrimSpace(string(diagnostics)))
+}
+
+const remountDiagnosticsScript = `echo '--- mount ---'
+mount
+echo '--- permissions ---'
+for p in /var /var/opt /var/opt/hmi /var/opt/hmi/data /var/opt/hmi/data/ID5 /var/opt/hmi/data/ID5/Plugins; do
+    ls -ld "$p" 2>&1
+done
+`
+
+// diagSection is one tick-box in the Diagnostics panel: a read-only shell
+// snippet whose output becomes part of the report.
+type diagSection struct {
+	key, label, script string
+}
+
+// diagSections are the selectable parts of "Pull diagnostics". Every snippet
+// only reads; none changes anything on the car.
+var diagSections = []diagSection{
+	// 2026-11-28: CarPlay goes black after AirPlay; no pull so far could see CarPlay's picture side at all. Read-only:
+	// every mm-renderer context (state, input, output), the push devices, the LayerManager scene and the surfaces
+	// CarPlay (1280), the AirPlay picture window (1311) and backing (1306) use, and CarPlay's own system-log lines.
+	// Meant to be pulled while CarPlay is black, with Airplay closed. Location (GPS) lines are left out.
+	// First in the list (18:31 pull: run ~70 s in, it missed the screen it was meant to see). Lists every screen,
+	// layer and surface (CarPlay's layer is 0x800d0000, its decoder draws into a window in group cpvideogrp*).
+	{"carplaypic", "CarPlay picture state", `echo '=== CarPlay picture state (read-only; pull while CarPlay is black) ==='
+date 2>&1
+echo '--- AirPlay receiver running now? (none = Airplay closed) ---'
+pidin -F '%a %N' 2>&1 | grep -i airplay-receiver
+echo "(grep status $?: 1 means not running)"
+echo '--- mm-renderer contexts (CarPlay = cpvideoctx*, AirPlay = apmirrorctx) ---'
+ctx=/pps/services/multimedia/renderer/context
+ls -la "$ctx" 2>&1
+for c in "$ctx"/*; do
+    test -d "$c" || continue
+    for f in "$c"/*; do
+        echo "-- $f --"
+        sed -n '1,25p' "$f" 2>&1
+    done
+done
+echo '--- push devices ---'
+ls -la /dev/name/local 2>&1
+echo '--- LayerManager: every screen, layer and surface (CarPlay layer 2148335616 = 0x800d0000, surface 1280; AirPlay 1311 / 1306) ---'
+lmc() { LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl "$@" 2>&1 | sed -n '1,60p'; }
+echo '-- get scene --'; lmc get scene
+echo '-- get screens --'; lmc get screens
+# 18:58 pull: the lists are long (76 layers, 98 surfaces) and the earlier id pipe gave an empty list on QNX, so no details
+# came out; ids are taken with sed only, lists are printed whole.
+lml() { LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl "$@" 2>&1 | sed -n '1,400p'; }
+echo '-- get layers --'; lml get layers
+echo '-- get surfaces --'; lml get surfaces
+echo '--- CarPlay processes now ---'
+pidin 2>&1 | grep -iE 'Connectivity|mm-ipod|mm-renderer|acpd' | sed -n '1,80p'
+echo '--- CarPlay system-log lines still in the buffer (last 200; location lines left out) ---'
+sloginfo 2>&1 | grep -iE 'carplay|screenstream|mdev|cpvideo|cpvideogrp|mmr: .*(error|fail|stop|detach|attach)|LMGR.*(1280|1311|1306|2148335616|cpvideo)' | grep -viE 'NMEA|GPRMC|GPGGA|GPGSV|GPGSA|PASCD|LocationInformation|SendGPSData|mmr routing: playing' | tail -200
+# Last (one LayerManagerControl call per id, about 170 calls): a slow car only loses the tail of these details.
+done_l=" 2147483648 2148335616 "
+done_s=" 1280 1311 1306 "
+for id in 2148335616 2147483648; do echo "-- get layer $id --"; lmc get layer $id; done
+for id in 1280 1311 1306; do echo "-- get surface $id --"; lmc get surface $id; done
+for id in $(lml get layers | sed -n 's/^- Layer \([0-9]*\) .*/\1/p'); do
+    case " $done_l " in *" $id "*) continue ;; esac
+    done_l="$done_l $id"
+    echo "-- get layer $id --"; lmc get layer $id
+done
+for id in $(lml get surfaces | sed -n 's/^- Surface \([0-9]*\) .*/\1/p'); do
+    case " $done_s " in *" $id "*) continue ;; esac
+    done_s="$done_s $id"
+    echo "-- get surface $id --"; lmc get surface $id
+done
+echo
+`},
+	{"system", "System, display and install state", `echo '=== uname ==='
+uname -a
+echo
+echo '=== firmware version file ==='
+cat /opt/sys/etc/nbt_version.txt 2>&1
+echo
+echo '=== mount ==='
+mount
+echo
+echo '=== display ==='
+/opt/sys/bin/LayerManagerControl get screen 0 2>&1
+echo
+echo '=== touch coding ==='
+for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do
+    if test -r "$f"; then echo "$f:"; sed -n '/^#Coded is:/p' "$f"; break; fi
+done
+echo
+echo '=== directory permissions ==='
+for p in /var /var/opt /var/opt/hmi /var/opt/hmi/data /var/opt/hmi/data/ID5 /var/opt/hmi/data/ID5/Plugins /opt/hmi/ID5/lib; do
+    ls -ld "$p" 2>&1
+done
+echo
+echo '=== Plugins contents ==='
+ls -la /var/opt/hmi/data/ID5/Plugins 2>&1
+echo
+echo '=== install lock ==='
+if test -e ` + installLock + ` || test -L ` + installLock + `; then echo present; ls -la ` + installLock + ` 2>&1; else echo absent; fi
+echo
+echo '=== staged transactions ==='
+ls -ld ` + root + `/AppInstaller-Backup-???????????????? 2>&1
+echo
+echo '=== disk space ==='
+df 2>&1
+echo
+`},
+	{"processes", "HMI threads and app worker processes", `echo '=== HmiMain3D threads ==='
+pidin -p HmiMain3D -F "%a %b %N %J %B" 2>&1
+echo
+echo '=== HmiMain3D memory map (library load addresses) ==='
+pidin -p HmiMain3D mem 2>&1
+echo
+echo '=== plugin worker processes ==='
+pidin 2>&1 | grep -iE 'collector|mhdlive-qnx|mhd-qnx|mshift|mhdlive-worker|mshift-worker|appinstaller-fileops|mcodes|airplay|screen-qnx|mtools|mtemp|mlaunch'
+echo
+echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
+cat /dev/shmem/mtools-snow.log 2>&1
+echo
+`},
+	{"network", "Gateway routes, listeners and link state", `echo '=== interfaces ==='
+ifconfig -a 2>&1
+echo '=== routes ==='
+netstat -rn 2>&1
+echo '=== diagnostic listeners ==='
+netstat -an 2>&1 | grep 6801
+echo '=== saved gateways ==='
+for f in ` + root + `/Plugins/*/gateway-ip.txt; do
+    test -f "$f" || continue
+    echo "$f"; cat "$f"
+done
+`},
+	{"syslog", "System log (last 200 lines)", `echo '=== recent system log (last 200 lines) ==='
+sloginfo 2>&1 | tail -200
+echo
+`},
+	// Each big wd_err/wd_warn log is a dump of every thread of every process at the moment the
+	// watchdog fired (process, thread, priority, state, what it is blocked on). A plain tail used
+	// to start partway through another process, so HmiMain3D's own rows - what each HMI thread was
+	// doing when it was killed - never reached a report. Now: the column header line and every
+	// HmiMain3D row. The whole files are saved next to report.txt (fetchWatchdogLogs, which runs
+	// first), so the report no longer repeats a 60-line start and a 400-line tail of each one: with
+	// a dozen logs on the unit that pushed this section past its 45 s budget on 2026-11-18 and
+	// took the SSH connection - and every step after it - down. `head` is not on this unit's
+	// non-interactive PATH, so sed takes the header.
+	{"watchdog", "Crash dump list and watchdog freeze reports", `echo '=== crash dumps ==='
+ls -la /var/dump 2>&1
+echo
+echo '=== watchdog freeze reports ==='
+for f in /var/dump/wd_err_*.log /var/dump/wd_warn_*.log; do
+    test -f "$f" || continue
+    echo "-- $f --"
+    case "$f" in
+    *_Systemload.log|*_mem.log)
+        cat "$f" 2>&1
+        echo
+        continue;;
+    esac
+    echo '(first line of the file: the column header)'
+    sed -n '1p' "$f" 2>&1
+    echo '(every HmiMain3D line in this file: what each HMI thread was doing when the watchdog fired)'
+    grep 'HmiMain3D' "$f" 2>&1
+    echo "(grep status $?: 1 means no HmiMain3D line in this file)"
+    echo
+done
+echo '(each log is also saved whole under watchdog\ in this pull folder)'
+echo
+`},
+	{"deps", "App library dependencies", `echo '=== plugin and worker binary dependencies ==='
+for bin in \
+    ` + root + `/Plugins/MBoost/libMBoost.so ` + root + `/Plugins/MBoost/mboost-collector-qnx \
+    ` + root + `/Plugins/MShift/libMShift.so ` + root + `/Plugins/MShift/mshift-qnx ` + root + `/Plugins/MShift/mshift-screen-qnx \
+    ` + root + `/Plugins/MHDLive/libMHDLive.so ` + root + `/Plugins/MHDLive/mhdlive-qnx ` + root + `/Plugins/MHDLive/mhdlive-screen-qnx \
+    ` + root + `/Plugins/MCodes/libMCodes.so ` + root + `/Plugins/MCodes/mcodes-qnx \
+    ` + root + `/Plugins/MStrobe/libMStrobe.so ` + root + `/Plugins/MStrobe/mstrobe-qnx \
+    ` + root + `/Plugins/Airplay/libAirplay.so ` + root + `/Plugins/Airplay/airplay-receiver-qnx \
+         ` + root + `/Plugins/MTemps/libMTemps.so ` + root + `/Plugins/MTemps/mtemp-qnx     ` + root + `/Plugins/MLaunch/libMLaunch.so ` + root + `/Plugins/MLaunch/mlaunch-qnx; do
+    echo "-- $bin --"
+    ldd "$bin" 2>&1
+done
+echo
+`},
+	{"mcodes", "MCodes: the car's last replies", `echo '=== MCodes: last request/reply log of each job (> sent, < received) ==='
+for f in ` + root + `/MCodes-scan.txt ` + root + `/MCodes-clear.txt ` + root + `/MCodes-battery.txt ` + root + `/MCodes-flap.txt ` + root + `/MCodes-*.txt.previous; do
+    test -f "$f" || continue
+    echo "-- $f --"
+    ls -la "$f" 2>&1
+    # head isn't on this unit's PATH in a non-interactive SSH shell ("ksh:
+    # head: cannot execute"), which silently dropped every trace file's
+    # actual content behind just its ls -la line - dd is on every QNX image
+    # this project targets and does the same 200000-byte cap. Its own exit
+    # status is checked and reported below: "head" failing the same way
+    # went unnoticed for a long time precisely because nothing here looked
+    # at whether the capture command itself had actually worked.
+    echo '(capture includes at most the first 1048576 bytes of this trace)'
+    if ! dd if="$f" bs=1048576 count=1 2>/dev/null; then
+        echo "(dd could not read $f)"
+    fi
+    echo
+done
+echo
+`},
+	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
+for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
+    f="` + root + `/"$name
+    echo "=== $name ==="
+    if test -f "$f"; then
+        ls -la "$f" 2>&1
+        if ! dd if="$f" bs=1048576 count=1 2>/dev/null; then
+            echo "(dd could not read $f)"
+        fi
+    else
+        echo "(not present - trace sink not started, no records, or no rotation yet)"
+    fi
+    echo
+done
+`},
+	// The workers' own record of which transport they used (HSFZ over OBD, or the MOST tunnel) and why
+	// they switched, written by diag_link_event(). The system log has the same lines but is a ring
+	// buffer, so the file is the copy that survives until the next pull.
+	// Read-only UDS reads (22 / 01) through MStrobe's own worker, so this car's lighting module can be
+	// added as a profile. No session change, no write, no VIN. Needs OBD (HSFZ), like MStrobe itself.
+	{"lighting", "MStrobe: lighting module identity (read-only)", `echo '=== MStrobe: lighting module identity (read-only UDS reads, no writes) ==='
+dir="` + root + `/Plugins/MStrobe"
+worker="$dir/mstrobe-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -d "$dir"; then
+    echo "(MStrobe is not installed: install it with this installer, then pull this section again)"
+    echo '-- installed plugin folders --'
+    ls ` + root + `/Plugins 2>&1
+elif ! test -x "$worker"; then
+    echo "(MStrobe's worker is missing or not executable - reinstall MStrobe)"
+    ls -la "$dir" 2>&1
+elif test -z "$gateway"; then
+    echo "(MStrobe has no gateway-ip.txt - reinstall MStrobe with the car connected)"
+    ls -la "$dir" 2>&1
+else
+    echo "gateway: $gateway"
+    "$worker" --host "$gateway" --identify 2>&1
+    echo "(identify exit status $?; B = diagnostics busy, G = gateway not reached - is OBD plugged in?)"
+fi
+if test -x "$worker"; then
+    echo '--- the same, forced through the MOST tunnel (no OBD needed; reads only) ---'
+    # The SSH shell lacks /opt/sys/lib, where the DSI library's dependencies live; the apps get it from
+    # launch() (diagnostic_worker.h). Without it this check fails with "Library cannot be found".
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --identify 2>&1
+    echo "(MOST identify exit status $?. FEM OK over MOST = MStrobe could work without OBD; DME NONE too = the tunnel itself did not work)"
+fi
+echo
+`},
+	// Read-only: which diagnostic addresses answer (22 F150, then 22 4500), to find the rear lighting
+	// module for per-side rear lamps. Its own section: up to 127 x 200 ms, too long to share a 45 s budget.
+	{"modules", "MStrobe: module address scan (read-only, about 30 s)", `echo '=== MStrobe: module address scan (read-only UDS reads 22 F150 / 22 4500, no writes) ==='
+dir="` + root + `/Plugins/MStrobe"
+worker="$dir/mstrobe-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MStrobe is not installed or its worker is missing: install MStrobe, then pull this section again)"
+elif test -z "$gateway"; then
+    echo "(MStrobe has no gateway-ip.txt - reinstall MStrobe with the car connected)"
+else
+    echo "gateway: $gateway"
+    "$worker" --host "$gateway" --scan 2>&1
+    echo "(scan exit status $?; B = diagnostics busy, G = gateway not reached - is OBD plugged in?)"
+fi
+echo
+`},
+	// The Vehicle data the V850 copies from CAN onto MOST (05.00.621 speed, 05.00.CD0 probably engine speed, ...;
+	// owner's findings 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening (nothing sent on MOST), then
+	// 8 Gets + a Notification Set, 15 s, and the Notification cleared. Engine speed is read over OBD once a
+	// second for comparison. The DSI client's guard keeps every other request and message from being sent.
+	{"vehicle", "MOST vehicle data probe (engine running, rev it gently; about 40 s)", `echo '=== MOST vehicle data probe (FBlock 05.00 from the V850; listen, then Get + Notification, then clear) ==='
+dir="` + root + `/Plugins/MStrobe"
+worker="$dir/mstrobe-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MStrobe is not installed or its worker is missing: install MStrobe, then pull this section again)"
+else
+    echo "gateway: ${gateway:-none (the probe runs without the OBD comparison)}"
+    if test -n "$gateway"; then set -- --host "$gateway"; else set --; fi
+    # The DSI library's dependencies live in /opt/sys/lib, which the SSH shell lacks (see the lighting section).
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" "$@" --vehicle-probe --subscribe 2>&1
+    echo "(probe exit status $?)"
+fi
+echo
+`},
+	{"most", "MOST fallback: transport events and tunnel log", `echo '=== MOST transport events (wall time, monotonic ms, pid, worker, event) ==='
+for name in MOST-events.txt.previous MOST-events.txt; do
+    f="` + root + `/"$name
+    echo "-- $name --"
+    if test -f "$f"; then
+        ls -la "$f" 2>&1
+        if ! dd if="$f" bs=1048576 count=1 2>/dev/null; then
+            echo "(dd could not read $f)"
+        fi
+    else
+        echo "(not present - no worker has logged a transport event yet)"
+    fi
+    echo
+done
+echo '=== system log: every MOST/transport line still in the buffer ==='
+sloginfo 2>&1 | grep -E '\[diag_link\]|\[dsi'
+echo "(grep status $?: 1 means no matching lines)"
+echo
+echo '=== MOST tunnel prerequisites ==='
+ls -la /opt/sys/lib/libsys_dsi_base.cpp-ne.so.4 2>&1
+pidin 2>&1 | grep -i dsysmost
+echo "(grep status $?: 1 means no DSYSMOSTServer process found)"
+echo
+`},
+	// The Airplay app's receiver log (the receiver writes it in airplayReceiverDir), read-only.
+	{"airplayrx", "AirPlay receiver: log", `echo '=== AirPlay receiver: log of the last run (read-only) ==='
+dir="` + airplayReceiverDir + `"
+if test -f "$dir/airplay-receiver.log"; then
+    ls -la "$dir" 2>&1
+    cat "$dir/airplay-receiver.log" 2>&1
+else
+    echo "(no receiver log: open Airplay on the iDrive first)"
+fi
+for old in airplay-receiver.previous.log airplay-receiver.previous2.log; do
+    if test -f "$dir/$old"; then
+        echo "--- $old (the run before; kept since 2026-11-28 so a restart can't wipe a failure) ---"
+        cat "$dir/$old" 2>&1
+    fi
+done
+echo '--- receiver and CarPlay processes now ---'
+pidin 2>&1 | grep -iE 'airplay|mdns|Connectivity'
+echo '--- random devices (OpenSSL needs one) ---'
+ls -la /dev/random /dev/urandom 2>&1
+echo
+`},
+	{"hashes", "Framework hashes", ""}, // computed in Go, see pullDiagnostics
+}
+
+// diagnosticsScript wraps one section's snippet as its own read-only script.
+// The report is best-effort: a missing app or file must not make the whole
+// section fail (the shell would otherwise exit with the last command's status).
+func diagnosticsScript(section diagSection) string {
+	return section.script + "exit 0\n"
+}
+
+// pullDiagnostics runs every selected section as its own bounded SSH call
+// (instead of one concatenated script under one shared deadline) and, if
+// chosen, appends the framework libraries' hashes. It never changes anything
+// on the car.
+//
+// Each section gets runLong's full 45s budget rather than a share of one
+// fixed deadline for the whole pull: a slow section (sloginfo, a core-dump
+// ldd pass) used to eat into every other section's time, and picking more
+// sections made the same shared deadline more likely to be hit by whichever
+// section ran last. Running sections independently also means one section
+// timing out no longer destroys the sections that already came back -
+// pullDiagnostics returns everything collected so far, plus a non-nil error
+// naming which section(s) did not finish, instead of discarding the whole
+// report. Callers decide whether a partial report is still worth keeping.
+func pullDiagnostics(r longRunner, selected map[string]bool) (string, error) {
+	var report strings.Builder
+	var incomplete []string
+	ran := false
+	for _, section := range diagSections {
+		if section.key == "hashes" || !selected[section.key] {
+			continue
+		}
+		ran = true
+		fmt.Fprintf(&report, "=== %s ===\n", section.label)
+		out, err := r.runLong(diagnosticsScript(section), nil, 10<<20)
+		report.Write(out)
+		if err != nil {
+			incomplete = append(incomplete, section.label)
+			fmt.Fprintf(&report, "\n(%s did not finish: %v)\n", section.label, err)
+		}
+		report.WriteString("\n")
+	}
+	if selected["hashes"] {
+		ran = true
+		report.WriteString("=== framework hashes ===\n")
+		for _, name := range []string{appFramework, coreFramework} {
+			raw, err := r.run("cat /opt/hmi/ID5/lib/"+name, nil, 4<<20)
+			if err != nil {
+				fmt.Fprintf(&report, "%s: could not read (%v)\n", name, err)
+				incomplete = append(incomplete, "Framework hashes")
+				continue
+			}
+			fmt.Fprintf(&report, "%s: %s\n", name, digest(raw))
+		}
+		report.WriteString("\n=== known-good hashes (for comparison) ===\n")
+		for version, pair := range profiles {
+			fmt.Fprintf(&report, "%s: app=%s core=%s\n", version, pair.app, pair.core)
+		}
+	}
+	if !ran {
+		return "", errors.New("no diagnostics sections selected")
+	}
+	if len(incomplete) > 0 {
+		return report.String(), fmt.Errorf("some sections did not finish: %s", strings.Join(incomplete, ", "))
+	}
+	return report.String(), nil
+}
+
+// crashDumpCandidates are checked in order; the first one present and
+// readable is downloaded. HmiMain3D.core matters most here since the HMI
+// process itself faulting (not a worker hanging) points at something in
+// a loaded plugin, not just a slow diagnostic request.
+var crashDumpCandidates = []string{
+	"/var/dump/HmiMain3D.core",
+	"/var/dump/TunerApp.core",
+}
+
+// fetchCrashDump downloads the first available core dump from
+// crashDumpCandidates, if any. A missing file is not an error - most
+// diagnostics pulls won't have one.
+func fetchCrashDump(r longRunner) (name string, data []byte, err error) {
+	for _, path := range crashDumpCandidates {
+		present, checkErr := r.run("if test -e "+path+"; then echo present; fi", nil, 32)
+		if checkErr != nil {
+			return "", nil, fmt.Errorf("could not check crash dump: %w", checkErr)
+		}
+		if strings.TrimSpace(string(present)) != "present" {
+			continue
+		}
+		out, runErr := r.runLong("cat "+path, nil, 32<<20)
+		if runErr != nil {
+			return "", nil, fmt.Errorf("could not download %s: %w", path, runErr)
+		}
+		if len(out) == 0 {
+			return "", nil, fmt.Errorf("%s is empty", path)
+		}
+		return filepath.Base(path), out, nil
+	}
+	return "", nil, nil
+}
+
+// watchdogLogPath is what fetchWatchdogLogs will download: only the watchdog's own logs in
+// /var/dump, so a listing can never steer a `cat` anywhere else.
+var watchdogLogPath = regexp.MustCompile(`^/var/dump/wd_(err|warn)_[A-Za-z0-9_.-]+\.log$`)
+
+// fetchWatchdogLogs downloads every /var/dump/wd_err_*.log and wd_warn_*.log whole. The report
+// keeps only parts of them (see the "watchdog" section); the full dump of every thread of every
+// process at the moment the watchdog fired is the one record of what HmiMain3D was blocked on.
+// `cat` over SSH is byte-exact - it is how crash dumps already come back - so nothing here relies
+// on bsdtar/gzip being on the unit's non-interactive PATH. Read-only on the car.
+func fetchWatchdogLogs(r remoteRunner) (logs map[string][]byte, failed []string, err error) {
+	list, err := r.run(`for f in /var/dump/wd_err_*.log /var/dump/wd_warn_*.log; do test -f "$f" && echo "$f"; done; exit 0`, nil, 64<<10)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not list watchdog logs: %w", err)
+	}
+	logs = map[string][]byte{}
+	for _, p := range strings.Fields(string(list)) {
+		name := strings.TrimPrefix(p, "/var/dump/")
+		if !watchdogLogPath.MatchString(p) {
+			failed = append(failed, name+" (unexpected name, skipped)")
+			continue
+		}
+		out, runErr := runMutation(r, "cat "+p, nil, 16<<20)
+		if runErr != nil {
+			failed = append(failed, name)
+			continue
+		}
+		logs[name] = out
+	}
+	return logs, failed, nil
+}
+
+// carLibraries are the libraries HmiMain3D loads on NBTevo_V20153I, at the
+// exact paths found on the car (Car Lib Grabber, 2026-11-11). They let a
+// crash dump be read with the car's own code instead of the QNX SDK's.
+// libc lives at /usr/lib/ldqnx.so.2 on this unit, so it is also saved as
+// libc.so.3, the name the dump refers to it by.
+var carLibraries = []struct{ name, path string }{
+	{"ldqnx.so.2", "/usr/lib/ldqnx.so.2"},
+	{"libecpp-ne.so.4", "/fs/sda0/lib/libecpp-ne.so.4"},
+	{"libcpp-ne.so.4", "/fs/sda0/lib/libcpp-ne.so.4"},
+	{"libstdc++.so.6", "/fs/sda0/lib/libstdc++.so.6"},
+	{"libm.so.2", "/fs/sda0/lib/libm.so.2"},
+	{"libsocket.so.3", "/fs/sda0/lib/libsocket.so.3"},
+	{"libAppFramework.A.so", "/fs/sda0/opt/hmi/ID5/lib/libAppFramework.A.so"},
+	{"libCoreFramework.A.so", "/fs/sda0/opt/hmi/ID5/lib/libCoreFramework.A.so"},
+	{"libBMWOTFapi.so.3", "/fs/sda0/opt/hmi/otf/libBMWOTFapi.so.3"},
+	{"libDevIL.so", "/fs/sda0/opt/hmi/ID5/lib/libDevIL.so"},
+	{"libEGL.so.1", "/fs/sda0/lib/libEGL.so.1"},
+	{"libEGL_X.gpp.so", "/fs/sda0/opt/sys/lib/libEGL_X.gpp.so"},
+	{"libGLESv2.so.1", "/fs/sda0/lib/libGLESv2.so.1"},
+	{"libGLESv2_X_FORWARD.gpp.so", "/fs/sda0/opt/sys/lib/libGLESv2_X_FORWARD.gpp.so"},
+	{"libILU.so", "/fs/sda0/opt/hmi/ID5/lib/libILU.so"},
+	{"libIMGegl.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/libIMGegl.so"},
+	{"libImgGLESv2.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/libImgGLESv2.so"},
+	{"libKD.so.1", "/fs/sda0/lib/libKD.so.1"},
+	{"libKD_X.gpp.so", "/fs/sda0/opt/sys/lib/libKD_X.gpp.so"},
+	{"libNbtAad.so", "/fs/sda0/opt/hmi/ID5/data/ro/Plugins/NbtAad/libNbtAad.so"},
+	{"libOpenCTM.so", "/fs/sda0/opt/hmi/ID5/lib/libOpenCTM.so"},
+	{"libbacktrace.so.1", "/fs/sda0/lib/libbacktrace.so.1"},
+	{"libboost_filesystem.so", "/fs/sda0/opt/hmi/ID5/lib/libboost_filesystem.so"},
+	{"libboost_regex.so", "/fs/sda0/opt/hmi/ID5/lib/libboost_regex.so"},
+	{"libboost_system.so", "/fs/sda0/opt/hmi/ID5/lib/libboost_system.so"},
+	{"libcommonapi21_someip.gpp.so.7", "/fs/sda0/opt/sys/lib/libcommonapi21_someip.gpp.so.7"},
+	{"libcommunication.gpp.so", "/fs/sda0/opt/sys/lib/libcommunication.gpp.so"},
+	{"libcrypto.so.2", "/fs/sda0/lib/libcrypto.so.2"},
+	{"libdce.so.1", "/fs/sda0/lib/libdce.so.1"},
+	{"libfreetype2.so", "/fs/sda0/opt/hmi/ID5/lib/libfreetype2.so"},
+	{"libfribidi.so", "/fs/sda0/opt/hmi/ID5/lib/libfribidi.so"},
+	{"libglslcompiler.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/libglslcompiler.so"},
+	{"libharfbuzz.so", "/fs/sda0/opt/hmi/ID5/lib/libharfbuzz.so"},
+	{"libheartbeat.so.3", "/fs/sda0/lib/libheartbeat.so.3"},
+	{"libhmia4a.so", "/fs/sda0/opt/hmi/ID5/data/ro/hmiplugins/libhmia4a.so"},
+	{"libhmibase.so", "/fs/sda0/opt/hmi/ID5/lib/libhmibase.so"},
+	{"libhmicoding.so", "/fs/sda0/opt/hmi/ID5/lib/libhmicoding.so"},
+	{"libhmicom.so", "/fs/sda0/opt/hmi/ID5/lib/libhmicom.so"},
+	{"libhmidb.so", "/fs/sda0/opt/hmi/ID5/lib/libhmidb.so"},
+	{"libhmifwsupport.so", "/fs/sda0/opt/hmi/ID5/lib/libhmifwsupport.so"},
+	{"libhmigraphicbase.so", "/fs/sda0/opt/hmi/ID5/lib/libhmigraphicbase.so"},
+	{"libhmilog.so", "/fs/sda0/opt/hmi/ID5/lib/libhmilog.so"},
+	{"libhmiperformancemonitor.so", "/fs/sda0/opt/hmi/ID5/lib/libhmiperformancemonitor.so"},
+	{"libhmiplugin.so", "/fs/sda0/opt/hmi/ID5/lib/libhmiplugin.so"},
+	{"libhmiregistry.so", "/fs/sda0/opt/hmi/ID5/lib/libhmiregistry.so"},
+	{"libhmiremoting.so", "/fs/sda0/opt/hmi/ID5/data/ro/hmiplugins/libhmiremoting.so"},
+	{"libhmispeechdialog.so", "/fs/sda0/opt/hmi/ID5/lib/libhmispeechdialog.so"},
+	{"libhmispeechtypes.so", "/fs/sda0/opt/hmi/ID5/lib/libhmispeechtypes.so"},
+	{"libhmiwebserverservice.so", "/fs/sda0/opt/hmi/ID5/lib/libhmiwebserverservice.so"},
+	{"libhmizip.so", "/fs/sda0/opt/hmi/ID5/lib/libhmizip.so"},
+	{"libicui18n.so", "/fs/sda0/opt/hmi/ID5/lib/libicui18n.so"},
+	{"libicuuc.so", "/fs/sda0/opt/hmi/ID5/lib/libicuuc.so"},
+	{"libilmClient.gpp.so.1", "/fs/sda0/opt/sys/lib/libilmClient.gpp.so.1"},
+	{"libiwnn.1.6.6-r1.so", "/fs/sda0/opt/hmi/ID5/lib/libiwnn.1.6.6-r1.so"},
+	{"libmemmgr.so.1", "/fs/sda0/lib/libmemmgr.so.1"},
+	{"libpvr2d.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/libpvr2d.so"},
+	{"libscreen.so.1", "/fs/sda0/lib/libscreen.so.1"},
+	{"libsrv_um.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/libsrv_um.so"},
+	{"libssl.so.2", "/fs/sda0/lib/libssl.so.2"},
+	{"libsys_colibry.gpp.so.7", "/fs/sda0/opt/sys/lib/libsys_colibry.gpp.so.7"},
+	{"libsys_colibry_net.gpp.so.7", "/fs/sda0/opt/sys/lib/libsys_colibry_net.gpp.so.7"},
+	{"libsys_dsi_base.gpp.so.4", "/fs/sda0/opt/sys/lib/libsys_dsi_base.gpp.so.4"},
+	{"libsys_dsi_colibry.gpp.so.8", "/fs/sda0/opt/sys/lib/libsys_dsi_colibry.gpp.so.8"},
+	{"libsys_dsi_commonapi21.gpp.so.2", "/fs/sda0/opt/sys/lib/libsys_dsi_commonapi21.gpp.so.2"},
+	{"libsys_dsi_servicebroker.gpp.so.4", "/fs/sda0/opt/sys/lib/libsys_dsi_servicebroker.gpp.so.4"},
+	{"libsys_dsi_trace.gpp.so.6", "/fs/sda0/opt/sys/lib/libsys_dsi_trace.gpp.so.6"},
+	{"libsys_fwthirdparty_commonapi21.so", "/fs/sda0/opt/sys/lib/libsys_fwthirdparty_commonapi21.so"},
+	{"libsys_someip.gpp.so.8", "/fs/sda0/opt/sys/lib/libsys_someip.gpp.so.8"},
+	{"libsys_trace_clienttrace.gpp.so.7", "/fs/sda0/opt/sys/lib/libsys_trace_clienttrace.gpp.so.7"},
+	{"libtilerusr.so.1", "/fs/sda0/lib/libtilerusr.so.1"},
+	{"libusc.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/libusc.so"},
+	{"libz.so.2", "/fs/sda0/lib/libz.so.2"},
+	{"wsegl-screen.so", "/fs/sda0/lib/graphics/omap5430_ES2_0-debug/wsegl-screen.so"},
+}
+
+// fetchCarLibraries downloads carLibraries one by one, read-only, calling
+// progress(done, total, name) before each file. Missing files are skipped and
+// returned in missing; the result maps file name to contents.
+func fetchCarLibraries(r longRunner, progress func(done, total int, name string)) (libs map[string][]byte, missing []string) {
+	libs = map[string][]byte{}
+	for i, lib := range carLibraries {
+		if progress != nil {
+			progress(i, len(carLibraries), lib.name)
+		}
+		out, err := r.runLong("test -r "+lib.path+" && cat "+lib.path, nil, 24<<20)
+		if err != nil || len(out) == 0 {
+			missing = append(missing, lib.name)
+			continue
+		}
+		libs[lib.name] = out
+		if lib.name == "ldqnx.so.2" {
+			libs["libc.so.3"] = out
+		}
+	}
+	return libs, missing
+}
+
+// deleteBackupsScript permanently removes every installer backup folder
+// (AppInstaller-Backup-*). It refuses while an
+// install lock exists, because an interrupted install may still need them.
+// Live apps in Plugins/ are never touched. Prints one removed path per line,
+// or "locked".
+const deleteBackupsScript = `root=` + root + `
+lock=` + installLock + `
+if test -e "$lock" || test -L "$lock"; then echo locked; exit 0; fi
+if ! mkdir "$lock"; then echo locked; exit 0; fi
+trap 'rm -r "$lock"' 0
+trap 'exit 1' HUP INT TERM
+for d in "$root"/AppInstaller-Backup-????????????????; do
+    if test ! -d "$d" || test -L "$d"; then continue; fi
+    rm -rf "$d" && echo "$d"
+done
+exit 0
+`
+
+// deleteBackups runs deleteBackupsScript and checks nothing is left behind.
+func deleteBackups(r remote) ([]string, error) {
+	out, err := r.runLong(deleteBackupsScript, nil, 64<<10)
+	if err != nil {
+		return nil, err
+	}
+	text := strings.TrimSpace(string(out))
+	if text == "locked" {
+		return nil, errors.New("an install lock is present, so the backups may still be needed. Recover or finish the install first")
+	}
+	removed := strings.Fields(text)
+	left, err := r.run("for d in "+root+"/AppInstaller-Backup-????????????????; do if test -d \"$d\"; then echo \"$d\"; fi; done", nil, 4096)
+	if err != nil {
+		return removed, err
+	}
+	if remaining := strings.TrimSpace(string(left)); remaining != "" {
+		return removed, errors.New("some backups could not be removed: " + strings.Join(strings.Fields(remaining), ", "))
+	}
+	return removed, nil
+}
+
+type vehicleInput struct {
+	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
+	Apps, UninstallApps                                                     []string
+}
+
+type inspection struct {
+	Version, Result, Fingerprint, Display, Touch string
+	Ready, CanRecover                            bool
+	// OfferRestart: a successful install or uninstall; the page offers "Restart iDrive now" (restart_idrive.go).
+	OfferRestart bool
+	screen       panel
+}
+
+var firmwarePattern = regexp.MustCompile(`(?i)\bNBTevo_([a-z][0-9]{5}[a-z])\b`)
+
+func firmwareName(text string) string {
+	m := firmwarePattern.FindStringSubmatch(text)
+	if len(m) == 2 {
+		return "NBTevo_" + strings.ToUpper(m[1])
+	}
+	return ""
+}
+
+// sshConnect retries the dial+handshake once more on a transient network
+// failure - the reported real-world symptom ("ssh: handshake failed: ...
+// i/o timeout") on this car's USB/ENET link is often a one-off hiccup, not a
+// dead link, and every install/uninstall/diagnostics action starts here.
+// It never retries an authentication or host-key rejection: those are not
+// transient, and silently retrying past a changed host key or a wrong
+// password would hide a real security decision rather than a flaky cable.
+//
+// 2026-11-18: install kept failing with "handshake failed ... i/o timeout"
+// while Connect, Check compatibility and Pull diagnostics worked - the same
+// single connection, so the head unit was simply slow to finish the
+// handshake at those moments (the SSH server runs below the HMI's busy
+// threads). A handshake changes nothing on the car, so it is always safe to
+// wait longer and try again: sshHandshakeLimit per try, sshAttempts tries.
+const (
+	sshAttempts       = 4
+	sshHandshakeLimit = 20 * time.Second
+)
+
+func sshConnect(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
+	var client *ssh.Client
+	var socket net.Conn
+	var fingerprint string
+	var err error
+	started := time.Now()
+	for attempt := 1; attempt <= sshAttempts; attempt++ {
+		tried := time.Now()
+		client, socket, fingerprint, err = sshConnectOnce(in)
+		if err != nil {
+			logAction("SSH connect %s attempt %d/%d failed after %d ms: %v", in.Head, attempt, sshAttempts, time.Since(tried).Milliseconds(), err)
+		} else {
+			logAction("SSH connect %s attempt %d/%d ok in %d ms", in.Head, attempt, sshAttempts, time.Since(tried).Milliseconds())
+		}
+		if err == nil || !transientDialError(err) {
+			return client, socket, fingerprint, err
+		}
+		if attempt == sshAttempts {
+			return client, socket, fingerprint, fmt.Errorf("%w (%d tries over %d s: the head unit accepted the connection but answered too slowly; wait until iDrive has settled, with no app open, and try again)",
+				err, sshAttempts, int(time.Since(started).Seconds()))
+		}
+		time.Sleep(time.Duration(attempt) * time.Second)
+	}
+	return client, socket, fingerprint, err
+}
+
+// transientDialError reports whether err looks like a network hiccup worth
+// retrying (a timeout, reset or refused connection) rather than an auth or
+// host-key rejection, which must always surface immediately.
+func transientDialError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "not confirmed") || strings.Contains(msg, "SSH key changed") ||
+		strings.Contains(msg, "unable to authenticate") || strings.Contains(msg, "password") {
+		return false
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	return strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "connection refused") || strings.Contains(msg, "EOF") ||
+		strings.Contains(msg, "could not reach head unit")
+}
+
+func sshConnectOnce(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
+	config := &ssh.ClientConfig{
+		User: "root",
+		Config: ssh.Config{
+			KeyExchanges: append(append([]string{}, ssh.SupportedAlgorithms().KeyExchanges...),
+				"diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1"),
+			Ciphers: append(append([]string{}, ssh.SupportedAlgorithms().Ciphers...), "aes128-cbc", "aes256-cbc", "3des-cbc"),
+			MACs:    append(append([]string{}, ssh.SupportedAlgorithms().MACs...), "hmac-sha1", "hmac-sha1-96"),
+		},
+		HostKeyAlgorithms: append(append([]string{}, ssh.SupportedAlgorithms().HostKeys...), "ssh-rsa", "ssh-dss"),
+	}
+	if in.Fingerprint != "" {
+		if in.Password == "" {
+			return nil, nil, "", errors.New("Enter the root SSH password for the connected head unit.")
+		}
+		config.Auth = []ssh.AuthMethod{ssh.Password(in.Password)}
+	}
+	var observed string
+	config.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		observed = ssh.FingerprintSHA256(key)
+		if observed != in.Fingerprint {
+			return errors.New("SSH fingerprint has not been confirmed")
+		}
+		return nil
+	}
+	c, err := enetDial(in.Local, in.Head, "22", 4*time.Second)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("could not reach head unit SSH: %w", err)
+	}
+	_ = c.SetDeadline(time.Now().Add(sshHandshakeLimit))
+	conn, channels, requests, err := ssh.NewClientConn(c, net.JoinHostPort(in.Head, "22"), config)
+	if err != nil {
+		c.Close()
+		return nil, nil, observed, err
+	}
+	return ssh.NewClient(conn, channels, requests), c, observed, nil
+}
+
+type remote struct {
+	client *ssh.Client
+	socket net.Conn
+}
+
+type bounded struct {
+	data  bytes.Buffer
+	limit int
+}
+
+func (b *bounded) Write(p []byte) (int, error) {
+	if b.data.Len()+len(p) > b.limit {
+		return 0, errors.New("SSH response exceeded expected size")
+	}
+	return b.data.Write(p)
+}
+
+func (r remote) run(cmd string, input []byte, limit int) ([]byte, error) {
+	return r.runDeadline(cmd, input, limit, 8*time.Second)
+}
+
+// runLong is for commands that legitimately take longer than the normal
+// 8-second budget, such as the multi-part diagnostics sweep (sloginfo,
+// several ldd calls, pidin, mount, df all in one session) - especially on
+// a car that's already under stress from whatever is being diagnosed.
+// Without this, the SSH transport's own deadline fires mid-command and
+// surfaces as a generic "remote command exited without exit status or
+// exit signal" error that has nothing to do with the actual problem.
+func (r remote) runLong(cmd string, input []byte, limit int) ([]byte, error) {
+	return r.runDeadline(cmd, input, limit, 45*time.Second)
+}
+
+func (r remote) runDeadline(cmd string, input []byte, limit int, timeout time.Duration) ([]byte, error) {
+	_ = r.socket.SetDeadline(time.Now().Add(timeout))
+	s, err := r.client.NewSession()
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	out, stderr := bounded{limit: limit}, bounded{limit: 2048}
+	s.Stdin = bytes.NewReader(input)
+	s.Stdout, s.Stderr = &out, &stderr
+	if err = s.Run(cmd); err != nil {
+		if detail := strings.TrimSpace(stderr.data.String()); detail != "" {
+			return out.data.Bytes(), fmt.Errorf("%w: %s", err, detail)
+		}
+		return out.data.Bytes(), err
+	}
+	return out.data.Bytes(), nil
+}
+
+const appFramework = "libAppFramework.A.so"
+const coreFramework = "libCoreFramework.A.so"
+
+type frameworkPair struct{ app, core string }
+
+// profiles, captureOnly and approvedFrameworkPair are in profiles.go.
+
+type remoteRunner interface {
+	run(cmd string, input []byte, limit int) ([]byte, error)
+}
+
+func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) (string, error)) inspection {
+	result := inspection{Fingerprint: in.Fingerprint}
+	versionFile, _ := r.run("cat /opt/sys/etc/nbt_version.txt", nil, 1024)
+	detected := firmwareName(string(versionFile))
+	entered := firmwareName(in.Version)
+	// The version is mandatory: the head unit's own version file is not always readable over SSH.
+	if entered == "" || !strings.EqualFold(in.Version, entered) {
+		result.Result = "Enter the full NBTevo code shown on iDrive."
+		return result
+	}
+	if detected != "" && entered != "" && entered != detected {
+		result.Version = detected
+		result.Result = "The entered version differs from the version reported over SSH."
+		return result
+	}
+	result.Version = entered
+	info, err := r.run("uname -a", nil, 1024)
+	platform := strings.Fields(string(info))
+	if err != nil || len(platform) < 4 || platform[0] != "QNX" || platform[2] != "6.5.0" || platform[len(platform)-1] != "armle" {
+		result.Result = "The head unit must report QNX 6.5.0 ARM."
+		return result
+	}
+	// Accept the car when both framework files match an approved pair (profiles.go), whatever
+	// firmware name it reports.
+	var actual frameworkPair
+	for _, framework := range []struct {
+		name string
+		hash *string
+	}{{appFramework, &actual.app}, {coreFramework, &actual.core}} {
+		raw, err := r.run("cat /opt/hmi/ID5/lib/"+framework.name, nil, 4<<20)
+		if err != nil {
+			result.Result = "Could not read " + framework.name + " over SSH. Check the head-unit IP and temporary SSH access."
+			return result
+		}
+		*framework.hash = digest(raw)
+	}
+	if !approvedFrameworkPair(actual) {
+		profile, listed := profiles[result.Version]
+		switch {
+		case listed && actual == profile && captureOnly[result.Version]:
+			result.Result = result.Version + " matches submitted framework fingerprints but has not been checked to run these apps yet. Installation is disabled."
+		case listed:
+			name := coreFramework
+			if actual.app != profile.app {
+				name = appFramework
+			}
+			result.Result = "The on-car framework fingerprint for " + name + " differs from the listed profile for " + result.Version + ". Installation is disabled."
+		default:
+			result.Result = result.Version + " has no approved framework pair. Installation is disabled."
+		}
+		return result
+	}
+	display, err := r.run("/opt/sys/bin/LayerManagerControl get screen 0", nil, 8192)
+	if err == nil {
+		result.screen = readPanel(display)
+	}
+	result.Display = result.screen.String()
+	if in.DisplayResolution != "" {
+		selected := manualPanel(in.DisplayResolution)
+		if !selected.supported() {
+			result.Result = "Choose a supported manual resolution. Custom layouts require 800–1920 pixels wide, 480–720 high, and an aspect ratio between 5:3 and 3:1."
+			return result
+		}
+		if result.screen != (panel{}) && result.screen != selected {
+			result.Result = "The chosen resolution differs from the active iDrive resolution (" + result.Display + "). Choose that resolution."
+			return result
+		}
+		result.screen = selected
+		result.Display = result.screen.String()
+		if !selected.automatic() {
+			result.Display += " · Experimental layout"
+		}
+	} else {
+		result.Result = "Choose the iDrive display resolution, then check compatibility again."
+		return result
+	}
+	coding, _ := r.run(`for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do if test -r "$f"; then sed -n '/^#Coded is:/p' "$f"; break; fi; done`, nil, 1024)
+	result.Touch = "Touch coding unknown. Use the iDrive controller to navigate."
+	if touchCoding.Match(coding) {
+		result.Touch = "Touch coded for factory CarPlay. Tap behavior in the gauge menus needs a parked check."
+	}
+	if _, err := usableIP(in.Gateway); err != nil || in.Gateway == in.Head {
+		result.Result = "Enter separate head unit and diagnostic gateway ENET addresses."
+		return result
+	}
+	hu, err := gatewayCheck(in.Local, in.Gateway)
+	if err != nil {
+		result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and ENET connection."
+		return result
+	}
+	if hu != "" && hu != in.Head {
+		result.Result = "The gateway reports a different head unit IP. Check the ENET connection."
+		return result
+	}
+	if _, err := r.run(writableCheck, nil, 128); err != nil {
+		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
+		return result
+	}
+	result.Result = "Frameworks matched. MCodes, MBoost, MHDLive, MShift and MStrobe are ready for a parked preview."
+	result.Ready = true
+	return result
+}
+
+func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
+
+// extras are files an app installs next to its usual seven; names ending in -qnx are programs (made executable).
+type plugin struct {
+	name, worker, connector string
+	extras                  []string
+}
+
+var apps = []plugin{
+	// Full-screen (2026-11-27): one drawing program for MBoost, MTemps and MLaunch, each with its own pack.
+	{"MBoost", "mboost-collector-qnx", "100", []string{"dash-screen-qnx", "MBoost_screen.pak"}},
+	// Full-screen (2026-11-26): the program that draws the page over the whole panel, and its picture pack.
+	{"MShift", "mshift-qnx", "104", []string{"mshift-screen-qnx", "MShift_screen.pak"}},
+	// Full-screen (2026-11-27): all nine MHD controls on one page, drawn over the whole panel.
+	{"MHDLive", "mhdlive-qnx", "103", []string{"mhdlive-screen-qnx", "MHDLive_screen.pak"}},
+	// Full-screen (2026-11-27): the shared program and its pack (five pages, exhaust valve tiles).
+	{"MCodes", "mcodes-qnx", "105", []string{"dash-screen-qnx", "MCodes_screen.pak"}},
+	// Full-screen (2026-11-27, approved Previews/Fullscreen_four_2026-11-27): the shared program and its pack.
+	{"MStrobe", "mstrobe-qnx", "218", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
+	// MTemps' worker is named mtemp-qnx.
+	{"MTemps", "mtemp-qnx", "115", []string{"dash-screen-qnx", "MTemps_screen.pak"}},
+	{"MLaunch", "mlaunch-qnx", "120", []string{"dash-screen-qnx", "MLaunch_screen.pak"}},
+	// The owner's own app (2026-11-27; reviewed and fixed here, source native/mtools): snow over iDrive, the My
+	// vehicle car picture from USB, and Restart iDrive. Its worker is the snow program; the picture tool is extra.
+	// Full-screen too (2026-11-27): the shared program and its pack.
+	{"MTools", "mtools-snow-qnx", "247", []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak"}},
+	// iPhone screen mirroring: its worker is the AirPlay receiver (GPL-3, a separate program; its source is
+	// third-party/AirPlay-receiver-source.zip), with the full-screen waiting page.
+	{"Airplay", "airplay-receiver-qnx", "248", []string{"Airplay_screen.pak"}},
+}
+
+type manifest struct {
+	Name      string `xml:"name"`
+	Connector string `xml:"config>dependencies>pluginAppConnector>id"`
+}
+
+var pluginPath = regexp.MustCompile(`^/var/opt/hmi/data/ID5/Plugins/[A-Za-z0-9_.+/-]+\.manifest$`)
+
+func checkConnectors(r remoteRunner) error {
+	list, err := r.run("find "+root+"/Plugins -name '*.manifest' -type f", nil, 32768)
+	if err != nil {
+		return fmt.Errorf("could not inspect existing plugins: %w", err)
+	}
+	for _, path := range strings.Fields(string(list)) {
+		if !pluginPath.MatchString(path) || strings.Contains(path, "..") {
+			return errors.New("unexpected existing plugin path")
+		}
+		raw, err := r.run("cat "+path, nil, 65536)
+		if err != nil {
+			return err
+		}
+		var m manifest
+		if err = xml.Unmarshal(raw, &m); err != nil {
+			return fmt.Errorf("could not validate existing manifest %s", path)
+		}
+		for _, app := range apps {
+			if strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
+				return fmt.Errorf("connector %s is already used by %s", app.connector, path)
+			}
+		}
+	}
+	return nil
+}
+
+// selectedApps filters the known app list down to the names the user
+// checked in the UI. An empty selection means "all apps" (keeps old
+// clients and the recover flow, which never sends Apps, working as before).
+func selectedApps(names []string) ([]plugin, error) {
+	if len(names) == 0 {
+		return append([]plugin{}, apps...), nil
+	}
+	wanted := make(map[string]bool, len(names))
+	for _, name := range names {
+		wanted[name] = true
+	}
+	var selected []plugin
+	for _, app := range apps {
+		if wanted[app.name] {
+			selected = append(selected, app)
+			delete(wanted, app.name)
+		}
+	}
+	if len(wanted) != 0 {
+		return nil, errors.New("the selection included an unknown app")
+	}
+	if len(selected) == 0 {
+		return nil, errors.New("choose at least one app to install")
+	}
+	return selected, nil
+}
+
+type blockedInstall struct {
+	report     string
+	canRecover bool
+}
+
+func (e *blockedInstall) Error() string {
+	return "The install lock already exists.\n\n" + e.report
+}
+
+// The lock remains held through staging, publication and final readback.
+func claimLock(r remoteRunner) error {
+	_, err := r.run("mkdir "+installLock, nil, 512)
+	return err
+}
+func releaseLock(r remoteRunner) {
+	_, _ = r.run(`lock=`+installLock+`
+if test ! -e "$lock" && test ! -L "$lock"; then exit 0; fi
+test -d "$lock" && test ! -L "$lock" || exit 1
+for p in "$lock"/* "$lock"/.[!.]* "$lock"/..?*; do
+    if test -e "$p" || test -L "$p"; then exit 1; fi
+done
+rm -r "$lock"`, nil, 512)
+}
+func runMutation(r remoteRunner, command string, input []byte, limit int) ([]byte, error) {
+	if long, ok := r.(interface {
+		runLong(string, []byte, int) ([]byte, error)
+	}); ok {
+		return long.runLong(command, input, limit)
+	}
+	return r.run(command, input, limit)
+}
+
+// Retention only prunes an older app backup when this transaction replaces it.
+// In-progress folders have no complete marker and are never cleanup candidates.
+func backupRetentionScript(tx string, selected []plugin) []byte {
+	if len(selected) == 0 {
+		selected = apps
+	}
+	var body strings.Builder
+	fmt.Fprintf(&body, "tx=%s\n: > \"$tx/complete\" || exit 1\n", tx)
+	body.WriteString("for d in " + root + "/AppInstaller-Backup-????????????????; do\n")
+	body.WriteString(`test "$d" = "$tx" && continue
+test -d "$d" && test ! -L "$d" && test -f "$d/complete" || continue
+`)
+	for _, app := range selected {
+		fmt.Fprintf(&body, `if test -d "$tx/old-%[1]s" || test -d "$tx/removed-%[1]s"; then
+    rm -rf "$d/old-%[1]s" "$d/removed-%[1]s" "$d/settings-%[1]s"
+fi
+`, app.name)
+	}
+	body.WriteString(`keep=0
+for p in "$d"/old-* "$d"/removed-* "$d"/settings-*; do
+    if test -e "$p" || test -L "$p"; then keep=1; fi
+done
+if test "$keep" = 0; then rm -rf "$d"; fi
+done
+`)
+	return []byte(body.String())
+}
+
+func pruneBackups(r remoteRunner, tx string, selected []plugin) {
+	_, _ = runMutation(r, "/bin/sh -s", backupRetentionScript(tx, selected), 2048)
+}
+
+func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin) (string, error) {
+	if _, err := usableIP(gateway); err != nil {
+		return "", err
+	}
+	if !screen.supported() {
+		return "", errors.New("no supported display layout was selected")
+	}
+	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
+	lock, err := r.run(lockCheck, nil, 512)
+	if err != nil {
+		return "", fmt.Errorf("install lock check failed: %w", err)
+	}
+	locked := strings.TrimSpace(string(lock)) == "locked"
+	if locked {
+		state, report, err := inspectInstallLock(r, "")
+		if err != nil {
+			return "", fmt.Errorf("could not inspect the existing install lock: %w", err)
+		}
+		if !recoverLock || state != "staged-only" {
+			return "", &blockedInstall{report: report, canRecover: state == "staged-only"}
+		}
+	} else if len(bytes.TrimSpace(lock)) != 0 {
+		return "", errors.New("unexpected response from the install-lock check")
+	}
+	releaseOwned := false
+	defer func() {
+		if releaseOwned {
+			releaseLock(r)
+		}
+	}()
+	if !locked {
+		if err := claimLock(r); err != nil {
+			return "", fmt.Errorf("install lock: %w", err)
+		}
+		releaseOwned = true
+	}
+	// A car that has never had any HMI plugin installed simply doesn't have
+	// this folder yet; create it (ID5 itself must already be writable, per
+	// writableCheck) before checkConnectors or anything else looks inside it.
+	if _, err := r.run("test -d "+root+"/Plugins || { umask 022 && mkdir "+root+"/Plugins; }", nil, 512); err != nil {
+		return "", fmt.Errorf("could not create the Plugins folder: %w", err)
+	}
+	if err := checkConnectors(r); err != nil {
+		return "", err
+	}
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", err
+	}
+	tx := root + "/" + backupPrefix + hex.EncodeToString(nonce[:])
+	if _, err := r.run("umask 077; mkdir "+tx+" && chmod 755 "+tx, nil, 512); err != nil {
+		return "", err
+	}
+	if err := stageFileOps(r, tx); err != nil {
+		return tx, err
+	}
+	if locked {
+		state, report, err := inspectInstallLock(r, tx)
+		if err != nil {
+			return tx, fmt.Errorf("could not recover the existing install lock: %w", err)
+		}
+		if state != "cleared" {
+			return tx, &blockedInstall{report: report}
+		}
+		if err := claimLock(r); err != nil {
+			return tx, fmt.Errorf("install lock: %w", err)
+		}
+		releaseOwned = true
+	}
+	verifyFiles := make(map[string][]byte)
+	for _, app := range selected {
+		stage := tx + "/new-" + app.name
+		live := root + "/Plugins/" + app.name
+		if _, err := r.run("/bin/sh -s", preparePluginPathScript(live, tx+"/"+fileOpsName, app.name), 2048); err != nil {
+			return tx, fmt.Errorf("could not prepare %s plugin path: %w", app.name, err)
+		}
+		if _, err := r.run("umask 022 && mkdir "+stage, nil, 512); err != nil {
+			return tx, fmt.Errorf("could not prepare %s staging directory: %w", app.name, err)
+		}
+		files, err := fs.ReadDir(bundled, "payload/"+app.name)
+		if err != nil {
+			return tx, err
+		}
+		filesData := map[string][]byte{"gateway-ip.txt": []byte(gateway + "\n")}
+		for _, file := range files {
+			name := file.Name()
+			switch name {
+			case app.name + ".manifest", app.name + ".xml", app.name + "_ALL_Images.zip", app.name + "_ALL_Texts.zip", "lib" + app.name + ".so", app.worker:
+			default:
+				if !slices.Contains(app.extras, name) {
+					return tx, errors.New("unexpected file in embedded payload")
+				}
+			}
+			data, err := fs.ReadFile(bundled, "payload/"+app.name+"/"+name)
+			if err != nil {
+				return tx, err
+			}
+			if name == app.name+".xml" {
+				data = scaleLayout(data, app.name, screen)
+			}
+			filesData[name] = data
+		}
+		if len(filesData) != 7+len(app.extras) {
+			return tx, errors.New("embedded payload is incomplete")
+		}
+		for name, data := range filesData {
+			path := stage + "/" + name
+			if _, err := r.run("umask 022; set -C; cat > "+path, data, 512); err != nil {
+				return tx, fmt.Errorf("could not upload %s: %w", name, err)
+			}
+			read, err := r.run("cat "+path, nil, len(data)+1)
+			if err != nil || !bytes.Equal(read, data) {
+				return tx, fmt.Errorf("upload verification failed for %s", name)
+			}
+			verifyFiles[live+"/"+name] = data
+		}
+		for _, program := range append([]string{app.worker}, app.extras...) {
+			if program != app.worker && !strings.HasSuffix(program, "-qnx") {
+				continue
+			}
+			if _, err := r.run("chmod 755 "+stage+"/"+program, nil, 512); err != nil {
+				return tx, fmt.Errorf("could not set execute permission on %s: %w", program, err)
+			}
+		}
+	}
+	// Keep the lock and rollback in one QNX shell. Pass the script over stdin
+	// so SSH only has to execute a short, fixed command.
+	releaseOwned = false // The shell retains the lock if rollback fails or SSH is lost.
+	if _, err := runMutation(r, "/bin/sh -s", publicationScript(tx, selected, true), 1024); err != nil {
+		return tx, fmt.Errorf("publication was interrupted: %w", err)
+	}
+	releaseOwned = true
+	for path, expected := range verifyFiles {
+		actual, err := r.run("cat "+path, nil, len(expected)+1)
+		if err != nil {
+			return tx, fmt.Errorf("could not read back published file %s: %w", path, err)
+		}
+		if !bytes.Equal(actual, expected) {
+			return tx, fmt.Errorf("published file differs from staged data: %s", path)
+		}
+	}
+	// Every successful install/upgrade leaves its previous version behind as
+	// old-<App> inside this transaction's own folder, for manual recovery.
+	// Without this, repeated installs accumulate one of these per run
+	// indefinitely. Keep only the one just created; this is best-effort and
+	// never fails the install itself if cleanup doesn't fully succeed.
+	pruneBackups(r, tx, selected)
+	return tx, nil
+}
+
+// An interrupted storage reset can leave an empty live plugin directory without
+// its manifest. Only an empty directory is removable here: the staged helper's
+// unlock operation calls rmdir atomically, so a concurrent new file is preserved.
+// The paths and app name are generated from the fixed root, nonce and app list.
+func preparePluginPathScript(live, ops, app string) []byte {
+	return []byte(fmt.Sprintf(`live='%s'
+ops='%s'
+app='%s'
+fail() { echo "$1" >&2; exit 1; }
+test ! -L "$live" || fail "$app plugin path is a symbolic link; it was kept."
+test -e "$live" || exit 0
+test -d "$live" || fail "$app plugin path is not a directory; it was kept."
+test ! -f "$live/$app.manifest" || exit 0
+for member in "$live"/* "$live"/.[!.]* "$live"/..?*; do
+    if test -e "$member" || test -L "$member"; then
+        fail "$app plugin folder is not empty but $app.manifest is missing; its contents were kept."
+    fi
+done
+"$ops" unlock "$live" || fail "Could not remove the empty $app plugin folder; it may have changed or be unwritable."
+`, live, ops, app))
+}
+
+func stageFileOps(r remoteRunner, tx string) error {
+	data, err := fs.ReadFile(bundled, "payload/tools/"+fileOpsName)
+	if err != nil {
+		return err
+	}
+	path := tx + "/" + fileOpsName
+	if _, err := r.run("umask 077; set -C; cat > "+path, data, 512); err != nil {
+		return fmt.Errorf("could not upload the file operations helper: %w", err)
+	}
+	actual, err := r.run("cat "+path, nil, len(data)+1)
+	if err != nil {
+		return fmt.Errorf("could not read back the file operations helper: %w", err)
+	}
+	if !bytes.Equal(actual, data) {
+		return errors.New("file operations helper differs from the bundled copy")
+	}
+	if _, err := r.run("chmod 700 "+path+" && "+path+" check", nil, 512); err != nil {
+		return fmt.Errorf("the head unit could not run the bundled file operations helper: %w", err)
+	}
+	return nil
+}
+
+func inspectInstallLock(r remoteRunner, recoveryTx string) (string, string, error) {
+	var script bytes.Buffer
+	fmt.Fprintf(&script, "root=%s\nlock=%s\ncurrent=%s\nops=\"$current/%s\"\napps='", root, installLock, recoveryTx, fileOpsName)
+	for _, app := range apps {
+		fmt.Fprintf(&script, "%s ", app.name)
+	}
+	script.WriteString(`'
+exists() { test -e "$1" || test -L "$1"; }
+lock_empty() {
+    for member in "$lock"/* "$lock"/.[!.]* "$lock"/..?*; do
+        if exists "$member"; then return 1; fi
+    done
+    return 0
+}
+any() {
+    for member in "$@"; do
+        if exists "$member"; then return 0; fi
+    done
+    return 1
+}
+# Safe to clear: an empty lock left by an install that stopped while uploading, before publication touched
+# any app (e.g. the laptop was locked mid-install, 2026-11-18). Every transaction must be one of:
+#   finished  - has "complete" (written after a successful install or uninstall), or holds only old-* /
+#               fresh-* (fully published; the lock was just never released);
+#   staging   - holds only new-* (publication never started: no app was moved).
+# A transaction with both new-* and old-* / fresh-* (publication stopped between apps), or removed-* /
+# settings-* without "complete" (an uninstall that stopped), needs a person. At least one staging
+# transaction must explain the lock. The live apps do not matter here: staging never touches them.
+staged_only() {
+    test -d "$lock" && test ! -L "$lock" && lock_empty || return 1
+    staging=0
+    for tx in "$root"/AppInstaller-Backup-????????????????; do
+        if test "$tx" = "$current" || ! exists "$tx"; then continue; fi
+        test -d "$tx" && test ! -L "$tx" || return 1
+        if test -f "$tx/complete" && test ! -L "$tx/complete"; then continue; fi
+        if any "$tx"/removed-* "$tx"/settings-*; then return 1; fi
+        if any "$tx"/new-*; then
+            if any "$tx"/old-* "$tx"/fresh-*; then return 1; fi
+            staging=1
+        fi
+    done
+    test "$staging" = 1
+}
+if staged_only; then
+    if test -n "$current"; then
+        "$ops" unlock "$lock" || exit 1
+        echo cleared
+        exit 0
+    fi
+    echo staged-only
+else
+    echo review
+fi
+show_path() {
+    if test -L "$1"; then state=symlink
+    elif test -d "$1"; then state=directory
+    elif test -f "$1"; then state=file
+    elif test -e "$1"; then state=other
+    else state=missing
+    fi
+    echo "$2: $state"
+}
+echo "Install lock: $lock"
+show_path "$lock" 'Lock type'
+if test -d "$lock" && test ! -L "$lock"; then
+    if lock_empty; then echo 'Lock contents: empty'; else echo 'Lock contents: nonempty'; fi
+fi
+echo
+echo 'Live app paths:'
+for app in $apps; do
+    show_path "$root/Plugins/$app" "$app"
+done
+for tx in "$root"/AppInstaller-Backup-????????????????; do
+    if test ! -d "$tx" || test -L "$tx"; then continue; fi
+    echo
+    echo "Transaction $tx"
+    for app in $apps; do
+        for prefix in new old fresh removed settings; do
+            marker="$prefix-$app"
+            show_path "$tx/$marker" "$marker"
+        done
+    done
+done
+`)
+	out, err := r.run("/bin/sh -s", script.Bytes(), 16384)
+	if err != nil {
+		return "", "", err
+	}
+	state, report, _ := strings.Cut(string(out), "\n")
+	switch state {
+	case "cleared", "staged-only", "review":
+		return state, strings.TrimSpace(report), nil
+	default:
+		return "", "", errors.New("unexpected install recovery response")
+	}
+}
+
+func publicationScript(tx string, selected []plugin, held ...bool) []byte {
+	var script bytes.Buffer
+	names := make([]string, 0, len(selected))
+	for _, app := range selected {
+		names = append(names, app.name+":"+app.worker)
+	}
+	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\n", root, tx, fileOpsName, strings.Join(names, " "))
+	prelocked := 0
+	if len(held) > 0 && held[0] {
+		prelocked = 1
+	}
+	fmt.Fprintf(&script, "prelocked=%d\n", prelocked)
+	script.WriteString(`lock="` + installLock + `"
+fail() { echo "$1" >&2; exit 1; }
+paths() {
+    live="$root/Plugins/$app"
+    old="$tx/old-$app"
+    stage="$tx/new-$app"
+    fresh="$tx/fresh-$app"
+}
+cleanup() {
+    if test "$locked" = 0; then return; fi
+    rollback_failed=0
+    if test "$done_ok" = 0; then
+        for entry in $apps; do
+	            app=${entry%%:*}
+            paths
+            if test -d "$old" || test -f "$fresh"; then
+                if test ! -e "$stage" && test -d "$live"; then
+                    "$ops" move "$live" "$stage" || rollback_failed=1
+                fi
+                if test -d "$old"; then
+                    if test -e "$live" || test -L "$live"; then
+                        rollback_failed=1
+                    else
+                        "$ops" move "$old" "$live" || rollback_failed=1
+                    fi
+                fi
+            fi
+        done
+    fi
+    if test "$rollback_failed" = 1; then
+        echo 'Rollback needs inspection. The install lock and backups were kept.' >&2
+    else
+        if test "$prelocked" = 1 && test "$done_ok" = 1; then return; fi
+        if ! "$ops" unlock "$lock"; then
+            trap - 0
+            fail 'Could not release the install lock.'
+        fi
+    fi
+}
+locked=0
+done_ok=0
+trap cleanup 0
+trap 'fail "Publication received a stop signal."' HUP INT TERM
+if test "$prelocked" != 1 && ! mkdir "$lock"; then
+    if test -e "$lock" || test -L "$lock"; then
+        fail 'The install lock already exists. Check for an active or interrupted install before retrying.'
+    fi
+    fail 'Could not create the install lock.'
+fi
+locked=1
+for entry in $apps; do
+    app=${entry%%:*}
+    worker=${entry#*:}
+    paths
+    test ! -L "$live" || fail "$app plugin path is a symbolic link."
+    if test -e "$live"; then
+        test -d "$live" && test -f "$live/$app.manifest" || fail "$app plugin path cannot be replaced."
+        "$ops" move "$live" "$old" || fail "Could not back up $app."
+    else
+        : > "$fresh" || fail "Could not record the new $app install."
+    fi
+    "$ops" move "$stage" "$live" || fail "Could not publish $app."
+    test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
+done
+done_ok=1
+`)
+	return script.Bytes()
+}
+
+// uninstall removes the live plugin directories of selected (or, if empty,
+// every) app from the car, keeping a backup of whatever it removed in a
+// fresh transaction directory (nothing is deleted outright, matching the
+// install path's recoverability). An empty selected also removes
+// every app's own stray file outside its
+// plugin folder (gateway-ip.txt lives inside each app's own plugin folder
+// already, so moving that folder out takes it with it); a non-empty
+// selected touches only those apps' own folder and stray files, leaving
+// the rest of the install untouched.
+func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
+	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
+	lock, err := r.run(lockCheck, nil, 512)
+	if err != nil {
+		return "", nil, fmt.Errorf("install lock check failed: %w", err)
+	}
+	if strings.TrimSpace(string(lock)) == "locked" {
+		_, report, err := inspectInstallLock(r, "")
+		if err != nil {
+			return "", nil, fmt.Errorf("could not inspect the existing install lock: %w", err)
+		}
+		return "", nil, fmt.Errorf("an install is already in progress or left an unresolved lock.\n\n%s", report)
+	} else if len(bytes.TrimSpace(lock)) != 0 {
+		return "", nil, errors.New("unexpected response from the install-lock check")
+	}
+	if err := claimLock(r); err != nil {
+		return "", nil, err
+	}
+	releaseOwned := true
+	defer func() {
+		if releaseOwned {
+			releaseLock(r)
+		}
+	}()
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", nil, err
+	}
+	tx := root + "/" + backupPrefix + hex.EncodeToString(nonce[:])
+	if _, err := r.run("umask 077; mkdir "+tx+" && chmod 755 "+tx, nil, 512); err != nil {
+		return "", nil, err
+	}
+	if err := stageFileOps(r, tx); err != nil {
+		return tx, nil, err
+	}
+	releaseOwned = false // A failed or interrupted script owns rollback and lock retention.
+	out, err := runMutation(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)
+	if err != nil {
+		return tx, strings.Fields(string(out)), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err)
+	}
+	// Verification, retention and unlock completed in that same remote shell.
+	// There must be no follow-up SSH call needed to finish a successful removal.
+	return tx, strings.Fields(string(out)), nil
+}
+
+// uninstallNames is every plugin folder Uninstall removes for this
+// selection: the selected apps alone, or, if selected is empty, every app.
+func uninstallNames(selected []plugin) []string {
+	if len(selected) == 0 {
+		names := make([]string, 0, len(apps))
+		for _, app := range apps {
+			names = append(names, app.name)
+		}
+		return names
+	}
+	names := make([]string, len(selected))
+	for i, app := range selected {
+		names[i] = app.name
+	}
+	return names
+}
+
+// appExtraFiles are the files each app keeps outside its own plugin folder
+// (so moving that folder out, as uninstallScript does below, does not take
+// them with it) - removed only when that app itself is being uninstalled.
+// A reader missing its own file (MHDLive's exhaust override, MCodes' flap
+// mode) already treats that as "not forced"/"0", its safe default, so
+// removing one app's file while the other stays installed is harmless.
+var appExtraFiles = map[string][]string{
+	// MHD-current-map is the same file from an earlier MHDLive version.
+	"MHDLive": {"MHDLive-current-map", "MHDLive-exhaust", "MHDLive-cooling", "MHD-current-map"},
+	"MBoost":  {"MBoost-color", "MBoost-units", "MBoost.prefs", "MBoost.signals"},
+	// MShift-shift-rpm and MShift-speed-unit are the 2026-11-26 settings (MShift-shift-light is the older target).
+	"MShift": {"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit"},
+	"MTemps": {"MTemps-temperature-unit"},
+	// Moving the snow flag away also hides snow at once. MTools-picture/ (the factory picture backup) is kept.
+	// 2026-11-27: the rain and meteor flags too (the effect that is on stops at once).
+	"MTools": {"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"},
+	"MLaunch": {"MLaunch.records", "MLaunch.60-130", "MLaunch.0-100", "MLaunch.100-200", "MLaunch.mode",
+		"MLaunch.0-100mph", "MLaunch.100-200mph", "MLaunch.0-60kmh", "MLaunch.0-200kmh"},
+	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
+}
+
+func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
+	clean := selected
+	if len(clean) == 0 {
+		clean = apps
+	}
+	var script bytes.Buffer
+	prelocked := 0
+	if len(held) > 0 && held[0] {
+		prelocked = 1
+	}
+	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nprelocked=%d\n", root, tx, fileOpsName, strings.Join(uninstallNames(selected), " "), prelocked)
+	script.WriteString(`lock="` + installLock + `"
+fail() { echo "$1" >&2; exit 1; }
+cleanup() {
+    test "$locked" = 1 || return
+    failed=0
+    if test "$done_ok" != 1; then
+        for app in $apps; do
+            if test -d "$tx/removed-$app"; then
+                "$ops" move "$tx/removed-$app" "$root/Plugins/$app" || failed=1
+            fi
+            if test -d "$tx/settings-$app"; then
+                for file in "$tx/settings-$app"/*; do
+                    test -f "$file" || continue
+                    "$ops" move "$file" "$root/${file##*/}" || failed=1
+                done
+            fi
+        done
+    fi
+    if test "$failed" = 1; then
+        echo 'Rollback incomplete; lock and backups retained.' >&2
+    else
+        if ! "$ops" unlock "$lock"; then
+            trap - 0
+            fail 'Could not release the uninstall lock; retained for inspection.'
+        fi
+    fi
+}
+locked=0
+done_ok=0
+trap cleanup 0
+trap 'fail "Uninstall received a stop signal."' HUP INT TERM
+if test "$prelocked" != 1 && ! mkdir "$lock"; then fail 'The install lock already exists.'; fi
+locked=1
+case " $apps " in
+    *" MCodes "*)
+        mode="$root/MCodes-flap-mode"
+        if test -f "$mode" && test "$(cat "$mode")" != 0; then
+            worker="$root/Plugins/MCodes/mcodes-qnx"
+            test -x "$worker" || fail 'Disable the MCodes flap override before uninstalling: its release worker is missing.'
+            gateway=$(cat "$root/Plugins/MCodes/gateway-ip.txt" 2>/dev/null)
+            if ! released=$("$worker" --host "$gateway" --release); then
+                # Earlier workers only understand --flap 0.
+                released=$("$worker" --host "$gateway" --flap 0) || fail 'The flap release worker failed; MCodes was kept installed.'
+            fi
+            echo "$released" | grep '^P [EP] OK$' >/dev/null || fail 'Flap release was not confirmed; disable it in MCodes before uninstalling.'
+        fi
+        ;;
+esac
+case " $apps " in
+    *" MTools "*)
+        # MTools can replace the My vehicle car picture on the system partition. Put the factory picture back
+        # BEFORE removing the app, or nothing would be left to undo it (review 2026-11-27). Only if MTools ever
+        # saved a factory copy (it does so before its first write). 0 = restored or already factory,
+        # 17 = restored but the partition stayed writable (a restart fixes it). The backup folder is kept.
+        tool="$root/Plugins/MTools/mtools-picture-qnx"
+        if test -d "$root/MTools-picture"; then
+            test -x "$tool" || fail 'MTools changed the car picture but its picture tool is missing; MTools was kept installed.'
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --restore --brand "${HMI_BRAND:-00}"
+            code=$?
+            case $code in
+                0|17) ;;
+                *) fail "MTools could not put the factory car picture back (code $code); MTools was kept installed. Use Car picture > Restore factory picture in MTools, then uninstall again." ;;
+            esac
+        fi
+        ;;
+esac
+for app in $apps; do
+    live="$root/Plugins/$app"
+    test ! -L "$live" || fail "$app plugin path is a symbolic link."
+    if test -e "$live"; then
+        test -d "$live" || fail "$app plugin path is not a directory."
+        "$ops" move "$live" "$tx/removed-$app" || fail "Could not remove $app."
+        echo "$app"
+    fi
+done
+`)
+	for _, app := range clean {
+		fmt.Fprintf(&script, "mkdir \"$tx/settings-%s\" || fail 'Could not back up settings.'\n", app.name)
+		for _, name := range appExtraFiles[app.name] {
+			fmt.Fprintf(&script, `if test -e "$root/%[1]s" || test -L "$root/%[1]s"; then
+    test ! -L "$root/%[1]s" || fail 'Settings path is a symlink.'
+    "$ops" move "$root/%[1]s" "$tx/settings-%[2]s/%[1]s" || fail 'Could not back up settings.'
+fi
+`, name, app.name)
+		}
+	}
+	script.WriteString(`for app in $apps; do
+    if test -e "$root/Plugins/$app" || test -L "$root/Plugins/$app"; then
+        fail "$app is still present after uninstall."
+    fi
+done
+done_ok=1
+(
+`)
+	script.Write(backupRetentionScript(tx, selected))
+	script.WriteString(") || echo 'Backup cleanup did not complete; existing backups retained where possible.' >&2\n")
+	return script.Bytes()
+}
+
+// displayName maps an app's internal folder name (kept stable so upgrades
+// replace the existing install) to the name shown in iDrive and the installer.
+func displayName(name string) string {
+	switch name {
+	case "MBoost":
+		return "MBoost"
+	case "MShift":
+		return "MShift"
+	case "MHDLive":
+		return "MHDLive"
+	case "MCodes":
+		return "MCodes"
+	case "MStrobe":
+		return "MStrobe"
+	case "MTemps":
+		return "MTemps (oil, coolant, gearbox warm-up)"
+	case "MLaunch":
+		return "MLaunch (0-60 / 0-100 timer)"
+	case "MTools":
+		return "MTools (snow, car picture, restart iDrive)"
+	case "Airplay":
+		return "Airplay (iPhone screen mirroring)"
+	}
+	return name
+}
+
+func displayNames(names []string) []string {
+	out := make([]string, len(names))
+	for i, name := range names {
+		out[i] = displayName(name)
+	}
+	return out
+}

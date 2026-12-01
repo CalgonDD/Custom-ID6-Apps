@@ -1,0 +1,642 @@
+"""Exercise the real MStrobe worker (src/mstrobe_worker.c) against a local HSFZ simulator.
+
+Covers the safety gates (identity, Park, zero speed), the session handling, the reported byte stream,
+SIGTERM mid-pattern, and the bounded connect retry (CONNECT_ATTEMPTS x CONNECT_RETRY_MS)."""
+from pathlib import Path
+import shutil
+import socket
+import struct
+import subprocess
+import threading
+import time
+import unittest
+
+from test_transport import exact, frame
+
+BUILD = Path(__file__).resolve().parents[1] / "build"
+# The shipped build has no Park/speed gate (MSTROBE_GATES=0, owner request for a track test); the gate
+# logic is still tested on build/mstrobe-gated (MSTROBE_GATES=1), which most tests below use.
+WORKER = str(BUILD / "mstrobe-gated")
+UNGATED = str(BUILD / "mstrobe")
+
+
+def car(park=True, moving=False, identity="62f1500f16b0", hb_nrc=None, silent=(), rear="2f"):
+    """Replies of a parked, supported car; arguments break one gate each. silent: addresses with no module
+    (the gateway sends nothing back)."""
+    def respond(ecu, req):
+        if ecu in silent:
+            return None
+        if ecu == 0x72:   # the rear module (REM); rear: which 0x4501 service it accepts ("2f", "2e", "none")
+            if req == bytes.fromhex("22f150"):
+                return bytes.fromhex("62f1500f16c0")
+            if req == bytes.fromhex("224500"):
+                return bytes.fromhex("624500") + bytes([1, 1] + [0] * 12 + [1, 0])
+            if req[:1] == b"\x10":
+                return bytes((0x50, req[1]))
+            if req[:3] in (bytes.fromhex("2f4501"), bytes.fromhex("2e4501")) and req[:1].hex() == rear:
+                return bytes((req[0] + 0x40,)) + req[1:3]
+        if ecu == 0x40 and req == bytes.fromhex("22f150"):
+            return bytes.fromhex(identity)
+        if ecu == 0x41 and req == bytes.fromhex("22f150"):   # a rear module answering the probe
+            return bytes.fromhex("62f150aabbcc")
+        if ecu == 0x41 and req == bytes.fromhex("224500"):
+            return bytes.fromhex("624500") + bytes([0xFF] * 20 + [0, 0, 0, 0, 1, 1])
+        if ecu == 0x40 and req == bytes.fromhex("224500"):   # lamp output states (34 bytes)
+            return bytes.fromhex("624500") + bytes([0xFF, 1, 1, 1, 1, 0, 0, 0] + [0] * 7 + [0xFF] + [0] * 4 + [0xFF] * 14)
+        if ecu == 0x40 and req == bytes.fromhex("22d542"):
+            return bytes.fromhex("62d54200")
+        if ecu == 0x40 and req[:1] == b"\x10":
+            return bytes((0x50, req[1]))
+        if ecu == 0x40 and req[:3] == bytes.fromhex("2e4501"):   # 0x4501 is not writable: what the car said
+            return bytes.fromhex("7f2e31")
+        if ecu == 0x40 and req[:3] == bytes.fromhex("2f4501"):   # per-output IO control (high beam test)
+            return (bytes.fromhex("6f4501") + req[3:]) if hb_nrc is None else bytes((0x7F, 0x2F, hb_nrc))
+        if ecu == 0x40 and req[:3] == bytes.fromhex("2ed542"):
+            return bytes.fromhex("6ed542")
+        if ecu == 0x18 and req == bytes.fromhex("22da2e"):
+            return bytes.fromhex("62da2e0006" if park else "62da2e0001")
+        if ecu == 0x12 and req == bytes.fromhex("010d"):
+            return bytes.fromhex("410d14" if moving else "410d00")
+        return bytes.fromhex("7f" + req[:1].hex() + "31")
+    return respond
+
+
+class Gateway:
+    """HSFZ simulator; listen_after delays listen() so the first connects are refused."""
+    def __init__(self, respond, listen_after=0.0):
+        self.respond, self.requests, self.errors = respond, [], []
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.port = self.listener.getsockname()[1]
+        self.thread = threading.Thread(target=self.run, args=(listen_after,), daemon=True)
+        self.thread.start()
+
+    def run(self, listen_after):
+        try:
+            time.sleep(listen_after)
+            self.listener.listen()
+            self.listener.settimeout(15)
+            conn, _ = self.listener.accept()
+            with conn:
+                conn.settimeout(15)
+                while True:
+                    try:
+                        size, _control = struct.unpack(">IH", exact(conn, 6))
+                    except (EOFError, ConnectionError, socket.timeout):
+                        return
+                    data = exact(conn, size)
+                    ecu, request = data[1], data[2:]
+                    self.requests.append((ecu, request))
+                    answer = self.respond(ecu, request)
+                    if answer is not None:
+                        conn.sendall(frame(1, bytes((ecu, 0xF4)) + answer))
+        except Exception as exc:  # surfaced by the test
+            self.errors.append(exc)
+
+    def close(self):
+        self.listener.close()
+
+
+def run_worker(port, pattern="0", timeout=30, extra=(), worker=None):
+    started = time.monotonic()
+    args = [worker or WORKER, "--host", "127.0.0.1", "--port", str(port), *extra] + ([pattern] if pattern else [])
+    result = subprocess.run(args, capture_output=True, timeout=timeout)
+    return result, time.monotonic() - started
+
+
+class MStrobeTest(unittest.TestCase):
+    def test_front_pattern_pulses_in_extended_session_and_restores_default(self):
+        gw = Gateway(car())
+        result, _ = run_worker(gw.port, "0")
+        gw.close()
+        self.assertEqual(result.returncode, 0)
+        out = result.stdout
+        # S, then lit/off per step of Front {FOG, HIGH, 0, FOG, HIGH, 0}, then D (done).
+        self.assertEqual(out, bytes([ord("S"), 1, 0, 2, 0, 0, 0, 1, 0, 2, 0, 0, 0, ord("D")]))
+        reqs = [r for e, r in gw.requests if e == 0x40]
+        writes = [i for i, r in enumerate(reqs) if r[:3] == bytes.fromhex("2ed542")]
+        self.assertEqual(len(writes), 4)
+        self.assertLess(reqs.index(bytes.fromhex("1003")), writes[0])
+        self.assertEqual(reqs[-1], bytes.fromhex("1001"))
+        # Park and speed are re-checked before every one of the 6 steps (+ once before starting).
+        self.assertEqual(sum(1 for e, r in gw.requests if e == 0x18), 7)
+
+    def test_not_in_park_changes_nothing(self):
+        gw = Gateway(car(park=False))
+        result, _ = run_worker(gw.port, "3")
+        gw.close()
+        self.assertEqual(result.stdout, b"P")
+        self.assertFalse([r for e, r in gw.requests if e == 0x40 and r[:1] in (b"\x10", b"\x2e")])
+
+    def test_moving_changes_nothing(self):
+        gw = Gateway(car(moving=True))
+        result, _ = run_worker(gw.port, "2")
+        gw.close()
+        self.assertEqual(result.stdout, b"M")
+        self.assertFalse([r for e, r in gw.requests if e == 0x40 and r[:1] in (b"\x10", b"\x2e")])
+
+    def test_unknown_lighting_module_changes_nothing(self):
+        gw = Gateway(car(identity="62f1500f16b1"))
+        result, _ = run_worker(gw.port, "0")
+        gw.close()
+        self.assertEqual(result.stdout, b"U")
+        self.assertFalse([r for e, r in gw.requests if r[:1] in (b"\x10", b"\x2e")])
+
+    def test_late_gateway_is_retried(self):
+        # Refused for ~1.2 s, then up: one of the later attempts connects (Park gate answers 'P').
+        gw = Gateway(car(park=False), listen_after=1.2)
+        result, elapsed = run_worker(gw.port, "0")
+        gw.close()
+        self.assertEqual(result.stdout, b"P")
+        self.assertGreaterEqual(elapsed, 1.0)
+
+    def test_missing_gateway_gives_up_after_bounded_retries(self):
+        with socket.socket() as s:   # a port nothing listens on
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            result, elapsed = run_worker(port, "0")
+        self.assertEqual(result.stdout, b"G")
+        self.assertGreaterEqual(elapsed, 1.5)    # 3 pauses of 500 ms between 4 attempts
+        self.assertLess(elapsed, 10.0)           # each attempt bounded (1 s connect timeout)
+
+    def test_shipped_build_plays_with_no_park_or_speed_check(self):
+        # Not in Park and moving: the shipped (ungated) build plays anyway, reversing lights included,
+        # and never asks the gearbox or the DME.
+        gw = Gateway(car(park=False, moving=True))
+        result, _ = run_worker(gw.port, "1", worker=UNGATED)   # Rear: position + reverse
+        gw.close()
+        self.assertEqual(result.stdout, bytes([ord("S"), 4, 0, 8, 0, 0, 0, 4, 0, 8, 0, 0, 0, ord("D")]))
+        pulses = [r for e, r in gw.requests if e == 0x40 and r[:3] == bytes.fromhex("2ed542")]
+        self.assertEqual([r[4] for r in pulses], [0x01, 0x0F, 0x01, 0x0F])
+        self.assertFalse([1 for e, _ in gw.requests if e in (0x18, 0x12)])
+        # The FEM identity check and the session handling stay.
+        reqs = [r for e, r in gw.requests if e == 0x40]
+        self.assertEqual(reqs[0], bytes.fromhex("22f150"))
+        self.assertEqual(reqs[-1], bytes.fromhex("1001"))
+
+    def test_shipped_build_still_refuses_an_unknown_lighting_module(self):
+        gw = Gateway(car(identity="62f1500f16b1"))
+        result, _ = run_worker(gw.port, "0", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout, b"U")
+        self.assertFalse([r for _, r in gw.requests if r[:1] in (b"\x10", b"\x2e")])
+
+    @staticmethod
+    def outputs(gw):
+        """(output, on) for every 0x4501 short-term IO control, in order."""
+        return [(r[4], r[5]) for e, r in gw.requests if e == 0x40 and r[:4] == bytes.fromhex("2f450103")]
+
+    @staticmethod
+    def gave_back(gw):
+        return [r for e, r in gw.requests if e == 0x40 and r == bytes.fromhex("2f450100")]
+
+    def test_high_beam_test_alternates_sides_and_switches_every_one_off(self):
+        gw = Gateway(car(park=False, moving=True))
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--high-beam-test"])
+        gw.close()
+        self.assertEqual(result.stdout[:3], b"H#\x00")             # started, step 1 announced
+        self.assertEqual(result.stdout[-1:], b"D")
+        writes = self.outputs(gw)
+        # BMW table ids (car-proven): FL 07/08, BIX 12/13, FRA_V 0D/0E; two rounds; then all off.
+        ids = [0x07, 0x08, 0x12, 0x13, 0x0D, 0x0E]
+        step = [(e, on) for e in ids for on in (1, 0)]
+        self.assertEqual(writes, step * 2 + [(e, 0) for e in ids])
+        self.assertEqual([result.stdout[i + 1] for i in range(len(result.stdout) - 1)
+                          if result.stdout[i] == ord("#")], list(range(6)) * 2)   # each step named
+        reqs = [r for e, r in gw.requests if e == 0x40]
+        self.assertLess(reqs.index(bytes.fromhex("1003")), reqs.index(bytes.fromhex("2f4501030701")))
+        self.assertEqual(len(self.gave_back(gw)), 1)                        # control handed back once
+        self.assertFalse([r for r in reqs if r[:3] == bytes.fromhex("2e4501")])   # never the wrong service
+        self.assertEqual(reqs[-1], bytes.fromhex("1001"))
+        self.assertFalse([r for e, r in gw.requests if r[:3] == bytes.fromhex("2ed542")])   # no D542 here
+
+    def test_refused_high_beam_test_reports_the_code_and_switches_both_off(self):
+        gw = Gateway(car(hb_nrc=0x7F))   # e.g. "not supported in this session"
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--high-beam-test"])
+        gw.close()
+        self.assertEqual(result.stdout, b"H#\x00!\x7f")
+        self.assertEqual(self.outputs(gw), [(7, 1), (7, 0), (8, 0), (0x12, 0), (0x13, 0), (0x0D, 0), (0x0E, 0)])
+        self.assertEqual(len(self.gave_back(gw)), 1)                    # and control handed back
+        self.assertEqual([r for e, r in gw.requests if e == 0x40][-1], bytes.fromhex("1001"))
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_mid_high_beam_test_leaves_nothing_on(self):
+        gw = Gateway(car())
+        script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} --high-beam-test & pid=$!; '
+                  'sleep 1.3; kill -TERM $pid; wait $pid')
+        result = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+        gw.close()
+        writes = self.outputs(gw)
+        self.assertLess(len(writes), 2 * 12 + 6)           # stopped early
+        state = {}
+        for output, on in writes:
+            state[output] = on
+        self.assertEqual(state, {0x07: 0, 0x08: 0, 0x12: 0, 0x13: 0, 0x0D: 0, 0x0E: 0})   # every output ends off
+        self.assertEqual(len(self.gave_back(gw)), 1)        # control handed back to the FEM
+        self.assertEqual([r for e, r in gw.requests if e == 0x40][-1], bytes.fromhex("1001"))
+        self.assertNotIn(b"D", result.stdout)
+
+    def run_most(self, fake):
+        import os
+        env = dict(os.environ)
+        env.pop("ID6_FAKE_MOST", None)
+        if fake:
+            env["ID6_FAKE_MOST"] = fake
+        return subprocess.run([str(BUILD / "mstrobe-most"), "--most", "--identify"], capture_output=True,
+                              timeout=60, env=env)
+
+    def test_most_identify_dme_answers_fem_silent(self):
+        # The fake DSI stamps every reply as the DME's, like the only module seen answering on other cars:
+        # the control (DME) answers, the lighting module does not. Reads only.
+        result = self.run_most("up")
+        out = result.stdout.decode()
+        self.assertEqual(result.returncode, 0, out)
+        self.assertIn("MOST ID 12 F150 OK 62F1500A1B2C", out)
+        self.assertIn("MOST ID 40 F150 NONE", out)
+        self.assertIn("MOST ID 40 D542 NONE", out)
+        self.assertIn("MOST ID 18 DA12 NONE", out)   # the gearbox, for MBoost's transmission gauge
+
+    def test_most_identify_without_the_dsi_library_says_so(self):
+        result = self.run_most(None)
+        self.assertIn("MOST tunnel could not be opened", result.stdout.decode())
+
+    def test_no_obd_pattern_falls_back_to_most_and_says_so(self):
+        # No gateway (closed port) and the fake tunnel up: the run reports "O" (via MOST) and goes on to the
+        # FEM identity check. The fake answers only as the DME, so the FEM looks silent here: "U".
+        import os
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = dict(os.environ, ID6_FAKE_MOST="up")
+        result = subprocess.run([str(BUILD / "mstrobe-most"), "--host", "127.0.0.1", "--port", str(port), "0"],
+                                capture_output=True, timeout=60, env=env)
+        self.assertEqual(result.stdout, b"OU", result.stderr[-1500:])
+
+    def test_obd_identify_stays_obd_only(self):
+        # The OBD report must never quietly answer from MOST: no gateway = no OBD answer.
+        import os
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        env = dict(os.environ, ID6_FAKE_MOST="up")
+        result = subprocess.run([str(BUILD / "mstrobe-most"), "--host", "127.0.0.1", "--port", str(port), "--identify"],
+                                capture_output=True, timeout=60, env=env)
+        self.assertEqual(result.stdout, b"G")
+
+    def test_most_only_with_identify_and_without_a_gateway(self):
+        for args in (["--most", "0"], ["--most", "--high-beam-test"], ["--most", "--identify", "--host", "1.2.3.4"]):
+            with self.subTest(args=args):
+                result = subprocess.run([UNGATED, *args], capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 2)
+
+    SIDE_ALL_OFF = [(0x12, 0), (0x13, 0), (0x0D, 0), (0x0E, 0), (0x10, 0), (0x11, 0)]
+
+    def test_wigwag_alternates_the_high_beams_and_switches_everything_off(self):
+        gw = Gateway(car(park=False, moving=True))
+        result, _ = run_worker(gw.port, "4", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout[:1], b"S")
+        self.assertEqual(result.stdout[-1:], b"D")
+        self.assertEqual(self.outputs(gw), [(0x12, 1), (0x12, 0), (0x13, 1), (0x13, 0)] * 8 + self.SIDE_ALL_OFF)
+        self.assertEqual(len(self.gave_back(gw)), 1)
+        self.assertFalse([r for e, r in gw.requests if r[:3] == bytes.fromhex("2ed542")])   # no D542 pulses
+
+    def test_side_chase_and_police_use_the_right_pairs(self):
+        for pattern, first, second, repeats in (("5", [0x0D, 0x10], [0x0E, 0x11], 6), ("6", [0x12, 0x0E], [0x13, 0x0D], 10)):
+            with self.subTest(pattern=pattern):
+                gw = Gateway(car())
+                result, _ = run_worker(gw.port, pattern, worker=UNGATED)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                one = [(e, 1) for e in first] + [(e, 0) for e in first] + [(e, 1) for e in second] + [(e, 0) for e in second]
+                self.assertEqual(self.outputs(gw), one * repeats + self.SIDE_ALL_OFF)
+
+    def test_uk_covert_x_runs_the_owners_steps(self):
+        gw = Gateway(car())
+        result, took = run_worker(gw.port, "7", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        def flash(*outs):
+            return [(e, 1) for e in outs] + [(e, 0) for e in outs]
+        one = (flash(0x12) + flash(0x12) + flash(0x0D, 0x11) +
+               flash(0x13) + flash(0x13) + flash(0x0E, 0x10))
+        self.assertEqual(self.outputs(gw), one * 10 + self.SIDE_ALL_OFF)
+        # 10 x (6 x 120 ms on + 4 x 50 + 2 x 60 ms gaps) = 10.4 s of timing, plus the requests.
+        self.assertGreater(took, 10.4)
+
+    @staticmethod
+    def rear_writes(gw):
+        """(service, output, on) for every rear-module 0x4501 request, in order."""
+        out = []
+        for e, r in gw.requests:
+            if e == 0x72 and r[:4] == bytes.fromhex("2f450103"):
+                out.append((0x2F, r[4], r[5]))
+            elif e == 0x72 and r[:3] == bytes.fromhex("2e4501"):
+                out.append((0x2E, r[3], r[4]))
+        return out
+
+    REAR_IDS = [0x18, 0x19, 0x20, 0x21, 0x1E, 0x1F]
+
+    def test_rear_test_uses_2f_on_the_rear_module_and_switches_everything_off(self):
+        gw = Gateway(car())
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--rear-test"])
+        gw.close()
+        self.assertEqual(result.stdout[:3], b"R#\x00")
+        self.assertEqual(result.stdout[-1:], b"D")
+        step = [(0x2F, e, on) for e in self.REAR_IDS for on in (1, 0)]
+        self.assertEqual(self.rear_writes(gw), step * 2 + [(0x2F, e, 0) for e in self.REAR_IDS])
+        rem = [r for e, r in gw.requests if e == 0x72]
+        self.assertEqual(rem.count(bytes.fromhex("2f450100")), 1)              # control handed back once
+        self.assertLess(rem.index(bytes.fromhex("1003")), rem.index(bytes.fromhex("2f4501031801")))
+        self.assertEqual(rem[-1], bytes.fromhex("1001"))
+        fem = [r for e, r in gw.requests if e == 0x40]
+        self.assertFalse([r for r in fem if r[:1] in (b"\x10", b"\x2e", b"\x2f")])   # the FEM is not touched
+
+    def test_rear_test_falls_back_to_2e_when_the_rear_module_refuses_2f(self):
+        gw = Gateway(car(rear="2e"))
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--rear-test"])
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        writes = self.rear_writes(gw)
+        self.assertEqual(writes[:2], [(0x2F, 0x18, 1), (0x2E, 0x18, 1)])     # 2F refused once, then 2E
+        self.assertEqual({w[0] for w in writes[2:]}, {0x2E})
+        state = {}
+        for _, e, on in writes:
+            state[e] = on
+        self.assertEqual(state, {e: 0 for e in self.REAR_IDS})
+        self.assertNotIn(bytes.fromhex("2f450100"), [r for e, r in gw.requests if e == 0x72])
+
+    def test_rear_test_refused_by_both_reports_the_code_and_changes_nothing(self):
+        gw = Gateway(car(rear="none"))
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--rear-test"])
+        gw.close()
+        self.assertEqual(result.stdout, b"R#\x00!\x31")
+        self.assertEqual(self.rear_writes(gw), [(0x2F, 0x18, 1), (0x2E, 0x18, 1)])
+        self.assertEqual([r for e, r in gw.requests if e == 0x72][-1], bytes.fromhex("1001"))
+
+    def test_rear_test_without_a_rear_module_does_nothing(self):
+        gw = Gateway(car(silent=(0x72,)))
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--rear-test"])
+        gw.close()
+        self.assertEqual(result.stdout, b"U")
+        self.assertEqual([r for e, r in gw.requests if e == 0x72], [bytes.fromhex("22f150")])
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_mid_rear_test_leaves_nothing_on(self):
+        gw = Gateway(car())
+        script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} --rear-test & pid=$!; '
+                  'sleep 1.3; kill -TERM $pid; wait $pid')
+        result = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+        gw.close()
+        writes = self.rear_writes(gw)
+        self.assertLess(len(writes), 2 * 12 + 6)
+        state = {}
+        for _, e, on in writes:
+            state[e] = on
+        self.assertEqual(state, {e: 0 for e in self.REAR_IDS})
+        self.assertEqual([r for e, r in gw.requests if e == 0x72][-1], bytes.fromhex("1001"))
+        self.assertNotIn(b"D", result.stdout)
+
+    REAR_ALL_OFF = [(0x2E, e, 0) for e in (0x18, 0x19, 0x20, 0x21, 0x1E, 0x1F)]
+
+    def test_rear_wigwag_uses_2e_on_the_rear_module_and_switches_everything_off(self):
+        gw = Gateway(car(rear="2e"))
+        result, _ = run_worker(gw.port, "8", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        one = [(0x2E, 0x18, 1), (0x2E, 0x18, 0), (0x2E, 0x19, 1), (0x2E, 0x19, 0)]
+        self.assertEqual(self.rear_writes(gw), one * 8 + self.REAR_ALL_OFF)
+        rem = [r for e, r in gw.requests if e == 0x72]
+        self.assertEqual(rem[0], bytes.fromhex("1003"))                  # extended session before any lamp
+        self.assertEqual(rem[-1], bytes.fromhex("1001"))                 # and back to default at the end
+        self.assertEqual(self.outputs(gw), self.SIDE_ALL_OFF)            # front outputs only switched off
+        self.assertEqual(len(self.gave_back(gw)), 1)
+
+    def test_refused_rear_lamp_reports_the_code_and_switches_everything_off(self):
+        gw = Gateway(car(rear="2f"))                                     # this REM refuses 2E
+        result, _ = run_worker(gw.port, "8", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout, b"S\x00!\x31")
+        self.assertEqual(self.rear_writes(gw), [(0x2E, 0x18, 1), (0x2E, 0x18, 0)] + self.REAR_ALL_OFF)
+        self.assertEqual([r for e, r in gw.requests if e == 0x72][-1], bytes.fromhex("1001"))
+
+    def test_front_only_patterns_never_talk_to_the_rear_module(self):
+        gw = Gateway(car(rear="2e"))
+        result, _ = run_worker(gw.port, "7", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        self.assertFalse([r for e, r in gw.requests if e == 0x72])
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_mid_rear_pattern_leaves_nothing_on(self):
+        gw = Gateway(car(rear="2e"))
+        script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} 8 & pid=$!; '
+                  'sleep 0.9; kill -TERM $pid; wait $pid')
+        result = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+        gw.close()
+        state = {}
+        for _, e, on in self.rear_writes(gw):
+            state[e] = on
+        self.assertEqual(state, {e: 0 for e in (0x18, 0x19, 0x20, 0x21, 0x1E, 0x1F)})
+        self.assertEqual([r for e, r in gw.requests if e == 0x72][-1], bytes.fromhex("1001"))
+        self.assertNotIn(b"D", result.stdout)
+
+    @staticmethod
+    def layers(stdout):
+        """The 16-bit layer masks the worker reported ('Y' + low + high), in order."""
+        out, i = [], 0
+        while i < len(stdout):
+            if stdout[i] == ord("Y") and i + 2 < len(stdout):
+                out.append(stdout[i + 1] | stdout[i + 2] << 8)
+                i += 3
+            else:
+                i += 1
+        return out
+
+    def test_screen_layers_match_each_lamp(self):
+        L = lambda *n: sum(1 << (k - 1) for k in n)   # layer numbers -> mask
+        cases = (
+            ("4", None, [L(1), L(2)] * 8),                          # wig-wag: high beam L, R
+            ("5", None, [L(3, 5), L(4, 6)] * 6),                    # side chase: front + mirror indicators
+            ("6", None, [L(1, 4), L(2, 3)] * 10),                   # police
+            ("7", None, [L(1), L(1), L(3, 6), L(2), L(2), L(4, 5)] * 10),   # UK Covert X
+            ("8", "2e", [L(9), L(10)] * 8),                         # rear wig-wag: brake L, R
+        )
+        for pattern, rear, expected in cases:
+            with self.subTest(pattern=pattern):
+                gw = Gateway(car(rear=rear) if rear else car())
+                result, _ = run_worker(gw.port, pattern, worker=UNGATED)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                self.assertEqual(self.layers(result.stdout), expected)
+
+    def test_test_modes_report_their_layers(self):
+        L = lambda *n: sum(1 << (k - 1) for k in n)
+        gw = Gateway(car())
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--high-beam-test"])
+        gw.close()
+        self.assertEqual(self.layers(result.stdout), [L(1), L(2), L(1), L(2), L(3), L(4)] * 2)
+        gw = Gateway(car(rear="2e"))
+        result, _ = run_worker(gw.port, None, worker=UNGATED, extra=["--rear-test"])
+        gw.close()
+        self.assertEqual(self.layers(result.stdout), [L(9), L(10), L(11), L(12), L(13), L(14)] * 2)
+
+    def test_custom_runs_wigwag_and_side_chase_together_front_and_rear(self):
+        gw = Gateway(car(rear="2e"))
+        result, took = run_worker(gw.port, "9", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        writes = self.outputs(gw)
+        body, tail = writes[:-6], writes[-6:]
+        self.assertEqual(tail, self.SIDE_ALL_OFF)                    # all off at the end, then handed back
+        self.assertEqual(len(self.gave_back(gw)), 1)
+        ons = {o: sum(1 for x, on in body if x == o and on) for o in (0x12, 0x13, 0x0D, 0x0E, 0x10, 0x11)}
+        self.assertEqual(ons, {0x12: 8, 0x13: 8, 0x0D: 6, 0x0E: 6, 0x10: 6, 0x11: 6})   # every step of both
+        state = {}
+        for o, on in body:                                           # never switched on twice in a row
+            self.assertNotEqual(state.get(o), on, (o, on))
+            state[o] = on
+        self.assertFalse([o for o, on in state.items() if on])        # each on got its own off
+        rear = self.rear_writes(gw)
+        rbody, rtail = rear[:-6], rear[-6:]
+        self.assertEqual(rtail, self.REAR_ALL_OFF)                   # every rear lamp off at the end
+        rons = {o: sum(1 for sv, x, on in rbody if x == o and on) for o in (0x18, 0x19, 0x20, 0x21)}
+        self.assertEqual(rons, {0x18: 8, 0x19: 8, 0x20: 6, 0x21: 6})   # brake follows high beam, rear ind. the front
+        self.assertFalse([x for sv, x, on in rbody if x in (0x1E, 0x1F)])   # reverse not used
+        rstate = {}
+        for sv, o, on in rbody:
+            self.assertNotEqual(rstate.get(o), on, (o, on))
+            rstate[o] = on
+        self.assertFalse([o for o, on in rstate.items() if on])
+        rem = [r for e, r in gw.requests if e == 0x72]
+        self.assertEqual(rem[0], bytes.fromhex("1003"))
+        self.assertEqual(rem[-1], bytes.fromhex("1001"))
+        L = lambda *n: sum(1 << (k - 1) for k in n)
+        layers = self.layers(result.stdout)
+        self.assertEqual(layers[0], L(1, 3, 5, 9, 11))               # all start together: left front and rear
+        self.assertIn(L(2, 3, 5, 10, 11), layers)                    # right high beam + brake, left indicators
+        self.assertIn(L(1, 4, 6, 9, 12), layers)                     # and the other way round
+        self.assertGreater(took, 6.4)                                # Side chase sets the length: 6 x 1100 ms
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_mid_custom_leaves_nothing_on(self):
+        gw = Gateway(car(rear="2e"))
+        script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} 9 & pid=$!; '
+                  'sleep 1.0; kill -TERM $pid; wait $pid')
+        result = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+        gw.close()
+        state = {}
+        for o, on in self.outputs(gw):
+            state[o] = on
+        self.assertEqual(state, {o: 0 for o in (0x12, 0x13, 0x0D, 0x0E, 0x10, 0x11)})
+        rstate = {}
+        for sv, o, on in self.rear_writes(gw):
+            rstate[o] = on
+        self.assertEqual(rstate, {o: 0 for o in self.REAR_IDS})          # rear lamps all off after Stop too
+        self.assertEqual([r for e, r in gw.requests if e == 0x72][-1], bytes.fromhex("1001"))
+        self.assertEqual(len(self.gave_back(gw)), 1)
+        self.assertNotIn(b"D", result.stdout)
+
+    def test_refused_side_lamp_switches_everything_off(self):
+        gw = Gateway(car(hb_nrc=0x22))
+        result, _ = run_worker(gw.port, "4", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout, b"S\x00!\x22")
+        self.assertEqual(self.outputs(gw), [(0x12, 1), (0x12, 0)] + self.SIDE_ALL_OFF)
+        self.assertEqual(len(self.gave_back(gw)), 1)
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_mid_side_pattern_leaves_nothing_on(self):
+        gw = Gateway(car())
+        script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} 5 & pid=$!; '
+                  'sleep 1.5; kill -TERM $pid; wait $pid')
+        subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+        gw.close()
+        state = {}
+        for output, on in self.outputs(gw):
+            state[output] = on
+        self.assertTrue(set(state) >= {0x0D, 0x10})
+        self.assertFalse([o for o, on in state.items() if on])        # nothing left on
+        self.assertEqual(len(self.gave_back(gw)), 1)
+
+    def test_identify_only_reads_and_reports_every_did(self):
+        gw = Gateway(car(identity="62f1500f16b1"))   # another FEM variant: reported, not rejected
+        result, _ = run_worker(gw.port, None, extra=["--identify"])
+        gw.close()
+        self.assertEqual(result.returncode, 0)
+        out = result.stdout.decode()
+        for did in ("40 F150 OK 62F1500F16B1", "40 F101 NRC 31", "40 D542 OK 62D54200", "18 DA2E OK 62DA2E0006"):
+            self.assertIn("ID " + did, out)
+        self.assertIn("ID profile NOT supported", out)
+        self.assertIn("ID OUTPUTS ID00=FF AL_L=1 AL_R=1 TFL_L=1 TFL_R=1 SML_L=0", out)   # byte N = output id N
+        self.assertIn("ID0F=FF FRA_Z_L=0", out)
+        self.assertIn("ID21=FF", out)
+        self.assertEqual({r[:1] for _, r in gw.requests}, {b"\x22"})   # reads only: no session, no write
+        self.assertNotIn(bytes.fromhex("22f190"), [r for _, r in gw.requests])   # never the VIN
+
+    def test_scan_reads_every_address_and_lists_the_silent_ones(self):
+        gw = Gateway(car(silent=(0x05, 0x06, 0x07)))
+        result, took = run_worker(gw.port, None, extra=["--scan"])
+        gw.close()
+        self.assertEqual(result.returncode, 0)
+        out = result.stdout.decode()
+        self.assertIn("SCAN 41 F150 OK 62F150AABBCC  4500 " + "FF" * 20 + "000000000101", out)   # rear module
+        self.assertIn("SCAN 40 F150 OK 62F1500F16B0  4500 FF01010101", out)                        # the FEM
+        self.assertIn("SCAN 42 F150 NRC 31  4500 NRC 31", out)          # a refusal still means "a module"
+        self.assertIn("SCAN silent: 05 06 07\n", out)
+        self.assertIn("SCAN done: 124 answered", out)
+        self.assertEqual({e for e, _ in gw.requests}, set(range(0x01, 0x80)))   # every address asked
+        self.assertEqual({r for _, r in gw.requests}, {bytes.fromhex("22f150"), bytes.fromhex("224500")})
+        self.assertFalse([e for e, r in gw.requests if e in (5, 6, 7) and r != bytes.fromhex("22f150")])
+        self.assertLess(took, 10)                                     # 3 silent x 200 ms, the rest quick
+
+    def test_scan_takes_no_other_mode(self):
+        for extra in (["--scan", "--identify"], ["--scan", "--most"], ["--scan", "--high-beam-test"]):
+            with self.subTest(extra=extra):
+                result, _ = run_worker(1, None, extra=extra)
+                self.assertEqual(result.returncode, 2)
+        result, _ = run_worker(1, "4", extra=["--scan"])
+        self.assertEqual(result.returncode, 2)
+
+    def test_stopped_check_reads_speed_only(self):
+        for moving, answer in ((False, b"Z"), (True, b"M")):
+            with self.subTest(moving=moving):
+                gw = Gateway(car(moving=moving))
+                result, _ = run_worker(gw.port, None, extra=["--stopped"])
+                gw.close()
+                self.assertEqual(result.stdout, answer)
+                self.assertEqual(gw.requests, [(0x12, bytes.fromhex("010d"))])
+
+    def test_track_mode_plays_while_moving_without_reversing_lights(self):
+        gw = Gateway(car(park=False, moving=True))
+        result, _ = run_worker(gw.port, "1", extra=["--track"])   # Rear: position + reverse
+        gw.close()
+        self.assertEqual(result.stdout[:1], b"S")
+        self.assertEqual(result.stdout[-1:], b"D")
+        pulses = [r for e, r in gw.requests if e == 0x40 and r[:3] == bytes.fromhex("2ed542")]
+        self.assertTrue(pulses)
+        self.assertNotIn(0x0F, {r[4] for r in pulses})          # 0x0F = reversing lights: never pulsed
+        self.assertFalse([1 for e, _ in gw.requests if e == 0x18])   # no Park gate in Track mode
+        self.assertNotIn(8, set(result.stdout[1:-1]))             # the reverse bit is never shown lit
+
+    def test_track_needs_a_pattern_and_modes_are_exclusive(self):
+        for extra, pattern in ((["--track"], None), (["--track", "--stopped"], None), (["--identify"], "0")):
+            with self.subTest(extra=extra):
+                result, _ = run_worker(9, pattern, extra=extra)
+                self.assertEqual(result.returncode, 2)
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_sigterm_mid_pattern_restores_default_session(self):
+        gw = Gateway(car())
+        script = f'"{WORKER}" --host 127.0.0.1 --port {gw.port} 3 & pid=$!; sleep 2; kill -TERM $pid; wait $pid'
+        result = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+        gw.close()
+        self.assertTrue(result.stdout.startswith(b"S"))
+        self.assertNotIn(result.stdout[-1:], (b"D", b"K", b"N"))   # no result once cancelled
+        reqs = [r for e, r in gw.requests if e == 0x40]
+        self.assertEqual(reqs[-1], bytes.fromhex("1001"))
+        self.assertLess(len([r for r in reqs if r[:1] == b"\x2e"]), 30)   # Insane has 30 pulses: stopped early
+
+
+if __name__ == "__main__":
+    unittest.main()
