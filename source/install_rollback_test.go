@@ -217,7 +217,7 @@ func TestInstallInterruptedWhileUploadingIsRecoverable(t *testing.T) {
 		if err != nil || state != "staged-only" {
 			t.Fatal(finished, state, report, err)
 		}
-		_, err = install(fixture, "169.254.21.3", panel{1280, 480}, false, apps)
+		_, err = install(fixture, "169.254.21.3", panel{1280, 480}, false, separateApps)
 		if blocked, ok := err.(*blockedInstall); !ok || !blocked.canRecover {
 			t.Fatalf("expected the Recover offer: %v", err)
 		}

@@ -27,13 +27,13 @@ func emptyPlugin(t *testing.T, dir, app string) string {
 
 func TestInstallAfterDataWipeWithAllEmptyPluginFolders(t *testing.T) {
 	dir := t.TempDir()
-	for _, app := range apps {
+	for _, app := range separateApps {
 		emptyPlugin(t, dir, app.name)
 	}
-	if _, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, apps); err != nil {
+	if _, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, separateApps); err != nil {
 		t.Fatal(err)
 	}
-	for _, app := range apps {
+	for _, app := range separateApps {
 		if _, err := os.Stat(filepath.Join(dir, "Plugins", app.name, app.name+".manifest")); err != nil {
 			t.Fatalf("%s was not restored: %v", app.name, err)
 		}

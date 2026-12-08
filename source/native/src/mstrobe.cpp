@@ -36,7 +36,10 @@
 
 namespace {
 const unsigned kTick = 0x4d535452u;     // "MSTR"
-const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MStrobe/mstrobe-qnx";
+#ifndef MSTROBE_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
+#define MSTROBE_WORKER "/var/opt/hmi/data/ID5/Plugins/MStrobe/mstrobe-qnx"
+#endif
+const char kWorker[] = MSTROBE_WORKER;
 const unsigned kTickMs = 100u;          // while a pattern runs or something waits to be shown
 const unsigned kSettleMs = 1500u;       // page transition / focus back
 const unsigned kQuietMs = 400u;         // after a button press
@@ -104,7 +107,7 @@ class MStrobe : public bmw::PluginApp {
             dash_.image(kLayerModel0 + k, (layers_ & (1u << k)) ? kLayerImage0 + k : kHintHidden);
         dash_.image(kHintModel, hint_);
         dash_.text(kStatusModel, status_);
-        for (unsigned i = 0; i < kTileCount; ++i) dash_.image(kRingModel0 + i, i == knob_ ? kRingImage : kRingBlank);
+        for (unsigned i = 0; i < kTileCount; ++i) dash_.image(kRingModel0 + i, TILE_RING(i, knob_) ? kRingImage : kRingBlank);
         shownLayers_ = layers_;
         shownHint_ = hint_;
         snprintf(shownStatus_, sizeof shownStatus_, "%s", status_);
@@ -265,7 +268,7 @@ class MStrobe : public bmw::PluginApp {
     bool visibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MStrobe", "visibility", this, 0);
         bool visible;
-        if (!event.readBool(visible) || visible == visible_) return true;
+        if (!PAGE_BOOL(event, visible) || visible == visible_) return true;
         trace_event("MStrobe", visible ? "main_shown" : "main_hidden");
         visible_ = visible;
         if (visible) {
@@ -284,7 +287,7 @@ class MStrobe : public bmw::PluginApp {
     bool focus(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MStrobe", "focus", this, 0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MStrobe", focused ? "main_focus_in" : "main_focus_out");
         focused_ = focused;
         dash_.focus(focused);
@@ -519,7 +522,9 @@ public:
     }
 };
 
+#ifndef MAPPS_SUB   // M Apps builds this app inside its own plugin (src/mapps.cpp)
 extern "C" {
 PluginAppInfo pluginAppInfo = {1, "MStrobe", "owner-development", 1,
                                create_app<MStrobe>, destroy_app};
 }
+#endif

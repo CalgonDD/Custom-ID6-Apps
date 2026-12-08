@@ -23,7 +23,10 @@ const unsigned kShiftPoll=0x53484654u;
 // The tachometer in two halves so the image file stays small enough for the head unit (2026-11-23): model 54 shows
 // ticks 1-16 (55800 + lit), model 59 ticks 17-32 (55833 + lit). Same pictures at or above the target.
 const unsigned kTachLow=55800u, kTachHigh=55833u, kTachHalf=16u;
-const char kShiftWorker[]="/var/opt/hmi/data/ID5/Plugins/MShift/mshift-qnx";
+#ifndef MSHIFT_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
+#define MSHIFT_WORKER "/var/opt/hmi/data/ID5/Plugins/MShift/mshift-qnx"
+#endif
+const char kShiftWorker[]=MSHIFT_WORKER;
 // Full-screen (2026-11-26, owner approved FULLSCREEN_DESIGN_2026-11-26.md): the program and its picture pack.
 // Without both the app is the iDrive page it always was.
 #ifndef MSHIFT_SCREEN_PROGRAM   // host tests point these at files that exist
@@ -177,6 +180,10 @@ class MShift : public bmw::PluginApp {
     uint64_t settle_until_;  // no model updates before this (page just appeared)
     bool target_dirty_;      // target marker images still to be sent
     bool focused_;           // false while the OPTION panel (or anything else) has the focus
+#ifdef MAPPS_SUB
+    uint64_t focus_in_at_;   // M Apps: when the page last got the focus (a page that is only made visible - the knob
+                             // resting on its strip button - must not take the full-screen window)
+#endif
     bool settings_visible_;  // the shift light setting page (state 101) is on screen
     bool settings_focused_;  // same, for focus - it had no handler at all
     bool label_dirty_;       // its label still to be written (by the tick only)
@@ -262,7 +269,11 @@ class MShift : public bmw::PluginApp {
         // The full-screen program reports DOWN before every clean exit. Gone while its last report said UP:
         // it died with the layer possibly still on top, so take it off.
         if (screen_child_>0) {
+#ifdef MAPPS_SUB
+            mapps_screen_reap(screen_child_);
+#else
             reap_worker(screen_child_);
+#endif
             if (screen_child_<=0) {
                 // A stop we asked for (page hidden) is no crash: the program restores the render order itself on
                 // SIGTERM, and the next page open starts it at once (car 2026-11-26: fast reopens waited out the
@@ -282,11 +293,15 @@ class MShift : public bmw::PluginApp {
     void stopChild() {
         reap();
         if (child_>0) kill(child_,SIGTERM);
+#ifdef MAPPS_SUB   // M Apps v2: the window is shared - never ended by one app (the plugin ends it, src/mapps.cpp)
+        screen_child_=-1;
+#else
         if (screen_child_>0) {
             screenCommand("quit");
             kill(screen_child_,SIGTERM);   // it takes the layer off on SIGTERM too
             screen_quitting_=true;
         }
+#endif
     }
     void shutdown() {
         visible_=false;
@@ -320,7 +335,13 @@ class MShift : public bmw::PluginApp {
     void screenHide(const char* why) {
         if (!screen_asked_ && screen_state_!=SCREEN_UP) return;
         char text[32];
+#ifdef MAPPS_SUB   // M Apps v2: right after a strip button press the page's own hides are "soft" (the window stays)
+        const bool soft=mapps_screen_soft(why);
+        snprintf(text,sizeof text,"hide %u%s",++screen_seq_,soft ? " soft" : "");
+        if (soft) screen_state_=SCREEN_DOWN;   // the window is the next app's now
+#else
         snprintf(text,sizeof text,"hide %u",++screen_seq_);
+#endif
         screenCommand(text);
         // Page writes (and the next show) wait a settle from the moment the layer is told to go: iDrive is busy
         // with whatever made us step aside. Set once here, never re-extended while waiting for the DOWN report.
@@ -431,8 +452,14 @@ class MShift : public bmw::PluginApp {
         if (!screen_available_ || screen_socket_<0) return;
         // Started as soon as the page is open (a spawn, not an iDrive write), so it is ready by the first "show".
         if (visible_ && screen_child_<=0 && screen_state_!=SCREEN_FAILED && now>=screen_retry_at_) {
+#ifdef MAPPS_SUB
+            // M Apps v2: one window program for all five apps, started once by the plugin (src/mapps.cpp); it reads
+            // MApps_MShift_screen.pak from Plugins/MApps/ itself.
+            screen_child_=mapps_screen_launch(this);
+#else
             const char* args[]={kScreenProgram,0};
             screen_child_=trace_launch("MShift",this,args,-1);
+#endif
             screen_retry_at_=now+5000u;
         }
         screenWaitTrace(now);
@@ -444,7 +471,11 @@ class MShift : public bmw::PluginApp {
                 snprintf(event,sizeof event,"screen_show vc=%d gear=%d pdc=%d",vc_,gear_,pdc_);
                 trace_event("MShift",event);
             }
+#ifdef MAPPS_RING_MODEL0   // M Apps: the strip button with the knob ring (src/mshift_screen.c)
+            snprintf(text,sizeof text,"show %u %u %u %d %d",target_,unit_,++screen_seq_,gear_,mapps_ring());
+#else
             snprintf(text,sizeof text,"show %u %u %u %d",target_,unit_,++screen_seq_,gear_);   // gear: the readout
+#endif
             screenCommand(text);
             screen_asked_=true;
         } else if (screen_asked_ || screen_state_==SCREEN_UP) {
@@ -592,7 +623,7 @@ class MShift : public bmw::PluginApp {
     bool visibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","visibility",this,0);
         bool show;
-        if (!event.readBool(show) || show==visible_) return true;
+        if (!PAGE_BOOL(event, show) || show==visible_) return true;
         trace_event("MShift", show ? "main_shown" : "main_hidden");
         visible_=show;
         frame_.sampled_ms=0;
@@ -603,6 +634,9 @@ class MShift : public bmw::PluginApp {
             screen_at_=hmi_defer_until(screen_at_,bd_mono_ms(),kScreenShowMs);
             screen_blocked_=false;
             pdc_held_=false;
+#ifdef MAPPS_SUB   // M Apps: visible is not enough - only the focus (or a strip press) gives MShift the window
+            if (bd_mono_ms()-focus_in_at_>kMAppsFocusPairMs) focused_=false;
+#endif
         } else {
             screenHide("page_hidden");
             stopChild();
@@ -640,10 +674,14 @@ class MShift : public bmw::PluginApp {
     bool focus(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","focus",this,0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MShift", focused ? "main_focus_in" : "main_focus_out");
         focused_=focused;
         if (focused) {
+#ifdef MAPPS_SUB   // M Apps: the page really has the knob - the one window draws MShift from now on
+            focus_in_at_=bd_mono_ms();
+            if (visible_) mapps_screen_active(SCREEN_CONTROL_PORT);
+#endif
             settle_until_=hmi_defer_until(settle_until_,bd_mono_ms(),kSettleMs);
             screen_at_=hmi_defer_until(screen_at_,bd_mono_ms(),kScreenShowMs);
             screen_blocked_=false;   // our page has the focus again: full-screen comes back kScreenShowMs later
@@ -656,7 +694,7 @@ class MShift : public bmw::PluginApp {
     bool settingsVisibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","settingsVisibility",this,0);
         bool show;
-        if (!event.readBool(show)) return true;
+        if (!PAGE_BOOL(event, show)) return true;
         trace_event("MShift", show ? "settings_shown" : "settings_hidden");
         settings_visible_=show;
         if (show) { screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }  // state only
@@ -669,7 +707,7 @@ class MShift : public bmw::PluginApp {
     bool settingsFocus(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","settingsFocus",this,0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MShift", focused ? "settings_focus_in" : "settings_focus_out");
         settings_focused_=focused;
         if (focused) label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs);
@@ -678,7 +716,7 @@ class MShift : public bmw::PluginApp {
     bool unitsVisibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","unitsVisibility",this,0);
         bool show;
-        if (!event.readBool(show)) return true;
+        if (!PAGE_BOOL(event, show)) return true;
         trace_event("MShift", show ? "units_shown" : "units_hidden");
         units_visible_=show;
         if (show) { screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }
@@ -687,7 +725,7 @@ class MShift : public bmw::PluginApp {
     bool unitsFocus(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","unitsFocus",this,0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MShift", focused ? "units_focus_in" : "units_focus_out");
         units_focused_=focused;
         if (focused) label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs);
@@ -714,7 +752,11 @@ public:
           rpm_(-2),kph_(-2),shift_(false),shiftOn_(false),save_pending_(false),unit_save_pending_(false),
           status_(kStatusNoData),status_number_(kStatusNumberNone),legend_(kLegendMph),speed_scale_(kSpeedScaleBase),
           settle_until_(0),target_dirty_(true),
-          focused_(true),settings_visible_(false),settings_focused_(true),label_dirty_(true),
+          focused_(true),
+#ifdef MAPPS_SUB
+          focus_in_at_(0),
+#endif
+          settings_visible_(false),settings_focused_(true),label_dirty_(true),
           units_visible_(false),units_focused_(true),units_label_dirty_(true),
           label_at_(0),initial_draw_ticks_left_(0),digit_turn_(0),
           screen_available_(false),screen_child_(-1),screen_socket_(-1),screen_state_(SCREEN_DOWN),screen_seq_(0),
@@ -901,7 +943,9 @@ public:
     }
 };
 
+#ifndef MAPPS_SUB   // M Apps builds this app inside its own plugin (src/mapps.cpp)
 extern "C" {
 PluginAppInfo pluginAppInfo={1,"MShift","owner-development",1,
                             create_app<MShift>,destroy_app};
 }
+#endif

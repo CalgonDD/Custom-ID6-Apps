@@ -199,6 +199,7 @@ type shellFixture struct {
 	failPluginRemoval     bool
 	populateBeforeRemoval bool
 	failStageMkdir        bool
+	failPublishApp        string // this app's move from new-<App> to Plugins/<App> fails (M Apps swap rollback)
 }
 
 func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
@@ -228,6 +229,9 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 		}
 		if f.failUninstallRename {
 			guard = `case "$1:$2:$3" in move:*/Plugins/MHDLive:*/removed-MHDLive) return 1;; esac; `
+		}
+		if f.failPublishApp != "" {
+			guard += `case "$1:$2:$3" in move:*/new-` + f.failPublishApp + `:*/Plugins/` + f.failPublishApp + `) return 1;; esac; `
 		}
 		if f.failUnlock {
 			guard += `if test "$1" = unlock; then return 1; fi; `
@@ -268,7 +272,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(old, "MBoost.manifest"), manifest, 0644); err != nil {
 				t.Fatal(err)
 			}
-			tx, err := install(shellFixture{dir: dir, failMapRename: failure}, "169.254.21.3", panel{1440, 540}, false, apps)
+			tx, err := install(shellFixture{dir: dir, failMapRename: failure}, "169.254.21.3", panel{1440, 540}, false, separateApps)
 			if failure {
 				if err == nil || !strings.Contains(err.Error(), "Could not publish MHDLive") {
 					t.Fatalf("expected rollback, got %v", err)
@@ -285,7 +289,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 				if _, e := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(e) {
 					t.Fatalf("rollback left an install lock: %v", e)
 				}
-				if _, e := install(shellFixture{dir: dir}, "169.254.21.3", panel{1440, 540}, false, apps); e != nil {
+				if _, e := install(shellFixture{dir: dir}, "169.254.21.3", panel{1440, 540}, false, separateApps); e != nil {
 					t.Fatalf("retry after rollback: %v", e)
 				}
 				return
@@ -301,7 +305,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 			if _, e := os.Stat(filepath.Join(dir, "Plugins", "EngineCodes")); !os.IsNotExist(e) {
 				t.Fatalf("unrelated EngineCodes menu was installed: %v", e)
 			}
-			for _, app := range apps {
+			for _, app := range separateApps {
 				live := filepath.Join(dir, "Plugins", app.name)
 				got, e := os.ReadFile(filepath.Join(live, "gateway-ip.txt"))
 				if e != nil || string(got) != "169.254.21.3\n" {
@@ -336,7 +340,7 @@ func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 	if err := os.WriteFile(path, manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, "169.254.21.3", panel{1280, 480}, false, apps)
+	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, "169.254.21.3", panel{1280, 480}, false, separateApps)
 	if err == nil || !strings.Contains(err.Error(), "upload verification failed for MBoost.xml") {
 		t.Fatalf("expected upload verification failure, got %v", err)
 	}
@@ -377,7 +381,7 @@ func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
 	if err := os.WriteFile(marker, nil, 0644); err != nil {
 		t.Fatal(err)
 	}
-	newTx, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, true, apps)
+	newTx, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, true, separateApps)
 	if newTx != "" || err == nil {
 		t.Fatalf("expected a read-only lock report, got %q, %v", newTx, err)
 	}
@@ -416,7 +420,7 @@ func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := shellFixture{dir: dir}
-	_, err := install(fixture, "169.254.21.3", panel{1280, 480}, false, apps)
+	_, err := install(fixture, "169.254.21.3", panel{1280, 480}, false, separateApps)
 	blocked, ok := err.(*blockedInstall)
 	if !ok || !blocked.canRecover {
 		t.Fatalf("expected a recoverable staged transaction: %v", err)
@@ -426,20 +430,20 @@ func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	if err := os.WriteFile(guard, []byte("active"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = install(fixture, "169.254.21.3", panel{1280, 480}, true, apps)
+	_, err = install(fixture, "169.254.21.3", panel{1280, 480}, true, separateApps)
 	if blocked, ok := err.(*blockedInstall); !ok || blocked.canRecover {
 		t.Fatalf("expected a nonempty lock to block recovery: %v", err)
 	}
 	if err := os.Remove(guard); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := install(fixture, "169.254.21.3", panel{1280, 480}, true, apps); err != nil {
+	if _, err := install(fixture, "169.254.21.3", panel{1280, 480}, true, separateApps); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {
 		t.Fatal("install lock remains", err)
 	}
-	for _, app := range apps {
+	for _, app := range separateApps {
 		if _, err := os.Stat(filepath.Join(previous, "new-"+app.name)); err != nil {
 			t.Fatal("previous staging was changed", err)
 		}
@@ -471,7 +475,7 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck {
+	if cmd == writableCheck || cmd == installedCheck {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)

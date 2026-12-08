@@ -19,6 +19,14 @@ Temperature units (2026-11-26, owner approved FULLSCREEN_DESIGN_2026-11-26.md), 
                    (models 79-87, 42 px apart instead of 49) so three-digit readings stay inside the dial.
                    In Celsius those slots show blank (58731, their default); in Fahrenheit the Celsius ones do.
   page 101         label (model 55) and two buttons: °C (action 41), °F (action 42)
+Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md), OPTIONS > "Target temperatures":
+  58740 + (t-30)/5 the target label "t°" next to each dial's mark, t = 30-120 °C in 5° steps (models 88-90)
+  58760 + (t-30)/5 the same target in Fahrenheit ("185°" for 85 °C); the page no longer prints the targets
+  page 102         label (model 56: the targets in use), Engine oil / Coolant / Gearbox (hmiActions 44-46 to pages
+                   103-105) and "All back to default (85 / 75 / 40)" (raAction 47)
+  pages 103-105    the same label and one button per value: oil 60-120 (raActions 200-212), coolant 50-100
+                   (220-230), gearbox 30-105 (240-255), each in a combinedAction 400+ that also goes back to page
+                   102 (hmiAction 500+, as MBoost's); each "85 C  /  185 F" (button texts cannot change; no degree sign: unproven in our iDrive texts)
 
 Usage: python tools/make_mtemps_art.py   (from native/)"""
 import io
@@ -33,7 +41,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 ZIP = ROOT / "plugin" / "MTemps_ALL_Images.zip"
 XML = ROOT / "plugin" / "MTemps.xml"
-from system_fonts import FONTS  # Arial installed on this computer (not shipped)
+from system_fonts import FONTS  # noqa: E402  Arial installed on this computer (not shipped)
 SS = 3
 
 W, H = 1280, 480
@@ -41,7 +49,12 @@ FOOTER_Y = 392                              # the divider line above the status 
 DIAL_Y = 205
 DIAL_X = (240, 640, 1040)
 NAMES = ("ENGINE OIL", "COOLANT", "GEARBOX")
-TARGETS = (85, 75, 40)                      # src/warm_progress.h kWarmTarget
+TARGETS = (85, 75, 40)                      # the defaults (src/warm_progress.h kWarmDefaultTarget)
+# Choosable targets (src/mtemps.cpp kTargetMin/kTargetMax): (lowest, highest) in °C, 5° steps; first raAction.
+TARGET_RANGES = ((60, 120), (50, 100), (30, 105))
+TARGET_ACTION0 = (200, 220, 240)
+LABEL_C, LABEL_F = 58740, 58760            # + (t - 30) / 5
+LABEL_W, LABEL_H = 72, 34
 ARC = 340                                   # arc image size; centred on the dial
 R_OUT, R_IN = 150, 122                      # the segment band
 SEGMENTS, SWEEP = 60, 276.0                 # degrees, centred on 12 o'clock
@@ -148,8 +161,7 @@ def background(unit="C"):
 
     d.line([(0, FOOTER_Y * SS), (W * SS, FOOTER_Y * SS)], fill=(58, 64, 72, 255), width=SS)
 
-    targets = TARGETS if unit == "C" else tuple(round(t * 9 / 5 + 32) for t in TARGETS)
-    for cx, name, target in zip(DIAL_X, NAMES, targets):
+    for cx, name in zip(DIAL_X, NAMES):
         # Rims: a thin outer ring and a fainter inner one round the segment band.
         for r, colour in ((R_OUT + 8, (70, 78, 88)), (R_IN - 7, (40, 46, 54))):
             pts = arc_points(cx, DIAL_Y, r, -SWEEP / 2 - 1.5, SWEEP / 2 + 1.5, 120)
@@ -158,8 +170,7 @@ def background(unit="C"):
         deg = -SWEEP / 2 + TARGET_SEGMENT * SWEEP / SEGMENTS
         d.line(scaled([polar(cx, DIAL_Y, R_IN - 6, deg), polar(cx, DIAL_Y, R_OUT + 14, deg)]),
                fill=(206, 232, 214, 255), width=2 * SS)
-        lx, ly = polar(cx, DIAL_Y, R_OUT + 32, deg)
-        d.text((lx * SS, ly * SS), f"{target}°", font=font(26 * SS), fill=SOFT + (255,), anchor="mm")
+        # (the target's label is its own picture now, models 88-90: label_at(k), target_label())
         d.text((cx * SS, (DIAL_Y - 62) * SS), name, font=font(25 * SS), fill=SOFT + (255,), anchor="mm")
         # Every segment unlit (the live arc pictures draw the lit ones over these).
         for k in range(SEGMENTS):
@@ -175,6 +186,23 @@ def background(unit="C"):
 
 
 F_SLOT_W = 42   # Fahrenheit digit spacing (three-digit readings stay inside the dial)
+
+
+def fahrenheit(t):
+    return round(t * 9 / 5 + 32)
+
+
+def label_at(k):
+    """Top left of dial k's target label (centred where the page used to print it)."""
+    deg = -SWEEP / 2 + TARGET_SEGMENT * SWEEP / SEGMENTS
+    lx, ly = polar(DIAL_X[k], DIAL_Y, R_OUT + 32, deg)
+    return round(lx - LABEL_W / 2), round(ly - LABEL_H / 2)
+
+
+def target_label(t):
+    big, d = canvas(LABEL_W, LABEL_H)
+    d.text((LABEL_W / 2 * SS, LABEL_H / 2 * SS), f"{t}°", font=font(26 * SS), fill=SOFT + (255,), anchor="mm")
+    return done(big, LABEL_W, LABEL_H)
 
 
 def glyph(c, size=86):
@@ -204,6 +232,9 @@ def build_images():
     for g, c in enumerate(GLYPHS):
         images[58700 + g] = glyph(c)
         images[58720 + g] = glyph(c, 74)
+    for t in range(30, 125, 5):
+        images[LABEL_C + (t - 30) // 5] = target_label(t)
+        images[LABEL_F + (t - 30) // 5] = target_label(fahrenheit(t))
     images[58160] = guide("")
     images[58161] = guide("WARM-UP GUIDE  2500 RPM")
     images[58162] = guide("WARM-UP GUIDE  3500 RPM")
@@ -240,6 +271,8 @@ def layout():
     models += [f'{i}  <imageIdModel id="{60 + k}" imageId="58100" />' for k in range(3)]
     models += [f'{i}  <imageIdModel id="{79 + k}" imageId="58731" />' for k in range(9)]   # Fahrenheit digits
     models += [f'{i}  <raDataModel id="55" modelType="Richtext" />']                       # units page label
+    models += [f'{i}  <imageIdModel id="{88 + k}" imageId="{LABEL_C + (t - 30) // 5}" />' for k, t in enumerate(TARGETS)]
+    models += [f'{i}  <raDataModel id="56" modelType="Richtext" />']                       # targets pages label
     t = t[:m.start()] + f"\n{i}<models>\n" + "\n".join(models) + f"\n{i}</models>" + t[m.end():]
 
     m = re.search(r'(<hmiState id="100"[^>]*>\n(?: *<optionComponents>.*?</optionComponents>\n)?( *)<components>)'
@@ -261,6 +294,8 @@ def layout():
                          f'{props(i, x, VALUE_TOP, GLYPH_W, VALUE_H)}\n{i}</image>')
     parts.append(f'{i}<label id="260" model="53">\n{props(i, *STATUS_BOX, image=False)}\n{i}</label>')
     parts.append(f'{i}<image id="261" model="54">\n{props(i, *GUIDE_AT, *GUIDE_BOX)}\n{i}</image>')
+    for k in range(3):
+        parts.append(f'{i}<image id="{262 + k}" model="{88 + k}">\n{props(i, *label_at(k), LABEL_W, LABEL_H)}\n{i}</image>')
     t = t[:m.end(1)] + "\n" + "\n".join(parts) + t[m.start(4):]
     t = units_page(t)
     if crlf:
@@ -272,19 +307,47 @@ def units_page(t):
     """OPTIONS > "Temperature units" (page 101: label model 55, buttons °C action 41 / °F action 42)."""
     m = re.search(r"\n( *)<actions>.*?</actions>", t, re.S)
     i = m.group(1)
-    t = (t[:m.start()] + f'\n{i}<actions>\n{i}  <hmiAction id="10" target="100" />\n{i}  <hmiAction id="40" target="101" />\n'
-         f'{i}  <raAction id="41" />\n{i}  <raAction id="42" />\n{i}</actions>' + t[m.end():])
+    acts = [f'{i}  <hmiAction id="10" target="100" />', f'{i}  <hmiAction id="40" target="101" />',
+            f'{i}  <raAction id="41" />', f'{i}  <raAction id="42" />', f'{i}  <hmiAction id="43" target="102" />']
+    acts += [f'{i}  <hmiAction id="{44 + k}" target="{103 + k}" />' for k in range(3)]
+    acts += [f'{i}  <raAction id="47" />']
+    for (lo, hi), a0 in zip(TARGET_RANGES, TARGET_ACTION0):
+        # Each value button is a combinedAction (as MBoost's, car-proven): the raAction the plugin handles, then
+        # back to page 102. Combined ids 400 + (raAction - 200), their hmiActions 500 + the same.
+        for v in range(lo, hi + 5, 5):
+            a = a0 + (v - lo) // 5
+            acts += [f'{i}  <combinedAction id="{400 + a - 200}">', f'{i}    <actions>',
+                     f'{i}      <raAction id="{a}" />', f'{i}      <hmiAction id="{500 + a - 200}" target="102" />',
+                     f'{i}    </actions>', f'{i}  </combinedAction>']
+    t = t[:m.start()] + f'\n{i}<actions>\n' + "\n".join(acts) + f'\n{i}</actions>' + t[m.end():]
     t = re.sub(r'\n *<optionComponents>.*?</optionComponents>', '', t, flags=re.S)
     m = re.search(r'\n( *)<hmiState id="100"[^>]*>', t)
     i = m.group(1)
     t = (t[:m.end()] + f'\n{i}  <optionComponents>\n{i}    <button id="30" action="40" text="Temperature units" />\n'
+         f'{i}    <button id="31" action="43" text="Target temperatures" />\n'
          f'{i}  </optionComponents>' + t[m.end():])
-    t = re.sub(r'\n *<hmiState id="101".*?</hmiState>', '', t, flags=re.S)
+    t = re.sub(r'\n *<hmiState id="10[1-5]".*?</hmiState>', '', t, flags=re.S)
     m = re.search(r'\n( *)<hmiState id="100".*?</hmiState>', t, re.S)
     i = m.group(1)
     page = (f'\n{i}<hmiState id="101" parentId="100" text="Temperature units">\n{i}  <components>\n'
             f'{i}    <label id="300" model="55" />\n{i}    <button id="301" action="41" text="Celsius" />\n'
             f'{i}    <button id="302" action="42" text="Fahrenheit" />\n{i}  </components>\n{i}</hmiState>')
+    names = ("Engine oil", "Coolant", "Gearbox")
+    page += (f'\n{i}<hmiState id="102" parentId="100" text="Target temperatures">\n{i}  <components>\n'
+             f'{i}    <label id="310" model="56" />\n' +
+             "".join(f'{i}    <button id="{311 + k}" action="{44 + k}" text="{n}" />\n' for k, n in enumerate(names)) +
+             f'{i}    <button id="314" action="47" text="All back to default (85 / 75 / 40)" />\n'
+             f'{i}  </components>\n{i}</hmiState>')
+    cid = 320
+    for k, (n, (lo, hi), a0) in enumerate(zip(names, TARGET_RANGES, TARGET_ACTION0)):
+        rows = [f'{i}    <label id="{cid}" model="56" />']
+        cid += 1
+        for v in range(lo, hi + 5, 5):
+            note = "  (default)" if v == TARGETS[k] else ""
+            rows.append(f'{i}    <button id="{cid}" action="{400 + a0 + (v - lo) // 5 - 200}" text="{v} C  /  {fahrenheit(v)} F{note}" />')
+            cid += 1
+        page += (f'\n{i}<hmiState id="{103 + k}" parentId="102" text="{n} target">\n{i}  <components>\n' +
+                 "\n".join(rows) + f'\n{i}  </components>\n{i}</hmiState>')
     return t[:m.end()] + page + t[m.end():]
 
 

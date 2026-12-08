@@ -105,12 +105,27 @@ static void send_status(unsigned state, unsigned seq) {
     sendto(g_status_fd, &s, sizeof s, 0, (struct sockaddr *)&a, sizeof a);
 }
 
+/* ---- M Apps (2026-12-07): the left strip's knob ring ----
+ * An M Apps pack (tools/make_mapps.py) has five more image models, MAPPS_RING_MODEL0.., one over each strip button,
+ * defaulting to the blank picture. The plugin names the button with the knob; this program shows the ring there.
+ * MShift's own pack has no such models, so nothing changes for it. */
+#define MAPPS_STRIP_N 5
+#define MAPPS_RING_MODEL0 250u
+#define MAPPS_RING_ON 60001u
+#define MAPPS_RING_OFF 60000u
+static void mapps_ring(uint32_t *image, const sp_pack *p, int ring) {
+    int k;
+    for (k = 0; k < MAPPS_STRIP_N; ++k)
+        if (p->defaults[MAPPS_RING_MODEL0 + (unsigned)k]) image[MAPPS_RING_MODEL0 + (unsigned)k] = k == ring ? MAPPS_RING_ON : MAPPS_RING_OFF;
+}
+
 /* ---- control from the plugin ---- */
 typedef struct {
     int fd;
     int want;                 /* last command was "show" */
     unsigned target, unit, seq;
     int gear;                 /* the plugin's CDS driving.gear value, -1 = none */
+    int ring;                 /* M Apps (2026-12-07): which left-strip button has the knob ring, -1 = none */
     uint64_t last_show, last_msg;
     int quit;
 } control;
@@ -125,8 +140,11 @@ static int read_control(control *c, uint64_t now) {
         int g;
         msg[got] = 0;
         c->last_msg = now;
+        int r;
         if (sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) >= 3) {   /* the gear is optional */
             c->gear = sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) == 4 && g >= -1 && g <= 255 ? g : -1;
+            /* M Apps: a fifth number is the strip button with the knob ring (only packs with a strip draw it) */
+            c->ring = sscanf(msg, "show %u %u %u %d %d", &t, &u, &s, &g, &r) == 5 && r >= 0 && r < MAPPS_STRIP_N ? r : -1;
             c->want = 1;
             c->target = t < kShiftTargetCount ? t : kDefaultTarget;
             c->unit = u == SPEED_KMH ? SPEED_KMH : SPEED_MPH;
@@ -221,6 +239,7 @@ int main(int argc, char **argv) {
     ctl.last_msg = start;
     ctl.target = kDefaultTarget;
     ctl.gear = -1;
+    ctl.ring = -1;
     memset(&frame, 0, sizeof frame);
     memset(&view, 0, sizeof view);
     memset(posted, 0, sizeof posted);
@@ -260,6 +279,7 @@ int main(int argc, char **argv) {
         live = frame.sampled_ms && now - frame.sampled_ms < DRIVE_STALE_MS;
         memcpy(image, pack.defaults, sizeof image);
         sv_models(image, &view, live ? frame.rpm : -1, live ? frame.kph : -1, ctl.gear, ctl.target, ctl.unit);
+        mapps_ring(image, &pack, ctl.ring);
         if (!layer.shown) {
             uint64_t t0 = now_ms();
             rc = sl_show(&layer, stop_check, &ctl);

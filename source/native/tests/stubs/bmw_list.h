@@ -52,11 +52,12 @@ public:
     }
 };
 class PluginApp {
-    struct Handler {unsigned state,event;Delegate<bool,const Parcel&> delegate;} handlers_[128];
+    struct Handler {unsigned state,event;Delegate<bool,const Parcel&> delegate;} handlers_[1024];   // 1024: M Apps registers all five apps (2026-12-07)
     struct Cds {const char* name;Delegate<bool,const BasicString<unsigned short>&> delegate;} cds_[16];
     unsigned cds_count_;
     struct Pending {uint64_t due;Message message;} timers_[64];
     unsigned handler_count_,timer_count_;
+    unsigned last_event_,event_count_;
     void write(unsigned model,unsigned image=0){
         assert(hmi_test_write_count<4096);
         hmi_test_writes[hmi_test_write_count].at=hmi_test_now;
@@ -65,7 +66,23 @@ class PluginApp {
     }
 public:
     PluginApp(IDispatcher&,BasicString<char>,unsigned,unsigned,RHMIInterfaceVersion,const Bundle&,const Bundle&)
-        :cds_count_(0),handler_count_(0),timer_count_(0){}
+        :cds_count_(0),handler_count_(0),timer_count_(0),last_event_(0),event_count_(0),prop_count_(0),prop_calls_(0){}
+    void triggerEvent(unsigned event){last_event_=event;++event_count_;}   // the XML <events> fired (M Apps leaving, 2026-12-07)
+    unsigned lastEvent() const{return last_event_;}
+    // A component property set at runtime (M Apps' one page, 2026-12-08): the last value per (component, property).
+    struct Prop {unsigned component,property;bool value;} props_[64];
+    unsigned prop_count_,prop_calls_;
+    void setProperty(unsigned component,unsigned property,const Parcel& value){
+        bool v=false;assert(value.readBool(v));++prop_calls_;
+        for(unsigned i=0;i<prop_count_;++i)if(props_[i].component==component && props_[i].property==property){props_[i].value=v;return;}
+        assert(prop_count_<64);props_[prop_count_].component=component;props_[prop_count_].property=property;props_[prop_count_++].value=v;
+    }
+    int property(unsigned component,unsigned property) const{   // -1: never set
+        for(unsigned i=0;i<prop_count_;++i)if(props_[i].component==component && props_[i].property==property)return props_[i].value?1:0;
+        return -1;
+    }
+    unsigned propertyCalls() const{return prop_calls_;}
+    unsigned eventCount() const{return event_count_;}
     virtual ~PluginApp(){}
     virtual bool onInit(){return true;}
     virtual bool onFinalize(){return true;}
@@ -74,7 +91,7 @@ public:
     void updateModel(unsigned model,const ImageID& image){write(model,image.id);}
     void updateModel(unsigned model,bool value){write(model,value ? 1u : 0u);}   // image field: the bool
     void addHandler(unsigned state,unsigned event,const Delegate<bool,const Parcel&>& delegate){
-        assert(handler_count_<128);Handler& h=handlers_[handler_count_++];
+        assert(handler_count_<1024);Handler& h=handlers_[handler_count_++];
         h.state=state;h.event=event;h.delegate=delegate;
     }
     void addHandler(unsigned action,const Delegate<bool,const Parcel&>& delegate){addHandler(0,action,delegate);}

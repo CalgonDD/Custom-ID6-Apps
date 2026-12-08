@@ -203,6 +203,10 @@ echo
 echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
 cat /dev/shmem/mtools-snow.log 2>&1
 echo
+echo '=== MTools accent colour (saved colour, probation, last colour tool log) ==='
+cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
+cat /dev/shmem/mtools-accent.log 2>&1
+echo
 `},
 	{"network", "Gateway routes, listeners and link state", `echo '=== interfaces ==='
 ifconfig -a 2>&1
@@ -699,7 +703,28 @@ type inspection struct {
 	Ready, CanRecover                            bool
 	// OfferRestart: a successful install or uninstall; the page offers "Restart iDrive now" (restart_idrive.go).
 	OfferRestart bool
-	screen       panel
+	// Installed: which of M Apps and its five apps are on the car (installedApps), for the page's swap pop-ups.
+	// nil when unknown; the installer enforces the M Apps rule itself either way.
+	Installed []string
+	screen    panel
+}
+
+// installedCheck lists the plugin folders of M Apps and its five apps that exist on the car.
+const installedCheck = "for a in MApps MShift MBoost MTemps MLaunch MStrobe; do test -d " + root + "/Plugins/$a && echo $a; done; true"
+
+// installedApps is which of M Apps and its five apps are installed; nil if the car could not be asked.
+func installedApps(r remoteRunner) []string {
+	out, err := r.run(installedCheck, nil, 256)
+	if err != nil {
+		return nil
+	}
+	names := []string{}
+	for _, name := range strings.Fields(string(out)) {
+		if name == "MApps" || slices.Contains(mAppsMembers, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 var firmwarePattern = regexp.MustCompile(`(?i)\bNBTevo_([a-z][0-9]{5}[a-z])\b`)
@@ -976,6 +1001,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
 		return result
 	}
+	result.Installed = installedApps(r)
 	result.Result = "Frameworks matched. MCodes, MBoost, MHDLive, MShift and MStrobe are ready for a parked preview."
 	result.Ready = true
 	return result
@@ -1006,10 +1032,46 @@ var apps = []plugin{
 	// The owner's own app (2026-11-27; reviewed and fixed here, source native/mtools): snow over iDrive, the My
 	// vehicle car picture from USB, and Restart iDrive. Its worker is the snow program; the picture tool is extra.
 	// Full-screen too (2026-11-27): the shared program and its pack.
-	{"MTools", "mtools-snow-qnx", "247", []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak"}},
+	// The accent colour: the colour tool and the list of our apps' button pictures it recolours.
+	{"MTools", "mtools-snow-qnx", "247", []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak",
+		"mtools-accent-qnx", "accent-apps.map"}},
 	// iPhone screen mirroring: its worker is the AirPlay receiver (GPL-3, a separate program; its source is
 	// third-party/AirPlay-receiver-source.zip), with the full-screen waiting page.
 	{"Airplay", "airplay-receiver-qnx", "248", []string{"Airplay_screen.pak"}},
+	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
+	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
+	// instead of mshift-screen-qnx and dash-screen-qnx; one pack per app. Never installed next to any of the five
+	// (mAppsMembers).
+	{"MApps", "mshift-qnx", "249", []string{"mapps-screen-qnx", "mboost-collector-qnx", "mtemp-qnx", "mlaunch-qnx",
+		"mstrobe-qnx", "MApps_MShift_screen.pak", "MApps_MBoost_screen.pak", "MApps_MTemps_screen.pak",
+		"MApps_MLaunch_screen.pak", "MApps_MStrobe_screen.pak"}},
+}
+
+// mAppsMembers are the apps M Apps holds. The car has M Apps or any of these, never both (owner, 2026-12-07):
+// installing one side moves the other side's plugin folders aside in the same publication (displacedApps). Their
+// settings files (appExtraFiles) are the same paths for both sides, so they stay where they are.
+var mAppsMembers = []string{"MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"}
+
+// displacedApps are the installed plugin folders an install of selected replaces: the five for M Apps, M Apps for
+// any of the five. Choosing M Apps together with any of the five is refused.
+func displacedApps(selected []plugin) ([]string, error) {
+	mapps, member := false, false
+	for _, app := range selected {
+		if app.name == "MApps" {
+			mapps = true
+		} else if slices.Contains(mAppsMembers, app.name) {
+			member = true
+		}
+	}
+	switch {
+	case mapps && member:
+		return nil, errors.New("M Apps already contains MShift, MBoost, MTemps, MLaunch and MStrobe: choose M Apps or those apps, not both")
+	case mapps:
+		return append([]string{}, mAppsMembers...), nil
+	case member:
+		return []string{"MApps"}, nil
+	}
+	return nil, nil
 }
 
 type manifest struct {
@@ -1047,10 +1109,17 @@ func checkConnectors(r remoteRunner) error {
 
 // selectedApps filters the known app list down to the names the user
 // checked in the UI. An empty selection means "all apps" (keeps old
-// clients and the recover flow, which never sends Apps, working as before).
+// clients and the recover flow, which never sends Apps, working as before);
+// that is the five separate apps, not M Apps (owner, 2026-12-07).
 func selectedApps(names []string) ([]plugin, error) {
 	if len(names) == 0 {
-		return append([]plugin{}, apps...), nil
+		var all []plugin
+		for _, app := range apps {
+			if app.name != "MApps" {
+				all = append(all, app)
+			}
+		}
+		return all, nil
 	}
 	wanted := make(map[string]bool, len(names))
 	for _, name := range names {
@@ -1138,6 +1207,10 @@ func pruneBackups(r remoteRunner, tx string, selected []plugin) {
 
 func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin) (string, error) {
 	if _, err := usableIP(gateway); err != nil {
+		return "", err
+	}
+	displaced, err := displacedApps(selected)
+	if err != nil {
 		return "", err
 	}
 	if !screen.supported() {
@@ -1282,8 +1355,38 @@ func install(r remoteRunner, gateway string, screen panel, recoverLock bool, sel
 	// Without this, repeated installs accumulate one of these per run
 	// indefinitely. Keep only the one just created; this is best-effort and
 	// never fails the install itself if cleanup doesn't fully succeed.
-	pruneBackups(r, tx, selected)
+	pruned := append([]plugin{}, selected...)
+	for _, app := range apps {
+		if slices.Contains(displaced, app.name) {
+			pruned = append(pruned, app)
+		}
+	}
+	pruneBackups(r, tx, pruned)
+	reapplyAccent(r, selected)
 	return tx, nil
+}
+
+// accentApps are the apps whose button outlines follow the MTools accent colour (native/tools/make_accent_maps.py).
+var accentApps = []string{"MCodes", "MHDLive", "MLaunch", "MStrobe", "MTools"}
+
+// reapplyAccentScript puts the saved accent colour back on our apps' buttons after an install has published fresh
+// (factory orange) pictures. Only when MTools and its colour tool are installed and a colour was ever chosen; the
+// tool itself does nothing for Factory orange and leaves files of other versions alone.
+const reapplyAccentScript = `tool="` + root + `/Plugins/MTools/mtools-accent-qnx"
+if test -x "$tool" && test -f "` + root + `/MTools-accent/colour"; then
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --apps 2>&1 | sed -n '1,20p'
+fi
+`
+
+// reapplyAccent runs after the read-back check (the published files are exactly the staged ones by then). Best
+// effort: a failure leaves the buttons factory orange, never fails the install.
+func reapplyAccent(r remoteRunner, selected []plugin) {
+	for _, app := range selected {
+		if slices.Contains(accentApps, app.name) {
+			_, _ = r.run(reapplyAccentScript, nil, 4096)
+			return
+		}
+	}
 }
 
 // An interrupted storage reset can leave an empty live plugin directory without
@@ -1434,6 +1537,8 @@ func publicationScript(tx string, selected []plugin, held ...bool) []byte {
 		names = append(names, app.name+":"+app.worker)
 	}
 	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\n", root, tx, fileOpsName, strings.Join(names, " "))
+	displaced, _ := displacedApps(selected) // install already refused a mixed selection
+	fmt.Fprintf(&script, "swap='%s'\n", strings.Join(displaced, " "))
 	prelocked := 0
 	if len(held) > 0 && held[0] {
 		prelocked = 1
@@ -1467,6 +1572,17 @@ cleanup() {
                 fi
             fi
         done
+        # Apps moved aside for this one (M Apps <-> its five): back where they were.
+        for app in $swap; do
+            paths
+            if test -d "$old"; then
+                if test -e "$live" || test -L "$live"; then
+                    rollback_failed=1
+                else
+                    "$ops" move "$old" "$live" || rollback_failed=1
+                fi
+            fi
+        done
     fi
     if test "$rollback_failed" = 1; then
         echo 'Rollback needs inspection. The install lock and backups were kept.' >&2
@@ -1489,6 +1605,15 @@ if test "$prelocked" != 1 && ! mkdir "$lock"; then
     fail 'Could not create the install lock.'
 fi
 locked=1
+# M Apps and its five apps are never live together: move the other side aside first (its settings stay).
+for app in $swap; do
+    paths
+    test ! -L "$live" || fail "$app plugin path is a symbolic link."
+    if test -e "$live"; then
+        test -d "$live" || fail "$app plugin path cannot be moved aside."
+        "$ops" move "$live" "$old" || fail "Could not move $app aside."
+    fi
+done
 for entry in $apps; do
     app=${entry%%:*}
     worker=${entry#*:}
@@ -1591,13 +1716,23 @@ var appExtraFiles = map[string][]string{
 	"MBoost":  {"MBoost-color", "MBoost-units", "MBoost.prefs", "MBoost.signals"},
 	// MShift-shift-rpm and MShift-speed-unit are the 2026-11-26 settings (MShift-shift-light is the older target).
 	"MShift": {"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit"},
-	"MTemps": {"MTemps-temperature-unit"},
+	"MTemps": {"MTemps-temperature-unit", "MTemps-targets"},
 	// Moving the snow flag away also hides snow at once. MTools-picture/ (the factory picture backup) is kept.
 	// 2026-11-27: the rain and meteor flags too (the effect that is on stops at once).
 	"MTools": {"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"},
 	"MLaunch": {"MLaunch.records", "MLaunch.60-130", "MLaunch.0-100", "MLaunch.100-200", "MLaunch.mode",
 		"MLaunch.0-100mph", "MLaunch.100-200mph", "MLaunch.0-60kmh", "MLaunch.0-200kmh"},
 	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
+}
+
+// M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
+// them as uninstalling the five would; a swap never runs uninstallScript.
+func init() {
+	var files []string
+	for _, name := range mAppsMembers {
+		files = append(files, appExtraFiles[name]...)
+	}
+	appExtraFiles["MApps"] = files
 }
 
 func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
@@ -1675,6 +1810,18 @@ case " $apps " in
                 *) fail "MTools could not put the factory car picture back (code $code); MTools was kept installed. Use Car picture > Restore factory picture in MTools, then uninstall again." ;;
             esac
         fi
+        # The same for the accent colour: factory orange back on iDrive's own files and our apps' buttons before
+        # the colour tool goes. 0 = done or already factory, 17 = done, partition stayed writable.
+        accent="$root/Plugins/MTools/mtools-accent-qnx"
+        if test -d "$root/MTools-accent"; then
+            test -x "$accent" || fail 'MTools changed the accent colour but its colour tool is missing; MTools was kept installed.'
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$accent" --restore --brand "${HMI_BRAND:-00}"
+            code=$?
+            case $code in
+                0|17) ;;
+                *) fail "MTools could not put the factory accent colour back (code $code); MTools was kept installed. Choose Accent colour > Factory orange in MTools, then uninstall again." ;;
+            esac
+        fi
         ;;
 esac
 for app in $apps; do
@@ -1732,6 +1879,8 @@ func displayName(name string) string {
 		return "MTools (snow, car picture, restart iDrive)"
 	case "Airplay":
 		return "Airplay (iPhone screen mirroring)"
+	case "MApps":
+		return "M Apps (MShift, MBoost, MTemps, MLaunch, MStrobe in one)"
 	}
 	return name
 }

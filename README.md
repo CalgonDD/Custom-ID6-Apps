@@ -14,7 +14,8 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests. No Park or speed check: off-road use only. |
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 split, peak speed, gap to your best and saved records. |
-| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), and Restart iDrive. |
+| **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
+| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 
 ## Screenshots
@@ -28,7 +29,7 @@ Photos of the apps running on the head unit in the car.
   </tr>
   <tr>
     <td><img src="docs/screenshots/mtemps.jpg" alt="MTemps: warm-up temperatures" width="400"><br><sub>MTemps: warm-up temperatures</sub></td>
-    <td><img src="docs/screenshots/mlaunch.jpg" alt="MLaunch: acceleration timer" width="400"><br><sub>MLaunch: acceleration timer</sub></td>
+    <td><img src="docs/screenshots/mlaunch.jpg" alt="MLaunch: acceleration timer, a new best in 0-60 mph (screen render)" width="400"><br><sub>MLaunch: acceleration timer, a new best in 0-60 mph (screen render)</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/mhdlive.jpg" alt="MHDLive: MHD maps, exhaust and cooling" width="400"><br><sub>MHDLive: MHD maps, exhaust and cooling</sub></td>
@@ -48,7 +49,23 @@ Photos of the apps running on the head unit in the car.
   </tr>
   <tr>
     <td><img src="docs/screenshots/mtools-meteor.jpg" alt="MTools: meteor shower" width="400"><br><sub>MTools: meteor shower</sub></td>
-    <td></td>
+    <td><img src="docs/screenshots/mtools-menu.jpg" alt="MTools: effects, car picture, Restart iDrive and Accent colour" width="400"><br><sub>MTools: effects, car picture, Restart iDrive and Accent colour</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mtools-accent-colours.jpg" alt="MTools: Accent colour, 22 colours or Custom" width="400"><br><sub>MTools: Accent colour, 22 colours or Custom</sub></td>
+    <td><img src="docs/screenshots/mtools-accent-violet.jpg" alt="MTools with the Violet accent colour" width="400"><br><sub>MTools with the Violet accent colour</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mtemps-target-temperatures.jpg" alt="MTemps: OPTION &gt; Target temperatures" width="400"><br><sub>MTemps: OPTION &gt; Target temperatures</sub></td>
+    <td><img src="docs/screenshots/mapps-mtemps.jpg" alt="M Apps: MTemps warming up, with the app strip on the left" width="400"><br><sub>M Apps: MTemps warming up, with the app strip on the left</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mapps-mshift.jpg" alt="M Apps: MShift" width="400"><br><sub>M Apps: MShift</sub></td>
+    <td><img src="docs/screenshots/mapps-mboost.jpg" alt="M Apps: MBoost" width="400"><br><sub>M Apps: MBoost</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mapps-mlaunch.jpg" alt="M Apps: MLaunch" width="400"><br><sub>M Apps: MLaunch</sub></td>
+    <td><img src="docs/screenshots/mapps-mstrobe.jpg" alt="M Apps: MStrobe" width="400"><br><sub>M Apps: MStrobe</sub></td>
   </tr>
 </table>
 
@@ -100,6 +117,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 - Engine oil, coolant and gearbox oil temperatures while the car warms up, with a time estimate and a rev guide.
 - **OPTION → Temperature units:** Celsius or Fahrenheit.
+- **OPTION → Target temperatures:** the warmed-up target for each reading, in 5 °C steps: engine oil 60-120 °C,
+  coolant 50-100 °C, gearbox 30-105 °C (defaults 85 / 75 / 40, with a button to go back to them). The dials' target
+  marks and the time estimate follow your choice, and it is kept after a restart.
 
 ### MLaunch
 
@@ -111,11 +131,27 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - After a run: the time (gold for a new best), the 0-30 mph split (0-60 mph mode), peak speed and the gap to your
   best. Best, last, previous and third times are kept per mode.
 
+### M Apps
+
+- One app with MShift, MBoost, MTemps, MLaunch and MStrobe on a single page. The strip of five buttons on the left
+  switches between them; it always opens on MShift. Each app works as described above, and **OPTION** lists the
+  settings of all five.
+- It replaces the five separate apps: the installer installs M Apps **or** any of MShift, MBoost, MTemps, MLaunch and
+  MStrobe, never both, and swaps them in one go. Settings and saved MLaunch records are shared, so they stay.
+- **Install everything** installs the five separate apps, not M Apps.
+
 ### MTools
 
 - **Snow, Rain, Meteor shower:** effects over the whole iDrive screen. One at a time; choose it again to turn it off.
   They hide while a camera view shows. The choice is kept: the effect comes back about 20 seconds after iDrive starts.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
+- **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
+  colours, or **Custom...** (36 hues in 5 strengths, then **Set this colour**). iDrive restarts by itself to show it.
+  The button outlines and knob rings of MCodes, MHDLive, MLaunch, MStrobe and MTools follow the colour; gauges and
+  other pictures never change (M Apps keeps its own colours for now).
+  - Safety: the factory files are saved first and every write is checked. If iDrive stops within a minute of
+    starting 3 times in a row after a new colour, MTools puts factory orange back by itself.
+  - Uninstalling MTools puts factory orange back first.
 - **Restart iDrive:** restarts the head unit after a confirmation page (it starts on **Back**).
 
 ### Airplay

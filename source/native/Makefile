@@ -107,6 +107,10 @@ build/launch-timer.o: src/launch_timer.c src/launch_timer.h | build
 build/test-mlaunch: tests/test_warm_launch.cpp tests/stubs/bmw_list.h src/mlaunch.cpp src/launch_records.h src/dash_models_MLaunch.h src/dash_ctl.h src/hmi_rescue.h build/launch-timer.o build/hmi-test-core.o build/dash-screen | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DTEST_LAUNCH tests/test_warm_launch.cpp -x none build/launch-timer.o build/hmi-test-core.o -lm -o $@
 
+# M Apps (src/mapps.cpp): the five apps in one plugin at their moved ids, one CDS registration per property.
+build/test-mapps: tests/test_mapps.cpp tests/stubs/bmw_list.h src/mapps.cpp src/mapps_ids.h src/mshift.cpp src/mboost.cpp src/mtemps.cpp src/mlaunch.cpp src/mstrobe.cpp src/dash_ctl.h src/screen_control.h plugin/MApps.xml build/launch-timer.o build/hmi-test-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mapps.cpp -x none build/launch-timer.o build/hmi-test-core.o -lm -o $@
+
 # The MTemps worker on the host (its HSFZ requests are checked by tests/test_warm_worker.py).
 build/mtemp: src/warm_worker.c src/warm_frame.h $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' src/warm_worker.c $(CORE) $(TRANSPORT) -lm -o $@
@@ -140,7 +144,7 @@ build/test-hmi-rescue: tests/test_hmi_rescue.cpp src/hmi_rescue.h | build
 build/test-plugin-MShift-rescue: $(HMI_INPUTS) src/hmi_rescue.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -pthread -DHMI_RESCUE -DTEST_APP=2 -DTEST_PAGE=101 -DTEST_BUTTON=81 -DTEST_BUDGET=3 -DTEST_OVERLAP tests/test_plugin_state.cpp -x none build/hmi-test-core.o -lm -o $@
 
-test-hmi: $(HMI_BINS) build/test-mboost build/test-mtemp build/test-mlaunch build/test-plugin-MBoost-slow build/test-plugin-MShift-slow build/test-backoff-MBoost build/test-backoff-MShift $(MSHIFT_MODE_BINS) build/test-hmi-rescue build/test-plugin-MShift-rescue
+test-hmi: $(HMI_BINS) build/test-mboost build/test-mtemp build/test-mlaunch build/test-mapps build/test-plugin-MBoost-slow build/test-plugin-MShift-slow build/test-backoff-MBoost build/test-backoff-MShift $(MSHIFT_MODE_BINS) build/test-hmi-rescue build/test-plugin-MShift-rescue
 	./build/test-plugin-MBoost
 	./build/test-mboost
 	./build/test-plugin-MShift
@@ -150,6 +154,7 @@ test-hmi: $(HMI_BINS) build/test-mboost build/test-mtemp build/test-mlaunch buil
 	./build/test-plugin-MCodes
 	./build/test-plugin-MStrobe
 	./build/test-mtemp
+	./build/test-mapps
 	./build/test-mlaunch
 	@# The page layout checks need BMW's titles (native/private/, not published): skipped in a public build.
 	@if test -f private/test_mcodes_page.cpp; then $(MAKE) --no-print-directory build/test-mcodes-page && ./build/test-mcodes-page; else echo "test-mcodes-page skipped: needs native/private/ (BMW fault titles)"; fi
@@ -192,6 +197,10 @@ build/test-carplay-handover: tests/test_carplay_handover.cpp src/carplay_handove
 	$(CXX) $(CXXFLAGS) -Isrc tests/test_carplay_handover.cpp -o $@
 
 # Full-screen MTemps / MBoost / MLaunch (2026-11-27): the program (host build) and each plugin's control of it.
+# M Apps v2 (2026-12-07): the one full-screen window for its five apps (host build with src/screen_fake.h).
+build/mapps-screen: src/mapps_screen.c src/dash_view.h src/shift_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h src/shift_assets.h | build
+	$(CC) $(CFLAGS) -Isrc $< -pthread -o $@
+
 build/dash-screen: src/dash_screen.c src/dash_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h | build
 	$(CC) $(CFLAGS) -Isrc $< -o $@
 
@@ -217,7 +226,7 @@ build/test-hmi-deadline: tests/test_hmi_deadline.c src/hmi_deadline.h | build
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen
 	./build/test-core
 	./build/test-mshift-screen-control
 	$(PYTHON) -B tests/test_mshift_screen.py
@@ -230,6 +239,8 @@ test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker b
 	./build/test-airplay-control
 	./build/test-carplay-handover
 	$(PYTHON) -B tests/test_dash_screen.py
+	$(PYTHON) -B tests/test_mapps_screen.py
+	$(PYTHON) -B tests/test_mapps_options.py
 	$(PYTHON) -B tests/test_mhd_screen.py
 	./build/test-most-vehicle
 	./build/test-hmi-deadline

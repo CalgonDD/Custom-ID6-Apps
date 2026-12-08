@@ -41,7 +41,10 @@
 namespace {
 const unsigned kPoll = 0x4C4E4348u;   // "LNCH"
 const unsigned kLaunchPort = 42869u;  // 42868 MTemps; MShift keeps 42863
-const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MLaunch/mlaunch-qnx";
+#ifndef MLAUNCH_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
+#define MLAUNCH_WORKER "/var/opt/hmi/data/ID5/Plugins/MLaunch/mlaunch-qnx"
+#endif
+const char kWorker[] = MLAUNCH_WORKER;
 #ifndef MLAUNCH_DASH_PROGRAM   // host tests point these at files that exist
 #define MLAUNCH_DASH_PROGRAM "/var/opt/hmi/data/ID5/Plugins/MLaunch/dash-screen-qnx"
 #define MLAUNCH_DASH_PACK "/var/opt/hmi/data/ID5/Plugins/MLaunch/MLaunch_screen.pak"
@@ -228,7 +231,7 @@ class MLaunch : public bmw::PluginApp {
         for (unsigned k = 0; k < 4u; ++k) {
             const bool chosen = kTileModes[set][k] == static_cast<unsigned>(mode_);
             dash_.image(kMTile0 + k, kPTile0 + 8u * set + 2u * k + (chosen ? 1u : 0u));
-            dash_.image(kMRing0 + k, k == knob_ ? kPRing : kPBlank);
+            dash_.image(kMRing0 + k, TILE_RING(k, knob_) ? kPRing : kPBlank);
         }
     }
 
@@ -236,7 +239,7 @@ class MLaunch : public bmw::PluginApp {
     bool visibility(const bmw::Parcel& event) {
         HmiTraceCall callbackScope("MLaunch", "visibility", this, 0);
         bool show;
-        if (!event.readBool(show) || show == visible_) return true;
+        if (!PAGE_BOOL(event, show) || show == visible_) return true;
         trace_event("MLaunch", show ? "main_shown" : "main_hidden");
         visible_ = show;
         ++generation_;
@@ -259,7 +262,7 @@ class MLaunch : public bmw::PluginApp {
     bool focus(const bmw::Parcel& event) {
         HmiTraceCall callbackScope("MLaunch", "focus", this, 0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MLaunch", focused ? "main_focus_in" : "main_focus_out");
         focused_ = focused;
         dash_.focus(focused);
@@ -294,7 +297,7 @@ class MLaunch : public bmw::PluginApp {
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
         knob_ = K;
         if (dash_.available()) {
-            for (unsigned k = 0; k < 4u; ++k) dash_.image(kMRing0 + k, k == knob_ ? kPRing : kPBlank);
+            for (unsigned k = 0; k < 4u; ++k) dash_.image(kMRing0 + k, TILE_RING(k, knob_) ? kPRing : kPBlank);
             dash_.refresh();
         }
         return true;
@@ -445,7 +448,9 @@ public:
     }
 };
 
+#ifndef MAPPS_SUB   // M Apps builds this app inside its own plugin (src/mapps.cpp)
 extern "C" {
 PluginAppInfo pluginAppInfo = {1, "MLaunch", "owner-development", 1,
                                create_app<MLaunch>, destroy_app};
 }
+#endif

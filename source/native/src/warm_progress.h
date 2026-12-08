@@ -4,15 +4,21 @@
 
 #include "warm_frame.h"
 
-static const double kWarmTarget[WARM_COUNT]={85,75,40};
-static const double kWarmLower[WARM_COUNT]={81,70,35};
+// The default targets; 2026-12-07 the owner can choose others (src/mtemps.cpp, OPTIONS > Target temperatures).
+// "Reached" drops back only below target - kWarmHysteresis (the defaults' 81/70/35), so it does not flicker.
+static const double kWarmDefaultTarget[WARM_COUNT]={85,75,40};
+static const double kWarmHysteresis[WARM_COUNT]={4,5,5};
 
 class WarmProgress {
     uint64_t anchor_[WARM_COUNT];
     double baseline_[WARM_COUNT], rate_[WARM_COUNT];
+    double target_[WARM_COUNT];
     bool reached_;
 public:
-    WarmProgress() { reset(); }
+    WarmProgress() { for (unsigned i=0;i<WARM_COUNT;++i) target_[i]=kWarmDefaultTarget[i]; reset(); }
+    // A new target counts from the next update (the trend so far is kept).
+    void setTarget(unsigned i, double celsius) { if (i<WARM_COUNT) target_[i]=celsius; }
+    double target(unsigned i) const { return i<WARM_COUNT ? target_[i] : 0; }
 
     void reset() {
         reached_=false;
@@ -45,12 +51,12 @@ public:
                 anchor_[i]=stamp;
                 baseline_[i]=value;
             }
-            if (value<(reached_ ? kWarmLower[i] : kWarmTarget[i])) all=false;
-            if (value>=kWarmTarget[i]) rate_[i]=0;
+            if (value<(reached_ ? target_[i]-kWarmHysteresis[i] : target_[i])) all=false;
+            if (value>=target_[i]) rate_[i]=0;
             else {
                 if (rate_[i]<0.015) estimate=false;
                 else {
-                    const double seconds=(kWarmTarget[i]-value)/rate_[i];
+                    const double seconds=(target_[i]-value)/rate_[i];
                     if (seconds>longest) longest=seconds;
                 }
             }

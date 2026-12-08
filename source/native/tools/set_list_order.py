@@ -30,9 +30,16 @@ def files(app):
     return [p for p in out if p.exists()]
 
 
+# Apps never installed together with the one named share its weight (M Apps replaces MBoost and four others,
+# 2026-12-07; "M Apps" sorts just above MBoost, so the list stays in order).
+SHARED = {"MApps": "MBoost"}
+
+
 def main(check):
     wrong = []
-    for app, weight in weights().items():
+    table = weights()
+    table.update({app: table[same] for app, same in SHARED.items()})
+    for app, weight in table.items():
         for path in files(app):
             raw = path.read_bytes().decode("utf-8")
             new, n = re.subn(r'(<pluginApp\b[^>]*\bapplicationWeight=")\d+(")', rf"\g<1>{weight}\g<2>", raw, count=1)

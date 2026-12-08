@@ -23,6 +23,9 @@ APPS = (
     ("MTools", "mtools-snow-qnx", "247"),
     # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).
     ("Airplay", "airplay-receiver-qnx", "248"),
+    # M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one (native/tools/make_mapps.py); MShift's
+    # worker is its worker, the other four workers and the full-screen window program are extras.
+    ("MApps", "mshift-qnx", "249"),
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -55,6 +58,9 @@ RUNTIME_IMAGES = {
     # Split Stealth (2026-11-30): everything is in MLaunch_screen.pak; the iDrive page only uses the pictures its
     # XML names (the plain picture, the buttons' blank 58261, the hover preview).
     "MLaunch": set(),
+    # M Apps' iDrive page is each app's plain picture with the strip (make_mapps.py keeps only what it names);
+    # everything else is drawn full-screen from the five MApps_*_screen.pak.
+    "MApps": set(),
 }
 
 
@@ -70,9 +76,18 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MCodes": (("out", "dash-screen-qnx"), ("plugin", "MCodes_screen.pak")),
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
-          "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak")),
+          # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
+          "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak"),
+                     ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map")),
           # the full-screen waiting page the receiver shows while no iPhone mirrors
-          "Airplay": (("plugin", "Airplay_screen.pak"),)}
+          "Airplay": (("plugin", "Airplay_screen.pak"),),
+          # 2026-12-07 M Apps: the five apps' own workers, v2's one full-screen window program, one pack per app.
+          # Never the separate apps' programs (dash-screen-qnx, mshift-screen-qnx): see stale_files().
+          "MApps": (("out", "mapps-screen-qnx"), ("out", "mboost-collector-qnx"), ("out", "mtemp-qnx"),
+                    ("out", "mlaunch-qnx"), ("out", "mstrobe-qnx"),
+                    ("plugin", "MApps_MShift_screen.pak"), ("plugin", "MApps_MBoost_screen.pak"),
+                    ("plugin", "MApps_MTemps_screen.pak"), ("plugin", "MApps_MLaunch_screen.pak"),
+                    ("plugin", "MApps_MStrobe_screen.pak"))}
 PACK_MAGIC = b"MSP1"
 
 
@@ -81,6 +96,34 @@ def source_of(native, folder, name):
     (MHDLive's pack with MHD Tuning's logo, 2026-11-30: not published), else native/<folder>."""
     private = native / "private" / folder
     return private if (private / name).is_file() else native / folder
+
+
+def check_accent_map(path, native, payload=None):
+    """The accent map lists our apps' files by sha256: they must be the files this payload installs (the staged ones,
+    or with payload=None the ones staging would copy, private first)."""
+    import hashlib
+    lines = path.read_text().splitlines()
+    if not lines or lines[0] != "MTOOLS-ACCENT-APPS 1" or lines[-1] != "end":
+        raise ValueError(f"{path}: not an accent map")
+    for line in lines:
+        if line.startswith("file "):
+            _, app, name, sha = line.split()
+            target = payload / app / name if payload else source_of(native, "plugin", name) / name
+            if hashlib.sha256(target.read_bytes()).hexdigest() != sha:
+                raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
+                                 "(run native/tools/make_accent_maps.py after the packs)")
+
+
+def stale_files(payload, copies):
+    """Files in an app's payload folder that this staging does not write (left from an earlier layout, e.g. M Apps v1's
+    dash-screen-qnx / mshift-screen-qnx). The installer embeds the whole payload folder, so they would ship."""
+    wanted = {destination for _, destination in copies}
+    stale = []
+    for app, _, _ in APPS:
+        folder = payload / app
+        if folder.is_dir():
+            stale += [path for path in sorted(folder.iterdir()) if path.is_file() and path not in wanted]
+    return stale
 
 
 def require_arm(path, elf_type):
@@ -134,6 +177,8 @@ def main():
             extra = (destination if args.check else source_of(native, folder, name)) / name
             if name.endswith("-qnx"):
                 require_arm(extra, 2)
+            elif name == "accent-apps.map":
+                check_accent_map(extra, native, payload if args.check else None)
             elif extra.read_bytes()[:4] != PACK_MAGIC:
                 raise ValueError(f"{extra}: not a full-screen picture pack")
             copies.append((extra, destination / name))
@@ -143,13 +188,19 @@ def main():
         executable = helper if args.check else native / "out" / helper.name
         require_arm(executable, 2)
         copies.append((executable, helper))
+    stale = stale_files(payload, copies)
+    if args.check and stale:
+        raise ValueError("not part of the payload (stage again): " + ", ".join(str(p) for p in stale))
     if args.check:
         for staged, _ in copies:
-            kind = "plugin" if staged.suffix in (".xml", ".manifest", ".zip", ".pak") else "out"
+            kind = "plugin" if staged.suffix in (".xml", ".manifest", ".zip", ".pak", ".map") else "out"
             current = source_of(native, kind, staged.name) / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
     if not args.check:
+        for path in stale:
+            path.unlink()
+            print(f"removed {path.relative_to(ROOT)}: not part of the payload")
         for source, destination in copies:
             destination.parent.mkdir(exist_ok=True)
             copyfile(source, destination)

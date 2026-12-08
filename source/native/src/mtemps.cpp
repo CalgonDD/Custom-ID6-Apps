@@ -36,7 +36,10 @@
 
 namespace {
 const unsigned kPoll = 0x5744504cu;       // "WDPL"
-const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MTemps/mtemp-qnx";
+#ifndef MTEMPS_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
+#define MTEMPS_WORKER "/var/opt/hmi/data/ID5/Plugins/MTemps/mtemp-qnx"
+#endif
+const char kWorker[] = MTEMPS_WORKER;
 const unsigned kTickMs = 250u;            // visible
 const unsigned kDashTickMs = 100u;        // visible, full-screen: the program hides after 1 s without "show"
 // Trace flood (car pull 2026-11-27 14:30: 5 apps ticking every 200 ms while hidden filled the trace in ~80 s): hidden
@@ -80,9 +83,26 @@ const unsigned kQuietMs = 400u;           // no writes this long after a button 
 enum { UNIT_C = 0, UNIT_F = 1 };
 // Each dial: steps 0-14 run up to the target mark, 15-19 the green zone up to the warning temperature, 20 red.
 const double kWarmWarn[WARM_COUNT] = {130, 110, 115};
+// Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md; art and pages from
+// tools/make_mtemps_art.py): OPTIONS > "Target temperatures" (page 102, label model 56) > one page per fluid
+// (103-105) with a button per value, 5 °C steps. The highest choice stays 10° under the red zone. Saved as
+// "oil coolant gearbox\n" in °C; a missing or damaged file means the defaults (85 / 75 / 40).
+const unsigned kTargetMin[WARM_COUNT] = {60, 50, 30};
+const unsigned kTargetMax[WARM_COUNT] = {120, 100, 105};
+const unsigned kTargetAction0[WARM_COUNT] = {200, 220, 240};   // + (value - min) / 5
+const unsigned kTargetDefaultsAction = 47u;
+const unsigned kTargetsLabelModel = 56u;
+const unsigned kTargetLabelModel = 88u;                          // 88-90: the label next to each dial's mark
+const unsigned kTargetLabelC = 58740u, kTargetLabelF = 58760u;   // + (target - 30) / 5
+const char kTargetFile[] = "/var/opt/hmi/data/ID5/MTemps-targets";
 
-unsigned barStep(unsigned i, double celsius) {
-    const double target = kWarmTarget[i], warn = kWarmWarn[i];
+bool validTarget(unsigned i, unsigned t) {
+    return i < WARM_COUNT && t >= kTargetMin[i] && t <= kTargetMax[i] && t % 5u == 0u;
+}
+unsigned toFahrenheit(unsigned c) { return (c * 9u + 2u) / 5u + 32u; }   // 85 -> 185, 75 -> 167, 40 -> 104
+
+unsigned barStep(unsigned i, double celsius, double target) {
+    const double warn = kWarmWarn[i];
     if (celsius <= 0) return 0u;
     if (celsius < target) return static_cast<unsigned>(celsius * 14 / target);
     if (celsius < warn) {
@@ -108,6 +128,8 @@ class MTemps : public bmw::PluginApp {
     unsigned shownDigitF_[WARM_COUNT * kSlots], shownBackground_;
     unsigned unit_;
     bool unit_save_pending_, settings_visible_, settings_focused_, units_label_dirty_;
+    unsigned targets_[WARM_COUNT], shownLabel_[WARM_COUNT], settingsPages_;
+    bool targets_save_pending_, targets_label_dirty_;
     uint64_t label_at_;
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
@@ -181,7 +203,7 @@ class MTemps : public bmw::PluginApp {
                 if (unit_ == UNIT_F) c = c * 9.0 / 5.0 + 32.0;
                 const int whole = static_cast<int>(c < 0 ? c - 0.5 : c + 0.5);
                 snprintf(value[i], sizeof value[i], "%d", whole);
-                step[i] = barStep(i, frame_.celsius[i]);
+                step[i] = barStep(i, frame_.celsius[i], targets_[i]);
             }
         }
         const int eta = progress_.update(frame_, valid);
@@ -222,13 +244,16 @@ class MTemps : public bmw::PluginApp {
         for (unsigned i = 0; i < WARM_COUNT; ++i) putImage(kBarModel + i, shownBar_[i], kBarImage + step[i], budget);
         putStatus(status, budget);
         putImage(kGuideModel, shownGuide_, guide, budget);
+        for (unsigned i = 0; i < WARM_COUNT; ++i)
+            putImage(kTargetLabelModel + i, shownLabel_[i],
+                     (unit_ == UNIT_F ? kTargetLabelF : kTargetLabelC) + (targets_[i] - 30u) / 5u, budget);
     }
 
     // Page shown/hidden (event 11): state only, never a write.
     bool visibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MTemps", "visibility", this, 0);
         bool show;
-        if (!event.readBool(show) || show == visible_) return true;
+        if (!PAGE_BOOL(event, show) || show == visible_) return true;
         trace_event("MTemps", show ? "main_shown" : "main_hidden");
         visible_ = show;
         ++generation_;
@@ -248,21 +273,79 @@ class MTemps : public bmw::PluginApp {
         postPoll();
         return true;
     }
-    // Settings page (101) and its buttons: state only; the label and the saved file are written by the tick.
-    bool settingsVisibility(const bmw::Parcel& event) {
-        HmiTraceCall callback_scope("MTemps", "settingsVisibility", this, 0);
+    // Settings pages (101-105) and their buttons: state only; the labels and the saved files are written by the
+    // tick. Moving between two settings pages can report the new page shown before the old one hidden, so each
+    // page has its own bit.
+    template <unsigned Page> bool settingsVisibility(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MTemps", "settingsVisibility", this, Page);
         bool show;
-        if (!event.readBool(show)) return true;
+        if (!PAGE_BOOL(event, show)) return true;
         trace_event("MTemps", show ? "settings_shown" : "settings_hidden");
-        settings_visible_ = show;
-        dash_.settings(show);
-        if (show) { label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kSettleMs); ++generation_; postPoll(); }
+        const unsigned bit = 1u << (Page - 101u);
+        settingsPages_ = show ? settingsPages_ | bit : settingsPages_ & ~bit;
+        settings_visible_ = settingsPages_ != 0u;
+        dash_.settings(settings_visible_);
+        if (show) {
+            units_label_dirty_ = targets_label_dirty_ = true;   // a page's label is empty until written
+            label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kSettleMs);
+            ++generation_;
+            postPoll();
+        }
         return true;
+    }
+    // A value button: action K is fluid i's value kTargetMin[i] + 5 * (K - kTargetAction0[i]).
+    template <unsigned K> bool setTarget(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MTemps", "setTarget", this, K);
+        for (unsigned i = 0; i < WARM_COUNT; ++i) {
+            const unsigned value = kTargetMin[i] + 5u * (K - kTargetAction0[i]);
+            if (K >= kTargetAction0[i] && validTarget(i, value)) chooseTarget(i, value);
+        }
+        return true;
+    }
+    bool defaultTargets(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MTemps", "defaultTargets", this, 0);
+        for (unsigned i = 0; i < WARM_COUNT; ++i) chooseTarget(i, static_cast<unsigned>(kWarmDefaultTarget[i]));
+        return true;
+    }
+    void chooseTarget(unsigned i, unsigned value) {
+        char note[40];
+        snprintf(note, sizeof note, "target_button=%u:%u", i, value);
+        trace_event("MTemps", note);
+        if (targets_[i] != value) targets_save_pending_ = true;
+        targets_[i] = value;
+        progress_.setTarget(i, value);
+        targets_label_dirty_ = true;
+        label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kQuietMs);
+    }
+    template <unsigned K> void addTargetHandlers() {
+        bool used = false;
+        for (unsigned i = 0; i < WARM_COUNT; ++i)
+            if (K >= kTargetAction0[i] && validTarget(i, kTargetMin[i] + 5u * (K - kTargetAction0[i]))) used = true;
+        if (used) {
+            typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
+            Action action;
+            action.m_obj = this;
+            action.m_exec = &Action::execImpl<MTemps, &MTemps::setTarget<K> >;
+            addHandler(K, action);
+        }
+        addTargetHandlers<K + 1u>();
+    }
+    void loadTargets() {
+        for (unsigned i = 0; i < WARM_COUNT; ++i) targets_[i] = static_cast<unsigned>(kWarmDefaultTarget[i]);
+        const int fd = open(kTargetFile, O_RDONLY);
+        if (fd < 0) return;
+        char text[40] = {0};
+        const ssize_t n = read(fd, text, sizeof text - 1);
+        close(fd);
+        unsigned v[WARM_COUNT];
+        if (n <= 0 || sscanf(text, "%u %u %u", &v[0], &v[1], &v[2]) != 3) return;
+        for (unsigned i = 0; i < WARM_COUNT; ++i) if (!validTarget(i, v[i])) return;
+        for (unsigned i = 0; i < WARM_COUNT; ++i) { targets_[i] = v[i]; progress_.setTarget(i, v[i]); }
     }
     bool settingsFocus(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MTemps", "settingsFocus", this, 0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         settings_focused_ = focused;
         if (focused) label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kSettleMs);
         return true;
@@ -288,7 +371,7 @@ class MTemps : public bmw::PluginApp {
     bool focus(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MTemps", "focus", this, 0);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MTemps", focused ? "main_focus_in" : "main_focus_out");
         focused_ = focused;
         dash_.focus(focused);
@@ -303,6 +386,24 @@ class MTemps : public bmw::PluginApp {
             if (!saveSmallFile(kUnitFile, reinterpret_cast<const unsigned char*>(text), sizeof text))
                 trace_event("MTemps", "unit_not_saved");
             unit_save_pending_ = false;
+        }
+        if (targets_save_pending_ && now >= label_at_) {
+            char text[40];
+            const int n = snprintf(text, sizeof text, "%u %u %u\n", targets_[0], targets_[1], targets_[2]);
+            if (!saveSmallFile(kTargetFile, reinterpret_cast<const unsigned char*>(text), static_cast<size_t>(n)))
+                trace_event("MTemps", "targets_not_saved");
+            targets_save_pending_ = false;
+        }
+        if (settings_visible_ && settings_focused_ && targets_label_dirty_ && now >= label_at_) {
+            targets_label_dirty_ = false;
+            char text[120];
+            if (unit_ == UNIT_F)
+                snprintf(text, sizeof text, "In use (Fahrenheit): engine oil %u, coolant %u, gearbox %u",
+                         toFahrenheit(targets_[0]), toFahrenheit(targets_[1]), toFahrenheit(targets_[2]));
+            else
+                snprintf(text, sizeof text, "In use (Celsius): engine oil %u, coolant %u, gearbox %u",
+                         targets_[0], targets_[1], targets_[2]);
+            trace_update(this, "MTemps", kTargetsLabelModel, bmw::BasicString<char>(text));
         }
         if (settings_visible_ && settings_focused_ && units_label_dirty_ && now >= label_at_) {
             units_label_dirty_ = false;
@@ -337,7 +438,8 @@ class MTemps : public bmw::PluginApp {
         settingsTick(bd_mono_ms());
         if (!visible_) {
             dash_.tick();
-            if (child_ > 0 || settings_visible_ || unit_save_pending_ || dash_.wantsFastTick()) postPoll();
+            if (child_ > 0 || settings_visible_ || unit_save_pending_ || targets_save_pending_ || dash_.wantsFastTick())
+                postPoll();
             return;
         }
         const uint64_t now = bd_mono_ms();
@@ -372,7 +474,12 @@ public:
         : PluginApp(d, name, maj, min, version, cfg, res), socket_(-1), child_(-1), generation_(0),
           visible_(false), focused_(true), shown_at_(0), settle_until_(0), retry_at_(0), shownGuide_(kGuideNone),
           shownBackground_(kBackgroundC), unit_(UNIT_C), unit_save_pending_(false), settings_visible_(false),
-          settings_focused_(true), units_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
+          settings_focused_(true), units_label_dirty_(true), settingsPages_(0u), targets_save_pending_(false),
+          targets_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
+        for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the layout's defaults: the default targets in Celsius
+            targets_[i] = static_cast<unsigned>(kWarmDefaultTarget[i]);
+            shownLabel_[i] = kTargetLabelC + (targets_[i] - 30u) / 5u;
+        }
         memset(&frame_, 0, sizeof frame_);
         shownStatus_[0] = 0;
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the layout's "--" and empty arcs
@@ -420,15 +527,27 @@ public:
         addHandler(100u, 11u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::focus>;
         addHandler(100u, 1u, action);
-        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility>;
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<101u> >;
         addHandler(101u, 11u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<102u> >;
+        addHandler(102u, 11u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<103u> >;
+        addHandler(103u, 11u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<104u> >;
+        addHandler(104u, 11u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<105u> >;
+        addHandler(105u, 11u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsFocus>;
-        addHandler(101u, 1u, action);
+        for (unsigned page = 101u; page <= 105u; ++page) addHandler(page, 1u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::defaultTargets>;
+        addHandler(kTargetDefaultsAction, action);
+        addTargetHandlers<200u>();
         action.m_exec = &Action::execImpl<MTemps, &MTemps::setUnit<UNIT_C> >;
         addHandler(41u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::setUnit<UNIT_F> >;
         addHandler(42u, action);
         unit_ = loadUnit();
+        loadTargets();
         const bool fullscreen = dash_.init(this, kDash);
         trace_event("MTemps", fullscreen ? "build fullscreen=1" : "build fullscreen=0");
         if (fullscreen) postPoll();   // car data subscriptions from the first tick
@@ -443,8 +562,12 @@ public:
         return true;
     }
 };
+// The end of MTemps::addTargetHandlers' recursion (actions 200-255).
+template <> void MTemps::addTargetHandlers<256u>() {}
 
+#ifndef MAPPS_SUB   // M Apps builds this app inside its own plugin (src/mapps.cpp)
 extern "C" {
 PluginAppInfo pluginAppInfo = {1, "MTemps", "owner-development", 1,
                                create_app<MTemps>, destroy_app};
 }
+#endif

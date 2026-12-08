@@ -124,8 +124,9 @@ int main(){
     assert(count(0,70)==0 && last(0,71)==58704 && last(0,72)==58701 && last(0,74)==58703 && last(0,75)==58706 &&
            last(0,77)==58702 && last(0,78)==58701);
     assert(last(0,60)==58106 && last(0,61)==58106 && last(0,62)==58107 && last(0,54)==58161);
-    assert(barStep(WARM_OIL,85)==15 && barStep(WARM_OIL,129)==19 && barStep(WARM_OIL,130)==20 &&
-           barStep(WARM_TRANS,-5)==0);
+    assert(barStep(WARM_OIL,85,85)==15 && barStep(WARM_OIL,129,85)==19 && barStep(WARM_OIL,130,85)==20 &&
+           barStep(WARM_TRANS,-5,40)==0 && barStep(WARM_OIL,50,100)==7 && barStep(WARM_OIL,100,100)==15);
+    assert(last(0,88)==0 || last(0,88)==58751);          // the default oil mark label (85 C) needs no write
     // Unchanged values: nothing more is written.
     before=hmi_test_write_count;
     app->advance(hmi_test_now+600);
@@ -159,6 +160,26 @@ int main(){
     app->event(0,41,false);
     warm(app,hmi_test_now+12000,90,70,40);
     assert(last(0,65)==58150 && last(0,79)==58731 && last(0,85)==58731 && last(0,71)==58709 && last(0,72)==58700);
+    // Target temperatures (2026-12-07): oil 100 C (action 200 + 8), coolant 50 C (220), gearbox 105 C (240 + 15).
+    // The mark labels next to the dials (models 88-90, 58740 + (t-30)/5) follow; the page label (56) is text.
+    app->event(102,11,true);app->event(102,1,true);
+    app->event(0,208,false);app->event(0,220,false);app->event(0,255,false);
+    assert(app->deliver(0,213,bmw::Parcel(true))==-1);    // oil 125 C would be out of range: no button
+    before=hmi_test_write_count;
+    warm(app,hmi_test_now+6000,90,70,40);
+    assert(count(before,56)>=1);
+    app->event(102,11,false);
+    warm(app,hmi_test_now+6000,90,70,40);
+    assert(last(0,88)==58754 && last(0,89)==58744 && last(0,90)==58755);
+    assert(last(0,60)==58112 && last(0,61)==58116 && last(0,62)==58105);   // 90/100*14 = 12; 15+20*5/60 = 16; 40/105*14 = 5
+    {   // the estimate's "reached" follows the target: 101 C oil is below 105 C, so not reached
+        WarmProgress p;p.setTarget(WARM_OIL,105);assert(p.target(WARM_OIL)==105);
+        WarmProgress q;assert(q.target(WARM_OIL)==85 && q.target(WARM_COOLANT)==75 && q.target(WARM_TRANS)==40);
+    }
+    // "Default targets" (action 47): back to 85/75/40.
+    app->event(0,47,false);
+    warm(app,hmi_test_now+6000,90,70,40);
+    assert(last(0,88)==58751 && last(0,89)==58749 && last(0,90)==58742);
     // Hidden: nothing.
     app->event(100,11,false);before=hmi_test_write_count;
     warm(app,hmi_test_now+3000,70,60,30);

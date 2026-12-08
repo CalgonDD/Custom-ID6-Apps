@@ -90,28 +90,39 @@ def name_only_artwork(word):
 
 
 def add_to_xml(path):
+    """Adds the entry's preview (model 950 -> state 196, picture model 951). Each part only if missing: an art tool
+    that rewrites the <models> block (make_mtemps_art.py, 2026-12-07) dropped the two models while the entry and the
+    state stayed, so the entry pointed at a model that was not there."""
     raw = path.read_bytes().decode("utf-8")
     crlf = "\r\n" in raw
     t = raw.replace("\r\n", "\n")
-    if f'previewModel="{PREVIEW_MODEL}"' in t:
+    has_entry = f'previewModel="{PREVIEW_MODEL}"' in t
+    has_models = f'<raPreviewModel id="{PREVIEW_MODEL}"' in t and f'<imageIdModel id="{PICTURE_MODEL}"' in t
+    has_state = f'<hmiState id="{PREVIEW_STATE}"' in t
+    if has_entry and has_models and has_state:
         return False
-    assert f'id="{PREVIEW_MODEL}"' not in t and f'id="{PICTURE_MODEL}"' not in t, path
-    assert f'<hmiState id="{PREVIEW_STATE}"' not in t and f'<image id="{COMPONENT}"' not in t, path
-    t, n = re.subn(r'<entryButton id="1" action="10"', f'<entryButton id="1" action="10" previewModel="{PREVIEW_MODEL}"', t, 1)
-    assert n == 1, path
-    m = re.search(r"\n( *)</models>", t)
-    ind = m.group(1) + "  "
-    t = (t[:m.start()] + f'\n{ind}<raPreviewModel id="{PREVIEW_MODEL}" modelType="StatePreview" previewState="{PREVIEW_STATE}" />'
-         f'\n{ind}<imageIdModel id="{PICTURE_MODEL}" imageId="{IMAGE_ID}" />' + t[m.start():])
-    m = re.search(r"\n( *)</hmiStates>", t)
-    ind = m.group(1) + "  "
-    state = (f'\n{ind}<hmiState id="{PREVIEW_STATE}" text="Preview">\n{ind}  <components>\n'
-             f'{ind}    <image id="{COMPONENT}" model="{PICTURE_MODEL}">\n{ind}      <properties>\n'
-             f'{ind}        <property id="3" value="true" />\n{ind}        <property id="9" value="{preview.WIDTH}" />\n'
-             f'{ind}        <property id="10" value="{preview.HEIGHT}" />\n{ind}        <property id="20" value="0" />\n'
-             f'{ind}        <property id="21" value="0" />\n{ind}      </properties>\n{ind}    </image>\n'
-             f'{ind}  </components>\n{ind}</hmiState>')
-    t = t[:m.start()] + state + t[m.start():]
+    if not has_models:
+        assert f'id="{PREVIEW_MODEL}"' not in t and f'id="{PICTURE_MODEL}"' not in t, path
+    if not has_state:
+        assert f'<image id="{COMPONENT}"' not in t, path
+    if not has_entry:
+        t, n = re.subn(r'<entryButton id="1" action="10"', f'<entryButton id="1" action="10" previewModel="{PREVIEW_MODEL}"', t, 1)
+        assert n == 1, path
+    if not has_models:
+        m = re.search(r"\n( *)</models>", t)
+        ind = m.group(1) + "  "
+        t = (t[:m.start()] + f'\n{ind}<raPreviewModel id="{PREVIEW_MODEL}" modelType="StatePreview" previewState="{PREVIEW_STATE}" />'
+             f'\n{ind}<imageIdModel id="{PICTURE_MODEL}" imageId="{IMAGE_ID}" />' + t[m.start():])
+    if not has_state:
+        m = re.search(r"\n( *)</hmiStates>", t)
+        ind = m.group(1) + "  "
+        state = (f'\n{ind}<hmiState id="{PREVIEW_STATE}" text="Preview">\n{ind}  <components>\n'
+                 f'{ind}    <image id="{COMPONENT}" model="{PICTURE_MODEL}">\n{ind}      <properties>\n'
+                 f'{ind}        <property id="3" value="true" />\n{ind}        <property id="9" value="{preview.WIDTH}" />\n'
+                 f'{ind}        <property id="10" value="{preview.HEIGHT}" />\n{ind}        <property id="20" value="0" />\n'
+                 f'{ind}        <property id="21" value="0" />\n{ind}      </properties>\n{ind}    </image>\n'
+                 f'{ind}  </components>\n{ind}</hmiState>')
+        t = t[:m.start()] + state + t[m.start():]
     if crlf:
         t = t.replace("\n", "\r\n")
     path.write_bytes(t.encode("utf-8"))

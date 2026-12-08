@@ -24,7 +24,7 @@ func mtoolsApp(t *testing.T) plugin {
 // its snow setting removed (which hides snow) when it is uninstalled.
 func TestMToolsIsAnInstallerApp(t *testing.T) {
 	app := mtoolsApp(t)
-	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak"}) {
+	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map"}) {
 		t.Fatalf("unexpected MTools entry: %+v", app)
 	}
 	for _, other := range apps {
@@ -83,5 +83,60 @@ func TestMToolsUninstallScriptParses(t *testing.T) {
 	}
 	if out, err := exec.Command(sh, "-n", path).CombinedOutput(); err != nil {
 		t.Fatalf("uninstall script does not parse: %v\n%s", err, out)
+	}
+}
+
+// Accent colour (2026-12-07): uninstalling MTools puts factory orange back (iDrive's files and our apps' buttons)
+// BEFORE the colour tool is removed, inside the MTools-only case, and refuses to continue if that fails.
+func TestMToolsUninstallRestoresTheAccentFirst(t *testing.T) {
+	script := string(uninstallScript("/var/opt/hmi/data/ID5/tx", []plugin{mtoolsApp(t)}, true))
+	restore := strings.Index(script, `"$accent" --restore`)
+	move := strings.Index(script, `"$ops" move "$live" "$tx/removed-$app"`)
+	if restore < 0 || move < 0 || restore > move {
+		t.Fatalf("the accent restore must come before the app is removed (restore at %d, move at %d)", restore, move)
+	}
+	guard := strings.Index(script, `case " $apps " in
+    *" MTools "*)`)
+	if guard < 0 || restore < guard || !strings.Contains(script, `if test -d "$root/MTools-accent"`) ||
+		!strings.Contains(script, "Choose Accent colour > Factory orange in MTools") {
+		t.Fatal("the accent restore must sit inside the MTools-only case, guarded and failing safe")
+	}
+}
+
+type recordRunner struct{ cmds []string }
+
+func (r *recordRunner) run(cmd string, _ []byte, _ int) ([]byte, error) {
+	r.cmds = append(r.cmds, cmd)
+	return nil, nil
+}
+
+// After an install of an app whose buttons follow the accent, the saved colour is put back (--apps); other apps
+// never run the colour tool.
+func TestInstallReappliesTheAccentToOurApps(t *testing.T) {
+	byName := map[string]plugin{}
+	for _, app := range apps {
+		byName[app.name] = app
+	}
+	for _, name := range []string{"MCodes", "MHDLive", "MLaunch", "MStrobe", "MTools"} {
+		r := &recordRunner{}
+		reapplyAccent(r, []plugin{byName[name]})
+		if len(r.cmds) != 1 || !strings.Contains(r.cmds[0], `"$tool" --apps`) ||
+			!strings.Contains(r.cmds[0], "/MTools-accent/colour") {
+			t.Fatalf("%s: expected one guarded --apps run, got %q", name, r.cmds)
+		}
+	}
+	for _, name := range []string{"MBoost", "MShift", "MTemps", "Airplay"} {
+		r := &recordRunner{}
+		reapplyAccent(r, []plugin{byName[name]})
+		if len(r.cmds) != 0 {
+			t.Fatalf("%s must not run the colour tool", name)
+		}
+	}
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh on this host")
+	}
+	if out, err := exec.Command(sh, "-n", "-c", reapplyAccentScript).CombinedOutput(); err != nil {
+		t.Fatalf("--apps script does not parse: %v\n%s", err, out)
 	}
 }

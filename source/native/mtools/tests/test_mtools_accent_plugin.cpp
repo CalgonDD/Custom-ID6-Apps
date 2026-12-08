@@ -1,0 +1,401 @@
+// The accent colour in the real MTools plugin (src/mtools_plugin.cpp, 2026-12-07), on the PC: the framework is the
+// shared stand-in (native/tests/stubs/bmw_list.h), programs are recorded instead of started (host_include/
+// mtools_spawn.h), /var/opt/hmi/data/ID5/... goes to a temp folder, and what the full-screen program would draw is
+// read from the plugin's real "show" packets on the loopback port. Checks:
+//   - the main page's Accent colour tile shows the colour the files have; the colours page frames it;
+//   - one press: the working view at once, then mtools-accent-qnx --apply RRGGBB (Factory orange: --restore);
+//   - exit 0 / 17: iDrive restarts by itself (OnOffDSICommander appreset); any other code: its message, no restart;
+//   - the same colour again: nothing runs; the custom page: hue + strength + Set gives the right colour;
+//   - never at the same time as the picture tool; Restart iDrive waits for the colour tool;
+//   - the probation: --started at the first tick when a probation file is there, --healthy after a minute,
+//     "put back" shown after an automatic restore.
+// Build and run (from native/, MSYS2 g++): g++ -O2 -std=gnu++98 -Wall -Wextra -Werror -Wno-subobject-linkage
+//   -Wno-format-truncation -Wno-restrict -fno-rtti -fno-exceptions -Dclock_gettime=hmi_test_clock_gettime
+//   -Imtools/tests/host_include -Itests/stubs -Isrc -Imtools/src mtools/tests/test_mtools_accent_plugin.cpp
+//   -o build/test-mtools-accent-plugin && build/test-mtools-accent-plugin
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "bmw_list.h"
+#include "mtools_spawn.h"
+
+uint64_t hmi_test_now = 10000;
+HmiTestWrite hmi_test_writes[4096];
+unsigned hmi_test_write_count = 0;
+FakeJob fake_jobs[256];
+unsigned fake_job_count = 0;
+extern "C" int hmi_test_clock_gettime(clockid_t clock, struct timespec* out) {
+    uint64_t now = hmi_test_now + (clock == CLOCK_REALTIME ? 1700000000000ull : 0ull);
+    out->tv_sec = now / 1000;
+    out->tv_nsec = (now % 1000) * 1000000;
+    return 0;
+}
+
+// /var/opt/hmi/data/ID5/... -> the test's folder; the full-screen program and its pack "are installed".
+static char g_root[400];
+static const char* redirect(const char* path, char* buf, size_t size) {
+    static const char prefix[] = "/var/opt/hmi/data/ID5/";
+    if (strncmp(path, prefix, sizeof prefix - 1) != 0) return path;
+    snprintf(buf, size, "%s/%s", g_root, path + sizeof prefix - 1);
+    return buf;
+}
+static FILE* test_fopen(const char* p, const char* m) { char b[600]; return fopen(redirect(p, b, sizeof b), m); }
+static int test_lstat(const char* p, struct stat* st) { char b[600]; return stat(redirect(p, b, sizeof b), st); }
+static int test_unlink(const char* p) { char b[600]; return unlink(redirect(p, b, sizeof b)); }
+static int test_access(const char* p, int) { return strstr(p, "Plugins/MTools/") ? 0 : -1; }
+static int test_kill(pid_t, int) { return 0; }
+#define fopen test_fopen
+#define lstat test_lstat
+#define unlink test_unlink
+#define access test_access
+#define kill test_kill
+
+// The freeze rescue is not under test here.
+#define MTOOLS_RESCUE_H
+static unsigned trace_count = 0;
+static char last_trace[200];
+static void trace_event(const char*, const char* text) { ++trace_count; snprintf(last_trace, sizeof last_trace, "%s", text); }
+static void rescue_start() {}
+static void rescue_stop() {}
+static void rescue_write_begin() {}
+static void rescue_write_end() {}
+
+#include "../src/mtools_plugin.cpp"
+
+#undef fopen
+#undef unlink
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+
+// ---- the "show" packets ----
+static int control = -1, sender = -1;
+static uint32_t last_packet[2048];
+static unsigned last_words = 0;
+static unsigned shows() {
+    static uint32_t buf[2048];
+    ssize_t got;
+    unsigned m = 0;
+    while ((got = recv(control, buf, sizeof buf, 0)) >= 16) {
+        if (buf[0] != DASH_MAGIC || buf[1] != 1u) continue;
+        ++m;
+        memcpy(last_packet, buf, (size_t)got);
+        last_words = (unsigned)got / 4u;
+    }
+    return m;
+}
+static int find(unsigned model) {
+    for (unsigned at = 4, i = 0; i < last_packet[3] && at + 3 <= last_words; ++i) {
+        if (last_packet[at] == model) return static_cast<int>(at);
+        at += 3 + (last_packet[at + 1] == 1u ? (last_packet[at + 2] + 3u) / 4u : 0u);
+    }
+    return -1;
+}
+static unsigned image(unsigned model) {
+    const int at = find(model);
+    return at >= 0 && last_packet[at + 1] == 0u ? last_packet[at + 2] : 0xFFFFFFFFu;
+}
+static const char* text(unsigned model) {
+    static char out[200];
+    const int at = find(model);
+    out[0] = 0;
+    if (at < 0 || last_packet[at + 1] != 1u) return "(none)";
+    memcpy(out, &last_packet[at + 3], last_packet[at + 2]);
+    out[last_packet[at + 2]] = 0;
+    return out;
+}
+static void status_up() {
+    screen_status s;
+    s.magic = SCREEN_STATUS_MAGIC;
+    s.state = SCREEN_UP;
+    s.seq = 0;
+    struct sockaddr_in to;
+    memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_port = htons(MTOOLS_SCREEN_STATUS_PORT);
+    to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sendto(sender, &s, sizeof s, 0, reinterpret_cast<struct sockaddr*>(&to), sizeof to);
+    usleep(500);
+}
+static void run(bmw::PluginApp* app, uint64_t ms) {
+    const uint64_t until = hmi_test_now + ms;
+    while (hmi_test_now < until) { usleep(200); app->advance(hmi_test_now + 50 < until ? hmi_test_now + 50 : until); }
+}
+// The newest recorded program start whose command line contains `what` (index), or -1.
+static int job(const char* what) {
+    for (int i = static_cast<int>(fake_job_count) - 1; i >= 0; --i) if (strstr(fake_jobs[i].args, what)) return i;
+    return -1;
+}
+static unsigned jobs(const char* what) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < fake_job_count; ++i) if (strstr(fake_jobs[i].args, what)) ++n;
+    return n;
+}
+static void finish(int index, int code) { fake_jobs[index].done = true; fake_jobs[index].code = code; }
+static void write_file(const char* rel, const char* content) {
+    char p[600];
+    snprintf(p, sizeof p, "%s/%s", g_root, rel);
+    FILE* f = fopen(p, "w");
+    if (f) { fputs(content, f); fclose(f); }
+}
+static void remove_file(const char* rel) { char p[600]; snprintf(p, sizeof p, "%s/%s", g_root, rel); unlink(p); }
+
+// Page events as iDrive sends them (11 visible, 1 focus).
+static void open_page(bmw::PluginApp* app, unsigned from, unsigned to) {
+    if (from) app->event(from, 1, false);
+    app->event(to, 11, true);
+    app->event(to, 1, true);
+    if (from) app->event(from, 11, false);
+}
+
+static bmw::PluginApp* start_app() {
+    static bmw::IDispatcher dispatcher;
+    static bmw::Bundle bundle;
+    bmw::PluginApp* app = pluginAppInfo.create(dispatcher, "host-test", bundle, bundle);
+    if (!app->onInit()) { printf("onInit failed\n"); exit(1); }
+    return app;
+}
+
+static const unsigned kBlue = 12u, kRed = 1u;
+
+int main() {
+    snprintf(g_root, sizeof g_root, "%s", "build_host_mtools_accent");
+    mkdir(g_root, 0755);
+    char d[600];
+    snprintf(d, sizeof d, "%s/MTools-accent", g_root);
+    mkdir(d, 0755);
+    snprintf(d, sizeof d, "%s/MTools-picture", g_root);
+    mkdir(d, 0755);
+    remove_file("MTools-accent/colour");
+    remove_file("MTools-accent/probation");
+    remove_file("MTools-accent/auto-restored");
+
+    sender = socket(AF_INET, SOCK_DGRAM, 0);
+    control = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons(MTOOLS_SCREEN_CONTROL_PORT);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (sender < 0 || control < 0 || bind(control, reinterpret_cast<struct sockaddr*>(&a), sizeof a) != 0 ||
+        fcntl(control, F_SETFL, O_NONBLOCK) != 0) { printf("socket setup failed\n"); return 1; }
+    { int big = 4 << 20; setsockopt(control, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&big), sizeof big); }
+
+    CHECK(strcmp(kAccHex[kBlue], "0066FF") == 0 && strcmp(kAccName[kBlue], "Blue") == 0);
+    CHECK(strcmp(kAccHex[kRed], "FF0000") == 0 && kAccHex[0][0] == 0);
+
+    // ---- 1. factory: the main page's tile; no probation, nothing runs ----
+    bmw::PluginApp* app = start_app();
+    run(app, 1200);
+    CHECK(jobs("mtools-accent-qnx") == 0);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    CHECK(shows() >= 1);
+    unsigned present = 0;
+    for (unsigned i = 0; i < kDashModelCount; ++i) if (find(kDashModels[i]) >= 0) ++present;
+    CHECK(present == kDashModelCount);   // every model fits in one "show"
+    CHECK(image(kAccTileModel) == kAccTileImage && image(kAccMainBar[0]) == kAccMainEdge0 + 0u);
+    CHECK(image(kAccMainBar[1]) == kAccMainBody0 + 0u && strcmp(text(kAccTextName), "Factory orange") == 0);
+    CHECK(image(kAccRingModel) == kFsBlank && image(kAccBgModel0) == kFsBlank);
+    app->event(0, 500u + kPlaceAccentTile, true);   // the knob onto the Accent colour tile
+    CHECK(shows() == 1 && image(kAccRingModel) == kAccTileRing && image(kFsRingModel0) == kFsBlank);
+
+    // ---- 2. the colours page: factory framed, knob on it ----
+    open_page(app, kMainPage, kAccentPage);
+    run(app, 300);
+    shows();
+    CHECK(image(kAccBgModel0) == kAccBgImage0 && image(kFsBgModel0) == kFsBlank && image(kAccTileModel) == kFsBlank);
+    CHECK(image(kAccColourOverlay0) == kAccActive0 + 0u && image(kAccColourRing0) == kAccColourRing);
+    CHECK(image(kAccColourOverlay0 + kBlue) == kFsBlank && strcmp(text(kAccTextName), "") == 0);
+    app->event(0, 500u + kPlaceColour0 + kBlue, true);
+    CHECK(shows() == 1 && image(kAccColourRing0 + kBlue) == kAccColourRing && image(kAccColourOverlay0) == kAccActive0);
+    CHECK(image(kAccColourRing0) == kFsBlank && image(kAccColourOverlay0 + kBlue) == kFsBlank);
+
+    // ---- 3. press Blue: working view at once, then --apply 0066FF; done -> iDrive restarts by itself ----
+    app->event(0, 600u + kPlaceColour0 + kBlue, true);
+    CHECK(shows() == 1 && image(kAccBgModel0 + 2) == kAccBgImage0 + 2 && image(kAccBgModel0) == kFsBlank);
+    CHECK(strcmp(text(kAccTextWorkTitle), "Setting Blue...") == 0 && image(kAccWorkingBar[0]) == kAccPreviewEdge0 + kBlue);
+    run(app, 300);
+    int j = job("mtools-accent-qnx");
+    CHECK(j >= 0 && strcmp(fake_jobs[j].args, "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-accent-qnx --apply 0066FF --brand 00") == 0);
+    app->event(0, 600u + kPlaceColour0 + kRed, true);   // a second press while it runs: ignored
+    app->event(0, 500u + kPlaceColour0, true);          // the knob moving: the working view stays
+    run(app, 300);
+    CHECK(jobs("mtools-accent-qnx") == 1 && jobs("appreset") == 0);
+    shows();
+    CHECK(image(kAccBgModel0 + 2) == kAccBgImage0 + 2);
+    write_file("MTools-accent/colour", "0066FF\n");
+    finish(j, 0);
+    run(app, 600);
+    int r = job("appreset");
+    CHECK(r >= 0 && strcmp(fake_jobs[r].args, "/opt/car/bin/OnOffDSICommander appreset") == 0);
+    shows();
+    CHECK(strcmp(text(kAccTextWorkMsg), "Done. iDrive restarts now.") == 0);
+    finish(r, 0);
+    pluginAppInfo.destroy(app);
+
+    // ---- 4. after the restart: Blue on the main tile and framed on the colours page; Blue again: nothing runs ----
+    unsigned before = fake_job_count;
+    app = start_app();
+    run(app, 1200);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kAccTextName), "Blue") == 0 && image(kAccMainBar[0]) == kAccMainEdge0 + kBlue);
+    open_page(app, kMainPage, kAccentPage);
+    run(app, 300);
+    shows();
+    CHECK(image(kAccColourOverlay0 + kBlue) == kAccActive0 + kBlue && image(kAccColourRing0 + kBlue) == kAccColourRing);
+    CHECK(image(kAccColourOverlay0) == kFsBlank);
+    app->event(0, 600u + kPlaceColour0 + kBlue, true);
+    run(app, 600);
+    shows();
+    CHECK(strcmp(text(kAccTextWorkTitle), "Blue is already set") == 0 && fake_job_count - before == 1);   // the dash program only
+
+    // ---- 5. a failure: Red, code 30 -> its message, no restart; the knob brings the page back ----
+    app->event(0, 500u + kPlaceColour0 + kRed, true);
+    app->event(0, 600u + kPlaceColour0 + kRed, true);
+    run(app, 300);
+    j = job("--apply FF0000");
+    CHECK(j >= 0);
+    finish(j, 30);
+    run(app, 600);
+    shows();
+    CHECK(strcmp(text(kAccTextWorkTitle), "Red was not set") == 0);
+    CHECK(strstr(text(kAccTextWorkMsg), "not ones MTools knows") != 0 && jobs("appreset") == 1);
+    app->event(0, 500u + kPlaceColour0, true);
+    CHECK(shows() == 1 && image(kAccBgModel0) == kAccBgImage0 && image(kAccBgModel0 + 2) == kFsBlank);
+    // 17 (partition stayed writable) restarts too
+    app->event(0, 600u + kPlaceColour0 + kRed, true);
+    run(app, 300);
+    j = job("--apply FF0000");
+    write_file("MTools-accent/colour", "FF0000\n");
+    finish(j, 17);
+    run(app, 600);
+    CHECK(jobs("appreset") == 2);
+    finish(job("appreset"), 0);
+    run(app, 300);
+
+    // ---- 6. the custom page: hue 20, Strong, Set -> #33BBFF; the preview says the outline is a close match ----
+    open_page(app, kAccentPage, kCustomPage);
+    run(app, 300);
+    app->event(0, 600u + kPlaceHue0 + 20u, true);
+    app->event(0, 600u + kPlaceStrength0 + 3u, true);
+    app->event(0, 500u + kPlaceStrength0 + 3u, true);
+    shows();
+    CHECK(image(kAccBgModel0 + 1) == kAccBgImage0 + 1 && image(kAccHueOverlay0 + 20) == kAccHueSel);
+    CHECK(image(kAccStrengthOverlay0 + 3) == kAccStrBoth && image(kAccStrengthBar0 + 1) == kAccStrengthBarImage0 + 20 * 5 + 1);
+    CHECK(strcmp(text(kAccTextHex), "#33BBFF  - outline close match") == 0);
+    CHECK(image(kAccPreviewBar[0]) == kAccPreviewEdge0 + kAccCustom0 + 20 * 5 + 3);
+    app->event(0, 600u + kPlaceSet, true);
+    run(app, 300);
+    CHECK(job("--apply 33BBFF") >= 0);
+    shows();
+    CHECK(strcmp(text(kAccTextWorkTitle), "Setting Custom #33BBFF...") == 0);
+    j = job("--apply 33BBFF");
+    write_file("MTools-accent/colour", "33bbff\n");   // lower case read back the same
+    finish(j, 0);
+    run(app, 600);
+    finish(job("appreset"), 0);
+    run(app, 300);
+    pluginAppInfo.destroy(app);
+
+    // ---- 7. after it: the custom page opens on that hue and strength; Factory orange is --restore ----
+    app = start_app();
+    run(app, 1200);
+    open_page(app, 0, kAccentPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(image(kAccColourOverlay0 + 23) == kAccActive0 + 23 && image(kAccColourRing0 + 23) == kAccColourRing);   // Custom..., knob on it
+    open_page(app, kAccentPage, kCustomPage);
+    run(app, 300);
+    shows();
+    CHECK(image(kAccHueOverlay0 + 20) == kAccHueBoth && image(kAccStrengthOverlay0 + 3) == kAccStrSel);
+    open_page(app, kCustomPage, kAccentPage);
+    run(app, 300);
+    app->event(0, 600u + kPlaceColour0, true);
+    run(app, 300);
+    j = job("mtools-accent-qnx --restore");
+    CHECK(j >= 0 && strcmp(fake_jobs[j].args, "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-accent-qnx --restore --brand 00") == 0);
+
+    // ---- 8. one tool at a time: the picture waits for the colour tool; Restart iDrive is refused meanwhile ----
+    unsigned pictures = jobs("mtools-picture-qnx");
+    app->event(0, kActionInstall, true);
+    app->event(0, kActionRestart, true);
+    run(app, 600);
+    CHECK(jobs("mtools-picture-qnx") == pictures && jobs("appreset") == 3);
+    write_file("MTools-accent/colour", "factory\n");
+    finish(j, 0);
+    run(app, 300);
+    // the colour's restart waits for the picture tool that was asked first ...
+    CHECK(jobs("mtools-picture-qnx") == pictures + 1 && jobs("appreset") == 3);
+    finish(job("mtools-picture-qnx"), 0);
+    run(app, 600);
+    CHECK(jobs("appreset") == 4);   // ... and then runs
+    finish(job("appreset"), 0);
+    run(app, 300);   // (a real restart ends everything; here the plugin keeps running)
+    // a colour pressed while the picture tool runs waits for it
+    const unsigned pictures2 = jobs("mtools-picture-qnx");
+    app->event(0, kActionInstall, true);
+    run(app, 300);
+    int p = job("mtools-picture-qnx");
+    CHECK(jobs("mtools-picture-qnx") == pictures2 + 1);
+    const unsigned blue = jobs("--apply 0066FF");
+    app->event(0, 600u + kPlaceColour0 + kBlue, true);
+    run(app, 600);
+    CHECK(jobs("--apply 0066FF") == blue);   // not started yet
+    finish(p, 0);
+    run(app, 600);
+    CHECK(jobs("--apply 0066FF") == blue + 1);
+    finish(job("--apply 0066FF"), 14);
+    run(app, 600);
+    shows();
+    CHECK(strstr(text(kAccTextWorkMsg), "could not be opened for writing") != 0 && jobs("appreset") == 4);
+    pluginAppInfo.destroy(app);
+
+    // ---- 9. the probation: --started at the first tick, --healthy after a minute; "put back" after code 20 ----
+    write_file("MTools-accent/probation", "x");
+    app = start_app();
+    run(app, 600);
+    j = job("mtools-accent-qnx --started --brand 00");
+    CHECK(j >= 0);
+    finish(j, 0);
+    run(app, 61000);
+    CHECK(job("mtools-accent-qnx --healthy --brand 00") >= 0);
+    finish(job("--healthy"), 0);
+    pluginAppInfo.destroy(app);
+    app = start_app();
+    run(app, 600);
+    j = job("--started");
+    write_file("MTools-accent/colour", "factory\n");
+    finish(j, 20);
+    run(app, 600);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kAccTextName), "Factory orange (put back)") == 0);
+    pluginAppInfo.destroy(app);
+    remove_file("MTools-accent/probation");
+
+    printf("%s (%u program starts recorded)\n", failures ? "FAILED" : "all accent plugin checks passed", fake_job_count);
+    return failures ? 1 : 0;
+}

@@ -82,7 +82,10 @@ const DashConfig kDash = {"MBoost", MBOOST_DASH_PROGRAM, MBOOST_DASH_PACK, MBOOS
 const unsigned kQuietMs = 400u;
 const unsigned kSettleMs = 1500u;
 const unsigned kMaxUpdatesPerTick = 3u;
-const char kCollector[] = "/var/opt/hmi/data/ID5/Plugins/MBoost/mboost-collector-qnx";
+#ifndef MBOOST_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
+#define MBOOST_WORKER "/var/opt/hmi/data/ID5/Plugins/MBoost/mboost-collector-qnx"
+#endif
+const char kCollector[] = MBOOST_WORKER;
 const uint64_t kCollectorRetryMs = 2000u;
 const char kPreferences[] = "/var/opt/hmi/data/ID5/MBoost.prefs";
 const char kAssignments[] = "/var/opt/hmi/data/ID5/MBoost.signals";
@@ -315,12 +318,12 @@ class MBoost : public bmw::PluginApp {
     template <unsigned Index> bool pageVisibility(const bmw::Parcel& event) {
         HmiTraceCall scope("MBoost", "visibility", this, Index);
         bool show;
-        return event.readBool(show) ? pageEvent(Index, show) : true;
+        return PAGE_BOOL(event, show) ? pageEvent(Index, show) : true;
     }
     template <unsigned Index> bool pageFocus(const bmw::Parcel& event) {
         HmiTraceCall scope("MBoost", "focus", this, Index);
         bool focused;
-        if (!event.readBool(focused)) return true;
+        if (!PAGE_BOOL(event, focused)) return true;
         focused_ = focused;
         if (Index == 0) dash_.focus(focused);
         if (focused) settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs);
@@ -778,6 +781,8 @@ bool MBoost::onInit() {
     return true;   // nothing is written here: the first page to appear gets its models after settling
 }
 
+#ifndef MAPPS_SUB   // M Apps builds this app inside its own plugin (src/mapps.cpp)
 extern "C" {
 PluginAppInfo pluginAppInfo = {1, "MBoost", "owner-development", 1, create_app<MBoost>, destroy_app};
 }
+#endif

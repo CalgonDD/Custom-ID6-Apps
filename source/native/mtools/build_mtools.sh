@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds MTools (the owner's app, reviewed and fixed 2026-11-27) for the installer: the same qcc commands as
 # build.ps1, plus -lz for the picture tool's full PNG check. Works in C:/qnxbuild/MTools (no spaces), then copies
-#   libMTools.so, mtools-snow-qnx, mtools-picture-qnx      -> native/out/
+#   libMTools.so, mtools-snow-qnx, mtools-picture-qnx,
+#   mtools-accent-qnx                                      -> native/out/
 #   MTools.manifest, MTools.xml, MTools_ALL_Texts.zip,
 #   MTools_ALL_Images.zip (one blank picture: the installer's usual seven files; MTools shows no pictures)
 #                                                          -> native/plugin/
@@ -23,10 +24,11 @@ qccr() { qcc "$@" || qcc "$@" || qcc "$@"; }   # the QNX licence check sometimes
 C="-V4.4.2,gcc_ntoarmv7le -Wc,-std=gnu99 -Wall -Wextra -Werror -O2 -Iinclude"
 qccr $C src/snow.c -lm -lsocket -o out/mtools-snow-qnx
 qccr $C src/picture_tool.c -lz -o out/mtools-picture-qnx
+qccr $C src/accent_tool.c -lz -lm -o out/mtools-accent-qnx   # the accent colour (2026-12-07)
 qccr -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra -Werror -O2 -fno-exceptions -fPIC -shared \
     -Iinclude src/mtools_plugin.cpp frameworks/libAppFramework.A.so frameworks/libCoreFramework.A.so \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMTools.so -o out/libMTools.so
-cp out/libMTools.so out/mtools-snow-qnx out/mtools-picture-qnx "$NATIVE/out/"
+cp out/libMTools.so out/mtools-snow-qnx out/mtools-picture-qnx out/mtools-accent-qnx "$NATIVE/out/"
 cp "$HERE/package/MTools.manifest" "$HERE/package/MTools.xml" "$NATIVE/plugin/"
 # Texts: the same English texts for every language iDrive may ask for, Latin-1 (as build.ps1). Images: one blank.
 /c/Python315/python.exe -I - "$HERE/package/texts.txt" "$NATIVE/plugin" "$HERE/package/images" <<'PYEOF'

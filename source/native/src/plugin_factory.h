@@ -27,4 +27,15 @@ static bmw::PluginApp* create_app(bmw::IDispatcher& dispatcher, const char* name
 
 static inline void destroy_app(bmw::PluginApp* app) { delete app; }
 
+// A page event's bool (handler types 1 focus / 11 visibility). M Apps (src/mapps.cpp) hands the one page's events to
+// the active app itself, so there it can be one the plugin made (mapps_read_bool); everywhere else it is the HMI's.
+// An app's own tile ring (MLaunch, MStrobe): in M Apps only while the knob is off the left strip (its own ring).
+#ifdef MAPPS_SUB
+#define PAGE_BOOL(e, v) mapps_read_bool(e, v)
+#define TILE_RING(k, knob) ((k) == (knob) && mapps_ring() < 0)
+#else
+#define PAGE_BOOL(e, v) (e).readBool(v)
+#define TILE_RING(k, knob) ((k) == (knob))
+#endif
+
 #endif

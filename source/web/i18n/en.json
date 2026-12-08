@@ -89,5 +89,11 @@
   "restartNowBtn": "Restart iDrive now",
   "statusRestarting": "Restarting iDrive…",
   "restartTitle": "Restart iDrive?",
-  "restartBody": "iDrive restarts with the stock command. Navigation, phone and music stop until it is back (about a minute). Do this parked."
+  "restartBody": "iDrive restarts with the stock command. Navigation, phone and music stop until it is back (about a minute). Do this parked.",
+  "mappsNote": "M Apps replaces MShift, MBoost, MTemps, MLaunch and MStrobe. Only one or the other can be installed: ticking M Apps clears those five, and ticking any of them clears M Apps.",
+  "mappsSwapTitle": "Install M Apps",
+  "mappsSwapBody": "M Apps replaces {apps}. Installing it uninstalls them from this head unit and installs M Apps, in one go.\n\nTheir settings and records are kept: M Apps uses the same ones. A backup of the removed apps is kept on the car.",
+  "mappsSwapBackTitle": "Uninstall M Apps",
+  "mappsSwapBackBody": "M Apps is on this head unit. Installing {apps} uninstalls M Apps first.\n\n{others} go with it: tick them too if you want to keep them.\n\nThe settings and records are kept. A backup of M Apps is kept on the car.",
+  "mappsSwapBackAllBody": "M Apps is on this head unit. Installing {apps} uninstalls M Apps first.\n\nThe settings and records are kept. A backup of M Apps is kept on the car."
 }

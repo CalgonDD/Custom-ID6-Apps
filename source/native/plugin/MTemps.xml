@@ -11,6 +11,251 @@
       <hmiAction id="40" target="101" />
       <raAction id="41" />
       <raAction id="42" />
+      <hmiAction id="43" target="102" />
+      <hmiAction id="44" target="103" />
+      <hmiAction id="45" target="104" />
+      <hmiAction id="46" target="105" />
+      <raAction id="47" />
+      <combinedAction id="400">
+        <actions>
+          <raAction id="200" />
+          <hmiAction id="500" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="401">
+        <actions>
+          <raAction id="201" />
+          <hmiAction id="501" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="402">
+        <actions>
+          <raAction id="202" />
+          <hmiAction id="502" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="403">
+        <actions>
+          <raAction id="203" />
+          <hmiAction id="503" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="404">
+        <actions>
+          <raAction id="204" />
+          <hmiAction id="504" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="405">
+        <actions>
+          <raAction id="205" />
+          <hmiAction id="505" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="406">
+        <actions>
+          <raAction id="206" />
+          <hmiAction id="506" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="407">
+        <actions>
+          <raAction id="207" />
+          <hmiAction id="507" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="408">
+        <actions>
+          <raAction id="208" />
+          <hmiAction id="508" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="409">
+        <actions>
+          <raAction id="209" />
+          <hmiAction id="509" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="410">
+        <actions>
+          <raAction id="210" />
+          <hmiAction id="510" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="411">
+        <actions>
+          <raAction id="211" />
+          <hmiAction id="511" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="412">
+        <actions>
+          <raAction id="212" />
+          <hmiAction id="512" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="420">
+        <actions>
+          <raAction id="220" />
+          <hmiAction id="520" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="421">
+        <actions>
+          <raAction id="221" />
+          <hmiAction id="521" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="422">
+        <actions>
+          <raAction id="222" />
+          <hmiAction id="522" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="423">
+        <actions>
+          <raAction id="223" />
+          <hmiAction id="523" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="424">
+        <actions>
+          <raAction id="224" />
+          <hmiAction id="524" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="425">
+        <actions>
+          <raAction id="225" />
+          <hmiAction id="525" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="426">
+        <actions>
+          <raAction id="226" />
+          <hmiAction id="526" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="427">
+        <actions>
+          <raAction id="227" />
+          <hmiAction id="527" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="428">
+        <actions>
+          <raAction id="228" />
+          <hmiAction id="528" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="429">
+        <actions>
+          <raAction id="229" />
+          <hmiAction id="529" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="430">
+        <actions>
+          <raAction id="230" />
+          <hmiAction id="530" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="440">
+        <actions>
+          <raAction id="240" />
+          <hmiAction id="540" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="441">
+        <actions>
+          <raAction id="241" />
+          <hmiAction id="541" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="442">
+        <actions>
+          <raAction id="242" />
+          <hmiAction id="542" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="443">
+        <actions>
+          <raAction id="243" />
+          <hmiAction id="543" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="444">
+        <actions>
+          <raAction id="244" />
+          <hmiAction id="544" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="445">
+        <actions>
+          <raAction id="245" />
+          <hmiAction id="545" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="446">
+        <actions>
+          <raAction id="246" />
+          <hmiAction id="546" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="447">
+        <actions>
+          <raAction id="247" />
+          <hmiAction id="547" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="448">
+        <actions>
+          <raAction id="248" />
+          <hmiAction id="548" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="449">
+        <actions>
+          <raAction id="249" />
+          <hmiAction id="549" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="450">
+        <actions>
+          <raAction id="250" />
+          <hmiAction id="550" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="451">
+        <actions>
+          <raAction id="251" />
+          <hmiAction id="551" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="452">
+        <actions>
+          <raAction id="252" />
+          <hmiAction id="552" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="453">
+        <actions>
+          <raAction id="253" />
+          <hmiAction id="553" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="454">
+        <actions>
+          <raAction id="254" />
+          <hmiAction id="554" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="455">
+        <actions>
+          <raAction id="255" />
+          <hmiAction id="555" target="102" />
+        </actions>
+      </combinedAction>
     </actions>
     <models>
       <imageIdModel id="65" imageId="58150" />
@@ -38,6 +283,10 @@
       <imageIdModel id="86" imageId="58731" />
       <imageIdModel id="87" imageId="58731" />
       <raDataModel id="55" modelType="Richtext" />
+      <imageIdModel id="88" imageId="58751" />
+      <imageIdModel id="89" imageId="58749" />
+      <imageIdModel id="90" imageId="58742" />
+      <raDataModel id="56" modelType="Richtext" />
       <imageIdModel id="126" imageId="55998" />
       <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
       <imageIdModel id="951" imageId="59000" />
@@ -46,6 +295,7 @@
       <hmiState id="100" text="MTemps">
         <optionComponents>
           <button id="30" action="40" text="Temperature units" />
+          <button id="31" action="43" text="Target temperatures" />
         </optionComponents>
         <components>
           <image id="299" model="126">
@@ -65,6 +315,70 @@
           <label id="300" model="55" />
           <button id="301" action="41" text="Celsius" />
           <button id="302" action="42" text="Fahrenheit" />
+        </components>
+      </hmiState>
+      <hmiState id="102" parentId="100" text="Target temperatures">
+        <components>
+          <label id="310" model="56" />
+          <button id="311" action="44" text="Engine oil" />
+          <button id="312" action="45" text="Coolant" />
+          <button id="313" action="46" text="Gearbox" />
+          <button id="314" action="47" text="All back to default (85 / 75 / 40)" />
+        </components>
+      </hmiState>
+      <hmiState id="103" parentId="102" text="Engine oil target">
+        <components>
+          <label id="320" model="56" />
+          <button id="321" action="400" text="60 C  /  140 F" />
+          <button id="322" action="401" text="65 C  /  149 F" />
+          <button id="323" action="402" text="70 C  /  158 F" />
+          <button id="324" action="403" text="75 C  /  167 F" />
+          <button id="325" action="404" text="80 C  /  176 F" />
+          <button id="326" action="405" text="85 C  /  185 F  (default)" />
+          <button id="327" action="406" text="90 C  /  194 F" />
+          <button id="328" action="407" text="95 C  /  203 F" />
+          <button id="329" action="408" text="100 C  /  212 F" />
+          <button id="330" action="409" text="105 C  /  221 F" />
+          <button id="331" action="410" text="110 C  /  230 F" />
+          <button id="332" action="411" text="115 C  /  239 F" />
+          <button id="333" action="412" text="120 C  /  248 F" />
+        </components>
+      </hmiState>
+      <hmiState id="104" parentId="102" text="Coolant target">
+        <components>
+          <label id="334" model="56" />
+          <button id="335" action="420" text="50 C  /  122 F" />
+          <button id="336" action="421" text="55 C  /  131 F" />
+          <button id="337" action="422" text="60 C  /  140 F" />
+          <button id="338" action="423" text="65 C  /  149 F" />
+          <button id="339" action="424" text="70 C  /  158 F" />
+          <button id="340" action="425" text="75 C  /  167 F  (default)" />
+          <button id="341" action="426" text="80 C  /  176 F" />
+          <button id="342" action="427" text="85 C  /  185 F" />
+          <button id="343" action="428" text="90 C  /  194 F" />
+          <button id="344" action="429" text="95 C  /  203 F" />
+          <button id="345" action="430" text="100 C  /  212 F" />
+        </components>
+      </hmiState>
+      <hmiState id="105" parentId="102" text="Gearbox target">
+        <components>
+          <label id="346" model="56" />
+          <button id="347" action="440" text="30 C  /  86 F" />
+          <button id="348" action="441" text="35 C  /  95 F" />
+          <button id="349" action="442" text="40 C  /  104 F  (default)" />
+          <button id="350" action="443" text="45 C  /  113 F" />
+          <button id="351" action="444" text="50 C  /  122 F" />
+          <button id="352" action="445" text="55 C  /  131 F" />
+          <button id="353" action="446" text="60 C  /  140 F" />
+          <button id="354" action="447" text="65 C  /  149 F" />
+          <button id="355" action="448" text="70 C  /  158 F" />
+          <button id="356" action="449" text="75 C  /  167 F" />
+          <button id="357" action="450" text="80 C  /  176 F" />
+          <button id="358" action="451" text="85 C  /  185 F" />
+          <button id="359" action="452" text="90 C  /  194 F" />
+          <button id="360" action="453" text="95 C  /  203 F" />
+          <button id="361" action="454" text="100 C  /  212 F" />
+          <button id="362" action="455" text="105 C  /  221 F" />
         </components>
       </hmiState>
       <hmiState id="196" text="Preview">

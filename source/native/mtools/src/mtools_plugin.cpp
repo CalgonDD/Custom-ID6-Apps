@@ -5,6 +5,12 @@
 //   - Car picture: install mtools-picture.png from a USB stick as the My vehicle picture, or restore the
 //     factory one (mtools-picture-qnx does the work).
 //   - Restart iDrive: behind a confirmation page, runs the stock /opt/car/bin/OnOffDSICommander appreset.
+//   - Accent colour (2026-12-07, design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12, owner-approved pages
+//     Previews/MTools_Accent_2026-12-07): page 400 Factory orange + 22 colours + Custom..., page 410 36 hues x 5
+//     strengths. One press runs mtools-accent-qnx (--apply RRGGBB / --restore); when it reports done (0, or 17
+//     partition still writable) iDrive restarts by itself (the owner: "auto restart"); any other result is shown
+//     and nothing restarts. Its probation (--started / --healthy) runs like the car picture's. The accent tool and
+//     the picture tool both make /fs/sda0 writable, so only one of them ever runs at a time.
 //
 // Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27): the pages are plain pictures with the real
 // buttons at the tiles' places (package/MTools.xml, tools/make_mtools_fullscreen.py); src/dash_screen.c (installed as
@@ -55,6 +61,11 @@ const char kPictureLog[] = "/dev/shmem/mtools-picture.log";
 const char kProbation[] = "/var/opt/hmi/data/ID5/MTools-picture/probation";
 const char kAutoRestored[] = "/var/opt/hmi/data/ID5/MTools-picture/auto-restored";
 const char kRestartCommand[] = "/opt/car/bin/OnOffDSICommander";
+const char kAccentWorker[] = "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-accent-qnx";
+const char kAccentLog[] = "/dev/shmem/mtools-accent.log";
+const char kAccentColour[] = "/var/opt/hmi/data/ID5/MTools-accent/colour";
+const char kAccentProbation[] = "/var/opt/hmi/data/ID5/MTools-accent/probation";
+const char kAccentAutoRestored[] = "/var/opt/hmi/data/ID5/MTools-accent/auto-restored";
 
 const unsigned kTickKey = 0x4D544F4Cu;        // our own data-update key
 const unsigned kDataUpdateMessage = 0x40000003u;
@@ -71,7 +82,13 @@ const DashConfig kDash = {"MTools", "/var/opt/hmi/data/ID5/Plugins/MTools/dash-s
                           MTOOLS_SCREEN_STATUS_PORT, MTOOLS_SCREEN_SURFACE};
 
 // States (pages) and events.
-enum { kMainPage = 100u, kPicturePage = 200u, kRestartPage = 300u, kRestartFromPicturePage = 310u };
+enum { kMainPage = 100u, kPicturePage = 200u, kRestartPage = 300u, kRestartFromPicturePage = 310u, kAccentPage = 400u,
+       kCustomPage = 410u };
+// Full-screen views (what dash_screen draws) and knob places (tools/make_mtools_fullscreen.py, mtools_accent_pages.py).
+enum { kViewMain, kViewPicture, kViewRestart, kViewColours, kViewCustom, kViewWorking, kViews = 5 };
+enum { kPlaceAccentTile = 10u, kPlaceColour0 = 11u, kPlaceCustomTile = 34u, kPlaceHue0 = 35u, kPlaceStrength0 = 71u,
+       kPlaceSet = 76u, kPlaces = 77u };
+template <unsigned K> struct Place {};
 enum { kEventFocus = 1u, kEventVisible = 11u };
 // raActions.
 enum { kActionSnow = 41u, kActionRain = 42u, kActionMeteor = 43u, kActionInstall = 22u, kActionRestore = 23u, kActionRestart = 32u };
@@ -118,11 +135,49 @@ const char* pictureResult(int code, bool restoring) {
     }
 }
 
+// src/accent_tool.c's exit codes (0 and 17 restart iDrive instead).
+const char* accentResult(int code) {
+    switch (code) {
+    case 12: return "This iDrive's theme or one of its colour files is not supported. Nothing changed.";
+    case 13: return "Could not save the factory colour files first. Nothing changed.";
+    case 14: return "The system partition could not be opened for writing. Nothing changed.";
+    case 15: return "Writing failed, so every file was put back to factory orange. Restart iDrive.";
+    case 16: return "A written file did not check out, so factory orange was put back. Restart iDrive.";
+    case 18: return "Some factory files were missing; those were left as they are. Restart iDrive.";
+    case 19: return "Writing failed and putting factory orange back failed too. Choose Factory orange.";
+    case 22: return "The safety check for the new colour could not be set up. Nothing changed.";
+    case 30: return "The colour files on this iDrive are not ones MTools knows. Nothing changed.";
+    case 31: return "A recoloured file failed its own check. Nothing changed.";
+    default: return "The colour tool stopped unexpectedly. Nothing was confirmed.";
+    }
+}
+
+unsigned viewOfPage(unsigned page) {
+    switch (page) {
+    case kMainPage: return kViewMain;
+    case kPicturePage: return kViewPicture;
+    case kAccentPage: return kViewColours;
+    case kCustomPage: return kViewCustom;
+    default: return kViewRestart;
+    }
+}
+
+bool placeInView(unsigned k, unsigned view) {
+    switch (view) {
+    case kViewMain: return k <= 4u || k == kPlaceAccentTile;
+    case kViewPicture: return k >= 5u && k <= 7u;
+    case kViewRestart: return k == 8u || k == 9u;
+    case kViewColours: return k >= kPlaceColour0 && k <= kPlaceCustomTile;
+    case kViewCustom: return k >= kPlaceHue0 && k <= kPlaceSet;
+    default: return false;
+    }
+}
+
 }  // namespace
 
 class MTools : public bmw::PluginApp {
     struct Page { bool visible, focused; uint64_t since; };
-    Page main_, picture_, restart_, restartFromPicture_;
+    Page main_, picture_, restart_, restartFromPicture_, accent_, custom_;
 
     // What the user asked for (set by handlers).
     int effectWanted_;           // kEffect*
@@ -159,8 +214,25 @@ class MTools : public bmw::PluginApp {
     bool cdsRegistered_;
     bool dashVisible_, dashFocused_;   // what dash_ has been told
     uint64_t noPageSince_, noFocusSince_;
-    unsigned knob_;                    // the tile place the knob is on (0-9)
-    unsigned pageKnob_[3];             // each view's last knob place (main, car picture, restart)
+    unsigned knob_;                    // the tile place the knob is on (0-76)
+    unsigned pageKnob_[kViews];        // each view's last knob place (main, car picture, restart, colours, custom)
+
+    // Accent colour (src/accent_tool.c). Colour index: 0 Factory orange, then kAccName / kAccHex.
+    enum { kAccJobUser, kAccJobStarted, kAccJobHealthy };
+    int accentCurrent_;                // the colour the files have (colour file); -1 = a colour not in the list
+    char accentCurrentHex_[8];
+    bool accentPutBack_;               // put back to factory automatically during a start: the main tile says so
+    int accentAsked_;                  // colour index a press asked for, -1 = none
+    int accentTarget_;                 // what the running user job sets
+    pid_t accent_job_;
+    int accentJobKind_;
+    bool accentRestartPending_;        // done: restart iDrive as soon as nothing else writes
+    bool accentRestarting_;            // the restart in restart_job_ is the accent's
+    bool accentShowWorking_;           // the colours / custom page shows the working view (or its result)
+    bool accentGuardStartDone_, accentGuardHealthyDone_, accentProbationAtStart_, userAccentThisRun_;
+    unsigned selHue_, selStrength_;    // the custom page's choice
+    char accentTitle_[80];
+    char accentMsg_[128];
 
     typedef bmw::Delegate<bool, const bmw::Parcel&> Handler;
 
@@ -169,6 +241,8 @@ class MTools : public bmw::PluginApp {
         case kMainPage: return &main_;
         case kPicturePage: return &picture_;
         case kRestartPage: return &restart_;
+        case kAccentPage: return &accent_;
+        case kCustomPage: return &custom_;
         default: return &restartFromPicture_;
         }
     }
@@ -187,16 +261,21 @@ class MTools : public bmw::PluginApp {
             // A page that takes the focus is on screen: its context change is ours, not another screen
             // (car trace 2026-11-27 19:54, MCodes). The ring: where it was on that page (first button the first time).
             dash_.pageSwitched();
-            knob_ = pageKnob_[State == kMainPage ? 0 : State == kPicturePage ? 1 : 2];
+            knob_ = pageKnob_[viewOfPage(State)];
+            if (!accentBusy()) accentShowWorking_ = false;   // a shown result goes when its page is left
         }
         dashPages(p->since, on);
         return true;
     }
     // ---- full-screen ----
-    bool anyVisible() const { return main_.visible || picture_.visible || restart_.visible || restartFromPicture_.visible; }
+    bool anyVisible() const {
+        return main_.visible || picture_.visible || restart_.visible || restartFromPicture_.visible || accent_.visible ||
+               custom_.visible;
+    }
     bool anyFocused() const {
         return (main_.visible && main_.focused) || (picture_.visible && picture_.focused) ||
-               (restart_.visible && restart_.focused) || (restartFromPicture_.visible && restartFromPicture_.focused);
+               (restart_.visible && restart_.focused) || (restartFromPicture_.visible && restartFromPicture_.focused) ||
+               (accent_.visible && accent_.focused) || (custom_.visible && custom_.focused);
     }
     // Shown / focused at once; gone only after a moment, so moving between our own pages keeps the picture up.
     // focusIn: called for a page's focus-in event - only then may PDC / another screen be undone.
@@ -221,43 +300,131 @@ class MTools : public bmw::PluginApp {
     // The page on screen: the visible one that has the focus (else any visible one).
     unsigned currentPage() const {
         const struct { const Page* p; unsigned id; } pages[] = {
-            {&restart_, kRestartPage}, {&restartFromPicture_, kRestartFromPicturePage}, {&picture_, kPicturePage},
-            {&main_, kMainPage}};
-        for (unsigned i = 0; i < 4; ++i) if (pages[i].p->visible && pages[i].p->focused) return pages[i].id;
-        for (unsigned i = 0; i < 4; ++i) if (pages[i].p->visible) return pages[i].id;
+            {&restart_, kRestartPage}, {&restartFromPicture_, kRestartFromPicturePage}, {&custom_, kCustomPage},
+            {&accent_, kAccentPage}, {&picture_, kPicturePage}, {&main_, kMainPage}};
+        const unsigned n = sizeof pages / sizeof pages[0];
+        for (unsigned i = 0; i < n; ++i) if (pages[i].p->visible && pages[i].p->focused) return pages[i].id;
+        for (unsigned i = 0; i < n; ++i) if (pages[i].p->visible) return pages[i].id;
         return kMainPage;
+    }
+    unsigned customIndex() const { return kAccCustom0 + selHue_ * kAccStrengths + selStrength_; }
+    // The accent's own work is on: asked, running, or its restart is next / under way.
+    bool accentBusy() const {
+        return accentAsked_ >= 0 || (accent_job_ > 0 && accentJobKind_ == kAccJobUser) || accentRestartPending_ ||
+               (accentRestarting_ && restart_job_ > 0);
     }
     // Everything the program draws, for the page on screen (sent with every "show"; nothing goes to iDrive).
     void dashValues() {
         const unsigned page = currentPage();
-        const unsigned view = page == kMainPage ? 0u : page == kPicturePage ? 1u : 2u;
-        const unsigned first[3] = {0u, 5u, 8u}, count[3] = {5u, 3u, 2u};
+        unsigned view = viewOfPage(page);
+        if ((view == kViewColours || view == kViewCustom) && accentShowWorking_) view = kViewWorking;
         for (unsigned v = 0; v < 3; ++v) dash_.image(kFsBgModel0 + v, v == view ? kFsBgImage0 + v : kFsBlank);
+        for (unsigned v = 0; v < 3; ++v)
+            dash_.image(kAccBgModel0 + v, view == kViewColours + v ? kAccBgImage0 + v : kFsBlank);
         for (unsigned k = 0; k < 10; ++k) {
-            const bool here = k >= first[view] && k < first[view] + count[view];
+            const bool here = placeInView(k, view);
             unsigned picture = kFsBlank;
             if (here) {
                 if (k < 3) picture = kFsTileImage0 + 2u * k + (effectWanted_ == static_cast<int>(k) + 1 ? 1u : 0u);
-                else picture = kFsTileImage0 + 3u + k;   // 3 -> car picture ... 8 -> back, 9 -> yes
+                else picture = kFsTileImage0 + 3u + k;   // 3 -> car picture ... 9 -> back
             }
             dash_.image(kFsTileModel0 + k, picture);
             dash_.image(kFsRingModel0 + k, here && k == knob_ ? kFsRingImage[k] : kFsBlank);
         }
         dash_.text(8u, page == kPicturePage ? pictureStatus_ : "");
-        dash_.text(6u, view == 2u ? restartText_ : "");
+        dash_.text(6u, view == kViewRestart ? restartText_ : "");
+
+        // the main page's Accent colour tile: the colour the files have now
+        const bool main = view == kViewMain, known = accentCurrent_ >= 0;
+        dash_.image(kAccTileModel, main ? kAccTileImage : kFsBlank);
+        dash_.image(kAccRingModel, main && knob_ == kPlaceAccentTile ? kAccTileRing : kFsBlank);
+        dash_.image(kAccMainBar[0], main && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
+        dash_.image(kAccMainBar[1], main && known ? kAccMainBody0 + accentCurrent_ : kFsBlank);
+        char name[40];
+        if (accentPutBack_ && accentCurrent_ == 0) snprintf(name, sizeof name, "%s", "Factory orange (put back)");
+        else if (known) snprintf(name, sizeof name, "%s", kAccName[accentCurrent_]);
+        else snprintf(name, sizeof name, "#%s", accentCurrentHex_);
+        dash_.text(kAccTextName, main ? name : "");
+
+        // the colours page: the colour in use has its frame and tick (a custom one: Custom...)
+        const unsigned active = !known ? kPlaceCustomTile - kPlaceColour0
+                              : static_cast<unsigned>(accentCurrent_) < kAccCustom0 ? static_cast<unsigned>(accentCurrent_)
+                              : kPlaceCustomTile - kPlaceColour0;
+        for (unsigned k = 0; k < 24u; ++k) {
+            const bool colours = view == kViewColours;
+            dash_.image(kAccColourOverlay0 + k, colours && k == active ? kAccActive0 + k : kFsBlank);
+            dash_.image(kAccColourRing0 + k, colours && knob_ == kPlaceColour0 + k ? kAccColourRing : kFsBlank);
+        }
+
+        // the custom page: the chosen hue and strength (white frame), the knob ring, the strength bars and preview
+        const bool custom = view == kViewCustom;
+        for (unsigned k = 0; k < kAccHues; ++k) {
+            const bool ring = custom && knob_ == kPlaceHue0 + k, sel = custom && k == selHue_;
+            dash_.image(kAccHueOverlay0 + k, ring && sel ? kAccHueBoth : ring ? kAccHueRing : sel ? kAccHueSel : kFsBlank);
+        }
+        for (unsigned s = 0; s < kAccStrengths; ++s) {
+            const bool ring = custom && knob_ == kPlaceStrength0 + s, sel = custom && s == selStrength_;
+            dash_.image(kAccStrengthBar0 + s, custom ? kAccStrengthBarImage0 + selHue_ * kAccStrengths + s : kFsBlank);
+            dash_.image(kAccStrengthOverlay0 + s, ring && sel ? kAccStrBoth : ring ? kAccStrRing : sel ? kAccStrSel : kFsBlank);
+        }
+        dash_.image(kAccSetRing, custom && knob_ == kPlaceSet ? kAccSetRingImage : kFsBlank);
+        const unsigned chosen = customIndex();
+        dash_.image(kAccPreviewBar[0], custom ? kAccPreviewEdge0 + chosen : kFsBlank);
+        dash_.image(kAccPreviewBar[1], custom ? kAccPreviewBody0 + chosen : kFsBlank);
+        char hex[48];
+        snprintf(hex, sizeof hex, "#%s  - outline %s", kAccHex[chosen], kAccExact[chosen] ? "exact" : "close match");
+        dash_.text(kAccTextPreviewLabel, custom ? "ConnectedDrive Store" : "");
+        dash_.text(kAccTextHex, custom ? hex : "");
+
+        // the working view (and its result when it did not work)
+        const bool working = view == kViewWorking;
+        const bool bar = working && accentTarget_ >= 0;
+        dash_.image(kAccWorkingBar[0], bar ? kAccPreviewEdge0 + accentTarget_ : kFsBlank);
+        dash_.image(kAccWorkingBar[1], bar ? kAccPreviewBody0 + accentTarget_ : kFsBlank);
+        dash_.text(kAccTextWorkTitle, working ? accentTitle_ : "");
+        dash_.text(kAccTextWorkMsg, working ? accentMsg_ : "");
     }
     // The knob landed on tile place K (that button's selectAction): the ring moves there at once (a datagram).
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
         // A previewed page's buttons report the knob too (MCodes car trace 2026-11-27 19:54): only the page on
         // screen moves the ring.
-        const unsigned page = currentPage();
-        const unsigned view = page == kMainPage ? 0u : page == kPicturePage ? 1u : 2u;
-        const unsigned first[3] = {0u, 5u, 8u}, count[3] = {5u, 3u, 2u};
-        if (K < first[view] || K >= first[view] + count[view]) return true;
+        const unsigned view = viewOfPage(currentPage());
+        if (!placeInView(K, view)) return true;
         knob_ = K;
         pageKnob_[view] = K;
+        if (accentShowWorking_ && !accentBusy()) accentShowWorking_ = false;   // a result goes when the knob moves
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
+    }
+    // A press on knob place K of the accent pages (raAction 600 + K).
+    template <unsigned K> bool onPress(const bmw::Parcel&) {
+        if (K >= kPlaceColour0 && K < kPlaceCustomTile) askAccent(static_cast<int>(K - kPlaceColour0));
+        else if (K >= kPlaceHue0 && K < kPlaceStrength0) selHue_ = K - kPlaceHue0;
+        else if (K >= kPlaceStrength0 && K < kPlaceSet) selStrength_ = K - kPlaceStrength0;
+        else if (K == kPlaceSet) askAccent(static_cast<int>(customIndex()));
+        if (dash_.available()) { dashValues(); dash_.refresh(); }
+        return true;
+    }
+    // Every knob place's selectAction (500 + K) and the accent pages' presses (600 + K; 10 and 34 open pages).
+    template <unsigned K> void addPlaces(Place<K>) {
+        action(500u + K, &Handler::execImpl<MTools, &MTools::onKnob<K> >);
+        if (K >= kPlaceColour0 && K != kPlaceCustomTile) action(600u + K, &Handler::execImpl<MTools, &MTools::onPress<K> >);
+        addPlaces(Place<K + 1>());
+    }
+    void addPlaces(Place<kPlaces>) {}
+    // A colour was pressed: record it (the tick runs the tool). Shown at once on the working view.
+    void askAccent(int index) {
+        if (accentBusy() || index < 0 || index >= static_cast<int>(kAccColours)) return;
+        accentTarget_ = index;
+        accentShowWorking_ = true;
+        if (index == accentCurrent_) {
+            snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[index]);
+            snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
+            return;
+        }
+        accentAsked_ = index;
+        snprintf(accentTitle_, sizeof accentTitle_, "Setting %s...", kAccName[index]);
+        snprintf(accentMsg_, sizeof accentMsg_, "%s", "iDrive restarts by itself in a few seconds.");
     }
     // Car data for full-screen's step-aside rules (as MTemps; registered from a tick, not onInit()).
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
@@ -359,6 +526,7 @@ class MTools : public bmw::PluginApp {
             return;
         }
         if (!installAsked_ && !restoreAsked_) return;
+        if (accent_job_ > 0) return;   // the accent tool has /fs/sda0: start after it (a waiting colour waits for us)
         if (restart_job_ > 0) {   // iDrive is about to restart: don't start a write it would interrupt
             installAsked_ = restoreAsked_ = false;
             snprintf(pictureStatus_, sizeof pictureStatus_, "%s", "iDrive is restarting. Try again afterwards.");
@@ -377,7 +545,7 @@ class MTools : public bmw::PluginApp {
     // The probation (src/picture_guard.h): count this start on the first tick; after a minute of running, a
     // healthy start. Only when a probation file was there at this start and the picture was not changed since.
     void tickGuard(uint64_t now) {
-        if (picture_job_ > 0 || installAsked_ || restoreAsked_) return;
+        if (picture_job_ > 0 || installAsked_ || restoreAsked_ || accent_job_ > 0 || accentAsked_ >= 0) return;
         if (!guardStartDone_) {
             guardStartDone_ = true;
             if (fileExists(kAutoRestored)) {   // put back automatically during an earlier start: say so once
@@ -401,6 +569,96 @@ class MTools : public bmw::PluginApp {
         }
     }
 
+    // The colour the files have now (the accent tool writes "factory" or RRGGBB after each change).
+    void readAccentColour() {
+        char line[32] = "";
+        FILE* f = fopen(kAccentColour, "r");
+        if (f) {
+            if (!fgets(line, sizeof line, f)) line[0] = 0;
+            fclose(f);
+        }
+        line[strcspn(line, "\r\n")] = 0;
+        accentCurrentHex_[0] = 0;
+        if (!line[0] || !strcmp(line, "factory")) { accentCurrent_ = 0; return; }
+        snprintf(accentCurrentHex_, sizeof accentCurrentHex_, "%s", line);
+        for (unsigned i = 0; accentCurrentHex_[i]; ++i)
+            if (accentCurrentHex_[i] >= 'a' && accentCurrentHex_[i] <= 'f') accentCurrentHex_[i] -= 'a' - 'A';
+        accentCurrent_ = -1;
+        for (unsigned i = 1; i < kAccColours; ++i)
+            if (!strcmp(kAccHex[i], accentCurrentHex_)) { accentCurrent_ = static_cast<int>(i); return; }
+    }
+
+    // The accent tool: a pressed colour, the probation (as the car picture's), and the restart after a change.
+    // Never at the same time as the picture tool (both make /fs/sda0 writable).
+    void tickAccent(uint64_t now) {
+        int code;
+        if (accent_job_ > 0) {
+            if (!mtools_reap(accent_job_, &code)) return;
+            accent_job_ = -1;
+            readAccentColour();
+            if (accentJobKind_ == kAccJobUser) {
+                if (code == 0 || code == 17) {
+                    accentPutBack_ = false;
+                    accentRestartPending_ = true;   // the owner: iDrive restarts by itself after a colour is set
+                    snprintf(accentMsg_, sizeof accentMsg_, "%s", "Done. iDrive restarts now.");
+                } else {
+                    snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[accentTarget_]);
+                    snprintf(accentMsg_, sizeof accentMsg_, "%s", accentResult(code));
+                }
+                trace_event("MTools", code == 0 || code == 17 ? "accent set" : "accent not set");
+            } else if (accentJobKind_ == kAccJobStarted && (code == 20 || code == 21)) {
+                accentPutBack_ = true;
+                trace_event("MTools", "accent put back to factory after failed starts");
+            }
+            return;
+        }
+        if (accentRestartPending_) {
+            if (picture_job_ > 0 || installAsked_ || restoreAsked_) return;   // after the picture tool
+            accentRestartPending_ = false;
+            accentRestarting_ = true;
+            restartAsked_ = true;   // tickRestart() runs the stock restart next
+            return;
+        }
+        if (picture_job_ > 0 || installAsked_ || restoreAsked_) return;   // the picture tool has /fs/sda0
+        if (accentAsked_ >= 0) {
+            const int index = accentAsked_;
+            accentAsked_ = -1;
+            if (restart_job_ > 0) {
+                snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[index]);
+                snprintf(accentMsg_, sizeof accentMsg_, "%s", "iDrive is restarting. Try again afterwards.");
+                return;
+            }
+            userAccentThisRun_ = true;
+            accentJobKind_ = kAccJobUser;
+            const char* apply[] = {kAccentWorker, "--apply", kAccHex[index], "--brand", brand_, 0};
+            const char* restore[] = {kAccentWorker, "--restore", "--brand", brand_, 0};
+            accent_job_ = mtools_spawn(index == 0 ? restore : apply, kAccentLog);
+            if (accent_job_ <= 0) {
+                snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[index]);
+                snprintf(accentMsg_, sizeof accentMsg_, "%s", "Could not start the colour tool. Nothing changed.");
+            }
+            return;
+        }
+        if (!accentGuardStartDone_) {
+            accentGuardStartDone_ = true;
+            if (fileExists(kAccentAutoRestored)) { accentPutBack_ = true; unlink(kAccentAutoRestored); }
+            if (!fileExists(kAccentProbation)) return;
+            accentProbationAtStart_ = true;
+            const char* argv[] = {kAccentWorker, "--started", "--brand", brand_, 0};
+            accentJobKind_ = kAccJobStarted;
+            accent_job_ = mtools_spawn(argv, kAccentLog);
+            trace_event("MTools", accent_job_ > 0 ? "accent probation start counted" : "accent probation spawn failed");
+            return;
+        }
+        if (accentProbationAtStart_ && !accentGuardHealthyDone_ && !userAccentThisRun_ && now - started_ >= GUARD_HEALTHY_MS) {
+            accentGuardHealthyDone_ = true;
+            const char* argv[] = {kAccentWorker, "--healthy", "--brand", brand_, 0};
+            accentJobKind_ = kAccJobHealthy;
+            accent_job_ = mtools_spawn(argv, kAccentLog);
+            trace_event("MTools", "accent probation healthy start");
+        }
+    }
+
     void tickRestart() {
         int code;
         if (restart_job_ > 0) {
@@ -408,6 +666,12 @@ class MTools : public bmw::PluginApp {
             restart_job_ = -1;
             if (code != 0) snprintf(restartText_, sizeof restartText_,
                                     "The restart was not accepted (code %d). iDrive keeps running.", code);
+            if (code != 0 && accentRestarting_) {
+                snprintf(accentTitle_, sizeof accentTitle_, "%s is set", kAccName[accentTarget_]);
+                snprintf(accentMsg_, sizeof accentMsg_,
+                         "The restart was not accepted (code %d). Choose Restart iDrive to see it.", code);
+            }
+            accentRestarting_ = false;
             return;
         }
         if (!restartAsked_) return;
@@ -417,6 +681,11 @@ class MTools : public bmw::PluginApp {
         if (picture_job_ > 0 || installAsked_ || restoreAsked_) {
             snprintf(restartText_, sizeof restartText_, "%s",
                      "Not now: the car picture is still being written. Try again when the picture page says done.");
+            return;
+        }
+        if (accent_job_ > 0 || accentAsked_ >= 0) {   // the same for the accent colour files
+            snprintf(restartText_, sizeof restartText_, "%s",
+                     "Not now: the accent colour is still being written. Try again in a moment.");
             return;
         }
         if (snow_ > 0) kill(snow_, SIGTERM);
@@ -479,14 +748,23 @@ public:
           restart_job_(-1), pictureRestoring_(false), pictureJobKind_(kJobUser), guardStartDone_(false),
           guardHealthyDone_(false), probationAtStart_(false), userPictureThisRun_(false), generation_(0), snowRetries_(0), started_(0), snowNextTry_(0),
           sentChecked_(-1), sentRain_(-1), sentMeteor_(-1), cdsRegistered_(false), dashVisible_(false),
-          dashFocused_(true), noPageSince_(0), noFocusSince_(0), knob_(0) {
-        pageKnob_[0] = 0u;
-        pageKnob_[1] = 5u;
-        pageKnob_[2] = 8u;   // the restart pages: Back (on the left since 2026-11-30)
+          dashFocused_(true), noPageSince_(0), noFocusSince_(0), knob_(0), accentCurrent_(0), accentPutBack_(false),
+          accentAsked_(-1), accentTarget_(-1), accent_job_(-1), accentJobKind_(kAccJobUser), accentRestartPending_(false),
+          accentRestarting_(false), accentShowWorking_(false), accentGuardStartDone_(false),
+          accentGuardHealthyDone_(false), accentProbationAtStart_(false), userAccentThisRun_(false), selHue_(0),
+          selStrength_(kAccStrengths - 1u) {
+        pageKnob_[kViewMain] = 0u;
+        pageKnob_[kViewPicture] = 5u;
+        pageKnob_[kViewRestart] = 8u;   // the restart pages: Back (on the left since 2026-11-30)
+        pageKnob_[kViewColours] = kPlaceColour0;
+        pageKnob_[kViewCustom] = kPlaceHue0;
         memset(&main_, 0, sizeof main_);
         memset(&picture_, 0, sizeof picture_);
         memset(&restart_, 0, sizeof restart_);
         memset(&restartFromPicture_, 0, sizeof restartFromPicture_);
+        memset(&accent_, 0, sizeof accent_);
+        memset(&custom_, 0, sizeof custom_);
+        accentCurrentHex_[0] = accentTitle_[0] = accentMsg_[0] = 0;
         brand_[0] = 0;
         sentPicture_[0] = sentRestart_[0] = 0;
         snprintf(pictureStatus_, sizeof pictureStatus_, "%s",
@@ -513,23 +791,28 @@ public:
         listen<kPicturePage, kEventVisible>();    listen<kPicturePage, kEventFocus>();
         listen<kRestartPage, kEventVisible>();    listen<kRestartPage, kEventFocus>();
         listen<kRestartFromPicturePage, kEventVisible>(); listen<kRestartFromPicturePage, kEventFocus>();
+        listen<kAccentPage, kEventVisible>();     listen<kAccentPage, kEventFocus>();
+        listen<kCustomPage, kEventVisible>();     listen<kCustomPage, kEventFocus>();
+        // The accent colour in use: the colours page's knob starts on it, the custom page on its hue and strength.
+        readAccentColour();
+        if (accentCurrent_ >= static_cast<int>(kAccCustom0)) {
+            selHue_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) / kAccStrengths;
+            selStrength_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) % kAccStrengths;
+            pageKnob_[kViewColours] = kPlaceCustomTile;
+        } else if (accentCurrent_ >= 0) {
+            pageKnob_[kViewColours] = kPlaceColour0 + static_cast<unsigned>(accentCurrent_);
+        } else {
+            pageKnob_[kViewColours] = kPlaceCustomTile;
+        }
+        pageKnob_[kViewCustom] = kPlaceHue0 + selHue_;
         action(kActionSnow, &Handler::execImpl<MTools, &MTools::onSnow>);
         action(kActionRain, &Handler::execImpl<MTools, &MTools::onRain>);
         action(kActionMeteor, &Handler::execImpl<MTools, &MTools::onMeteor>);
         action(kActionInstall, &Handler::execImpl<MTools, &MTools::onInstall>);
         action(kActionRestore, &Handler::execImpl<MTools, &MTools::onRestore>);
         action(kActionRestart, &Handler::execImpl<MTools, &MTools::onRestart>);
-        // Full-screen knob: each tile button's selectAction (500 + its tile place).
-        action(500u, &Handler::execImpl<MTools, &MTools::onKnob<0> >);
-        action(501u, &Handler::execImpl<MTools, &MTools::onKnob<1> >);
-        action(502u, &Handler::execImpl<MTools, &MTools::onKnob<2> >);
-        action(503u, &Handler::execImpl<MTools, &MTools::onKnob<3> >);
-        action(504u, &Handler::execImpl<MTools, &MTools::onKnob<4> >);
-        action(505u, &Handler::execImpl<MTools, &MTools::onKnob<5> >);
-        action(506u, &Handler::execImpl<MTools, &MTools::onKnob<6> >);
-        action(507u, &Handler::execImpl<MTools, &MTools::onKnob<7> >);
-        action(508u, &Handler::execImpl<MTools, &MTools::onKnob<8> >);
-        action(509u, &Handler::execImpl<MTools, &MTools::onKnob<9> >);
+        // Full-screen knob: each tile button's selectAction (500 + its tile place); the accent pages' presses.
+        addPlaces(Place<0>());
         trace_event("MTools", dash_.init(this, kDash) ? "build fullscreen=1" : "build fullscreen=0");
         ++generation_;   // a repeated onInit starts one new tick chain; the old one stops at its next tick
         rescue_start();
@@ -553,6 +836,7 @@ public:
         if (!data.readUInt32(generation) || generation != generation_) return true;   // a retired chain
         const uint64_t now = nowMs();
         tickSnow(now);
+        tickAccent(now);
         tickPicture();
         tickGuard(now);
         tickRestart();

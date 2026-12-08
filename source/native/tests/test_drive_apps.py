@@ -1,4 +1,6 @@
 """Verify the two new workers on a simulated HSFZ gateway."""
+import os
+import shutil
 from pathlib import Path
 import socket
 import struct
@@ -9,6 +11,19 @@ import unittest
 from test_transport import exact, frame
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
+
+
+def worker_cmd(path, *args):
+    """The worker's command line. The MShift worker refuses to run without a live parent (getppid() > 1: it stops
+    when its app dies). Started straight from a native Windows Python, MSYS2's getppid() reports 1, so the worker
+    exited with code 2 here (the 2 "known" PC failures until 2026-12-07). On Windows an MSYS shell stays in
+    between as the parent ("; exit $?" keeps it from exec'ing the worker); elsewhere the worker runs directly."""
+    cmd = [str(path), *map(str, args)]
+    if os.name == "nt":
+        sh = shutil.which("sh")
+        if sh:
+            return [sh, "-c", '"$0" "$@"; exit $?', *cmd]
+    return cmd
 
 # Every mhdlive-worker action ends with print_state()'s three eight-byte
 # readback (map slot, exhaust mode, Max Cooling) before the worker's normal
@@ -61,7 +76,7 @@ class DriveAppsTest(unittest.TestCase):
             thread = threading.Thread(target=gateway)
             thread.start()
             result = subprocess.run(
-                [BUILD/worker, "--host", "127.0.0.1", "--port", str(listener.getsockname()[1]), *args],
+                worker_cmd(BUILD/worker, "--host", "127.0.0.1", "--port", listener.getsockname()[1], *args),
                 capture_output=True, text=True, check=True, timeout=6)
             thread.join(4)
             self.assertFalse(thread.is_alive())
@@ -105,8 +120,8 @@ class DriveAppsTest(unittest.TestCase):
             gateway.settimeout(0.2)
             lock.bind(("127.0.0.1", 42861))
             with subprocess.Popen(
-                [BUILD/"mshift-worker", "--host", "127.0.0.1",
-                 "--port", str(gateway.getsockname()[1]), "--cycles", "6"],
+                worker_cmd(BUILD/"mshift-worker", "--host", "127.0.0.1",
+                           "--port", gateway.getsockname()[1], "--cycles", "6"),
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             ) as worker:
                 try:

@@ -134,6 +134,10 @@ function wireMenus() {
 
 let appList = []; // [{Name, Display}]
 let diagSectionList = []; // [{Key, Label}]
+// M Apps holds these five; the car has M Apps or any of them, never both (owner, 2026-12-07). install.go enforces it;
+// the page unticks the other side and asks first when the other side is on the car (result.Installed).
+const MAPPS_MEMBERS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"];
+let installedSwapApps = null; // from the last compatibility check; null = unknown
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -154,10 +158,48 @@ function renderAppLists() {
       const checked = hasPrevious ? !!previous[app.Name] : false;
       label.innerHTML = `<input type="checkbox" data-app="${app.Name}"${checked ? " checked" : ""}><span></span>`;
       label.querySelector("span").textContent = app.Display;
-      label.querySelector("input").onchange = updateButtonStates;
+      label.querySelector("input").onchange = prefix === "install" ? onInstallTick : updateButtonStates;
       container.appendChild(label);
+      if (prefix === "install" && app.Name === "MApps") {
+        const note = document.createElement("p");
+        note.className = "hint mapps-note";
+        note.textContent = t("mappsNote");
+        container.appendChild(note);
+      }
     }
   }
+}
+
+// Ticking M Apps clears its five apps in the install list, and ticking any of them clears M Apps.
+function onInstallTick(event) {
+  const box = event.target;
+  if (box.checked) {
+    const clear = box.dataset.app === "MApps" ? MAPPS_MEMBERS : MAPPS_MEMBERS.includes(box.dataset.app) ? ["MApps"] : [];
+    document.querySelectorAll("#install-apps input[type=checkbox]").forEach((i) => {
+      if (clear.includes(i.dataset.app)) i.checked = false;
+    });
+  }
+  updateButtonStates();
+}
+function appDisplay(name) {
+  return appList.find((a) => a.Name === name)?.Display || name;
+}
+// The pop-up before an install that replaces the other side, or null when nothing on the car is replaced.
+function swapQuestion(ticked) {
+  if (!installedSwapApps) return null;
+  if (ticked.includes("MApps")) {
+    const going = MAPPS_MEMBERS.filter((n) => installedSwapApps.includes(n));
+    if (going.length === 0) return null;
+    return { title: "mappsSwapTitle", body: "mappsSwapBody", vars: { apps: going.map(appDisplay).join(", ") } };
+  }
+  const chosen = MAPPS_MEMBERS.filter((n) => ticked.includes(n));
+  if (chosen.length === 0 || !installedSwapApps.includes("MApps")) return null;
+  const others = MAPPS_MEMBERS.filter((n) => !chosen.includes(n));
+  return {
+    title: "mappsSwapBackTitle",
+    body: others.length ? "mappsSwapBackBody" : "mappsSwapBackAllBody",
+    vars: { apps: chosen.map(appDisplay).join(", "), others: others.map(appDisplay).join(", ") },
+  };
 }
 
 // renderDiagSections: same re-render-keeps-state rule as renderAppLists.
@@ -238,6 +280,7 @@ function resetConnectionState() {
 
 function applyInspection(result) {
   state.ready = !!result.Ready;
+  if (Array.isArray(result.Installed)) installedSwapApps = result.Installed;
   el("panel-recover").hidden = !result.CanRecover;
   el("action-restart-now").hidden = !result.OfferRestart;
   const lines = [];
@@ -389,7 +432,11 @@ function wireCoreActions() {
   };
   el("action-connect").onclick = () => ACTIONS.connect();
   el("action-inspect").onclick = () => ACTIONS.inspect();
-  el("action-install").onclick = () => ACTIONS.install();
+  el("action-install").onclick = () => {
+    const question = swapQuestion(checkedApps("install"));
+    if (!question) return ACTIONS.install();
+    confirmModal(question.title, question.body, question.vars, () => ACTIONS.install());
+  };
   el("action-recover").onclick = () => ACTIONS.recover();
   el("action-trust").onclick = () => {
     state.fingerprint = state.pendingFingerprint;

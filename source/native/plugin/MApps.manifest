@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<plugin>
+  <name>MApps</name>
+  <type>App</type>
+  <file>{pluginDir}/MApps</file>
+  <config>
+    <autoStart>yes</autoStart>
+    <dependencies>
+      <pluginAppConnector>
+        <type>Etch</type>
+        <id>249</id>
+        <asyncCallbacks>yes</asyncCallbacks>
+      </pluginAppConnector>
+    </dependencies>
+    <parameters>
+      <DescFile>{pluginDir}/MApps.xml</DescFile>
+      <ImageDBFile>{pluginDir}/MApps_ALL_Images.zip</ImageDBFile>
+      <TextDBFile>{pluginDir}/MApps_ALL_Texts.zip</TextDBFile>
+    </parameters>
+  </config>
+</plugin>

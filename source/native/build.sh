@@ -83,12 +83,20 @@ cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue $mstrobe_flags sr
     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMStrobe.so -o out/libMStrobe.so
 worker $mstrobe_flags src/mstrobe_worker.c src/most_vehicle.c out/core.o -o out/mstrobe-qnx
+# M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin (src/mapps.cpp), each at its
+# own id range, with the same switches as the separate apps. Its workers are the separate apps' own files
+# (installed into Plugins/MApps/); its full-screen window is mapps-screen-qnx with its own packs (tools/make_mapps.py).
+cxx -Isrc -Isdk -O2 -fno-strict-aliasing -fno-exceptions -fPIC -shared $apps_rescue $mshift_flags $mstrobe_flags src/mapps.cpp \
+    out/launch_timer.o out/core.o "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket \
+    -Wl,--allow-shlib-undefined -Wl,-soname,libMApps.so -o out/libMApps.so
 # MShift full-screen (2026-11-26): draws the page over the whole panel; libscreen is opened at run time.
 c -Isrc -O2 src/mshift_screen.c -lsocket -o out/mshift-screen-qnx
 # MHDLive full-screen (2026-11-27): the nine MHD controls over the whole panel, same layer code as MShift.
 c -Isrc -O2 src/mhd_screen.c -lsocket -o out/mhdlive-screen-qnx
 # MTemps / MBoost / MLaunch full-screen (2026-11-27): one program for the three, each with its own pack.
 c -Isrc -O2 src/dash_screen.c -lsocket -o out/dash-screen-qnx
+# M Apps v2 (2026-12-07): one full-screen window for its five apps; packs read on a thread.
+c -Isrc -O2 src/mapps_screen.c -lsocket -o out/mapps-screen-qnx
 # Airplay: the iDrive app that runs the AirPlay receiver (a separate GPL-3 program: third-party/AirPlay-receiver-source.zip)
 # and tells it when its picture may show; carplay_handover.h hands CarPlay its picture back after mirroring.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/airplay_app.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libAirplay.so -o out/libAirplay.so

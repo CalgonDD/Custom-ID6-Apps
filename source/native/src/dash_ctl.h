@@ -41,7 +41,11 @@ public:
 
     DashCtl() : app_(0), available_(false), child_(-1), control_(-1), status_(-1), state_(SCREEN_DOWN), seq_(0),
                 asked_(false), quitting_(false), blocked_(false), pdc_held_(false), settings_(false), visible_(false),
-                focused_(true), at_(0), retry_at_(0), own_until_(0), blocked_at_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1) {
+                focused_(true), at_(0),
+#ifdef MAPPS_SUB
+                focus_in_at_(0),
+#endif
+                retry_at_(0), own_until_(0), blocked_at_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1) {
         memset(&cfg_, 0, sizeof cfg_);
         memset(kind_, 0, sizeof kind_);
         memset(image_, 0, sizeof image_);
@@ -98,6 +102,9 @@ public:
     // ---- page events (state only; a hide is a datagram, allowed in every handler) ----
     void pageShown() {
         visible_ = true;
+#ifdef MAPPS_SUB   // M Apps: visible is not enough - only the focus (or a strip press) gives this app the window
+        if (now() - focus_in_at_ > kMAppsFocusPairMs) focused_ = false;
+#endif
         at_ = hmi_defer_until(at_, now(), kShowMs);
         blocked_ = false;
         pdc_held_ = false;
@@ -111,6 +118,10 @@ public:
     void focus(bool in) {
         focused_ = in;
         if (in) {
+#ifdef MAPPS_SUB   // M Apps: the page really has the knob - the one window draws this app from now on
+            focus_in_at_ = now();
+            if (visible_) mapps_screen_active(cfg_.control);
+#endif
             at_ = hmi_defer_until(at_, now(), kShowMs);
             blocked_ = false;
             pdc_held_ = false;
@@ -203,7 +214,12 @@ public:
             snprintf(surface, sizeof surface, "%u", cfg_.surface);
             const char* args[] = {cfg_.program, "--app", cfg_.app, "--pack", cfg_.pack, "--port", port,
                                   "--status", status, "--surface", surface, 0};
+#ifdef MAPPS_SUB   // M Apps v2: one window program for all five apps, started once by the plugin
+            (void)args;
+            child_ = mapps_screen_launch(app_);
+#else
             child_ = trace_launch(cfg_.app, app_, args, -1);
+#endif
             retry_at_ = t + 5000u;
         }
         waitTrace(t);
@@ -242,7 +258,11 @@ private:
     int control_, status_;
     unsigned state_, seq_;
     bool asked_, quitting_, blocked_, pdc_held_, settings_, visible_, focused_;
-    uint64_t at_, retry_at_, own_until_, blocked_at_;
+    uint64_t at_,
+#ifdef MAPPS_SUB
+        focus_in_at_,   // M Apps: when the page last got the focus
+#endif
+        retry_at_, own_until_, blocked_at_;
     int gear_, pdc_, vc_, vc_shown_;
     char gear_raw_[48], pdc_raw_[48], wait_why_[64];
     unsigned char kind_[sizeof kDashModels / sizeof kDashModels[0]];   // 0 nothing yet, 1 picture, 2 text
@@ -300,18 +320,37 @@ private:
                 ++n;
             }
         }
+#ifdef MAPPS_RING_MODEL0   // M Apps (2026-12-07, src/mapps.cpp): the knob ring on the left strip, in every "show"
+        for (unsigned k = 0; k < MAPPS_STRIP_N && at + 3 <= 2048u; ++k, ++n) {
+            w[at++] = MAPPS_RING_MODEL0 + k;
+            w[at++] = 0u;
+            w[at++] = mapps_ring() == static_cast<int>(k) ? MAPPS_RING_ON : MAPPS_RING_OFF;
+        }
+#endif
         w[3] = n;
         command(w, at * 4u);
     }
     void hide(const char* why) {
         if (!asked_ && state_ != SCREEN_UP) return;
         uint32_t w[4] = {DASH_MAGIC, 2u, ++seq_, 0u};
+#ifdef MAPPS_SUB   // M Apps v2: right after a strip button press the page's own hides are "soft" (the window stays)
+        if (mapps_screen_soft(why)) {
+            w[3] = 1u;
+            state_ = SCREEN_DOWN;   // the window is the next app's now
+        }
+#endif
         command(w, sizeof w);
         if (asked_) event("screen_hide why=%s", why);
         asked_ = false;
         vc_shown_ = -1;
     }
     void stop() {
+#ifdef MAPPS_SUB   // M Apps v2: the window is shared - never ended by one app (the plugin ends it, src/mapps.cpp)
+        child_ = -1;
+        quitting_ = false;
+        asked_ = false;
+        return;
+#endif
         if (child_ > 0) {
             uint32_t w[4] = {DASH_MAGIC, 3u, ++seq_, 0u};
             command(w, sizeof w);
@@ -322,7 +361,11 @@ private:
     }
     void reap() {
         if (child_ <= 0) return;
+#ifdef MAPPS_SUB
+        mapps_screen_reap(child_);
+#else
         reap_worker(child_);
+#endif
         if (child_ > 0) return;
         if (quitting_) {
             quitting_ = false;
