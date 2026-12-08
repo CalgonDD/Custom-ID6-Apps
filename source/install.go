@@ -198,7 +198,7 @@ echo '=== HmiMain3D memory map (library load addresses) ==='
 pidin -p HmiMain3D mem 2>&1
 echo
 echo '=== plugin worker processes ==='
-pidin 2>&1 | grep -iE 'collector|mhdlive-qnx|mhd-qnx|mshift|mhdlive-worker|mshift-worker|appinstaller-fileops|mcodes|airplay|screen-qnx|mtools|mtemp|mlaunch'
+pidin 2>&1 | grep -iE 'collector|mhdlive-qnx|mhd-qnx|mshift|mhdlive-worker|mshift-worker|appinstaller-fileops|mcodes|mservice|airplay|screen-qnx|mtools|mtemp|mlaunch'
 echo
 echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
 cat /dev/shmem/mtools-snow.log 2>&1
@@ -262,6 +262,7 @@ for bin in \
     ` + root + `/Plugins/MShift/libMShift.so ` + root + `/Plugins/MShift/mshift-qnx ` + root + `/Plugins/MShift/mshift-screen-qnx \
     ` + root + `/Plugins/MHDLive/libMHDLive.so ` + root + `/Plugins/MHDLive/mhdlive-qnx ` + root + `/Plugins/MHDLive/mhdlive-screen-qnx \
     ` + root + `/Plugins/MCodes/libMCodes.so ` + root + `/Plugins/MCodes/mcodes-qnx \
+    ` + root + `/Plugins/MService/libMService.so ` + root + `/Plugins/MService/mservice-qnx \
     ` + root + `/Plugins/MStrobe/libMStrobe.so ` + root + `/Plugins/MStrobe/mstrobe-qnx \
     ` + root + `/Plugins/Airplay/libAirplay.so ` + root + `/Plugins/Airplay/airplay-receiver-qnx \
          ` + root + `/Plugins/MTemps/libMTemps.so ` + root + `/Plugins/MTemps/mtemp-qnx     ` + root + `/Plugins/MLaunch/libMLaunch.so ` + root + `/Plugins/MLaunch/mlaunch-qnx; do
@@ -288,6 +289,46 @@ for f in ` + root + `/MCodes-scan.txt ` + root + `/MCodes-clear.txt ` + root + `
     fi
     echo
 done
+echo
+`},
+	// MService (2026-12-08, owner: "Make sure the relevant diagnostics are added"): what its worker did (each request
+	// and reply in hex, the history before and after), the files it keeps, the history itself and its trace lines.
+	// The history holds the workshop number: notes and documents mask it.
+	{"mserviceapp", "MService: its log, the service history, its copies and any unfinished job", `echo '=== MService: worker log (each job: requests, replies and the history in hex) ==='
+for f in ` + root + `/MService-log.txt.previous ` + root + `/MService-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    if ! dd if="$f" bs=1048576 count=1 2>/dev/null; then
+        echo "(dd could not read $f)"
+    fi
+    echo
+done
+echo '=== MService: the service history file ==='
+h=/fs/sda1/opt/sys/servicehistory.bin
+if test -f "$h"; then
+    ls -la "$h" 2>&1
+    od -A d -t x1 "$h" 2>/dev/null || echo '(od not available here: the log above has the history in hex)'
+else
+    echo "($h not present)"
+fi
+echo '=== MService: MServiceData (copies, written.bin, job marker) ==='
+d=` + root + `/MServiceData
+if test -d "$d"; then
+    ls -la "$d" 2>/dev/null || for f in "$d"/*; do echo "$f"; done
+    echo '-- job.txt (present only while a job is unfinished) --'
+    if test -f "$d/job.txt"; then dd if="$d/job.txt" bs=65536 count=1 2>/dev/null; else echo '(none)'; fi
+    echo '-- written.bin (every entry MService wrote) --'
+    if test -f "$d/written.bin"; then od -A d -t x1 "$d/written.bin" 2>/dev/null || echo '(od not available here)'; else echo '(none)'; fi
+else
+    echo "($d not present: MService has not been opened yet)"
+fi
+echo '=== MService: its lines in the HMI trace ==='
+for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
+    f="` + root + `/"$name
+    test -f "$f" && grep 'MService' "$f" 2>&1
+done
+echo '=== MService: worker running? ==='
+pidin 2>&1 | grep -i mservice
 echo
 `},
 	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
@@ -1037,6 +1078,9 @@ var apps = []plugin{
 		"mtools-accent-qnx", "accent-apps.map"}},
 	// iPhone screen mirroring: its worker is the AirPlay receiver (GPL-3, a separate program; its source is
 	// third-party/AirPlay-receiver-source.zip), with the full-screen waiting page.
+	// MService (2026-12-08, approved design v2): iDrive's service history - add, delete, restore. Full-screen only;
+	// its copies and written.bin stay in MServiceData (outside the plugin folder), so a reinstall keeps them.
+	{"MService", "mservice-qnx", "250", []string{"dash-screen-qnx", "MService_screen.pak"}},
 	{"Airplay", "airplay-receiver-qnx", "248", []string{"Airplay_screen.pak"}},
 	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
 	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
@@ -1723,6 +1767,8 @@ var appExtraFiles = map[string][]string{
 	"MLaunch": {"MLaunch.records", "MLaunch.60-130", "MLaunch.0-100", "MLaunch.100-200", "MLaunch.mode",
 		"MLaunch.0-100mph", "MLaunch.100-200mph", "MLaunch.0-60kmh", "MLaunch.0-200kmh"},
 	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
+	// MService: only its logs. MServiceData (the copies of the history and written.bin) is never removed.
+	"MService": {"MService-log.txt", "MService-log.txt.previous"},
 }
 
 // M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
@@ -1877,6 +1923,8 @@ func displayName(name string) string {
 		return "MLaunch (0-60 / 0-100 timer)"
 	case "MTools":
 		return "MTools (snow, car picture, restart iDrive)"
+	case "MService":
+		return "MService (service history)"
 	case "Airplay":
 		return "Airplay (iPhone screen mirroring)"
 	case "MApps":

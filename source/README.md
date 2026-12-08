@@ -1,7 +1,12 @@
 # Custom ID6 Apps: quick start
 
-Nine native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
+Ten native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
 **ID6 App Installer** for Windows x64 (it needs Microsoft WebView2, which Windows 10 and 11 already have).
+
+**Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I` and
+an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, tick every
+box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue at
+https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it.
 
 | App | What it does |
 | --- | --- |
@@ -9,6 +14,7 @@ Nine native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on
 | MShift | Rev bar with a shift light (5,500-7,000 rpm), speed, current gear (1-8, P, R, N) and gear-change point. |
 | MHDLive | MHD map, exhaust and cooling controls on one full-screen page, with what the engine reports back. |
 | MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control. |
+| MService | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy (MService keeps a copy before every change). |
 | MStrobe | Exterior light patterns and lamp tests. No Park or speed check in this build: off-road use only. |
 | MTemps | Oil, coolant and gearbox temperatures with a warm-up guide. OPTION > Target temperatures sets your own warmed-up targets (defaults 85 / 75 / 40 °C). |
 | MLaunch | Acceleration timer, mph or km/h modes, with a start tree, split, peak speed, gap to best and saved records. |

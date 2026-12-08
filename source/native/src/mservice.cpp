@@ -1,0 +1,978 @@
+// MService: shows iDrive's service history and adds, deletes or restores entries (owner-approved design v2,
+// 2026-12-08: design/mservice/MSERVICE_DESIGN_v2_2026-12-08.md and previews_v2). All slow work is done by
+// mservice-qnx (src/mservice_worker.c): reading the file, the copies, the km over MOST and every diagnostic request.
+// This plugin only says "do X" and reads the answer.
+//
+// Full-screen only (as MCodes, tools/make_mservice.py): every page is the plain picture plus real buttons at the tile
+// places, each with selectAction 640 + place (the knob); src/dash_screen.c draws everything. Nothing is written to
+// iDrive at all - no updateModel, no setProperty, no OPTION menu of its own (design v2 freeze rules 1-3).
+//   100 history   101 new entry   102 date, km, service no.   103 check and write
+//   105/106 delete (pick, check)   107/108 restore (pick, check)   196 the list preview
+// Pressing quickly (design v2): handlers only note the press (presses_ / lastTurn_); tick() acts on it.
+//   - Write entry / Delete entry / Restore copy start one job; while it is queued or running every further press of
+//     any of them is ignored (the worker refuses a second job too: its lock on 127.0.0.1:42897).
+//   - Previous/Next page: the last press wins.  Digits, date steps and item tiles: every press counts.
+//   - Read current: one MOST read at a time, and nothing for 2 s after it.
+//   - Leaving a page or closing the app never stops a write job (it is not killed; the worker blocks SIGTERM).
+#ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
+#define HMI_RESCUE_APP "MService"
+#endif
+#include "plugin_factory.h"
+#include "diagnostic_worker.h"
+#include "debug_trace.h"
+#include "hmi_deadline.h"
+#include "dash_models_MService.h"
+#include "dash_ctl.h"
+#include "sh_request.h"
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <time.h>
+
+namespace {
+const unsigned kTick = 0x53525643u;      // the app's single timer
+const unsigned kTickMs = 250u, kDashTickMs = 100u;
+const unsigned kPageGoneMs = 200u, kFocusGoneMs = 200u;
+#ifndef MSERVICE_DASH_PROGRAM   // host tests point these at files that exist
+#define MSERVICE_DASH_PROGRAM "/var/opt/hmi/data/ID5/Plugins/MService/dash-screen-qnx"
+#define MSERVICE_DASH_PACK "/var/opt/hmi/data/ID5/Plugins/MService/MService_screen.pak"
+#endif
+#ifndef MSERVICE_WORKER
+#define MSERVICE_WORKER "/var/opt/hmi/data/ID5/Plugins/MService/mservice-qnx"
+#endif
+const DashConfig kDash = {"MService", MSERVICE_DASH_PROGRAM, MSERVICE_DASH_PACK, MSERVICE_SCREEN_CONTROL_PORT,
+                          MSERVICE_SCREEN_STATUS_PORT, MSERVICE_SCREEN_SURFACE};
+const char kWorker[] = MSERVICE_WORKER;
+const unsigned kFirstText = 60u, kLastText = 118u, kTextSize = 128u;
+const unsigned kRows = 6u, kMaxEntries = 64u, kMaxCopies = 60u, kSteps = 6u;
+const unsigned kHexMax = 2u*(SH_RECORD_HEAD+SH_MAX_ITEMS*SH_ITEM_LEN)+1u;
+const unsigned kKmWaitMs = 2000u, kListRetryMs = 2000u, kListTries = 5u;
+const unsigned char kItemCode[4] = {1u, 4u, 11u, 16u};   // engine oil, microfilter, air cleaner element, spark plugs
+const char* const kItemName[4] = {"Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"};
+// raAction ids (tools/make_mservice.py PLACES)
+enum { kPrev100 = 21u, kNext100 = 22u, kPrev105 = 23u, kNext105 = 24u, kPrev107 = 25u, kNext107 = 26u,
+       kItem0 = 31u, kToday = 40u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
+       kWrite = 70u, kDelete = 71u, kRestore = 72u, kPressIds = 80u };
+const unsigned kListPages[3] = {100u, 105u, 107u};
+
+enum Job { kNone, kList, kKm, kWriteJob, kDeleteJob, kRestoreJob };
+enum FileState { kUnknown, kOk, kMissing, kBad, kUnreadable };
+
+struct Entry { char hex[kHexMax]; bool mine, ok; sh_entry e; };
+struct Copy { long epoch; char why; unsigned count; char name[40]; };
+
+int hexValue(char c) {
+    if (c>='0' && c<='9') return c-'0';
+    if (c>='a' && c<='f') return c-'a'+10;
+    if (c>='A' && c<='F') return c-'A'+10;
+    return -1;
+}
+size_t fromHex(const char* hex, unsigned char* out, size_t room) {
+    size_t n=0;
+    while (hex[0] && hex[1] && n<room) {
+        const int a=hexValue(hex[0]), b=hexValue(hex[1]);
+        if (a<0 || b<0) return 0;
+        out[n++]=static_cast<unsigned char>(a*16+b);
+        hex+=2;
+    }
+    return hex[0] ? 0 : n;
+}
+void groupKm(unsigned long km, char* out, size_t room) {
+    if (km>=1000000ul) snprintf(out,room,"%lu,%03lu,%03lu",km/1000000ul,km/1000ul%1000ul,km%1000ul);
+    else if (km>=1000ul) snprintf(out,room,"%lu,%03lu",km/1000ul,km%1000ul);
+    else snprintf(out,room,"%lu",km);
+}
+unsigned daysIn(unsigned month, unsigned year) {
+    static const unsigned days[12]={31,28,31,30,31,30,31,31,30,31,30,31};
+    if (month==2u && ((year%4u==0u && year%100u!=0u) || year%400u==0u)) return 29u;
+    return days[(month-1u)%12u];
+}
+const char* whyWord(char why) {
+    switch (why) {
+    case 'f': return "when MService first opened";
+    case 'w': return "before a write";
+    case 'd': return "before a delete";
+    case 'r': return "before a restore";
+    }
+    return "";
+}
+template <unsigned K> struct Place {};
+}
+
+class MService : public bmw::PluginApp {
+    pid_t child_;
+    int pipe_;
+    unsigned generation_;
+    char out_[32768];
+    size_t used_;
+    bool overflow_;
+    Job job_;
+
+    // The history and the copies, as the worker last listed them.
+    Entry entries_[kMaxEntries];
+    unsigned entryCount_;
+    FileState file_;
+    unsigned badAt_;
+    Copy copies_[kMaxCopies];
+    unsigned copyCount_;
+    bool loaded_;
+    char bar_[kTextSize];            // page 100's bar: the last result or an unfinished job (empty: the usual line)
+    char newHex_[kHexMax];           // the entry MService just wrote: its row says "new"
+    bool listWanted_;
+    uint64_t listRetryAt_;
+    unsigned listTries_;
+
+    // The new entry.
+    unsigned items_;                 // bit j: kItemCode[j] chosen
+    unsigned day_, month_, year_;
+    bool dateSet_;
+    unsigned kmDigit_[6], noDigit_[5];
+    char kmNote_[kTextSize];
+    uint64_t kmQuietUntil_;          // Read current: nothing until then
+
+    // The last write / delete / restore: its page, progress and result.
+    bool actionLocked_;              // a job is queued or running: every action press is ignored
+    Job actionJob_;                  // queued (job_ not yet this) or running
+    unsigned actionPage_;            // 103 / 106 / 108: the page that shows it; 0 = none
+    bool actionDone_;
+    char steps_[kSteps][kTextSize];
+    unsigned stepCount_;
+    char resultTitle_[kTextSize], resultText_[kTextSize], problem_[kTextSize];
+    char jobArg1_[kHexMax], jobArg2_[kHexMax];
+    int delPick_, resPick_;          // the row picked on 105 / 107 (entry / copy index), -1 = none
+
+    // Presses, noted by the handlers (nothing else happens in a handler).
+    unsigned presses_[kPressIds];
+    unsigned lastTurn_[3];           // per list page: the last Previous/Next press (last wins), 0 = none
+    unsigned listPage_[3];
+
+    // Pages, focus and the full-screen program (as MCodes).
+    unsigned page_;
+    bool tickRunning_;
+    DashCtl dash_;
+    bool cdsRegistered_, dashVisible_, dashFocused_;
+    unsigned visibleMask_, focusMask_, openedMask_;   // bit (page - 100)
+    unsigned lastPage_;
+    uint64_t noPageSince_, noFocusSince_;
+    unsigned knob_;
+    unsigned pageKnob_[9];
+    char text_[kLastText-kFirstText+1][kTextSize];   // what the program draws for lastPage_ (kept for the tests)
+
+    static uint64_t nowMs() {
+        struct timespec t;
+        clock_gettime(CLOCK_MONOTONIC,&t);
+        return static_cast<uint64_t>(t.tv_sec)*1000u+static_cast<uint64_t>(t.tv_nsec)/1000000u;
+    }
+    static unsigned parentOf(unsigned page) {   // tools/make_mservice.py PARENT
+        switch (page) {
+        case 101u: case 105u: case 107u: return 100u;
+        case 102u: case 103u: return 101u;
+        case 106u: return 105u;
+        case 108u: return 107u;
+        }
+        return 0u;
+    }
+    static unsigned pageIndex(unsigned page) {
+        for (unsigned i=0;i<kFsPages;++i) if (kFsPage[i]==page) return i;
+        return 0u;
+    }
+    __attribute__((format(printf,2,3))) void trace(const char* fmt, ...) {
+        char event[200];
+        va_list ap;
+        va_start(ap,fmt);
+        vsnprintf(event,sizeof event,fmt,ap);
+        va_end(ap);
+        trace_event("MService",event);
+    }
+
+    // ---- the new entry ----
+    unsigned long kmValue() const {
+        unsigned long km=0;
+        for (unsigned i=0;i<6;++i) km=km*10ul+kmDigit_[i];
+        return km;
+    }
+    void setKm(unsigned long km) {
+        for (int i=5;i>=0;--i) { kmDigit_[i]=static_cast<unsigned>(km%10ul); km/=10ul; }
+    }
+    void serviceNo(char (&out)[8]) const {
+        for (unsigned i=0;i<5;++i) out[i]=static_cast<char>('0'+noDigit_[i]);
+        out[5]=out[6]=' ';
+        out[7]=0;
+    }
+    void setToday() {
+        struct timespec t;
+        clock_gettime(CLOCK_REALTIME,&t);
+        time_t seconds=t.tv_sec;
+        struct tm utc;
+        gmtime_r(&seconds,&utc);
+        day_=static_cast<unsigned>(utc.tm_mday);
+        month_=static_cast<unsigned>(utc.tm_mon+1);
+        year_=static_cast<unsigned>(utc.tm_year+1900);
+        if (year_<2010u || year_>2099u) { year_=2026u; month_=1u; day_=1u; }   // a clock not set yet
+        dateSet_=true;
+    }
+    unsigned itemCount() const {
+        unsigned n=0;
+        for (unsigned j=0;j<4;++j) if (items_&(1u<<j)) ++n;
+        return n;
+    }
+    void itemList(char* out, size_t room) const {
+        out[0]=0;
+        for (unsigned j=0;j<4;++j)
+            if (items_&(1u<<j)) snprintf(out+strlen(out),room-strlen(out),"%s%s",out[0] ? ", " : "",kItemName[j]);
+    }
+    // The UDS request for the new entry (31 01 A0 81 + the record): its length, or 0.
+    size_t buildRequest(unsigned char* request) const {
+        sh_item items[4];
+        unsigned n=0;
+        for (unsigned j=0;j<4;++j) {
+            if (!(items_&(1u<<j))) continue;
+            items[n].code=kItemCode[j]; items[n].status=SH_STATUS_DONE; items[n].rest_km=0; items[n].rest_time=0;
+            ++n;
+        }
+        char dealer[8];
+        serviceNo(dealer);
+        sh_record r;
+        r.day=day_; r.month=month_; r.year=year_; r.correction=0; r.km=kmValue(); r.bmw_dealer=0;
+        r.dealer=dealer; r.status=SH_STATUS_DONE; r.items=items; r.count=n;
+        return n ? sh_build_add(&r,request) : 0u;
+    }
+    // Why the new entry can't be written yet, or 0.
+    const char* writeProblem() const {
+        if (!itemCount()) return "Can't write yet: choose at least one item";
+        if (!kmValue()) return "Can't write yet: set a mileage above 0 (Date, km, service no...)";
+        if (!loaded_) return "Can't write yet: the history has not been read. Open the list again.";
+        if (file_==kBad) return "Can't write: an entry of the history is unreadable. Use Restore...";
+        if (file_==kUnreadable) return "Can't write: the service history file can't be read";
+        if (entryCount_>=kMaxEntries) return "Can't write: the history is full";
+        return 0;
+    }
+
+    // ---- the worker ----
+    void reap() { reap_worker(child_); }
+    bool busy() { reap(); return pipe_>=0 || child_>0; }
+    // Leaves the worker: a list or km read is ended, a write / delete / restore is never stopped.
+    void leaveWorker() {
+        ++generation_;
+        tickRunning_=false;
+        if (pipe_>=0) { close(pipe_); pipe_=-1; }
+        reap();
+        if (child_>0 && (job_==kList || job_==kKm)) kill(child_,SIGTERM);
+        if (child_>0 && job_!=kList && job_!=kKm && job_!=kNone) trace("worker_left_running job=%d pid=%d",job_,child_);
+        child_=-1;
+        job_=kNone;
+    }
+    bool startWorker(Job job, const char* a, const char* b=0, const char* c=0) {
+        if (busy()) return false;
+        int channel[2];
+        if (pipe(channel)<0) return false;
+        const char* args[]={kWorker,a,b,c,0};
+        if (fcntl(channel[0],F_SETFL,O_NONBLOCK)>=0 &&
+            fcntl(channel[0],F_SETFD,FD_CLOEXEC)>=0 && fcntl(channel[1],F_SETFD,FD_CLOEXEC)>=0)
+            child_=trace_launch("MService",this,args,channel[1]);
+        close(channel[1]);
+        if (child_<0) { close(channel[0]); trace("worker_start_failed %s",a); return false; }
+        pipe_=channel[0];
+        used_=0;
+        overflow_=false;
+        job_=job;
+        trace("worker_start %s pid=%d",a,child_);
+        ensureTick();
+        return true;
+    }
+    void readPipe() {
+        if (pipe_<0) return;
+        for (unsigned chunk=0;chunk<8;++chunk) {
+            char scratch[512];
+            const bool room=used_<sizeof out_-1;
+            ssize_t n=room ? read(pipe_,out_+used_,sizeof out_-1-used_) : read(pipe_,scratch,sizeof scratch);
+            if (n>0) { if (room) used_+=static_cast<size_t>(n); else overflow_=true; continue; }
+            if (n==0 || (errno!=EINTR && errno!=EAGAIN && errno!=EWOULDBLOCK)) {
+                close(pipe_);
+                pipe_=-1;
+                out_[used_]=0;
+                const Job ended=job_;
+                job_=kNone;
+                finish(ended);
+            }
+            return;
+        }
+    }
+    void addStep(const char* step) {
+        if (stepCount_==kSteps) {
+            for (unsigned i=1;i<kSteps;++i) memcpy(steps_[i-1],steps_[i],kTextSize);
+            --stepCount_;
+        }
+        snprintf(steps_[stepCount_++],kTextSize,"%s",step);
+    }
+    // The worker's answer (src/mservice_worker.c "Output lines").
+    void finish(Job job) {
+        bool sawDone=false, sawFile=false, sawCopy=false, ok=false, running=false;
+        char error[kTextSize]="", outcome[48]="", recovery[kTextSize]="";
+        char* line=out_;
+        while (line && *line) {
+            char* next=strchr(line,'\n');
+            if (next) *next++=0;
+            const size_t length=strlen(line);
+            if (length && line[length-1]=='\r') line[length-1]=0;
+            if (!strcmp(line,"DONE")) sawDone=true;
+            else if (!strcmp(line,"OK")) ok=true;
+            else if (line[0]=='F' && line[1]==' ') {
+                sawFile=true;
+                entryCount_=0; badAt_=0;
+                unsigned n=0;
+                if (sscanf(line+2,"ok %u",&n)==1) file_=kOk;
+                else if (!strcmp(line+2,"missing")) file_=kMissing;
+                else if (sscanf(line+2,"bad %u",&n)==1) { file_=kBad; badAt_=n; }
+                else file_=kUnreadable;
+            } else if (line[0]=='R' && line[1]==' ' && entryCount_<kMaxEntries) {
+                int mine=0, used=0;
+                if (sscanf(line+2,"%d %n",&mine,&used)>=1 && used>0) {
+                    Entry& e=entries_[entryCount_++];
+                    snprintf(e.hex,sizeof e.hex,"%s",line+2+used);
+                    e.mine=mine!=0;
+                    unsigned char bytes[kHexMax/2];
+                    const size_t n=fromHex(e.hex,bytes,sizeof bytes);
+                    memset(&e.e,0,sizeof e.e);
+                    e.ok=n && sh_parse_record(bytes,n,&e.e)==n;
+                }
+            } else if (line[0]=='C' && line[1]==' ') {
+                if (!sawCopy) { sawCopy=true; copyCount_=0; }
+                Copy c;
+                memset(&c,0,sizeof c);
+                if (copyCount_<kMaxCopies && sscanf(line+2,"%ld %c %u %39s",&c.epoch,&c.why,&c.count,c.name)==4)
+                    copies_[copyCount_++]=c;
+            } else if (line[0]=='J' && line[1]==' ') {
+                if (!strcmp(line+2,"running")) running=true;
+                else if (!strcmp(line+2,"ok")) snprintf(recovery,sizeof recovery,"%s","The last job was cut off after it finished; it was checked and kept.");
+                else if (!strcmp(line+2,"undone")) snprintf(recovery,sizeof recovery,"%s","The last job was cut off before it changed anything. Nothing changed.");
+                else if (!strncmp(line+2,"restore ",8))
+                    snprintf(recovery,sizeof recovery,"The last job was cut off half way. Use Restore... and pick the newest copy.");
+            } else if (line[0]=='S' && line[1]==' ') addStep(line+2);
+            else if (line[0]=='E' && line[1]==' ') snprintf(error,sizeof error,"%s",line+2);
+            else if (line[0]=='X' && line[1]==' ') snprintf(outcome,sizeof outcome,"%s",line+2);
+            else if (line[0]=='K' && line[1]==' ') {
+                unsigned long km=0;
+                char grouped[24];
+                if (!strcmp(line+2,"none")) snprintf(kmNote_,sizeof kmNote_,"%s","The car gave no km (no value)");
+                else if (!strncmp(line+2,"error ",6)) snprintf(kmNote_,sizeof kmNote_,"No km from the car: %s",line+8);
+                else if (sscanf(line+2,"%lu",&km)==1 && km<=999999ul) {
+                    setKm(km);
+                    groupKm(km,grouped,sizeof grouped);
+                    snprintf(kmNote_,sizeof kmNote_,"Read from the car: %s km",grouped);
+                } else snprintf(kmNote_,sizeof kmNote_,"%s","The car's km does not fit 6 digits");
+            }
+            line=next;
+        }
+        if (sawFile) { loaded_=true; if (!sawCopy) copyCount_=0; }
+        trace("worker_end job=%d done=%d ok=%d file=%d entries=%u copies=%u outcome=%s error=%s",job,sawDone,ok,file_,
+              entryCount_,copyCount_,outcome,error);
+        if (recovery[0]) snprintf(bar_,sizeof bar_,"%s",recovery);
+        const uint64_t now=nowMs();
+        if (job==kList) {
+            if (running) {   // a write is still finishing (the app was closed and opened again): ask again shortly
+                snprintf(bar_,sizeof bar_,"%s","A write is still finishing. The list follows in a moment.");
+                listWanted_=true; listRetryAt_=now+kListRetryMs;
+            } else if (!sawDone || overflow_) {
+                if (++listTries_<kListTries) { listWanted_=true; listRetryAt_=now+kListRetryMs*listTries_; }
+                else snprintf(bar_,sizeof bar_,"%s","The history could not be read. Close MService and open it again.");
+            } else listTries_=0;
+        } else if (job==kKm) {
+            if (!sawDone) snprintf(kmNote_,sizeof kmNote_,"%s","No km from the car: the worker stopped");
+            kmQuietUntil_=now+kKmWaitMs;
+        } else if (job==kWriteJob || job==kDeleteJob || job==kRestoreJob) {
+            static const char* const done[]={"Written and checked","Deleted and checked","Restored and checked"};
+            static const char* const failed[]={"Not written","Not deleted","Not restored"};
+            const unsigned k=job==kWriteJob ? 0u : job==kDeleteJob ? 1u : 2u;
+            if (sawDone && ok) {
+                snprintf(resultTitle_,sizeof resultTitle_,"%s",done[k]);
+                snprintf(resultText_,sizeof resultText_,"%s","iDrive's own page shows it after Home, then reopen Service history.");
+                snprintf(bar_,sizeof bar_,"%s. iDrive's page shows it after Home, then reopen Service history.",done[k]);
+                if (job==kWriteJob) { snprintf(newHex_,sizeof newHex_,"%s",jobArg1_); items_=0; }
+            } else {
+                snprintf(resultTitle_,sizeof resultTitle_,"%s",failed[k]);
+                if (!strncmp(outcome,"needs-restore",13))
+                    snprintf(resultText_,sizeof resultText_,"%s%s",error[0] ? error : "A step failed",
+                             ". The old history could not be put back: use Restore..., newest copy.");
+                else if (!strcmp(outcome,"restored"))
+                    snprintf(resultText_,sizeof resultText_,"%s%s",error[0] ? error : "A step failed",
+                             ". The history was put back as it was.");
+                else if (error[0]) snprintf(resultText_,sizeof resultText_,"%s",error);
+                else if (!sawDone) snprintf(resultText_,sizeof resultText_,"%s","MService's worker stopped. Open the list again to check the history.");
+                else snprintf(resultText_,sizeof resultText_,"%s","Nothing changed.");
+                snprintf(bar_,sizeof bar_,"%s: %s",failed[k],resultText_);
+                if (!sawFile) listWanted_=true;
+            }
+            actionDone_=true;
+            actionLocked_=false;
+            actionJob_=kNone;
+        }
+    }
+
+    // ---- events: only note the press ----
+    template <unsigned Id> bool onPress(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MService","press",this,Id);
+        if ((Id==kWrite || Id==kDelete || Id==kRestore) && actionLocked_) { trace("press=%u ignored job_running",Id); return true; }
+        if (Id==kReadKm && (job_==kKm || presses_[kReadKm] || nowMs()<kmQuietUntil_)) { trace("press=%u ignored km_busy",Id); return true; }
+        if (presses_[Id]<1000u) ++presses_[Id];
+        if (Id>=kPrev100 && Id<=kNext107) lastTurn_[(Id-kPrev100)/2u]=Id;
+        ensureTick();
+        return true;
+    }
+    template <unsigned K> bool onKnob(const bmw::Parcel&) {
+        trace("knob_select=%u page=%u%s",K,lastPage_,kFsPlacePage[K]==lastPage_ ? "" : " ignored");
+        if (kFsPlacePage[K]!=lastPage_) return true;   // a previewed page's buttons report the knob too
+        knob_=K;
+        pageKnob_[lastPage_-100u]=K;
+        if (dash_.available()) { dashValues(); dash_.refresh(); }
+        return true;
+    }
+    template <unsigned Page> bool pageVisibility(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MService","pageVisibility",this,Page);
+        bool visible;
+        if (!event.readBool(visible)) return true;
+        trace("page%u_%s",Page,visible ? "shown" : "hidden");
+        if (visible) { visibleMask_|=1u<<(Page-100u); openedMask_|=1u<<(Page-100u); page_=Page; }
+        else {
+            visibleMask_&=~(1u<<(Page-100u)); openedMask_&=~(1u<<(Page-100u));
+            if (page_==Page) page_=0;
+        }
+        ensureTick();
+        dashPages(nowMs(),visible);
+        return true;
+    }
+    template <unsigned Page> bool pageFocus(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MService","pageFocus",this,Page);
+        bool focused;
+        if (!event.readBool(focused)) return true;
+        if (focused) focusMask_|=1u<<(Page-100u); else focusMask_&=~(1u<<(Page-100u));
+        if (focused) {
+            const unsigned from=lastPage_;
+            lastPage_=Page;
+            dash_.pageSwitched();
+            knob_=pageKnob_[Page-100u];
+            if (openedMask_ & (1u<<(Page-100u))) {   // a real open (shown, then focus): what the page starts with
+                openedMask_&=~(1u<<(Page-100u));
+                // BACK from a page below this one: iDrive keeps the knob on the button it was on, so the ring (and
+                // the delete / restore pick, which follows it) stays there too. Otherwise the page's first place.
+                if (parentOf(from)!=Page) knob_=kFsFirstPlace[pageIndex(Page)];
+                opened(Page);
+                pageKnob_[Page-100u]=knob_;
+            }
+            trace("page%u_focus_in knob=%u",Page,knob_);
+        } else trace("page%u_focus_out",Page);
+        ensureTick();
+        dashPages(nowMs(),focused);
+        return true;
+    }
+    void opened(unsigned page) {
+        if (page==100u) { listWanted_=true; listTries_=0; listRetryAt_=0; }
+        if (page==101u && !dateSet_) setToday();
+        if ((page==103u || page==106u || page==108u) && !actionLocked_ && actionPage_==page) {
+            actionPage_=0; actionDone_=false; stepCount_=0;   // a new look at the page: the old result has been seen
+        }
+        if (page==103u || page==106u || page==108u) problem_[0]=0;
+        if (page==106u) {   // the row the knob was on when the row was pushed
+            const unsigned k=pageKnob_[5], first=kFsFirstPlace[pageIndex(105u)];
+            delPick_=k>=first && k<first+kRows ? static_cast<int>(k-first+kRows*listPage_[1]) : -1;
+            trace("delete_pick=%d",delPick_);
+        }
+        if (page==108u) {
+            const unsigned k=pageKnob_[7], first=kFsFirstPlace[pageIndex(107u)];
+            resPick_=k>=first && k<first+kRows ? static_cast<int>(k-first+kRows*listPage_[2]) : -1;
+            trace("restore_pick=%d",resPick_);
+        }
+    }
+
+    // ---- tick: acts on the presses ----
+    unsigned take(unsigned id) { const unsigned n=presses_[id]; presses_[id]=0; return n; }
+    void applyPresses(uint64_t now) {
+        for (unsigned j=0;j<4;++j) if (take(kItem0+j)%2u) items_^=1u<<j;
+        if (take(kToday)) setToday();
+        for (unsigned id=kToday+1u;id<=kToday+6u;++id) {
+            unsigned n=take(id);
+            if (n) dateSet_=true;
+            while (n--) {
+                switch (id-kToday) {
+                case 1: day_=day_>1u ? day_-1u : daysIn(month_,year_); break;
+                case 2: day_=day_<daysIn(month_,year_) ? day_+1u : 1u; break;
+                case 3: month_=month_>1u ? month_-1u : 12u; break;
+                case 4: month_=month_<12u ? month_+1u : 1u; break;
+                case 5: if (year_>2010u) --year_; break;
+                case 6: if (year_<2099u) ++year_; break;
+                }
+                if (day_>daysIn(month_,year_)) day_=daysIn(month_,year_);
+            }
+        }
+        for (unsigned i=0;i<6;++i) kmDigit_[i]=(kmDigit_[i]+take(kKmDigit0+i))%10u;
+        for (unsigned i=0;i<5;++i) noDigit_[i]=(noDigit_[i]+take(kNoDigit0+i))%10u;
+        for (unsigned l=0;l<3;++l) {
+            const unsigned last=lastTurn_[l];
+            take(kPrev100+2u*l); take(kNext100+2u*l);
+            lastTurn_[l]=0;
+            if (!last) continue;
+            const unsigned count=l==2u ? copyCount_ : entryCount_;
+            const unsigned pages=count ? (count+kRows-1u)/kRows : 1u;
+            listPage_[l]=(listPage_[l]+((last-kPrev100)%2u ? 1u : pages-1u))%pages;
+        }
+        if (take(kReadKm) && job_!=kKm && now>=kmQuietUntil_) {
+            if (busy()) presses_[kReadKm]=1;   // after the list that is running
+            else if (startWorker(kKm,"--km")) snprintf(kmNote_,sizeof kmNote_,"%s","Reading the km over MOST...");
+            else { snprintf(kmNote_,sizeof kmNote_,"%s","Could not start. Reinstall?"); kmQuietUntil_=now+kKmWaitMs; }
+        }
+        // One action at a time: the first press is taken, the rest were ignored by the handler or are dropped here.
+        const unsigned write=take(kWrite), del=take(kDelete), restore=take(kRestore);
+        if (actionLocked_ || !(write || del || restore)) return;
+        problem_[0]=0;
+        if (write && lastPage_==103u) queueWrite();
+        else if (del && lastPage_==106u) queueDelete();
+        else if (restore && lastPage_==108u) queueRestore();
+        else trace("action_press_off_page write=%u delete=%u restore=%u page=%u",write,del,restore,lastPage_);
+    }
+    void lockAction(Job job, unsigned page) {
+        actionLocked_=true; actionJob_=job; actionPage_=page; actionDone_=false; stepCount_=0;
+        resultTitle_[0]=resultText_[0]=0;
+        trace("action_queued job=%d %s",job,jobArg1_);
+    }
+    void queueWrite() {
+        const char* why=writeProblem();
+        if (why) { snprintf(problem_,sizeof problem_,"%s",why); trace("write_refused %s",why); return; }
+        unsigned char request[SH_MAX_REQUEST];
+        const size_t n=buildRequest(request);
+        if (n<4u+SH_RECORD_HEAD) { snprintf(problem_,sizeof problem_,"%s","Can't write: the entry is not valid"); return; }
+        for (size_t i=4;i<n;++i) snprintf(jobArg1_+2u*(i-4u),3,"%02X",request[i]);
+        jobArg2_[0]=0;
+        lockAction(kWriteJob,103u);
+    }
+    void queueDelete() {
+        if (delPick_<0 || static_cast<unsigned>(delPick_)>=entryCount_) { snprintf(problem_,sizeof problem_,"%s","No entry there. Go back and pick one."); return; }
+        const Entry& e=entries_[delPick_];
+        if (!e.mine) { snprintf(problem_,sizeof problem_,"%s","Not added in MService - can't be deleted"); return; }
+        snprintf(jobArg1_,sizeof jobArg1_,"%d",delPick_);
+        snprintf(jobArg2_,sizeof jobArg2_,"%s",e.hex);
+        lockAction(kDeleteJob,106u);
+    }
+    void queueRestore() {
+        if (resPick_<0 || static_cast<unsigned>(resPick_)>=copyCount_) { snprintf(problem_,sizeof problem_,"%s","No copy there. Go back and pick one."); return; }
+        snprintf(jobArg1_,sizeof jobArg1_,"%s",copies_[resPick_].name);
+        jobArg2_[0]=0;
+        lockAction(kRestoreJob,108u);
+    }
+    void startJobs(uint64_t now) {
+        if (busy()) return;
+        if (actionLocked_ && job_==kNone) {
+            const bool started=actionJob_==kWriteJob ? startWorker(kWriteJob,"--write",jobArg1_)
+                             : actionJob_==kDeleteJob ? startWorker(kDeleteJob,"--delete",jobArg1_,jobArg2_)
+                             : startWorker(kRestoreJob,"--restore",jobArg1_);
+            if (!started) {
+                snprintf(resultTitle_,sizeof resultTitle_,"%s","Not started");
+                snprintf(resultText_,sizeof resultText_,"%s","Could not start MService's worker. Nothing changed. Reinstall?");
+                actionDone_=true; actionLocked_=false; actionJob_=kNone;
+            }
+            return;
+        }
+        if (listWanted_ && now>=listRetryAt_) {
+            listWanted_=false;
+            if (!startWorker(kList,"--list")) {
+                if (++listTries_<kListTries) { listWanted_=true; listRetryAt_=now+kListRetryMs*listTries_; }
+                else snprintf(bar_,sizeof bar_,"%s","MService's worker could not start. Reinstall?");
+            }
+        }
+    }
+
+    // ---- what the program draws ----
+    __attribute__((format(printf,3,4))) void put(unsigned model, const char* fmt, ...) {
+        va_list ap;
+        va_start(ap,fmt);
+        vsnprintf(text_[model-kFirstText],kTextSize,fmt,ap);
+        va_end(ap);
+    }
+    void entryDate(const sh_entry& e, char (&out)[16]) const {
+        snprintf(out,sizeof out,"%02u.%02u.%04u",e.day%100u,e.month%100u,e.year%10000u);
+    }
+    void entryNumber(const sh_entry& e, char (&out)[12]) const {
+        size_t n=strlen(e.dealer);
+        while (n && e.dealer[n-1]==' ') --n;
+        snprintf(out,sizeof out,"%.*s",static_cast<int>(n),e.dealer);
+        for (size_t i=0;out[i];++i) if (out[i]<32 || out[i]>126) out[i]='?';
+    }
+    void entryItems(const sh_entry& e, char* out, size_t room) const {
+        out[0]=0;
+        for (unsigned i=0;i<e.count && i<SH_MAX_ITEMS;++i) {
+            const char* label=sh_item_label(e.items[i].code);
+            char unknown[16];
+            // A code iDrive isn't proven to name: its number, as the spec says ("code N").
+            if (!label) { snprintf(unknown,sizeof unknown,"code %u",e.items[i].code); label=unknown; }
+            snprintf(out+strlen(out),room-strlen(out),"%s%s",out[0] ? ", " : "",label);
+        }
+    }
+    // One entry in the three row columns (date | km and number | items).
+    void entryRow(unsigned row, unsigned i, bool forDelete) {
+        const Entry& entry=entries_[i];
+        if (!entry.ok) { put(kTRow0+3u*row,"%s","?"); put(kTRow0+3u*row+2u,"%s","unreadable entry"); return; }
+        char date[16], number[12], km[24], items[kTextSize];
+        entryDate(entry.e,date);
+        entryNumber(entry.e,number);
+        groupKm(entry.e.km,km,sizeof km);
+        entryItems(entry.e,items,sizeof items);
+        put(kTRow0+3u*row,"%s",date);
+        put(kTRow0+3u*row+1u,"%s km   %s BMW",km,number);
+        if (forDelete && !entry.mine) put(kTRow0+3u*row+2u,"not added in MService - can't be deleted");
+        else put(kTRow0+3u*row+2u,"%s%s",items,entry.mine && newHex_[0] && !strcmp(entry.hex,newHex_) && !forDelete ? "   - new" : "");
+    }
+    void copyWhen(const Copy& c, char (&date)[16], char (&clock)[8]) const {
+        time_t seconds=c.epoch;
+        struct tm utc;
+        gmtime_r(&seconds,&utc);
+        snprintf(date,sizeof date,"%02d.%02d.%04d",utc.tm_mday,utc.tm_mon+1,utc.tm_year+1900);
+        snprintf(clock,sizeof clock,"%02d:%02d",utc.tm_hour,utc.tm_min);
+    }
+    void listBar(unsigned l, unsigned count) {
+        const unsigned pages=count ? (count+kRows-1u)/kRows : 1u;
+        if (listPage_[l]>=pages) listPage_[l]=pages-1u;
+        put(kTBarRight,"Page %u of %u",listPage_[l]+1u,pages);
+    }
+    void historyLine() {
+        if (bar_[0]) put(kTBar,"%s",bar_);
+        else if (!loaded_) put(kTBar,"%s","Reading the service history...");
+        else if (file_==kMissing || (file_==kOk && !entryCount_)) put(kTBar,"%s","iDrive's service history is empty");
+        else if (file_==kBad) put(kTBar,"Entry %u of the history is unreadable - use Restore...",badAt_);
+        else if (file_==kUnreadable) put(kTBar,"%s","The service history file can't be read");
+        else put(kTBar,"%u entr%s in iDrive's service history, in iDrive's order",entryCount_,entryCount_==1u ? "y" : "ies");
+    }
+    void progress(unsigned page) {
+        static const char* const running[]={"Writing...","Deleting...","Restoring..."};
+        const unsigned k=page==103u ? 0u : page==106u ? 1u : 2u;
+        put(kTTitle,"%s",actionDone_ ? resultTitle_ : running[k]);
+        for (unsigned i=0;i<stepCount_;++i) {
+            put(kTKey0+i,"%s",!actionDone_ && i+1u==stepCount_ ? "..." : "done");
+            put(kTValue0+i,"%s",steps_[i]);
+        }
+        if (!actionDone_ && !stepCount_) { put(kTKey0,"%s","..."); put(kTValue0,"%s","Starting"); }
+        if (actionDone_) put(kTStatus,"%s",resultText_);
+        else put(kTStatus,"%s","Keep the ignition on. Leaving this page doesn't stop it.");
+    }
+    void checkWrite() {
+        char date[16], km[24], items[kTextSize], number[8];
+        snprintf(date,sizeof date,"%02u.%02u.%04u",day_,month_,year_);
+        groupKm(kmValue(),km,sizeof km);
+        serviceNo(number);
+        number[5]=0;
+        itemList(items,sizeof items);
+        put(kTTitle,"%s","Add this entry to iDrive's service history?");
+        put(kTKey0,"%s","Date");          put(kTValue0,"%s",date);
+        put(kTKey0+1u,"%s","Mileage");    put(kTValue0+1u,"%s km",km);
+        put(kTKey0+2u,"%s","Service no."); put(kTValue0+2u,"%s  BMW",number);
+        put(kTKey0+3u,"%s","Items");      put(kTValue0+3u,"%s  -  done on time",items[0] ? items : "none chosen");
+        put(kTLine0+4u,"%s","So it shows at the top, MService saves a copy, erases the history, writes this entry,");
+        if (entryCount_) put(kTLine0+5u,"then writes the %u existing entr%s back after it, unchanged. Each step is checked.",entryCount_,entryCount_==1u ? "y" : "ies");
+        else put(kTLine0+5u,"%s","and that is all: the history is empty now. Each step is checked.");
+        unsigned char request[SH_MAX_REQUEST];
+        const size_t n=itemCount() ? buildRequest(request) : 0u;
+        if (n) {
+            char line[kTextSize]="New entry:  ";
+            for (size_t i=0;i<n && i<26u;++i) snprintf(line+strlen(line),sizeof line-strlen(line),"%02X ",request[i]);
+            put(kTBytes0,"%s",line);
+            line[0]=0;
+            for (size_t i=26;i<n;++i) snprintf(line+strlen(line),sizeof line-strlen(line),"%02X ",request[i]);
+            put(kTBytes0+1u,"%s",line);
+        }
+        put(kTBytes0+2u,"%s","Erase:  31 01 A0 80        Each existing entry:  31 01 A0 81 + its own bytes");
+        const char* why=problem_[0] ? problem_ : writeProblem();
+        put(kTStatus,"%s",why ? why : "");
+    }
+    void checkDelete() {
+        if (delPick_<0 || static_cast<unsigned>(delPick_)>=entryCount_) {
+            put(kTTitle,"%s","No entry there");
+            put(kTLine0+1u,"%s","Go back and pick an entry from the list.");
+            return;
+        }
+        const Entry& entry=entries_[delPick_];
+        char date[16]="?", number[12]="", km[24]="", items[kTextSize]="";
+        if (entry.ok) { entryDate(entry.e,date); entryNumber(entry.e,number); groupKm(entry.e.km,km,sizeof km); entryItems(entry.e,items,sizeof items); }
+        put(kTCenter,"%s  -  %s km  -  %s  -  %s",date,km,number,items);
+        if (!entry.mine) {
+            put(kTTitle,"%s","This entry can't be deleted");
+            put(kTLine0+2u,"%s","Only entries added in MService can be deleted.");
+            return;
+        }
+        put(kTTitle,"%s","Delete this entry from iDrive's service history?");
+        put(kTLine0+1u,"%s","iDrive can't remove one entry, so MService will:");
+        put(kTLine0+2u,"%s","1.  save a copy of the whole history on the head unit,");
+        put(kTLine0+3u,"%s","2.  erase the history,");
+        put(kTLine0+4u,"3.  write the other %u entr%s back, exactly as it was, in the same order.",entryCount_-1u,entryCount_==2u ? "y" : "ies");
+        put(kTLine0+5u,"%s","If anything fails, the history is put back; Restore... can always bring back a copy.");
+        put(kTStatus,"%s",problem_);
+    }
+    void checkRestore() {
+        if (resPick_<0 || static_cast<unsigned>(resPick_)>=copyCount_) {
+            put(kTTitle,"%s","No copy there");
+            put(kTLine0+1u,"%s","Go back and pick a copy from the list.");
+            return;
+        }
+        const Copy& c=copies_[resPick_];
+        char date[16], clock[8];
+        copyWhen(c,date,clock);
+        put(kTTitle,"%s","Restore this copy?");
+        put(kTCenter,"Copy from %s %s (%s)  -  %u entr%s",date,clock,whyWord(c.why),c.count,c.count==1u ? "y" : "ies");
+        put(kTLine0+1u,"%s","MService will:");
+        put(kTLine0+2u,"%s","1.  save a copy of the history as it is now,");
+        put(kTLine0+3u,"%s","2.  erase the history and write the copy's entries back, in the same order.");
+        put(kTLine0+4u,"%s","Entries iDrive added itself since the copy are kept, after the copy's entries.");
+        put(kTLine0+5u,"%s","If anything fails, the history is put back as it is now.");
+        put(kTStatus,"%s",problem_);
+    }
+    void fillTexts(unsigned page) {
+        memset(text_,0,sizeof text_);
+        char line[kTextSize];
+        switch (page) {
+        case 100u: {
+            historyLine();
+            listBar(0u,entryCount_);
+            for (unsigned r=0;r<kRows;++r) {
+                const unsigned i=listPage_[0]*kRows+r;
+                if (i<entryCount_) entryRow(r,i,false);
+            }
+            break;
+        }
+        case 101u: case 102u: {
+            char date[16], km[24], number[8];
+            snprintf(date,sizeof date,"%02u.%02u.%04u",day_,month_,year_);
+            groupKm(kmValue(),km,sizeof km);
+            serviceNo(number);
+            number[5]=0;
+            if (page==101u) {
+                put(kTBar,"%s  -  %s km  -  service no. %s",date,km,number);
+                put(kTBarRight,"%u item%s chosen",itemCount(),itemCount()==1u ? "" : "s");
+                put(kTSub,"%s  -  %s km  -  %s",date,km,number);
+            } else {
+                if (kmNote_[0]) put(kTBar,"%s",kmNote_);
+                else put(kTBar,"%s","Push a digit to raise it by one (9 goes to 0).  Check and write needs a km above 0.");
+                put(kTDate,"%s",date);
+                put(kTKm,"%s",km);
+                put(kTNo,"%s",number);
+                for (unsigned i=0;i<6;++i) put(kTKmDigit0+i,"%u",kmDigit_[i]);
+                for (unsigned i=0;i<5;++i) put(kTNoDigit0+i,"%u",noDigit_[i]);
+            }
+            break;
+        }
+        case 103u: case 106u: case 108u:
+            if (actionPage_==page && (actionLocked_ || actionDone_)) progress(page);
+            else if (page==103u) checkWrite();
+            else if (page==106u) checkDelete();
+            else checkRestore();
+            break;
+        case 105u:
+            put(kTBar,"%s","Only entries added in MService can be deleted");
+            listBar(1u,entryCount_);
+            for (unsigned r=0;r<kRows;++r) {
+                const unsigned i=listPage_[1]*kRows+r;
+                if (i<entryCount_) entryRow(r,i,true);
+            }
+            break;
+        case 107u:
+            put(kTBar,"%s",copyCount_ ? "Copies MService saved of the history, newest first" : "No copies saved yet");
+            listBar(2u,copyCount_);
+            for (unsigned r=0;r<kRows;++r) {
+                const unsigned i=listPage_[2]*kRows+r;
+                if (i>=copyCount_) continue;
+                char date[16], clock[8];
+                copyWhen(copies_[i],date,clock);
+                put(kTRow0+3u*r,"%s",date);
+                put(kTRow0+3u*r+1u,"%s  %s",clock,whyWord(copies_[i].why));
+                snprintf(line,sizeof line,"%u entr%s",copies_[i].count,copies_[i].count==1u ? "y" : "ies");
+                put(kTRow0+3u*r+2u,"%s",line);
+            }
+            break;
+        }
+    }
+    // The tile picture for place k (blank: nothing there to push, or a job running on that page).
+    unsigned tilePicture(unsigned k) const {
+        const unsigned page=kFsPlacePage[k];
+        const unsigned first=kFsFirstPlace[pageIndex(page)];
+        if ((page==105u || page==107u) && k<first+kRows) {
+            const unsigned l=page==105u ? 1u : 2u;
+            const unsigned i=listPage_[l]*kRows+(k-first);
+            return i<(page==105u ? entryCount_ : copyCount_) ? kFsTileImage0+k : kFsBlank;
+        }
+        if ((page==103u || page==106u || page==108u) && k==first && actionLocked_ && actionPage_==page) return kFsBlank;
+        if (page==101u && k>=first && k<first+4u && (items_&(1u<<(k-first)))) return kFsBadgeImage0+(k-first);
+        return kFsTileImage0+k;
+    }
+    void dashValues() {
+        const unsigned page=lastPage_;
+        for (unsigned i=0;i<kFsPages;++i) dash_.image(kFsBgModel0+i,kFsPage[i]==page ? kFsBgImage0+i : kFsBlank);
+        for (unsigned k=0;k<kFsPlaces;++k) {
+            const bool here=kFsPlacePage[k]==page;
+            dash_.image(kFsTileModel0+k,here ? tilePicture(k) : kFsBlank);
+            dash_.image(kFsRingModel0+k,here && k==knob_ ? kFsRingImage[k] : kFsBlank);
+        }
+        fillTexts(page);
+        for (unsigned i=0;i<kTextModelCount;++i) dash_.text(kTextModels[i],text_[kTextModels[i]-kFirstText]);
+    }
+    void dashPages(uint64_t now,bool focusIn=false) {
+        if (!dash_.available()) return;
+        if (visibleMask_) {
+            noPageSince_=0;
+            if (!dashVisible_) { dash_.pageShown(); dashVisible_=true; }
+        } else if (dashVisible_) {
+            if (!noPageSince_) noPageSince_=now;
+            if (now-noPageSince_>=kPageGoneMs) { dash_.pageHidden(); dashVisible_=false; noPageSince_=0; }
+        }
+        if (visibleMask_ & focusMask_) {
+            noFocusSince_=0;
+            if (focusIn) dash_.focusBack();
+            dashFocused_=true;
+        } else if (dashFocused_ && visibleMask_) {
+            if (!noFocusSince_) noFocusSince_=now;
+            if (now-noFocusSince_>=kFocusGoneMs) { dash_.focus(false); dashFocused_=false; noFocusSince_=0; }
+        }
+    }
+    bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value,t,sizeof t); dash_.onGear(t); return true; }
+    bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value,t,sizeof t); dash_.onPdc(t); return true; }
+    bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value,t,sizeof t); dash_.onContext(t); return true; }
+    void registerCarData() {
+        typedef bmw::Delegate<bool,const bmw::BasicString<unsigned short>&> Cds;
+        Cds d;
+        d.m_obj=this;
+        bmw::BasicString<char> gear("driving.gear");
+        d.m_exec=&Cds::execImpl<MService,&MService::onGear>;
+        cdsAddPropertyChangedEventHandler(gear,0,d);
+        bmw::BasicString<char> pdc("sensors.PDCStatus");
+        d.m_exec=&Cds::execImpl<MService,&MService::onPdc>;
+        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        bmw::BasicString<char> context("hmi.graphicalContext");
+        d.m_exec=&Cds::execImpl<MService,&MService::onContext>;
+        cdsAddPropertyChangedEventHandler(context,0,d);
+        cdsRegistered_=true;
+        trace_event("MService","cds_registered gear pdc graphicalContext");
+    }
+
+    void ensureTick(unsigned delay=kTickMs) {
+        if (tickRunning_) return;
+        tickRunning_=true;
+        bmw::Parcel data;
+        data.writeUInt32(kTick);
+        data.writeUInt32(generation_);
+        post(bmw::Message(0x40000003u,data),delay);
+    }
+    bool pressesPending() const {
+        for (unsigned i=0;i<kPressIds;++i) if (presses_[i]) return true;
+        return lastTurn_[0] || lastTurn_[1] || lastTurn_[2];
+    }
+    void tick() {
+        HmiTraceCall scope("MService","tick",this,generation_,!dash_.available());
+        tickRunning_=true;
+        readPipe();
+        reap();
+        const uint64_t now=nowMs();
+        applyPresses(now);
+        startJobs(now);
+        if (!cdsRegistered_ && dash_.available()) registerCarData();
+        dashPages(now);
+        if (dash_.available()) {   // the only screen: nothing is ever written to iDrive
+            dashValues();
+            dash_.tick();
+        }
+        tickRunning_=false;
+        if (dashVisible_ || dash_.wantsFastTick()) ensureTick(kDashTickMs);
+        else if (busy() || listWanted_ || actionLocked_ || pressesPending()) ensureTick();
+    }
+
+    typedef bmw::Delegate<bool,const bmw::Parcel&> Action;
+    template <unsigned K> void addKnobs(Action& action, Place<K>) {
+        action.m_exec=&Action::execImpl<MService,&MService::onKnob<K> >;
+        addHandler(kFsSelect0+K,action);
+        addKnobs(action,Place<K+1u>());
+    }
+    void addKnobs(Action&, Place<kFsPlaces>) {}
+    template <unsigned Id> void addPress(Action& action) {
+        action.m_exec=&Action::execImpl<MService,&MService::onPress<Id> >;
+        addHandler(Id,action);
+    }
+
+public:
+    MService(bmw::IDispatcher& d,bmw::BasicString<char> name,unsigned maj,unsigned min,
+             bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
+        : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),overflow_(false),
+          job_(kNone),entryCount_(0),file_(kUnknown),badAt_(0),copyCount_(0),loaded_(false),listWanted_(false),
+          listRetryAt_(0),listTries_(0),items_(0),day_(1),month_(1),year_(2026),dateSet_(false),kmQuietUntil_(0),
+          actionLocked_(false),actionJob_(kNone),actionPage_(0),actionDone_(false),stepCount_(0),delPick_(-1),
+          resPick_(-1),page_(0),tickRunning_(false),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),
+          visibleMask_(0),focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
+        out_[0]=0; bar_[0]=0; newHex_[0]=0; kmNote_[0]=0;
+        resultTitle_[0]=resultText_[0]=problem_[0]=0; jobArg1_[0]=jobArg2_[0]=0;
+        memset(kmDigit_,0,sizeof kmDigit_);
+        memset(noDigit_,0,sizeof noDigit_);
+        memset(presses_,0,sizeof presses_);
+        memset(lastTurn_,0,sizeof lastTurn_);
+        memset(listPage_,0,sizeof listPage_);
+        memset(text_,0,sizeof text_);
+        for (unsigned i=0;i<9;++i) pageKnob_[i]=0;
+        for (unsigned i=0;i<kFsPages;++i) pageKnob_[kFsPage[i]-100u]=kFsFirstPlace[i];
+    }
+    virtual ~MService() {
+#ifdef HMI_RESCUE
+        rescue_stop();
+#endif
+        dash_.shutdown();
+        leaveWorker(); trace_stop();
+    }
+    virtual bool onFinalize() {
+#ifdef HMI_RESCUE
+        rescue_stop();
+#endif
+        page_=0;
+        dash_.shutdown();
+        leaveWorker();   // a write / delete / restore keeps going: the next --list checks it (job marker)
+        trace_stop();
+        return true;
+    }
+    virtual bool onInit() {
+        trace_start(kWorker);
+#ifdef HMI_RESCUE
+        rescue_start();
+#endif
+        leaveWorker();
+        page_=0;
+        Action action;
+        action.m_obj=this;
+        addPress<kPrev100>(action); addPress<kNext100>(action); addPress<kPrev105>(action);
+        addPress<kNext105>(action); addPress<kPrev107>(action); addPress<kNext107>(action);
+        addPress<kItem0>(action); addPress<kItem0+1u>(action); addPress<kItem0+2u>(action); addPress<kItem0+3u>(action);
+        addPress<kToday>(action); addPress<kToday+1u>(action); addPress<kToday+2u>(action); addPress<kToday+3u>(action);
+        addPress<kToday+4u>(action); addPress<kToday+5u>(action); addPress<kToday+6u>(action);
+        addPress<kKmDigit0>(action); addPress<kKmDigit0+1u>(action); addPress<kKmDigit0+2u>(action);
+        addPress<kKmDigit0+3u>(action); addPress<kKmDigit0+4u>(action); addPress<kKmDigit0+5u>(action);
+        addPress<kReadKm>(action);
+        addPress<kNoDigit0>(action); addPress<kNoDigit0+1u>(action); addPress<kNoDigit0+2u>(action);
+        addPress<kNoDigit0+3u>(action); addPress<kNoDigit0+4u>(action);
+        addPress<kWrite>(action); addPress<kDelete>(action); addPress<kRestore>(action);
+        // Event 11 = page shown/hidden, event 1 = focus (lost while iDrive's OPTION pop-up is open).
+#define MS_PAGE(id) \
+        action.m_exec=&Action::execImpl<MService,&MService::pageVisibility<id> >; addHandler(id,11u,action); \
+        action.m_exec=&Action::execImpl<MService,&MService::pageFocus<id> >; addHandler(id,1u,action);
+        MS_PAGE(100u) MS_PAGE(101u) MS_PAGE(102u) MS_PAGE(103u) MS_PAGE(105u) MS_PAGE(106u) MS_PAGE(107u) MS_PAGE(108u)
+#undef MS_PAGE
+        addKnobs(action,Place<0u>());
+        const bool fullscreen=dash_.init(this,kDash);
+        trace_event("MService",fullscreen ? "build fullscreen=1" : "build fullscreen=0 (nothing is drawn)");
+        ensureTick();
+        return true;
+    }
+    virtual bool invokeDataUpdate(unsigned key,const bmw::Parcel& data) {
+        if (key!=kTick) return PluginApp::invokeDataUpdate(key,data);
+        unsigned generation;
+        if (!data.readUInt32(generation)) return false;
+        if (generation!=generation_) return true;
+        tick();
+        return true;
+    }
+};
+
+extern "C" {
+PluginAppInfo pluginAppInfo={1,"MService","owner-development",1,
+                            create_app<MService>,destroy_app};
+}

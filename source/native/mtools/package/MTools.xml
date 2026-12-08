@@ -9,7 +9,7 @@
          Custom... (-> 410); 410 custom colour: 36 hues (635-670), 5 strengths (671-675), Set this colour (676).
          Knob places 10-76 report selectActions 510-576 (tools/mtools_accent_pages.py) -->
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="211" text="MTools" textModel="1">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="MTools" textModel="1">
     <entryButton id="10" action="11" model="1" previewModel="950"/>
     <actions>
       <hmiAction id="11" target="100"/>

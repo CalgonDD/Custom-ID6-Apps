@@ -35,6 +35,9 @@ enum {
     MSTROBE_SCREEN_CONTROL_PORT = 42889, MSTROBE_SCREEN_STATUS_PORT = 42890, MSTROBE_SCREEN_SURFACE = 1308,
     MTOOLS_SCREEN_CONTROL_PORT = 42891, MTOOLS_SCREEN_STATUS_PORT = 42892, MTOOLS_SCREEN_SURFACE = 1309,
     MCODES_SCREEN_CONTROL_PORT = 42893, MCODES_SCREEN_STATUS_PORT = 42894, MCODES_SCREEN_SURFACE = 1310,
+    /* 2026-12-08 MService (approved design v2). 42897 is mservice-qnx's job lock (127.0.0.1); 1311 and 1306 are
+     * Airplay's surfaces. */
+    MSERVICE_SCREEN_CONTROL_PORT = 42895, MSERVICE_SCREEN_STATUS_PORT = 42896, MSERVICE_SCREEN_SURFACE = 1312,
     /* M Apps v2 (2026-12-07, src/mapps_screen.c): one window for its five apps, on their own ports above; the plugin
      * names the app in front ("active K") and ends the program ("quit") here. */
     MAPPS_SCREEN_HOST_PORT = 42903

@@ -63,6 +63,21 @@ build/mcodes-most: src/collector.c $(CORE) $(TRANSPORT) $(FAKE_MOST) $(HEADERS) 
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DDIAG_ONLY -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
 
+# MService (2026-12-08): the worker with relative paths (state/...), run in a temporary folder by
+# tests/test_mservice_worker.py against a fake head unit; and its --km against the fake DSI.
+MSERVICE_W = src/mservice_worker.c src/sh_request.c src/sh_request.h src/diagnostic_lease.h
+build/mservice-host: $(MSERVICE_W) $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -Isrc -DMS_HISTORY_FILE='"state/servicehistory.bin"' -DMS_DATA_DIR='"state/MServiceData"' 		-DMS_LOG_FILE='"state/MService-log.txt"' -DMS_FILE_WAIT_MS=1500 $(filter %.c,$^) -lm -o $@
+build/test-mservice-km: tests/test_mservice_km.c $(MSERVICE_W) $(CORE) $(TRANSPORT) tests/fake_dsi.c tests/fake_dsi.h | build
+	$(CC) $(CFLAGS) -Wno-unused-function -pthread -DMOST_HOST -Isrc -Itests -DMS_LOG_FILE='"build/test-mservice-km.log"' 		tests/test_mservice_km.c src/sh_request.c $(CORE) $(TRANSPORT) tests/fake_dsi.c -lm -o $@
+
+build/sh-request-host.o: src/sh_request.c src/sh_request.h | build
+	$(CC) $(CFLAGS) -Isrc -c src/sh_request.c -o $@
+
+build/test-mservice-page: tests/test_mservice_page.cpp tests/stubs/bmw_list.h src/mservice.cpp src/dash_models_MService.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o build/sh-request-host.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mservice_page.cpp -x none build/hmi-test-core.o build/sh-request-host.o -lm -o $@
+
+
 HMI_INPUTS = tests/test_plugin_state.cpp tests/stubs/bmw_list.h src/plugin_factory.h src/hmi_deadline.h src/dial_scales.h src/shift_assets.h src/debug_trace.h src/hmi_rescue.h src/mboost.cpp src/mshift.cpp src/mhdlive.cpp src/mcodes.cpp src/mstrobe.cpp
 # -DHMI_RESCUE: like the car build, every app carries the freeze rescue (host: never finds tHMI_App).
 HMI_FLAGS = -x c++ -pthread -DHMI_RESCUE -Itests/stubs -Isrc -Iprivate -Idata -Dclock_gettime=hmi_test_clock_gettime -Dopen=hmi_test_open
@@ -226,8 +241,11 @@ build/test-hmi-deadline: tests/test_hmi_deadline.c src/hmi_deadline.h | build
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page
 	./build/test-core
+	./build/test-mservice-km
+	./build/test-mservice-page
+	$(PYTHON) -B tests/test_mservice_worker.py
 	./build/test-mshift-screen-control
 	$(PYTHON) -B tests/test_mshift_screen.py
 	./build/test-mhd-screen-control

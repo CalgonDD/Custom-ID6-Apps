@@ -16,6 +16,7 @@ APPS = (
     ("MShift", "mshift-qnx", "104"),
     ("MHDLive", "mhdlive-qnx", "103"),
     ("MCodes", "mcodes-qnx", "105"),
+    ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
     ("MStrobe", "mstrobe-qnx", "218"),
     ("MTemps", "mtemp-qnx", "115"),
     ("MLaunch", "mlaunch-qnx", "120"),
@@ -46,6 +47,7 @@ RUNTIME_IMAGES = {
               set(range(55741, 55757)) | set(range(55760, 55764)) | {55930} | set(range(55951, 55997)),
     "MHDLive": set(range(56000, 56016)),
     "MCodes": {57002, 57010, 57011, 57012, 55998},
+    "MService": set(),   # everything else is in MService_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -74,6 +76,7 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MLaunch": (("out", "dash-screen-qnx"), ("plugin", "MLaunch_screen.pak")),
           # 2026-11-27: MStrobe full-screen (approved Previews/Fullscreen_four_2026-11-27)
           "MCodes": (("out", "dash-screen-qnx"), ("plugin", "MCodes_screen.pak")),
+          "MService": (("out", "dash-screen-qnx"), ("plugin", "MService_screen.pak")),   # 2026-12-08
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)

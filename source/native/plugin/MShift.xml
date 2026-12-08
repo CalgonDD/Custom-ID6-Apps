@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="214" text="MShift">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="213" text="MShift">
     <entryButton id="1" action="10" previewModel="120">
       <properties>
         <property id="23" value="2" />

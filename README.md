@@ -3,6 +3,11 @@
 Native apps for the BMW **NBT Evo ID6** head unit, plus a Windows installer that puts them on the car over a
 wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 
+> **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
+> and an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, open the
+> installer, tick every box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue on
+> this repository's [Issues](https://github.com/CalgonDD/Custom-ID6-Apps/issues) page, and I will try to resolve it.
+
 ## The apps
 
 | App | What it does |
@@ -11,6 +16,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **MShift** | Rev bar with a shift light, speed, the current gear and a selectable shift point. |
 | **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. |
 | **MCodes** | Engine fault codes (read and clear), battery voltage and exhaust-flap control. |
+| **MService** | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy. See [MService](#mservice). |
 | **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests. No Park or speed check: off-road use only. |
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 split, peak speed, gap to your best and saved records. |
@@ -67,6 +73,30 @@ Photos of the apps running on the head unit in the car.
     <td><img src="docs/screenshots/mapps-mlaunch.jpg" alt="M Apps: MLaunch" width="400"><br><sub>M Apps: MLaunch</sub></td>
     <td><img src="docs/screenshots/mapps-mstrobe.jpg" alt="M Apps: MStrobe" width="400"><br><sub>M Apps: MStrobe</sub></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/mservice-history-before.jpg" alt="MService: the service history before (workshop number hidden)" width="400"><br><sub>MService: the service history before (workshop number hidden)</sub></td>
+    <td><img src="docs/screenshots/idrive-service-history-before.jpg" alt="Before: iDrive's own Service history page" width="400"><br><sub>Before: iDrive's own Service history page</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mservice-new-entry.jpg" alt="MService: New entry, push the items to add them" width="400"><br><sub>MService: New entry, push the items to add them</sub></td>
+    <td><img src="docs/screenshots/mservice-date-mileage.jpg" alt="MService: date, mileage (read from the car) and service number" width="400"><br><sub>MService: date, mileage (read from the car) and service number</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mservice-check-and-write.jpg" alt="MService: check the entry and the exact bytes, then Write entry" width="400"><br><sub>MService: check the entry and the exact bytes, then Write entry</sub></td>
+    <td><img src="docs/screenshots/mservice-written.jpg" alt="MService: written and checked, step by step" width="400"><br><sub>MService: written and checked, step by step</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mservice-history-after.jpg" alt="MService: the new entry at the top" width="400"><br><sub>MService: the new entry at the top</sub></td>
+    <td><img src="docs/screenshots/idrive-service-history-after.jpg" alt="After: iDrive's own Service history page shows the new entry" width="400"><br><sub>After: iDrive's own Service history page shows the new entry</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/idrive-service-history-items.jpg" alt="After: the new entry's items on iDrive's page" width="400"><br><sub>After: the new entry's items on iDrive's page</sub></td>
+    <td><img src="docs/screenshots/mservice-restore.jpg" alt="MService: Restore, the copies it saved" width="400"><br><sub>MService: Restore, the copies it saved</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mservice-delete.jpg" alt="MService: Delete entry, only entries MService added" width="400"><br><sub>MService: Delete entry, only entries MService added</sub></td>
+    <td></td>
+  </tr>
 </table>
 
 
@@ -104,6 +134,26 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Battery & service:** the battery voltage.
 - **Exhaust flap** (cars without MHD): Disabled (the car decides), Force Open or Force Closed. Leaving the page always
   hands the flap back to the car. On a car with MHD, use MHDLive for the exhaust instead.
+
+### MService
+
+- Shows iDrive's own service history (the list under My Vehicle), up to six entries per page, in iDrive's order.
+- **Add entry:** push each item to add it (engine oil, microfilter, air cleaner element, spark plugs; push again to
+  take it off), set the date, mileage and service number, then **Check and write...** shows the entry and the exact
+  bytes before **Write entry**. The new entry goes to the top of the list.
+- **Changing the date, mileage and service number** (**Date, km, service no...** on the New entry page):
+  - **Date:** **Today** takes the date from the iDrive clock. **Day -/+**, **Month -/+** and **Year -/+** change it one
+    step per push; day and month wrap round (Day + on the last day of the month goes to 1), and the year runs from
+    2010 to 2099.
+  - **Mileage:** six digit buttons, one per digit, read left to right. Each push raises that digit by one, and 9
+    goes back to 0. **Read current** fills in the car's mileage. The mileage is always entered in km; iDrive's own
+    page shows it in your units (miles on a car set to miles).
+  - **Service no.:** five digit buttons that work the same way. iDrive shows the number followed by BMW.
+  - **Use these values** takes you back to the New entry page with them.
+- **Delete entry:** only entries MService added can be deleted. **Restore:** MService saves a copy of the history
+  before every change; restoring a copy puts the history back as it was.
+- It changes the head unit's own service history, so check each entry before writing it. Its saved copies stay on
+  the head unit when MService is reinstalled or removed.
 
 ### MStrobe
 
