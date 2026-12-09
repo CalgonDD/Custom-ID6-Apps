@@ -226,24 +226,44 @@ static int sl_post(sl_layer *l) {
     return rc;
 }
 
+/* Where our 1280x480 picture goes on iDrive's layer (2026-12-09, GitHub issue 6: a 1440x540 750Li showed it in
+ * the top-left corner). The layer's size is its "original size" (the snow program reads the same; the owner's car:
+ * 1280x480). Fitted exactly as the installer fits the pages over it (display.go scaleLayout): as large as fits,
+ * never stretched, centred, with the same integer arithmetic so picture and page line up. Unknown: 1280x480. */
+static void sl_fit_region(const sl_layer *l, int *x, int *y, int *w, int *h) {
+    char out[2048];
+    const char *k;
+    unsigned lw = 0, lh = 0;
+    sl_lm(l, out, sizeof out, "get layer " SL_HMI_LAYER);
+    k = strstr(out, "original size:");
+    if (!k || sscanf(k, "original size: x=%u, y=%u", &lw, &lh) != 2 || lw < 640 || lh < 240 || lw > 4096 || lh > 4096)
+        lw = SL_W, lh = SL_H;
+    *w = (int)lw < (int)lh * SL_W / SL_H ? (int)lw : (int)lh * SL_W / SL_H;
+    *h = (int)lh < (int)lw * SL_H / SL_W ? (int)lh : (int)lw * SL_H / SL_W;
+    *x = ((int)lw - *w) / 2;
+    *y = ((int)lh - *h) / 2;
+    sl_logf(l, "layer %ux%u picture %d,%d %dx%d", lw, lh, *x, *y, *w, *h);
+}
+
 /* Makes the layer visible; the caller has drawn and posts the frame right after. stop() is asked between the
  * slow steps, so a hide that arrives meanwhile cuts it short. 0 = shown. */
 static int sl_show(sl_layer *l, int (*stop)(void *), void *stop_arg) {
     unsigned ids[SL_MAX_ORDER + 1], with[SL_MAX_ORDER + 1];
     char list[200], out[2048];
-    int n, i;
+    int n, i, dx = 0, dy = 0, dw = SL_W, dh = SL_H;
     if (!l->surface_ready) {
         memset(sl_back(l), 0, (size_t)SL_W * SL_H * 4u);
         i = sl_post(l);                                  /* transparent: makes the LayerManager surface */
         sl_logf(l, "first_post rc=%d", i);
+        sl_fit_region(l, &dx, &dy, &dw, &dh);
         for (i = 0; i < 10; ++i) {
             const char *k;
             long long native = -1;
             if (stop && stop(stop_arg)) return -2;
             sl_lm(l, out, sizeof out,
-                  "set surface %u source region 0 0 %d %d; " SL_ENV SL_LMC " set surface %u destination region 0 0 %d %d; "
+                  "set surface %u source region 0 0 %d %d; " SL_ENV SL_LMC " set surface %u destination region %d %d %d %d; "
                   SL_ENV SL_LMC " set surface %u opacity 1.0; " SL_ENV SL_LMC " get surface %u",
-                  l->surface, SL_W, SL_H, l->surface, SL_W, SL_H, l->surface, l->surface);
+                  l->surface, SL_W, SL_H, l->surface, dx, dy, dw, dh, l->surface, l->surface);
             k = strstr(out, "native surface:");
             if (k) native = strtoll(k + 15, 0, 10);
             if (native > 0 && native != 4294967295LL) {
@@ -284,7 +304,10 @@ static void sl_hide(sl_layer *l) {
         memset(sl_back(l), 0, (size_t)SL_W * SL_H * 4u);
         sl_post(l);                                      /* see-through at once */
     }
-    sl_lm(l, out, sizeof out, "set surface %u visibility 0", l->surface);
+    /* Out of iDrive's render order too, not just invisible (2026-12-09): upstream iDriveDeck's full-screen apps only
+     * show when the order is iDrive's picture alone. sl_show puts us back in front. */
+    (void)out;
+    sl_restore(l);
     l->shown = 0;
 }
 

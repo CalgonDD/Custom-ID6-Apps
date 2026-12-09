@@ -12,14 +12,14 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = (
-    ("MBoost", "mboost-collector-qnx", "100"),
-    ("MShift", "mshift-qnx", "104"),
-    ("MHDLive", "mhdlive-qnx", "103"),
+    ("MBoost", "mboost-collector-qnx", "224"),
+    ("MShift", "mshift-qnx", "226"),
+    ("MHDLive", "mhdlive-qnx", "225"),
     ("MCodes", "mcodes-qnx", "105"),
     ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
-    ("MStrobe", "mstrobe-qnx", "218"),
-    ("MTemps", "mtemp-qnx", "115"),
-    ("MLaunch", "mlaunch-qnx", "120"),
+    ("MStrobe", "mstrobe-qnx", "230"),
+    ("MTemps", "mtemp-qnx", "227"),
+    ("MLaunch", "mlaunch-qnx", "228"),
     # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
     ("MTools", "mtools-snow-qnx", "247"),
     # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).

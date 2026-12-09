@@ -8,7 +8,7 @@
     <dependencies>
       <pluginAppConnector>
         <type>Etch</type>
-        <id>104</id>
+        <id>226</id>
         <asyncCallbacks>yes</asyncCallbacks>
       </pluginAppConnector>
     </dependencies>

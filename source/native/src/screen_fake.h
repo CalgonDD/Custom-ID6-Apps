@@ -39,7 +39,14 @@ static int fake_runner(const char *cmd, char *out, size_t size) {
         for (i = 0; i < n; ++i)
             used += (size_t)snprintf(fake_order + used, sizeof fake_order - used, "%s%u(0x%x)", i ? ", " : "", ids[i], ids[i]);
     } else if (strstr(cmd, "get layer")) {
-        snprintf(out, size, "layer 2147483648 (0x80000000)\n  surface render order: %s,\n", fake_order);
+        /* SCREEN_FAKE_LAYER="WxH": the layer's size, as LayerManagerControl prints it (unset: not printed). */
+        const char *sz = getenv("SCREEN_FAKE_LAYER");
+        unsigned w = 0, h = 0;
+        if (sz && sscanf(sz, "%ux%u", &w, &h) == 2)
+            snprintf(out, size, "layer 2147483648 (0x80000000)\n  original size: x=%u, y=%u\n"
+                     "  surface render order: %s,\n", w, h, fake_order);
+        else
+            snprintf(out, size, "layer 2147483648 (0x80000000)\n  surface render order: %s,\n", fake_order);
     } else if (strstr(cmd, "get surface")) {
         snprintf(out, size, "surface 1301 (0x515)\n  native surface: 42\n");
     }

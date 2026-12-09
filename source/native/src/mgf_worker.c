@@ -160,7 +160,7 @@ int main(int argc, char **argv) {
     cfg.port = port;
     cfg.transport = DIAG_HSFZ;
     cfg.kind = DIAG_ONESHOT;
-    cfg.dsi_name = "mgflasher";
+    cfg.dsi_name = "id6mgflasher";   /* not upstream iDriveDeck's "mgflasher" (unused: HSFZ only) */
     diag_link_signals();
     diag_link_init(&dlink, &cfg);
     if (!diag_link_reserve_oneshot(&dlink)) return puts("ERROR Another app is using the diagnostics"), 0;

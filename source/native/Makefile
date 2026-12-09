@@ -277,6 +277,7 @@ test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker b
 	./build/test-mservice-page
 	$(PYTHON) -B tests/test_mservice_worker.py
 	./build/test-mshift-screen-control
+	$(PYTHON) -B tests/test_upstream_ports.py
 	$(PYTHON) -B tests/test_mshift_screen.py
 	./build/test-mhd-screen-control
 	./build/test-dash-MTemps

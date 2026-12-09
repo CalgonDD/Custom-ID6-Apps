@@ -15,16 +15,17 @@
 #include <stdint.h>
 
 enum {
-    SCREEN_FRAME_PORT = 42875,      /* 42863 MShift plugin, 42868 MTemps, 42869 MLaunch */
-    SCREEN_CONTROL_PORT = 42876,
+    SCREEN_FRAME_PORT = 42923,      /* 42921 MShift plugin, 42868 MTemps, 42869 MLaunch. 42920-42926 since 2026-12-09:
+                                     * the old 42860-42878 ones are also upstream iDriveDeck's (tests/test_upstream_ports.py) */
+    SCREEN_CONTROL_PORT = 42924,
     SCREEN_SURFACE = 1301,          /* 0x515: 256 iDrive, 1280-1282 CarPlay / Android Auto */
     SCREEN_SHOW_TIMEOUT_MS = 1000,
     SCREEN_IDLE_EXIT_MS = 5000,
     SCREEN_STATUS_MAGIC = 0x4D534352u,  /* "MSCR" */
     /* MHDLive full-screen (2026-11-27): its own ports and surface, so it never meets MShift's program. The plugin
      * has no drive socket, so the program reports to MHD_SCREEN_STATUS_PORT. */
-    MHD_SCREEN_CONTROL_PORT = 42877,
-    MHD_SCREEN_STATUS_PORT = 42878,
+    MHD_SCREEN_CONTROL_PORT = 42925,
+    MHD_SCREEN_STATUS_PORT = 42926,
     MHD_SCREEN_SURFACE = 1302,
     /* MTemps, MBoost and MLaunch full-screen (2026-11-27, src/dash_screen.c): one program, its own ports and
      * surface per app. */

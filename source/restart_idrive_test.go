@@ -62,3 +62,18 @@ func TestRestartIDriveDoesNotOfferAnotherRestart(t *testing.T) {
 		t.Fatal("the restart result must not offer another restart")
 	}
 }
+
+// Upstream iDriveDeck's installer holds its own lock (GaugeDeck-install-lock) while it installs; a restart then
+// could leave its plugins half-written, so the restart refuses on that lock too (2026-12-09).
+func TestRestartIDriveWaitsForUpstreamInstall(t *testing.T) {
+	s := restartIDriveScript()
+	other := strings.Index(s, "test -e "+upstreamInstallLock)
+	command := strings.Index(s, restartIDriveCommand+" appreset")
+	if other < 0 || other > command {
+		t.Fatalf("the upstream lock must be checked before the restart: %q", s)
+	}
+	car := &restartCar{reply: "OTHER\n"}
+	if got := restartIDrive(car).Result; !strings.Contains(got, "another installer") {
+		t.Fatalf("got %q", got)
+	}
+}

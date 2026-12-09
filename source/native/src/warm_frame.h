@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 enum {
-    WARM_PORT = 42868,      /* 42860 MBoost, 42861 lease, 42863 MShift, 42864 trace */
+    WARM_PORT = 42868,      /* 42920 MBoost, 42861 lease, 42921 MShift, 42922 trace */
     WARM_STALE_MS = 4500,   /* a reading older than this shows "--" */
     WARM_MOST_STALE_MS = 6500
 };

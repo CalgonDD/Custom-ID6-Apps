@@ -155,7 +155,7 @@ def differences(got, want):
 
 
 class DashScreenTest(unittest.TestCase):
-    def start(self, app):
+    def start(self, app, layer=None):
         control, status, surface = PORTS[app]
         self.dir = tempfile.mkdtemp(prefix="dash_screen_")
         self.status = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -165,7 +165,8 @@ class DashScreenTest(unittest.TestCase):
         self.control = control
         self.proc = subprocess.Popen([str(BINARY), "--app", app, "--pack", str(NATIVE / "plugin" / f"{app}_screen.pak"),
                                       "--port", str(control), "--status", str(status), "--surface", str(surface)],
-                                     env=dict(os.environ, SCREEN_FAKE_DIR=self.dir))
+                                     env=dict(os.environ, SCREEN_FAKE_DIR=self.dir,
+                                              **({"SCREEN_FAKE_LAYER": layer} if layer else {})))
         time.sleep(0.5)
 
     def tearDown(self):
@@ -257,6 +258,39 @@ class DashScreenTest(unittest.TestCase):
             time.sleep(0.1)
             seen += self.states()
         self.assertIn((0, 1), seen)
+
+    def test_fits_every_installer_size(self):
+        """GitHub issue 6 (2019 750Li, 1440x540, picture drawn in the top-left corner). The 1280x480 picture is fitted
+        to the iDrive layer like the installer fits the pages (display.go scaleLayout): as large as fits, never
+        stretched, centred (2026-12-09)."""
+        for layer, want in [("1280x480", "0 0 1280 480"), ("1440x540", "0 0 1440 540"), ("800x480", "0 90 800 300"),
+                            ("1920x720", "0 0 1920 720"), ("1920x640", "107 0 1706 640"), ("960x576", "0 108 960 360"),
+                            (None, "0 0 1280 480")]:
+            with self.subTest(layer=layer):
+                self.start("MLaunch", layer=layer)
+                try:
+                    self.show(0.6, 1, {})
+                    log = (Path(self.dir) / "lmc.log").read_text()
+                    self.assertIn("set surface 1305 source region 0 0 1280 480", log)
+                    self.assertIn("set surface 1305 destination region " + want, log)
+                finally:
+                    self.tearDown()
+        self.start("MLaunch")   # for the class tearDown
+
+    def test_hide_leaves_render_order(self):
+        """Hidden but still running: our surface is out of iDrive's layer, so upstream iDriveDeck's full-screen apps
+        (which wait for the order to be exactly 0x100) can show (2026-12-09). Shown again: back in front."""
+        self.start("MLaunch")
+        self.show(0.6, 1, {})
+        self.send.sendto(packet(2, 2), ("127.0.0.1", self.control))
+        time.sleep(0.4)
+        self.assertIsNone(self.proc.poll())
+        last = [l for l in (Path(self.dir) / "lmc.log").read_text().splitlines() if "render order" in l][-1]
+        self.assertIn("render order 0x100", last)
+        self.assertNotIn("0x519", last)
+        self.show(0.6, 3, {})
+        last = [l for l in (Path(self.dir) / "lmc.log").read_text().splitlines() if "render order" in l][-1]
+        self.assertIn("render order 0x519,0x100", last)
 
     def test_quit_restores_render_order(self):
         self.start("MLaunch")

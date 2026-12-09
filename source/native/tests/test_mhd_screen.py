@@ -28,7 +28,7 @@ BINARY = NATIVE / "build" / ("mhd-screen.exe" if os.name == "nt" else "mhd-scree
 # is there - the reference then draws the logo too - else the public one in plugin/.
 PACK = next(p for p in (NATIVE / "private" / "plugin" / "MHDLive_screen.pak", NATIVE / "plugin" / "MHDLive_screen.pak")
             if p.is_file())
-CONTROL_PORT, STATUS_PORT = 42877, 42878
+CONTROL_PORT, STATUS_PORT = 42925, 42926
 REST = "Last accepted by DME: Map 1  |  Exhaust OEM  |  Max Cooling Off"
 
 

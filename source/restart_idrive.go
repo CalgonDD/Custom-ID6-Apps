@@ -14,9 +14,13 @@ import (
 
 const restartIDriveCommand = "/opt/car/bin/OnOffDSICommander"
 
-// restartIDriveScript prints one line: LOCKED, PICTURE, MISSING, or EXIT=<code of the restart command>.
+// upstreamInstallLock is upstream iDriveDeck's installer lock (its install.go installLock), held while it installs.
+const upstreamInstallLock = root + "/GaugeDeck-install-lock"
+
+// restartIDriveScript prints one line: LOCKED, OTHER, PICTURE, MISSING, or EXIT=<code of the restart command>.
 func restartIDriveScript() string {
 	return "if test -e " + installLock + " || test -L " + installLock + "; then echo LOCKED; " +
+		"elif test -e " + upstreamInstallLock + " || test -L " + upstreamInstallLock + "; then echo OTHER; " +
 		"elif pidin 2>/dev/null | grep -q mtools-picture-qnx; then echo PICTURE; " +
 		"elif ! test -x " + restartIDriveCommand + "; then echo MISSING; " +
 		// The library path and GRAPHICS_ROOT MTools' start sets (mtools_spawn.h), which the owner tested.
@@ -33,6 +37,9 @@ func restartIDrive(r remoteRunner) inspection {
 	case reply == "LOCKED":
 		return inspection{Result: "Not restarted: an install or uninstall is running or left its lock behind. " +
 			"Let it finish (or use Check / Recover), then restart iDrive."}
+	case reply == "OTHER":
+		return inspection{Result: "Not restarted: another installer (iDriveDeck) is installing or left its lock " +
+			"behind. Let it finish, then restart iDrive."}
 	case reply == "PICTURE":
 		return inspection{Result: "Not restarted: MTools is writing the car picture right now. Try again when its " +
 			"Car picture page says it is done."}

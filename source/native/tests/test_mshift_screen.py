@@ -26,7 +26,7 @@ from PIL import Image, ImageChops
 NATIVE = Path(__file__).resolve().parents[1]
 BINARY = NATIVE / "build" / ("mshift-screen.exe" if os.name == "nt" else "mshift-screen")
 PACK = NATIVE / "plugin" / "MShift_screen.pak"
-FRAME_PORT, CONTROL_PORT, DRIVE_PORT = 42875, 42876, 42863
+FRAME_PORT, CONTROL_PORT, DRIVE_PORT = 42923, 42924, 42921
 ASSETS = {line.split()[3]: int(line.split()[5].rstrip("u;")) for line in
           (NATIVE / "src" / "shift_assets.h").read_text().splitlines() if line.startswith("static")}
 

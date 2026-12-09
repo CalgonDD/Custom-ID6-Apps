@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="219" text="MBoost">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="233" text="MBoost">
     <entryButton id="1" action="10" previewModel="950">
       <properties>
         <property id="23" value="2" />

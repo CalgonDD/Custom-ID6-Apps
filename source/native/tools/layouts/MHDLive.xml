@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="216" text="MHDLive">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="230" text="MHDLive">
     <entryButton id="1" action="10" previewModel="120">
       <properties>
         <property id="23" value="2" />

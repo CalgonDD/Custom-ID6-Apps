@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="218" text="MCodes">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="232" text="MCodes">
     <entryButton id="1" action="10" previewModel="120">
       <properties>
         <property id="23" value="2" />

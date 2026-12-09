@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parents[1]
-TOP = 220   # Airplay (first alphabetically) 220, so every other app keeps its weight (2026-11-30)
-RESERVED = {217}   # a weight no longer used (2026-11-30): the other apps keep theirs
+TOP = 235   # 235-224 (2026-12-09): clear of upstream iDriveDeck (206-219, 240-252) and the Doom fork (220-223),
+            # so neither set of apps ties with the other in the list (tests/test_upstream_ports.py)
+RESERVED = set()
 # Every XML that sets an installed app's weight: the plugin XMLs, the design layouts, MTools' package copy.
 APPS = ["Airplay", "BM3", "MBoost", "MCodes", "MGFlasher", "MHDLive", "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools"]
 

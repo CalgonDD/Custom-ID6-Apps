@@ -1120,18 +1120,18 @@ type plugin struct {
 
 var apps = []plugin{
 	// Full-screen (2026-11-27): one drawing program for MBoost, MTemps and MLaunch, each with its own pack.
-	{"MBoost", "mboost-collector-qnx", "100", []string{"dash-screen-qnx", "MBoost_screen.pak"}},
+	{"MBoost", "mboost-collector-qnx", "224", []string{"dash-screen-qnx", "MBoost_screen.pak"}},
 	// Full-screen (2026-11-26): the program that draws the page over the whole panel, and its picture pack.
-	{"MShift", "mshift-qnx", "104", []string{"mshift-screen-qnx", "MShift_screen.pak"}},
+	{"MShift", "mshift-qnx", "226", []string{"mshift-screen-qnx", "MShift_screen.pak"}},
 	// Full-screen (2026-11-27): all nine MHD controls on one page, drawn over the whole panel.
-	{"MHDLive", "mhdlive-qnx", "103", []string{"mhdlive-screen-qnx", "MHDLive_screen.pak"}},
+	{"MHDLive", "mhdlive-qnx", "225", []string{"mhdlive-screen-qnx", "MHDLive_screen.pak"}},
 	// Full-screen (2026-11-27): the shared program and its pack (five pages, exhaust valve tiles).
 	{"MCodes", "mcodes-qnx", "105", []string{"dash-screen-qnx", "MCodes_screen.pak"}},
 	// Full-screen (2026-11-27, approved Previews/Fullscreen_four_2026-11-27): the shared program and its pack.
-	{"MStrobe", "mstrobe-qnx", "218", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
+	{"MStrobe", "mstrobe-qnx", "230", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
 	// MTemps' worker is named mtemp-qnx.
-	{"MTemps", "mtemp-qnx", "115", []string{"dash-screen-qnx", "MTemps_screen.pak"}},
-	{"MLaunch", "mlaunch-qnx", "120", []string{"dash-screen-qnx", "MLaunch_screen.pak"}},
+	{"MTemps", "mtemp-qnx", "227", []string{"dash-screen-qnx", "MTemps_screen.pak"}},
+	{"MLaunch", "mlaunch-qnx", "228", []string{"dash-screen-qnx", "MLaunch_screen.pak"}},
 	// The owner's own app (2026-11-27; reviewed and fixed here, source native/mtools): snow over iDrive, the My
 	// vehicle car picture from USB, and Restart iDrive. Its worker is the snow program; the picture tool is extra.
 	// Full-screen too (2026-11-27): the shared program and its pack.
@@ -1223,7 +1223,9 @@ type manifest struct {
 
 var pluginPath = regexp.MustCompile(`^/var/opt/hmi/data/ID5/Plugins/[A-Za-z0-9_.+/-]+\.manifest$`)
 
-func checkConnectors(r remoteRunner) error {
+// checkConnectors refuses when another plugin already uses the connector of an app being installed. Only the
+// chosen apps are checked: a clash with an app we are not installing is not this install's problem (2026-12-09).
+func checkConnectors(r remoteRunner, selected []plugin) error {
 	list, err := r.run("find "+root+"/Plugins -name '*.manifest' -type f", nil, 32768)
 	if err != nil {
 		return fmt.Errorf("could not inspect existing plugins: %w", err)
@@ -1240,7 +1242,7 @@ func checkConnectors(r remoteRunner) error {
 		if err = xml.Unmarshal(raw, &m); err != nil {
 			return fmt.Errorf("could not validate existing manifest %s", path)
 		}
-		for _, app := range apps {
+		for _, app := range selected {
 			if strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
 				return fmt.Errorf("connector %s is already used by %s", app.connector, path)
 			}
@@ -1442,7 +1444,7 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 	if _, err := r.run("test -d "+root+"/Plugins || { umask 022 && mkdir "+root+"/Plugins; }", nil, 512); err != nil {
 		return "", fmt.Errorf("could not create the Plugins folder: %w", err)
 	}
-	if err := checkConnectors(r); err != nil {
+	if err := checkConnectors(r, selected); err != nil {
 		return "", err
 	}
 	var nonce [8]byte

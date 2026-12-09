@@ -65,7 +65,7 @@ def button(group, identifier, action, text):
 
 def shift_app():
     name="MShift"
-    doc, actions, models, states, page = entry(name,"MShift",213,104,100,images=True)
+    doc, actions, models, states, page = entry(name,"MShift",213,226,100,images=True)
     ET.SubElement(actions,"hmiAction",id="40",target="101")
     for i in range(len(art.TARGETS)):
         ET.SubElement(actions,"raAction",id=str(41+i))
@@ -122,7 +122,7 @@ def map_app():
     its own; invisible buttons sit on each tile. The hover preview page (106)
     is added last."""
     name="MHDLive"
-    doc, actions, models, states, page = entry(name,"MHDLive",216,103,100,images=True)
+    doc, actions, models, states, page = entry(name,"MHDLive",216,225,100,images=True)
     ET.SubElement(models,"raDataModel",id="50",modelType="Richtext")   # page 1 status
     ET.SubElement(models,"raDataModel",id="51",modelType="Richtext")   # page 2 status
     ET.SubElement(models,"imageIdModel",id="62",imageId="56002")       # invisible button image

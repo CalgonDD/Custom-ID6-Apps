@@ -25,8 +25,8 @@ SHIFT = NATIVE / "build" / f"mshift-screen{EXE}"
 MAGIC = 0x48534144
 HOST = 42903
 APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
-CONTROL = {"MShift": 42876, "MBoost": 42883, "MTemps": 42881, "MLaunch": 42885, "MStrobe": 42889}
-STATUS = {"MShift": 42863, "MBoost": 42884, "MTemps": 42882, "MLaunch": 42886, "MStrobe": 42890}
+CONTROL = {"MShift": 42924, "MBoost": 42883, "MTemps": 42881, "MLaunch": 42885, "MStrobe": 42889}
+STATUS = {"MShift": 42921, "MBoost": 42884, "MTemps": 42882, "MLaunch": 42886, "MStrobe": 42890}
 SURFACE = {"MBoost": 1304, "MTemps": 1303, "MLaunch": 1305, "MStrobe": 1308}
 
 
