@@ -5,7 +5,8 @@ app"; combined OPTION menu 2026-12-07: "pressing options always shows every opti
   - its strip: five buttons whose actions are plain raActions (kMAppsStripPress0 + button: no page change, so iDrive
     has nothing to preview and no BACK history) with selectActions kMAppsStripSelect0 + button;
   - MLaunch's tiles and MStrobe's buttons on it, after the strip, start hidden and not selectable (MShift first);
-  - its OPTION menu: every app's own entries in strip order with their own texts; a settings entry is a
+  - its OPTION menu: every app's own entries in strip order, each text starting with its app's name and a unit
+    entry saying which units (owner 2026-12-09); a settings entry is a
     combinedAction (its raAction in kMAppsSettingsAlias, then the hmiAction to that settings page); an act-at-once
     entry is a raAction in the alias table (the plugin switches to that app and runs the entry's own action);
   - no <events> (BACK is iDrive's own now).
@@ -18,6 +19,18 @@ from xml.etree import ElementTree as ET
 NATIVE = Path(__file__).resolve().parents[1]
 APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
 OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe": 9000}
+
+
+# M Apps' OPTION texts, in strip order (owner 2026-12-09: each says its app, and a unit entry its units).
+MAPPS_TEXTS = [
+    "MShift: Shift light setting", "MShift: Speed units (mph / km/h)",
+    "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
+    "MTemps: Temperature units (C / F)", "MTemps: Target temperatures",
+    "MLaunch: Units mph", "MLaunch: Units km/h",
+    "MStrobe pattern: Wig-wag (high beams L/R)", "MStrobe pattern: Side chase (indicators L/R)",
+    "MStrobe pattern: Police (L/R)", "MStrobe pattern: UK Covert", "MStrobe pattern: Rear wig-wag (brake lights L/R)",
+    "MStrobe: High beam left/right test", "MStrobe: Rear lamp test (brake/indicator/reverse L/R)",
+]
 
 
 def own_entries():
@@ -79,10 +92,28 @@ class OnePageTest(unittest.TestCase):
             self.assertEqual((props.get("2"), props.get("3")), ("false", "false"), b.get("id"))
         self.assertEqual(len(comps[6:]), 4 + 5)   # MLaunch's four tiles, MStrobe's five buttons
 
+    def test_no_app_option_missing(self):
+        """Every OPTION entry of the five apps, on any of their pages, is in M Apps' menu (owner 2026-12-09: "make
+        sure all the options are in M Apps ... even new options we have added")."""
+        theirs = []
+        for app in APPS:
+            pa = ET.parse(NATIVE / "plugin" / f"{app}.xml").getroot().find("pluginApp")
+            for st in pa.find("hmiStates"):
+                oc = st.find("optionComponents")
+                theirs += [(app, int(b.get("action")) + OFFSET[app]) for b in (oc if oc is not None else [])]
+        self.assertEqual(sorted(theirs), sorted((APPS[k], act) for k, text, act, tag, target in self.entries))
+        texts = [b.get("text") for b in self.states[self.page].find("optionComponents")]
+        for k, text, act, tag, target in self.entries:
+            self.assertTrue(any(t.startswith(APPS[k]) for t in texts), text)
+
     def test_every_option_in_strip_order(self):
         self.assertEqual(len(self.entries), 14)
         oc = list(self.states[self.page].find("optionComponents"))
-        self.assertEqual([b.get("text") for b in oc], [e[1] for e in self.entries])
+        self.assertEqual([b.get("text") for b in oc], MAPPS_TEXTS)
+        own = {"MShift": ["Shift light setting", "Speed units"], "MBoost": ["MBoost settings"],
+               "MTemps": ["Temperature units", "Target temperatures"], "MLaunch": ["Units: mph", "Units: km/h"]}
+        for k, app in enumerate(APPS[:4]):
+            self.assertEqual([e[1] for e in self.entries if e[0] == k], own[app])   # the apps' own menus unchanged
         ids = [b.get("id") for b in oc]
         self.assertEqual(len(ids), len(set(ids)))
         for b, (k, text, act, tag, target) in zip(oc, self.entries):

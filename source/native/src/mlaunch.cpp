@@ -208,13 +208,14 @@ class MLaunch : public bmw::PluginApp {
         seconds(records_.last_ms, text, sizeof text); dash_.text(kTLast, text);
         seconds(records_.previous_ms, text, sizeof text); dash_.text(kTPrev, text);
         seconds(records_.third_ms, text, sizeof text); dash_.text(kTThird, text);
-        // The result line, after a finished run: 0-30 mph split (0-60 mph only), peak speed, gap to the best before.
+        // The result line, after a finished run: the split (0-30 mph in 0-60 mph, 0-50 km/h in 0-100 km/h), peak
+        // speed, gap to the best before.
         const bool done = timer_.state == LT_DONE;
         char t[16];
         text[0] = 0;
-        if (done && mode_ == LT_0_60 && timer_.split30_ms) {
+        if (done && (mode_ == LT_0_60 || mode_ == LT_0_100) && timer_.split30_ms) {
             lt_format_seconds(timer_.split30_ms, t, sizeof t);
-            snprintf(text, sizeof text, "0-30 %s s", t);
+            snprintf(text, sizeof text, "%s %s s", mode_ == LT_0_100 ? "0-50" : "0-30", t);
         }
         dash_.text(kTSplit, text);
         text[0] = 0;

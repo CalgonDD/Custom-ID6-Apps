@@ -16,6 +16,7 @@ enum {
     LT_TIMEOUT_MS = 60000,    /* a run slower than this is abandoned */
     LT_LIFT_KPH = 4,          /* falling this far below the run's peak aborts */
     LT_SPLIT_MKPH = 48280,    /* 30 mph in thousandths of km/h */
+    LT_SPLIT_KMH_MKPH = 50000, /* 50 km/h: the 0-100 km/h run's split (owner 2026-12-09) */
     LT_TARGET_MKPH = 96561    /* 60 mph in thousandths of km/h */
 };
 
@@ -39,7 +40,8 @@ typedef struct {
     int first_kph;
     int start_refined;
     int peak_kph;
-    uint32_t split30_ms;    /* 0 until reached */
+    unsigned split_mkph;    /* the split speed: 50 km/h in the 0-100 km/h mode, else 30 mph */
+    uint32_t split30_ms;    /* time to split_mkph, 0 until reached */
     uint32_t result_ms;     /* 0 until reached */
 } launch_timer;
 

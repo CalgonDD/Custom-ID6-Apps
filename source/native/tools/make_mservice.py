@@ -1,7 +1,7 @@
 """MService (service history app, owner-approved design v2 2026-12-08: design/mservice/MSERVICE_DESIGN_v2_2026-12-08.md and
 previews_v2). Writes everything the app needs, the MCodes way (tools/make_mcodes_fullscreen.py):
 
-  plugin/MService_screen.pak   the full-screen pack for src/dash_screen.c: eight page backgrounds, 54 tile places with
+  plugin/MService_screen.pak   the full-screen pack for src/dash_screen.c: eight page backgrounds, 55 tile places with
                                their knob rings, and the text models the plugin fills in
   src/dash_models_MService.h   models, picture ids and places for src/mservice.cpp
   plugin/MService.xml          the iDrive pages: the plain picture plus the real buttons at the tiles' places (each with
@@ -41,6 +41,7 @@ CORNER = {100: "SERVICE HISTORY", 101: "NEW ENTRY", 102: "DATE, MILEAGE, SERVICE
 BG_MODEL0, TILE_MODEL0, RING_MODEL0 = 700, 710, 770
 BG_IMAGE0, BLANK, TILE_IMAGE0, BADGE_IMAGE0, RING_IMAGE0 = 56900, 56899, 56910, 56970, 56980
 DATE_US_IMAGE = 56975   # after the four badges, before the rings
+UNITS_MI_IMAGE, READ_MI_IMAGE = 56976, 56977   # the units tile and Read current in miles
 SELECT0 = 640
 BUTTON_IMAGE, BUTTON_MODEL = 57002, 81
 GOTO = {100: 10, 101: 11, 105: 12, 107: 13, 102: 14, 103: 15, 106: 16, 108: 17}   # page -> forward hmiAction id
@@ -72,25 +73,34 @@ PLACES = (
     [((330 + i * 92, 198, 82, 60), 102, ("ra", 50 + i), "") for i in range(6)] +                             # 18-23
     [((896, 198, 310, 60), 102, ("ra", 56), "Read current")] +                                               # 24
     [((330 + i * 92, 286, 82, 60), 102, ("ra", 60 + i), "") for i in range(5)] +                             # 25-29
-    [((440, 380, 400, 68), 102, ("back", 101), "Use these values")] +                                        # 30
-    [((880, 380, 336, 68), 102, ("ra", 47), "Date: UK")] +                                                   # 31
-    [((330, 372, 300, 68), 103, ("ra", 70), "Write entry"), ((650, 372, 300, 68), 103, ("back", 100), "Back to the list")] +   # 32-33
-    row_places(105) + bottom(["Previous page", "Next page"], 105, [("ra", 23), ("ra", 24)]) +              # 34-41
-    [((330, 372, 300, 68), 106, ("ra", 71), "Delete entry"), ((650, 372, 300, 68), 106, ("back", 100), "Back to the list")] +  # 42-43
-    row_places(107) + bottom(["Previous page", "Next page"], 107, [("ra", 25), ("ra", 26)]) +              # 44-51
-    [((330, 372, 300, 68), 108, ("ra", 72), "Restore copy"), ((650, 372, 300, 68), 108, ("back", 100), "Back to the list")])  # 52-53
+    [((60, 380, 336, 68), 102, ("ra", 48), "Units: km")] +                                                   # 30
+    [((440, 380, 400, 68), 102, ("back", 101), "Use these values")] +                                        # 31
+    [((880, 380, 336, 68), 102, ("ra", 47), "Date: UK")] +                                                   # 32
+    [((330, 372, 300, 68), 103, ("ra", 70), "Write entry"), ((650, 372, 300, 68), 103, ("back", 100), "Back to the list")] +   # 33-34
+    row_places(105) + bottom(["Previous page", "Next page"], 105, [("ra", 23), ("ra", 24)]) +              # 35-42
+    [((330, 372, 300, 68), 106, ("ra", 71), "Delete entry"), ((650, 372, 300, 68), 106, ("back", 100), "Back to the list")] +  # 43-44
+    row_places(107) + bottom(["Previous page", "Next page"], 107, [("ra", 25), ("ra", 26)]) +              # 45-52
+    [((330, 372, 300, 68), 108, ("ra", 72), "Restore copy"), ((650, 372, 300, 68), 108, ("back", 100), "Back to the list")])  # 53-54
 # The date-format tile (owner-approved 2026-12-09, previews in Previews/MService_date_format_2026-12-09): one push
 # switches every date MService shows between UK (day.month.year) and US (month/day/year). Its UK picture is the usual
 # tile picture; the US one is DATE_US_IMAGE.
-DATE_PLACE = 31
+DATE_PLACE = 32
 DATE_SUB = {"Date: UK": "day.month.year", "Date: US": "month/day/year"}
 assert PLACES[DATE_PLACE][3] == "Date: UK" and TILE_IMAGE0 + len(PLACES) <= BADGE_IMAGE0
+# The units tile (owner-approved 2026-12-09, previews in Previews/MService_units_2026-12-09): one push switches the
+# mileage MService shows and takes between km and miles. The car is always written km. Its km picture is the usual
+# tile picture; the miles one is UNITS_MI_IMAGE (and Read current's is READ_MI_IMAGE).
+UNITS_PLACE, READ_PLACE = 30, 24
+UNITS_SUB = {"Units: km": "kilometres", "Units: miles": "miles"}
+assert PLACES[UNITS_PLACE][3] == "Units: km" and PLACES[READ_PLACE][3] == "Read current"
+assert TILE_MODEL0 + len(PLACES) <= RING_MODEL0 and SELECT0 + len(PLACES) <= BG_MODEL0
 FIRST_PLACE = {page: min(k for k, p in enumerate(PLACES) if p[1] == page) for page in PAGES}
 
 # Text models (ids) and where they are drawn.
 T_BAR, T_BAR_R, T_ROW0, T_SUB = 60, 61, 62, 80
 T_DATE, T_KM, T_NO, T_KM_D0, T_NO_D0 = 81, 82, 83, 84, 90
 T_TITLE, T_KEY0, T_VAL0, T_BYTES0, T_STATUS, T_LINE0, T_CENTER = 95, 96, 102, 108, 111, 112, 118
+T_KM_LABEL = 119   # "MILEAGE (KM)" / "MILEAGE (MILES)" on page 102
 STYLE_TEXT, STYLE_BOLD, STYLE_DIM, STYLE_BIG, STYLE_TITLE, STYLE_DIGIT, STYLE_SMALL, STYLE_SUB = (
     (19, False, TEXT, "lm"), (20, True, TEXT, "lm"), (17, False, DIM, "lm"), (36, True, TEXT, "lm"),
     (28, True, TEXT, "lm"), (30, True, TEXT, "lm"), (14, False, DIM, "lm"), (16, False, DIM, "lm"))
@@ -113,6 +123,7 @@ def text_layout(styles):
     t += [(T_STATUS, 0, 348, W, s[STYLE_TEXT], 1)]
     t += [(T_LINE0 + i, 300, 112 + 28 * i, 940, s[STYLE_TEXT], 0) for i in range(6)]   # explanations, step lists
     t += [(T_CENTER, 0, 112, W, s[STYLE_TEXT], 1)]
+    t += [(T_KM_LABEL, 60, 203, 260, s[STYLE_SUB], 0)]
     return t
 
 
@@ -129,7 +140,7 @@ def background(page):
         d.text((W // 2, 278), "Push an item to add it, push again to take it off.  Every entry is saved as done on time.",
                font=fs_tiles.font(17), fill=DIM, anchor="mm")
     elif page == 102:
-        for y, name in ((106, "DATE"), (194, "MILEAGE (KM)"), (282, "SERVICE NO.")):
+        for y, name in ((106, "DATE"), (282, "SERVICE NO.")):   # the mileage label is the text model T_KM_LABEL
             d.text((60, y), name, font=fs_tiles.font(16), fill=DIM)
         d.text((x_after_digits(5) + 14, 316), "shows on iDrive as the number, then BMW", font=fs_tiles.font(16),
                fill=DIM, anchor="lm")
@@ -148,6 +159,8 @@ def tile_picture(k):
         return fs_tiles.tile(w, h, title, "iDrive clock", None, 19)
     if title == "Read current":
         return fs_tiles.tile(w, h, title, "km from the car", None, 20)
+    if title in UNITS_SUB:
+        return fs_tiles.tile(w, h, title, UNITS_SUB[title], None, 21)
     if title in DATE_SUB:
         return fs_tiles.tile(w, h, title, DATE_SUB[title], None, 21)
     if title == "Date, km, service no...":
@@ -173,6 +186,10 @@ def pack():
         images[BADGE_IMAGE0 + j] = fs_tiles.tile(w, h, name, None, "Added", 22)
     (_, _, w, h), _, _, _ = PLACES[DATE_PLACE]
     images[DATE_US_IMAGE] = fs_tiles.tile(w, h, "Date: US", DATE_SUB["Date: US"], None, 21)
+    (_, _, w, h), _, _, _ = PLACES[UNITS_PLACE]
+    images[UNITS_MI_IMAGE] = fs_tiles.tile(w, h, "Units: miles", UNITS_SUB["Units: miles"], None, 21)
+    (_, _, w, h), _, _, _ = PLACES[READ_PLACE]
+    images[READ_MI_IMAGE] = fs_tiles.tile(w, h, "Read current", "miles from the car", None, 20)
     for k, ((x, y, w, h), _, _, _) in enumerate(PLACES):
         p = fs_tiles.RING_PAD
         comps.append((RING_MODEL0 + k, x - p, y - p, w + 2 * p, h + 2 * p))
@@ -202,6 +219,8 @@ def pack():
         f"static const unsigned kFsBgImage0 = {BG_IMAGE0}u, kFsBlank = {BLANK}u, kFsTileImage0 = {TILE_IMAGE0}u, "
         f"kFsBadgeImage0 = {BADGE_IMAGE0}u;\n"
         f"static const unsigned kFsDatePlace = {DATE_PLACE}u, kFsDateUsImage = {DATE_US_IMAGE}u;\n"
+        f"static const unsigned kFsUnitsPlace = {UNITS_PLACE}u, kFsUnitsMilesImage = {UNITS_MI_IMAGE}u, "
+        f"kFsReadPlace = {READ_PLACE}u, kFsReadMilesImage = {READ_MI_IMAGE}u;\n"
         f"static const unsigned kFsPlaces = {len(PLACES)}u, kFsSelect0 = {SELECT0}u;\n"
         f"static const unsigned kFsPlacePage[{len(PLACES)}] = {{{', '.join(str(p[1]) for p in PLACES)}}};\n"
         f"static const unsigned kFsPlacePageIndex[{len(PLACES)}] = {{{', '.join(str(page_index[p[1]]) for p in PLACES)}}};\n"
@@ -211,7 +230,7 @@ def pack():
         f"enum {{ kTBar = {T_BAR}u, kTBarRight = {T_BAR_R}u, kTRow0 = {T_ROW0}u, kTSub = {T_SUB}u, kTDate = {T_DATE}u, "
         f"kTKm = {T_KM}u, kTNo = {T_NO}u,\n       kTKmDigit0 = {T_KM_D0}u, kTNoDigit0 = {T_NO_D0}u, kTTitle = {T_TITLE}u, "
         f"kTKey0 = {T_KEY0}u, kTValue0 = {T_VAL0}u, kTBytes0 = {T_BYTES0}u, kTStatus = {T_STATUS}u,\n"
-        f"       kTLine0 = {T_LINE0}u, kTCenter = {T_CENTER}u }};\n"
+        f"       kTLine0 = {T_LINE0}u, kTCenter = {T_CENTER}u, kTKmLabel = {T_KM_LABEL}u }};\n"
         f"static const unsigned kTextModels[] = {{{', '.join(str(t[0]) for t in texts)}}};\n"
         f"static const unsigned kTextModelCount = {len(texts)}u;\n", encoding="utf-8")
     return path, kept

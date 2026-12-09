@@ -162,6 +162,41 @@ func TestN18092IIsAccepted(t *testing.T) {
 	}
 }
 
+// onJ5 answers like the head unit's J5 co-processor (hu-jacinto, 169.254.199.99): QNX 6.5.0 ARM like the main
+// processor, but without iDrive's files. Two reports on 2026-12-09 (Y21432J, Q18491I) had the installer on it.
+type onJ5 struct{ compatibilityFixture }
+
+const j5Uname = "QNX hu-jacinto 6.5.0 2015/12/01-10:59:38EST J5_Evo armle\n"
+
+func (r onJ5) run(cmd string, input []byte, limit int) ([]byte, error) {
+	if cmd == "uname -a" {
+		return []byte(j5Uname), nil
+	}
+	if strings.HasPrefix(cmd, "cat /opt/hmi/") {
+		return nil, fmt.Errorf("Process exited with status 1: %s: No such file or directory", strings.TrimPrefix(cmd, "cat "))
+	}
+	return r.compatibilityFixture.run(cmd, input, limit)
+}
+
+func TestJ5AddressIsNamed(t *testing.T) {
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
+	input := vehicleInput{Head: "169.254.199.99", Gateway: "169.254.78.76", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
+	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
+	got := inspect(onJ5{fixture}, input, reportsHead)
+	if got.Ready || !strings.Contains(got.Result, "J5") || !strings.Contains(got.Result, "169.254.199.99") ||
+		!strings.Contains(got.Result, "169.254.199.119") || strings.Contains(got.Result, "Could not read") {
+		t.Fatalf("J5 not named: %+v", got)
+	}
+	if msg, onJ5 := j5Refusal(onJ5{fixture}, input.Head); !onJ5 || msg != got.Result {
+		t.Fatalf("j5Refusal: %v %q", onJ5, msg)
+	}
+	// The main processor (hu-omap) is not refused.
+	if msg, onJ5 := j5Refusal(fixture, "169.254.199.119"); onJ5 || msg != "" {
+		t.Fatalf("main processor refused: %q", msg)
+	}
+}
+
 // unreadableFramework fails the framework read the way a car can (a Y21432J report, 2026-12-09: SSH and uname
 // worked, only this read failed), so the message must carry the real reason instead of hiding it.
 type unreadableFramework struct {

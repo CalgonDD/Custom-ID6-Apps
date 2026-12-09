@@ -487,6 +487,28 @@ def build_xml():
     return tables
 
 
+# The OPTION menu's texts in M Apps (owner 2026-12-09, a user could not find the unit switches): every entry starts
+# with its app's name, and a unit entry says which units. The apps' own menus keep their own texts.
+OPTION_LABEL = {
+    ("MShift", "Shift light setting"): "MShift: Shift light setting",
+    ("MShift", "Speed units"): "MShift: Speed units (mph / km/h)",
+    ("MBoost", "MBoost settings"): "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
+    ("MTemps", "Temperature units"): "MTemps: Temperature units (C / F)",
+    ("MTemps", "Target temperatures"): "MTemps: Target temperatures",
+    ("MLaunch", "Units: mph"): "MLaunch: Units mph",
+    ("MLaunch", "Units: km/h"): "MLaunch: Units km/h",
+}
+
+
+def option_label(app, text):
+    """An entry's text in M Apps: OPTION_LABEL's, else "<app>: <text>" (MStrobe: "MStrobe pattern: ...")."""
+    if (app, text) in OPTION_LABEL:
+        return OPTION_LABEL[(app, text)]
+    if text.startswith("Pattern: "):
+        return f"{app} pattern: {text[len('Pattern: '):]}"
+    return f"{app}: {text}"
+
+
 def option_entries():
     """Every app's OPTION entries on its main page, in strip order: (app index, text, action id in M Apps, kind,
     component id in M Apps). kind "hmi": the entry opens a page (settings); "ra": it acts at once."""
@@ -497,7 +519,7 @@ def option_entries():
         main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
         oc = main.find("optionComponents")
         for b in (oc if oc is not None else []):
-            out.append((k, b.get("text"), int(b.get("action")) + OFFSET[app], kinds[b.get("action")],
+            out.append((k, option_label(app, b.get("text")), int(b.get("action")) + OFFSET[app], kinds[b.get("action")],
                         int(b.get("id")) + OFFSET[app]))
     return out
 

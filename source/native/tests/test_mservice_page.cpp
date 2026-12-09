@@ -5,7 +5,8 @@
 // page turns: the last press wins; digits / items / date steps: every press counts; Read current: once, then 2 s
 // quiet; closing the app never kills a write job; nothing is ever written to iDrive (no updateModel at all), also in
 // a 200-press random "button bash". The date-format tile (owner 2026-12-09): UK by default, US on a push, every date
-// MService shows follows it, and the choice is kept in MServiceData for the next start.
+// MService shows follows it, and the choice is kept in MServiceData for the next start. The units tile (owner
+// 2026-12-09): km by default, miles on a push; the mileage is shown and entered in miles, the car is always written km.
 #include "bmw_list.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -91,6 +92,13 @@ static void press(MService* app,unsigned id,unsigned times=1){for(unsigned i=0;i
 static void knob(MService* app,unsigned place){app->event(0,kFsSelect0+place,true);}
 static void tick(MService* app){app->advance(hmi_test_now+600);}
 static const char kDateFileForTest[]="build/test-mservice-data/date-format";
+static const char kUnitsFileForTest[]="build/test-mservice-data/units";
+static void expect_units_file(const char* want){
+    char got[16]="";
+    FILE* f=fopen(kUnitsFileForTest,"r");
+    if(f){if(!fgets(got,sizeof got,f))got[0]=0;fclose(f);}
+    if(strcmp(got,want)){fprintf(stderr,"units file: expected \"%s\", got \"%s\"\n",want,got);abort();}
+}
 static void put_date_file(const char* text){
     mkdir("build/test-mservice-data",0755);
     FILE* f=fopen(kDateFileForTest,"w");assert(f);fputs(text,f);fclose(f);
@@ -111,6 +119,7 @@ static MService* make(){
 int main(){
     signal(SIGPIPE,SIG_IGN);   // a job ending after the app closed its end (the worker ignores SIGPIPE too)
     unlink(kDateFileForTest);   // a first start: no choice saved, so UK
+    unlink(kUnitsFileForTest);  // and km
     snprintf(list_reply,sizeof list_reply,"F ok 1\nR 0 %s\nC 1765200000 f 1 c1765200000-f-1.bin\nDONE\n",OLD);
     MService* app=make();
     assert(!app->dash_.available());
@@ -228,7 +237,7 @@ int main(){
     // one tick; exactly one job at a time (launch() asserts it) and nothing ever written to iDrive.
     {
         static const unsigned pages[]={100u,101u,102u,103u,105u,106u,107u,108u};
-        static const unsigned ids[]={21,22,23,24,25,26,31,32,33,34,40,41,42,43,44,45,46,47,50,51,52,53,54,55,56,60,61,62,63,64,70,71,72};
+        static const unsigned ids[]={21,22,23,24,25,26,31,32,33,34,40,41,42,43,44,45,46,47,48,50,51,52,53,54,55,56,60,61,62,63,64,70,71,72};
         unsigned seed=12345u;
         for(unsigned i=0;i<200u;++i){
             seed=seed*1103515245u+12345u;
@@ -259,7 +268,7 @@ int main(){
     }
     // The date-format tile (owner 2026-12-09). Until now everything was UK and no file was written.
     {
-        assert(!again->usDates_);
+        // (the button bash above pushes the date and units tiles too, so start again from no saved choice)
         unlink(kDateFileForTest);
         MService* d=make();
         assert(!d->usDates_);
@@ -322,6 +331,81 @@ int main(){
         // The tile is on page 102 only, next to "Use these values", and pushes ra 47.
         assert(kFsPlacePage[kFsDatePlace]==102u && kFsDatePlace==kFsFirstPlace[MService::pageIndex(103u)]-1u);
         unlink(kDateFileForTest);
+    }
+    // The units tile (owner 2026-12-09, previews in Previews/MService_units_2026-12-09).
+    {
+        unlink(kUnitsFileForTest);unlink(kDateFileForTest);
+        MService* u=make();
+        assert(!u->miles_);
+        open_page(u,100u);
+        expect_text(u,100u,kTRow0+1u,"51,234 km   01234 BMW");
+        open_page(u,101u);open_page(u,102u);
+        expect_text(u,102u,kTKmLabel,"MILEAGE (KM)");
+        assert(u->tilePicture(kFsUnitsPlace)==kFsTileImage0+kFsUnitsPlace);
+        assert(u->tilePicture(kFsReadPlace)==kFsTileImage0+kFsReadPlace);
+        press(u,kReadKm);tick(u);
+        assert(u->kmValue()==132102ul && u->digitsValue()==132102ul);
+        // One push: miles, saved; the mileage entered stays the same, now in miles.
+        press(u,kUnits);tick(u);
+        assert(u->miles_);
+        expect_units_file("mi\n");
+        assert(u->digitsValue()==82084ul);           // 132,102 km = 82,084.0 mi
+        assert(u->kmValue()==132101ul);              // 82,084 mi = 132,101.4 km: written as 132,101
+        assert(u->tilePicture(kFsUnitsPlace)==kFsUnitsMilesImage);
+        assert(u->tilePicture(kFsReadPlace)==kFsReadMilesImage);
+        expect_text(u,102u,kTKmLabel,"MILEAGE (MILES)");
+        expect_text(u,102u,kTKm,"82,084");
+        expect_text(u,102u,kTKmDigit0+1u,"8");
+        expect_prefix(u,102u,kTBar,"Push a digit");
+        expect_prefix(u,101u,kTBar,"14.11.2023  -  82,084 mi  -  service no.");
+        expect_prefix(u,101u,kTSub,"14.11.2023  -  82,084 mi");
+        expect_text(u,100u,kTRow0+1u,"31,835 mi   01234 BMW");   // 51,234 km
+        open_page(u,105u);
+        expect_text(u,105u,kTRow0+1u,"31,835 mi   01234 BMW");
+        knob(u,kFsFirstPlace[MService::pageIndex(105u)]);
+        open_page(u,106u);
+        expect_prefix(u,106u,kTCenter,"12.05.2019  -  31,835 mi");
+        // Read current in miles: the car's km, converted.
+        open_page(u,102u);
+        u->advance(hmi_test_now+2100);
+        press(u,kReadKm);tick(u);
+        assert(u->digitsValue()==82084ul);
+        expect_text(u,102u,kTBar,"Read from the car: 82,084 mi");
+        // Digits typed in miles: 000100 mi is written as 161 km (160.9344).
+        u->setDigits(0ul);
+        press(u,kKmDigit0+3u);tick(u);
+        assert(u->digitsValue()==100ul && u->kmValue()==161ul);
+        u->items_=1u;
+        open_page(u,103u);
+        expect_text(u,103u,kTValue0+1u,"100 mi  (written as 161 km)");
+        {
+            unsigned char req[SH_MAX_REQUEST];
+            const size_t n=u->buildRequest(req);
+            sh_entry e;
+            assert(n>4u && sh_parse_record(req+4,n-4u,&e) && e.km==161ul);
+        }
+        // The largest entry, 999,999 mi, still fits the record (1,609,342 km).
+        u->setDigits(999999ul);
+        assert(u->kmValue()==1609342ul);
+        // Two pushes in one tick leave it; a restart keeps it; one more push goes back to km, saved.
+        open_page(u,102u);
+        press(u,kUnits,2);tick(u);
+        assert(u->miles_);
+        MService* u2=make();
+        assert(u2->miles_);
+        open_page(u2,101u);open_page(u2,102u);
+        u2->setDigits(82084ul);
+        press(u2,kUnits);tick(u2);
+        assert(!u2->miles_ && u2->digitsValue()==132101ul);
+        expect_units_file("km\n");
+        expect_text(u2,102u,kTKmLabel,"MILEAGE (KM)");
+        expect_text(u2,103u,kTValue0+1u,"132,101 km");
+        // Anything but mi in the file is km.
+        {FILE* f=fopen(kUnitsFileForTest,"w");assert(f);fputs("xx\n",f);fclose(f);}
+        assert(!make()->miles_);
+        // The tile is on page 102, left of "Use these values", and pushes ra 48.
+        assert(kFsPlacePage[kFsUnitsPlace]==102u && kFsUnitsPlace+2u==kFsDatePlace && kFsPlacePage[kFsReadPlace]==102u);
+        unlink(kUnitsFileForTest);
     }
     assert(hmi_test_write_count==0);   // MService never writes a model or a property to iDrive
     printf("mservice page: ok (lists %u, km %u, writes %u, deletes %u, restores %u)\n",n_list,n_km,n_write,n_delete,n_restore);

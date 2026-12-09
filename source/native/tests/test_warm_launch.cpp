@@ -275,6 +275,17 @@ int main(){
     assert(shown_image(kMWord)==kPWord0+4 && shown_image(kMBar)==kPBar0+32u*2u+kBarSteps);   // NEW BEST, gold bar
     assert(shown_image(kMMode)==kPMode0+LT_0_60);                         // the tile push was ignored
     assert(!strncmp(shown_text(kTSplit),"0-30 ",5) && !strncmp(shown_text(kTPeak),"PEAK ",5));
+    // The 0-100 km/h mode's split is 0-50 km/h (owner 2026-12-09); 0-60 mph keeps 0-30 mph. A steady 10 km/h per
+    // 100 ms from 0 crosses 50 km/h 0.5 s after the start, 30 mph (48.28 km/h) 0.4828 s after it.
+    {
+        launch_timer k,m;
+        lt_set_mode(&k,LT_0_100);lt_set_mode(&m,LT_0_60);
+        assert(k.split_mkph==50000u && m.split_mkph==48280u);
+        for(uint64_t t=0;t<=1000;t+=100){lt_update(&k,10000+t,0);lt_update(&m,10000+t,0);}
+        for(int v=10;v<=110;v+=10){lt_update(&k,11000+(uint64_t)v*10,v);lt_update(&m,11000+(uint64_t)v*10,v);}
+        assert(k.state==LT_DONE && k.split30_ms>=490u && k.split30_ms<=510u);
+        assert(m.split30_ms>=473u && m.split30_ms<=493u);
+    }
     assert(!strcmp(shown_text(kTGapGood),"") && !strcmp(shown_text(kTGapBad),""));   // nothing to compare with yet
 
     // Stop, then a slower second run: white time, the gap to the best in red.

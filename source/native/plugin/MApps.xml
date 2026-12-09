@@ -1033,20 +1033,20 @@
     <hmiStates>
       <hmiState id="5450" text="M Apps">
         <optionComponents>
-          <button id="6030" action="5560" text="Shift light setting" />
-          <button id="6031" action="5561" text="Speed units" />
-          <button id="33" action="5562" text="MBoost settings" />
-          <button id="7030" action="5563" text="Temperature units" />
-          <button id="7031" action="5564" text="Target temperatures" />
-          <button id="8030" action="5585" text="Units: mph" />
-          <button id="8031" action="5586" text="Units: km/h" />
-          <button id="9232" action="5587" text="Pattern: Wig-wag (high beams L/R)" />
-          <button id="9233" action="5588" text="Pattern: Side chase (indicators L/R)" />
-          <button id="9234" action="5589" text="Pattern: Police (L/R)" />
-          <button id="9235" action="5590" text="Pattern: UK Covert" />
-          <button id="9237" action="5591" text="Pattern: Rear wig-wag (brake lights L/R)" />
-          <button id="9231" action="5592" text="High beam left/right test" />
-          <button id="9236" action="5593" text="Rear lamp test (brake/indicator/reverse L/R)" />
+          <button id="6030" action="5560" text="MShift: Shift light setting" />
+          <button id="6031" action="5561" text="MShift: Speed units (mph / km/h)" />
+          <button id="33" action="5562" text="MBoost: Settings and units (bar/psi, C/F, mph/km/h)" />
+          <button id="7030" action="5563" text="MTemps: Temperature units (C / F)" />
+          <button id="7031" action="5564" text="MTemps: Target temperatures" />
+          <button id="8030" action="5585" text="MLaunch: Units mph" />
+          <button id="8031" action="5586" text="MLaunch: Units km/h" />
+          <button id="9232" action="5587" text="MStrobe pattern: Wig-wag (high beams L/R)" />
+          <button id="9233" action="5588" text="MStrobe pattern: Side chase (indicators L/R)" />
+          <button id="9234" action="5589" text="MStrobe pattern: Police (L/R)" />
+          <button id="9235" action="5590" text="MStrobe pattern: UK Covert" />
+          <button id="9237" action="5591" text="MStrobe pattern: Rear wig-wag (brake lights L/R)" />
+          <button id="9231" action="5592" text="MStrobe: High beam left/right test" />
+          <button id="9236" action="5593" text="MStrobe: Rear lamp test (brake/indicator/reverse L/R)" />
         </optionComponents>
         <components>
           <image id="5610" model="5991">

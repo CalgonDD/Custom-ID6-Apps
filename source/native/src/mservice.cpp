@@ -54,7 +54,8 @@ const char kWorker[] = MSERVICE_WORKER;
 #endif
 const char kDataDir[] = MSERVICE_DATA_DIR;
 const char kDateFile[] = MSERVICE_DATA_DIR "/date-format";   // "US" or "UK"
-const unsigned kFirstText = 60u, kLastText = 118u, kTextSize = 128u;
+const char kUnitsFile[] = MSERVICE_DATA_DIR "/units";         // "mi" or "km"
+const unsigned kFirstText = 60u, kLastText = 119u, kTextSize = 128u;
 const unsigned kRows = 6u, kMaxEntries = 64u, kMaxCopies = 60u, kSteps = 6u;
 const unsigned kHexMax = 2u*(SH_RECORD_HEAD+SH_MAX_ITEMS*SH_ITEM_LEN)+1u;
 const unsigned kKmWaitMs = 2000u, kListRetryMs = 2000u, kListTries = 5u;
@@ -62,7 +63,7 @@ const unsigned char kItemCode[4] = {1u, 4u, 11u, 16u};   // engine oil, microfil
 const char* const kItemName[4] = {"Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"};
 // raAction ids (tools/make_mservice.py PLACES)
 enum { kPrev100 = 21u, kNext100 = 22u, kPrev105 = 23u, kNext105 = 24u, kPrev107 = 25u, kNext107 = 26u,
-       kItem0 = 31u, kToday = 40u, kDateFormat = 47u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
+       kItem0 = 31u, kToday = 40u, kDateFormat = 47u, kUnits = 48u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
        kWrite = 70u, kDelete = 71u, kRestore = 72u, kPressIds = 80u };
 const unsigned kListPages[3] = {100u, 105u, 107u};
 
@@ -88,6 +89,9 @@ size_t fromHex(const char* hex, unsigned char* out, size_t room) {
     }
     return hex[0] ? 0 : n;
 }
+// km <-> miles, to the nearest whole one (1 mile = 1.609344 km exactly).
+unsigned long kmToMiles(unsigned long km) { return static_cast<unsigned long>((static_cast<unsigned long long>(km)*1000000ull+804672ull)/1609344ull); }
+unsigned long milesToKm(unsigned long mi) { return static_cast<unsigned long>((static_cast<unsigned long long>(mi)*1609344ull+500000ull)/1000000ull); }
 void groupKm(unsigned long km, char* out, size_t room) {
     if (km>=1000000ul) snprintf(out,room,"%lu,%03lu,%03lu",km/1000000ul,km/1000ul%1000ul,km%1000ul);
     else if (km>=1000ul) snprintf(out,room,"%lu,%03lu",km/1000ul,km%1000ul);
@@ -134,12 +138,13 @@ class MService : public bmw::PluginApp {
     unsigned listTries_;
 
     bool usDates_;                   // the date-format tile: month/day/year (false: day.month.year)
+    bool miles_;                     // the units tile: mileage shown and entered in miles (the car is always written km)
 
     // The new entry.
     unsigned items_;                 // bit j: kItemCode[j] chosen
     unsigned day_, month_, year_;
     bool dateSet_;
-    unsigned kmDigit_[6], noDigit_[5];
+    unsigned kmDigit_[6], noDigit_[5];   // kmDigit_: the mileage in the units tile's unit
     char kmNote_[kTextSize];
     uint64_t kmQuietUntil_;          // Read current: nothing until then
 
@@ -199,14 +204,22 @@ class MService : public bmw::PluginApp {
     }
 
     // ---- the new entry ----
-    unsigned long kmValue() const {
-        unsigned long km=0;
-        for (unsigned i=0;i<6;++i) km=km*10ul+kmDigit_[i];
-        return km;
+    // The six digits as entered (km or miles, as the units tile says).
+    unsigned long digitsValue() const {
+        unsigned long v=0;
+        for (unsigned i=0;i<6;++i) v=v*10ul+kmDigit_[i];
+        return v;
     }
-    void setKm(unsigned long km) {
-        for (int i=5;i>=0;--i) { kmDigit_[i]=static_cast<unsigned>(km%10ul); km/=10ul; }
+    void setDigits(unsigned long v) {
+        if (v>999999ul) v=999999ul;
+        for (int i=5;i>=0;--i) { kmDigit_[i]=static_cast<unsigned>(v%10ul); v/=10ul; }
     }
+    // The km the entry is written with: the car keeps km whatever the tile says.
+    unsigned long kmValue() const { return miles_ ? milesToKm(digitsValue()) : digitsValue(); }
+    void setKm(unsigned long km) { setDigits(miles_ ? kmToMiles(km) : km); }
+    const char* unitWord() const { return miles_ ? "mi" : "km"; }
+    // A km value from the car or the history, grouped, in the units tile's unit.
+    void showMileage(unsigned long km, char* out, size_t room) const { groupKm(miles_ ? kmToMiles(km) : km,out,room); }
     void serviceNo(char (&out)[8]) const {
         for (unsigned i=0;i<5;++i) out[i]=static_cast<char>('0'+noDigit_[i]);
         out[5]=out[6]=' ';
@@ -237,16 +250,25 @@ class MService : public bmw::PluginApp {
         trace("date_format=%s%s",usDates_ ? "US" : "UK",f ? "" : " (no file)");
     }
     // A small file, written whole (temp file, then rename), so a power cut leaves the old choice or the new one.
-    bool saveDateFormat() {
-        char temp[sizeof kDateFile+8];
-        snprintf(temp,sizeof temp,"%s.tmp",kDateFile);
+    static bool saveChoice(const char* path, const char* line) {
+        char temp[sizeof kDataDir+32];
+        snprintf(temp,sizeof temp,"%s.tmp",path);
         mkdir(kDataDir,0755);
         FILE* f=fopen(temp,"w");
         if (!f) return false;
-        const bool written=fputs(usDates_ ? "US\n" : "UK\n",f)>=0;
-        if (fclose(f)!=0 || !written || rename(temp,kDateFile)!=0) { unlink(temp); return false; }
+        const bool written=fputs(line,f)>=0;
+        if (fclose(f)!=0 || !written || rename(temp,path)!=0) { unlink(temp); return false; }
         return true;
     }
+    bool saveDateFormat() { return saveChoice(kDateFile,usDates_ ? "US\n" : "UK\n"); }
+    void loadUnits() {
+        char line[8]="";
+        FILE* f=fopen(kUnitsFile,"r");
+        if (f) { if (!fgets(line,sizeof line,f)) line[0]=0; fclose(f); }
+        miles_=!strncmp(line,"mi",2);
+        trace("units=%s%s",miles_ ? "mi" : "km",f ? "" : " (no file)");
+    }
+    bool saveUnits() { return saveChoice(kUnitsFile,miles_ ? "mi\n" : "km\n"); }
     unsigned itemCount() const {
         unsigned n=0;
         for (unsigned j=0;j<4;++j) if (items_&(1u<<j)) ++n;
@@ -276,7 +298,7 @@ class MService : public bmw::PluginApp {
     // Why the new entry can't be written yet, or 0.
     const char* writeProblem() const {
         if (!itemCount()) return "Can't write yet: choose at least one item";
-        if (!kmValue()) return "Can't write yet: set a mileage above 0 (Date, km, service no...)";
+        if (!digitsValue()) return "Can't write yet: set a mileage above 0 (Date, km, service no...)";
         if (!loaded_) return "Can't write yet: the history has not been read. Open the list again.";
         if (file_==kBad) return "Can't write: an entry of the history is unreadable. Use Restore...";
         if (file_==kUnreadable) return "Can't write: the service history file can't be read";
@@ -394,8 +416,8 @@ class MService : public bmw::PluginApp {
                 else if (!strncmp(line+2,"error ",6)) snprintf(kmNote_,sizeof kmNote_,"No km from the car: %s",line+8);
                 else if (sscanf(line+2,"%lu",&km)==1 && km<=999999ul) {
                     setKm(km);
-                    groupKm(km,grouped,sizeof grouped);
-                    snprintf(kmNote_,sizeof kmNote_,"Read from the car: %s km",grouped);
+                    showMileage(km,grouped,sizeof grouped);
+                    snprintf(kmNote_,sizeof kmNote_,"Read from the car: %s %s",grouped,unitWord());
                 } else snprintf(kmNote_,sizeof kmNote_,"%s","The car's km does not fit 6 digits");
             }
             line=next;
@@ -530,6 +552,14 @@ class MService : public bmw::PluginApp {
             const bool saved=saveDateFormat();
             trace("date_format=%s%s",usDates_ ? "US" : "UK",saved ? " saved" : " not_saved");
         }
+        if (take(kUnits)%2u) {   // as the date tile: an even number of presses leaves it as it was
+            const unsigned long km=kmValue();   // the mileage stays the same, in the other unit
+            miles_=!miles_;
+            setKm(km);
+            kmNote_[0]=0;
+            const bool saved=saveUnits();
+            trace("units=%s km=%lu%s",miles_ ? "mi" : "km",km,saved ? " saved" : " not_saved");
+        }
         for (unsigned id=kToday+1u;id<=kToday+6u;++id) {
             unsigned n=take(id);
             if (n) dateSet_=true;
@@ -652,10 +682,10 @@ class MService : public bmw::PluginApp {
         char date[16], number[12], km[24], items[kTextSize];
         entryDate(entry.e,date);
         entryNumber(entry.e,number);
-        groupKm(entry.e.km,km,sizeof km);
+        showMileage(entry.e.km,km,sizeof km);
         entryItems(entry.e,items,sizeof items);
         put(kTRow0+3u*row,"%s",date);
-        put(kTRow0+3u*row+1u,"%s km   %s BMW",km,number);
+        put(kTRow0+3u*row+1u,"%s %s   %s BMW",km,unitWord(),number);
         if (forDelete && !entry.mine) put(kTRow0+3u*row+2u,"not added in MService - can't be deleted");
         else put(kTRow0+3u*row+2u,"%s%s",items,entry.mine && newHex_[0] && !strcmp(entry.hex,newHex_) && !forDelete ? "   - new" : "");
     }
@@ -694,13 +724,18 @@ class MService : public bmw::PluginApp {
     void checkWrite() {
         char date[16], km[24], items[kTextSize], number[8];
         showDate(day_,month_,year_,date);
-        groupKm(kmValue(),km,sizeof km);
+        groupKm(digitsValue(),km,sizeof km);
         serviceNo(number);
         number[5]=0;
         itemList(items,sizeof items);
         put(kTTitle,"%s","Add this entry to iDrive's service history?");
         put(kTKey0,"%s","Date");          put(kTValue0,"%s",date);
-        put(kTKey0+1u,"%s","Mileage");    put(kTValue0+1u,"%s km",km);
+        put(kTKey0+1u,"%s","Mileage");
+        if (miles_) {   // the car keeps km: the exact km written, after rounding
+            char exact[24];
+            groupKm(kmValue(),exact,sizeof exact);
+            put(kTValue0+1u,"%s mi  (written as %s km)",km,exact);
+        } else put(kTValue0+1u,"%s km",km);
         put(kTKey0+2u,"%s","Service no."); put(kTValue0+2u,"%s  BMW",number);
         put(kTKey0+3u,"%s","Items");      put(kTValue0+3u,"%s  -  done on time",items[0] ? items : "none chosen");
         put(kTLine0+4u,"%s","So it shows at the top, MService saves a copy, erases the history, writes this entry,");
@@ -728,8 +763,8 @@ class MService : public bmw::PluginApp {
         }
         const Entry& entry=entries_[delPick_];
         char date[16]="?", number[12]="", km[24]="", items[kTextSize]="";
-        if (entry.ok) { entryDate(entry.e,date); entryNumber(entry.e,number); groupKm(entry.e.km,km,sizeof km); entryItems(entry.e,items,sizeof items); }
-        put(kTCenter,"%s  -  %s km  -  %s  -  %s",date,km,number,items);
+        if (entry.ok) { entryDate(entry.e,date); entryNumber(entry.e,number); showMileage(entry.e.km,km,sizeof km); entryItems(entry.e,items,sizeof items); }
+        put(kTCenter,"%s  -  %s %s  -  %s  -  %s",date,km,unitWord(),number,items);
         if (!entry.mine) {
             put(kTTitle,"%s","This entry can't be deleted");
             put(kTLine0+2u,"%s","Only entries added in MService can be deleted.");
@@ -777,16 +812,17 @@ class MService : public bmw::PluginApp {
         case 101u: case 102u: {
             char date[16], km[24], number[8];
             showDate(day_,month_,year_,date);
-            groupKm(kmValue(),km,sizeof km);
+            groupKm(digitsValue(),km,sizeof km);
             serviceNo(number);
             number[5]=0;
             if (page==101u) {
-                put(kTBar,"%s  -  %s km  -  service no. %s",date,km,number);
+                put(kTBar,"%s  -  %s %s  -  service no. %s",date,km,unitWord(),number);
                 put(kTBarRight,"%u item%s chosen",itemCount(),itemCount()==1u ? "" : "s");
-                put(kTSub,"%s  -  %s km  -  %s",date,km,number);
+                put(kTSub,"%s  -  %s %s  -  %s",date,km,unitWord(),number);
             } else {
                 if (kmNote_[0]) put(kTBar,"%s",kmNote_);
-                else put(kTBar,"%s","Push a digit to raise it by one (9 goes to 0).  Check and write needs a km above 0.");
+                else put(kTBar,"%s","Push a digit to raise it by one (9 goes to 0).  Check and write needs a mileage above 0.");
+                put(kTKmLabel,"%s",miles_ ? "MILEAGE (MILES)" : "MILEAGE (KM)");
                 put(kTDate,"%s",date);
                 put(kTKm,"%s",km);
                 put(kTNo,"%s",number);
@@ -837,6 +873,8 @@ class MService : public bmw::PluginApp {
         if ((page==103u || page==106u || page==108u) && k==first && actionLocked_ && actionPage_==page) return kFsBlank;
         if (page==101u && k>=first && k<first+4u && (items_&(1u<<(k-first)))) return kFsBadgeImage0+(k-first);
         if (k==kFsDatePlace && usDates_) return kFsDateUsImage;
+        if (k==kFsUnitsPlace && miles_) return kFsUnitsMilesImage;
+        if (k==kFsReadPlace && miles_) return kFsReadMilesImage;
         return kFsTileImage0+k;
     }
     void dashValues() {
@@ -936,7 +974,7 @@ public:
              bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),overflow_(false),
           job_(kNone),entryCount_(0),file_(kUnknown),badAt_(0),copyCount_(0),loaded_(false),listWanted_(false),
-          listRetryAt_(0),listTries_(0),usDates_(false),items_(0),day_(1),month_(1),year_(2026),dateSet_(false),kmQuietUntil_(0),
+          listRetryAt_(0),listTries_(0),usDates_(false),miles_(false),items_(0),day_(1),month_(1),year_(2026),dateSet_(false),kmQuietUntil_(0),
           actionLocked_(false),actionJob_(kNone),actionPage_(0),actionDone_(false),stepCount_(0),delPick_(-1),
           resPick_(-1),page_(0),tickRunning_(false),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),
           visibleMask_(0),focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
@@ -976,6 +1014,7 @@ public:
         leaveWorker();
         page_=0;
         loadDateFormat();
+        loadUnits();
         Action action;
         action.m_obj=this;
         addPress<kPrev100>(action); addPress<kNext100>(action); addPress<kPrev105>(action);
@@ -984,6 +1023,7 @@ public:
         addPress<kToday>(action); addPress<kToday+1u>(action); addPress<kToday+2u>(action); addPress<kToday+3u>(action);
         addPress<kToday+4u>(action); addPress<kToday+5u>(action); addPress<kToday+6u>(action);
         addPress<kDateFormat>(action);
+        addPress<kUnits>(action);
         addPress<kKmDigit0>(action); addPress<kKmDigit0+1u>(action); addPress<kKmDigit0+2u>(action);
         addPress<kKmDigit0+3u>(action); addPress<kKmDigit0+4u>(action); addPress<kKmDigit0+5u>(action);
         addPress<kReadKm>(action);
