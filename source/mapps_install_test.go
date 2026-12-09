@@ -49,7 +49,7 @@ func TestInstallEverythingIsTheFiveSeparateApps(t *testing.T) {
 			t.Fatalf("Install everything misses %s", name)
 		}
 	}
-	if len(separateApps) != len(apps)-1 {
+	if len(separateApps) != len(apps)-1-len(tuneApps) {
 		t.Fatal("Install everything should be every other app")
 	}
 }

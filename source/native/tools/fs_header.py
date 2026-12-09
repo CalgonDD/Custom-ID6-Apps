@@ -98,6 +98,9 @@ def name_header(name):
 
 
 def header_for(app, name):
+    if app in ("BM3", "MGFlasher"):   # the tune apps: "Live Control" + the tune maker's logo as "works with"
+        import tune_page
+        return tune_page.header(app)
     if app in NAME_ONLY:
         return name_header(name)
     if has_logo(app):

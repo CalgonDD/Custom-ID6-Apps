@@ -70,6 +70,13 @@ worker -DDIAG_ONLY src/collector.c src/gauge_core.c -o out/mcodes-qnx
 c -Isrc -O2 -fPIC -c src/sh_request.c -o out/sh_request.o
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mservice.cpp out/sh_request.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMService.so -o out/libMService.so
 worker src/mservice_worker.c out/sh_request.o out/core.o -o out/mservice-qnx
+# BM3 and MGFlasher (2026-12-09, design docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only
+# (dash-screen-qnx), every request made by the one-shot workers bm3-qnx (HSFZ, MOST for map/flap/sound) and
+# mgflasher-qnx (HSFZ only).
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/bm3.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libBM3.so -o out/libBM3.so
+worker src/bm3_worker.c src/bm3_proto.c out/core.o -o out/bm3-qnx
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mgflasher.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMGFlasher.so -o out/libMGFlasher.so
+worker src/mgf_worker.c src/mgf_proto.c out/core.o -o out/mgflasher-qnx
 # MStrobe: same freeze rescue switch as
 # MBoost/MHDLive/MCodes. mstrobe-qnx is a
 # one-shot HSFZ-only writer with a bounded connect retry (see each worker's header).

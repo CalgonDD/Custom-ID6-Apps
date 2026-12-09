@@ -256,6 +256,10 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 		return trust
 	}
 	defer target.client.Close()
+	// On the J5 co-processor nothing here may run, not even the remount (install.go j5Refusal).
+	if msg, onJ5 := j5Refusal(target, in.Head); onJ5 {
+		return inspection{Result: msg}
+	}
 	var remountNote string
 	if remount {
 		switch mountpoint, err := remountWritable(target); {
@@ -322,6 +326,9 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 	recoverLock := action == "recover"
 	if (recoverLock || action == "install") && checked.Ready {
 		selected, err := selectedApps(in.Apps)
+		if err == nil {
+			err = tuneAppsAllowed(selected, in.TuneConfirmed)
+		}
 		if err != nil {
 			checked.Result = remountNote + err.Error()
 			checked.Ready = false

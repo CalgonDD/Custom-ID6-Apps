@@ -238,11 +238,41 @@ build/test-dash-MCodes: $(DASH_INPUTS) src/mcodes.cpp src/dash_models_MCodes.h d
 build/test-hmi-deadline: tests/test_hmi_deadline.c src/hmi_deadline.h | build
 	$(CC) $(CFLAGS) -Isrc $< -o $@
 
+# bootmod3 (BM3): the pure protocol module (marker matcher, request bytes).
+BM3_PROTO = src/bm3_proto.c src/bm3_proto.h src/bm3_profiles.h
+build/test-bm3-proto: tests/test_bm3_proto.c $(BM3_PROTO) | build
+	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -o $@
+
+# The BM3 worker on the host (tests/test_bm3_worker.py against a fake bootmod3 DME).
+build/bm3-host: src/bm3_worker.c $(BM3_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+
+build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_bm3_page.cpp -x none build/hmi-test-core.o -lm -o $@
+
+# MGFlasher (MG Flasher Custom Code 7.3): the pure protocol module.
+MGF_PROTO = src/mgf_proto.c src/mgf_proto.h
+build/test-mgf-proto: tests/test_mgf_proto.c $(MGF_PROTO) | build
+	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -o $@
+
+# The MGFlasher worker on the host (tests/test_mgf_worker.py against a fake MG Flasher DME).
+build/mgf-host: src/mgf_worker.c $(MGF_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+
+build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflasher.cpp src/dash_models_MGFlasher.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mgf_page.cpp -x none build/hmi-test-core.o -lm -o $@
+
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/test-mgf-page
 	./build/test-core
+	./build/test-bm3-proto
+	$(PYTHON) -B tests/test_bm3_worker.py
+	./build/test-bm3-page
+	./build/test-mgf-proto
+	$(PYTHON) -B tests/test_mgf_worker.py
+	./build/test-mgf-page
 	./build/test-mservice-km
 	./build/test-mservice-page
 	$(PYTHON) -B tests/test_mservice_worker.py

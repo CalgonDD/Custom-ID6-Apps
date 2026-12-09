@@ -137,6 +137,12 @@ let diagSectionList = []; // [{Key, Label}]
 // M Apps holds these five; the car has M Apps or any of them, never both (owner, 2026-12-07). install.go enforces it;
 // the page unticks the other side and asks first when the other side is on the car (result.Installed).
 const MAPPS_MEMBERS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"];
+// BM3 and MGFlasher (install.go tuneApps): a car runs one tune, so ticking one clears the other; either needs the
+// warning ticked before Install is allowed (the installer refuses it too).
+const TUNE_APPS = ["BM3", "MGFlasher"];
+function tuneWanted() {
+  return checkedApps("install").some((n) => TUNE_APPS.includes(n));
+}
 let installedSwapApps = null; // from the last compatibility check; null = unknown
 // MStrobe's car picture (owner 2026-12-09; install.go mstrobeCars, native/tools/mstrobe_cars.py CHOICES). The first
 // is the default (MStrobe as built). Shown while MStrobe or M Apps is ticked; the last choice is remembered.
@@ -177,6 +183,7 @@ function renderAppLists() {
     }
   }
   renderMStrobeCars();
+  el("field-tune-confirm").onchange = updateButtonStates;
 }
 
 // renderMStrobeCars (re)builds the car-picture list, keeping the choice (or the remembered one on first render).
@@ -209,7 +216,9 @@ function mstrobeCarWanted() {
 function onInstallTick(event) {
   const box = event.target;
   if (box.checked) {
-    const clear = box.dataset.app === "MApps" ? MAPPS_MEMBERS : MAPPS_MEMBERS.includes(box.dataset.app) ? ["MApps"] : [];
+    const clear = box.dataset.app === "MApps" ? MAPPS_MEMBERS : MAPPS_MEMBERS.includes(box.dataset.app) ? ["MApps"]
+      : TUNE_APPS.includes(box.dataset.app) ? TUNE_APPS.filter((n) => n !== box.dataset.app) : [];
+    if (TUNE_APPS.includes(box.dataset.app)) el("field-tune-confirm").checked = false;   // ticked again for each
     document.querySelectorAll("#install-apps input[type=checkbox]").forEach((i) => {
       if (clear.includes(i.dataset.app)) i.checked = false;
     });
@@ -275,9 +284,11 @@ function setBusy(busy) {
 function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
+  el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   if (!busy) {
-    el("action-install").disabled = checkedApps("install").length === 0;
+    el("action-install").disabled = checkedApps("install").length === 0 ||
+      (tuneWanted() && !el("field-tune-confirm").checked);
     el("action-uninstall-selected").disabled = checkedApps("uninstall").length === 0;
   }
 }
@@ -296,6 +307,7 @@ function buildInput() {
     Apps: checkedApps("install"),
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
+    TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,
     Height: parseInt(el("field-height").value, 10) || 0,

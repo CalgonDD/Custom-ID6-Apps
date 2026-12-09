@@ -19,10 +19,15 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **MService** | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy. See [MService](#mservice). |
 | **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests, on a picture of your car (seven to pick from in the installer). No Park or speed check: off-road use only. |
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
-| **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 split, peak speed, gap to your best and saved records. |
+| **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
 | **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
+| **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
+| **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
+
+BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
+installed, and only on a car that runs that tune (never with MHD or a stock tune).
 
 ## Screenshots
 
@@ -168,8 +173,11 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     step per push; day and month wrap round (Day + on the last day of the month goes to 1), and the year runs from
     2010 to 2099.
   - **Mileage:** six digit buttons, one per digit, read left to right. Each push raises that digit by one, and 9
-    goes back to 0. **Read current** fills in the car's mileage. The mileage is always entered in km; iDrive's own
-    page shows it in your units (miles on a car set to miles).
+    goes back to 0. **Read current** fills in the car's mileage.
+  - **Units: km / Units: miles** (bottom left): push it to show and enter the mileage in km or miles, on every
+    MService page. It starts on km and remembers your choice, like the date tile. The car always stores km, so an
+    entry in miles is written as the nearest whole km (Check and write shows that km), and iDrive's own page shows it
+    in the car's own units.
   - **Service no.:** five digit buttons that work the same way. iDrive shows the number followed by BMW.
   - **Date: UK / Date: US** (bottom right): push it to switch how MService shows every date, day.month.year (UK)
     or month/day/year (US). It starts on UK and remembers your choice (kept with MService's saved copies, also
@@ -180,6 +188,36 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   before every change; restoring a copy puts the history back as it was.
 - It changes the head unit's own service history, so check each entry before writing it. Its saved copies stay on
   the head unit when MService is reinstalled or removed.
+
+### BM3
+
+- **Needs:** a bootmod3 CustomROM flashed by bootmod3. Never use it on a car with MHD, MG Flasher or a stock tune.
+  The installer asks you to tick that your car runs it, and the app asks again the first time (**Tune question...**):
+  nothing is sent to the car until you answer **Yes**.
+- **What it does:** reads the CustomROM's bootmod3 marker and ROM name when the page opens, then:
+  - **Maps 1-4:** switches the bootmod3 map (checked by reading it back).
+  - **Burbles:** Off, Level 4, 8 or 12 (read back). Needs the network (ENET) cable.
+  - **Exhaust flap:** Auto, Open or Closed. Open and Closed are sent again every second while the page is open;
+    leaving the page puts the flap back to Auto. If MCodes is holding the flap, set it to Disabled there first.
+  - **Active Sound:** on or off.
+- Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
+  work. If no bootmod3 marker is found, nothing can be changed.
+- **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
+  ROM name.
+
+### MGFlasher
+
+- **Needs:** MG Flasher Custom Code 7.3 to 7.3.4, and the network (ENET) cable: MGFlasher never uses the MOST
+  fallback. Never use it on a car with MHD, bootmod3 or a stock tune.
+- **First time:** **Setup...** asks "Does this car run MG Flasher Custom Code 7.3?". Answer **Yes**, then choose your
+  DME generation: **Gen 1** (R0 / R1) or **Gen 2** (R4 / F4), from the first two characters of your software name.
+  **No** or **Off** means nothing is ever sent.
+- **What it does:** reads every setting when the page opens, then: map slot 0-4, burbles (OEM, App slider,
+  Level 1-3, Off), exhaust flap (OEM, Closed, Open), Max Cooling, Valet Mode. Every change is read back to check it.
+- **More** (the Antilag RPM, Ethanol Override and Radiator Flap tiles): **-** and **+** choose the antilag RPM
+  (1,500-6,000 in 500s) and the ethanol override (0-100 % in 5s); only **Set** sends the value. Ethanol override on
+  or off. The radiator flap is Gen 2 only.
+- **Untested on a car.** Please send **Pull diagnostics** (MGFlasher section) after trying it, working or not.
 
 ### MStrobe
 
@@ -215,14 +253,16 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - Standing modes start when you pull away from a stop; rolling modes start when you pass the lower speed. The start
   tree shows waiting, ready, go and abort; slowing down, losing the speed reading or a run that takes too long
   aborts it.
-- After a run: the time (gold for a new best), the 0-30 mph split (0-60 mph mode), peak speed and the gap to your
+- After a run: the time (gold for a new best), the split (0-30 mph in 0-60 mph mode, 0-50 km/h in 0-100 km/h
+  mode), peak speed and the gap to your
   best. Best, last, previous and third times are kept per mode.
 
 ### M Apps
 
 - One app with MShift, MBoost, MTemps, MLaunch and MStrobe on a single page. The strip of five buttons on the left
-  switches between them; it always opens on MShift. Each app works as described above, and **OPTION** lists the
-  settings of all five.
+  switches between them; it always opens on MShift. Each app works as described above, and **OPTION** lists every
+  option of all five, each starting with its app's name, for example **MShift: Speed units (mph / km/h)**,
+  **MTemps: Temperature units (C / F)**, **MBoost: Settings and units** and **MLaunch: Units mph / km/h**.
 - It replaces the five separate apps: the installer installs M Apps **or** any of MShift, MBoost, MTemps, MLaunch and
   MStrobe, never both, and swaps them in one go. Settings and saved MLaunch records are shared, so they stay.
 - **Install everything** installs the five separate apps, not M Apps.
@@ -390,6 +430,10 @@ Developed by CalgonDD, with help from Claude (Anthropic).
 * NBT-AAD by nanaisu showed the QNX Screen route the full-screen renderer uses (a Screen window over iDrive, placed
   with LayerManagerControl), and supplied the car-data subscription declaration and the meanings of several MOST
   signals. [NBT-AAD source and license](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+* BM3's bootmod3 requests and CustomROM table, and MGFlasher's feature table, come from iDriveDeck (MIT), which
+  ported them from cauliflowermossgrape's idrive7-apps (MIT), itself from BM3 Live by ezl0l. See
+  [`source/third-party/BM3-MGFlasher-NOTICE.txt`](source/third-party/BM3-MGFlasher-NOTICE.txt).
+  bootmod3 and MG Flasher are trademarks of their owners; BM3 and MGFlasher are not made or supported by them.
 * UxPlay by FDH2 and contributors provides the AirPlay protocol in Airplay's receiver (GPL-3).
   [UxPlay source and license](https://github.com/FDH2/UxPlay)
 * The Chinese translation of the installer is by 小白151 ([JackieZ123430](https://github.com/JackieZ123430)) (MIT).

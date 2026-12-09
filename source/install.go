@@ -339,6 +339,33 @@ echo '=== MService: worker running? ==='
 pidin 2>&1 | grep -i mservice
 echo
 `},
+	// BM3 and MGFlasher (2026-12-09): each worker's log (every request and reply in hex), the saved answers and the
+	// apps' trace lines. Untested on a car, so this is what testers send back.
+	{"tuneapps", "BM3 and MGFlasher: worker logs, saved answers and trace lines", `for app in BM3 MGFlasher; do
+    echo "=== $app: worker log (requests and replies in hex) ==="
+    for f in ` + root + `/$app-log.txt.previous ` + root + `/$app-log.txt; do
+        test -f "$f" || { echo "($f not present)"; continue; }
+        echo "-- $f --"
+        if ! dd if="$f" bs=1048576 count=1 2>/dev/null; then
+            echo "(dd could not read $f)"
+        fi
+        echo
+    done
+done
+echo '=== Saved answers (BM3-confirmed, BM3-last, MGFlasher-profile, MGFlasher-last) ==='
+for name in BM3-confirmed BM3-last MGFlasher-profile MGFlasher-last; do
+    f="` + root + `/"$name
+    if test -f "$f"; then v=; read -r v < "$f"; echo "$name: $v"; else echo "$name: (not present)"; fi
+done
+echo '=== BM3 and MGFlasher: their lines in the HMI trace ==='
+for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
+    f="` + root + `/"$name
+    test -f "$f" && grep -E 'BM3|MGFlasher' "$f" 2>&1
+done
+echo '=== Workers running? ==='
+pidin 2>&1 | grep -i -E 'bm3-qnx|mgflasher-qnx'
+echo
+`},
 	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
 for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
     f="` + root + `/"$name
@@ -748,6 +775,7 @@ type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
 	MStrobeCar                                                              string // mstrobeCars; "" = default
+	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
 }
 
 type inspection struct {
@@ -955,6 +983,24 @@ type remoteRunner interface {
 	run(cmd string, input []byte, limit int) ([]byte, error)
 }
 
+// j5Refusal: the head unit has two QNX 6.5.0 ARM processors. iDrive and its files are on the main one (hu-omap,
+// usually 169.254.199.119); the J5 co-processor (hu-jacinto, 169.254.199.99) has none of them. Two reports on
+// 2026-12-09 (Y21432J, Q18491I) had the installer on the J5, and the owner's car gives the same error on .99. Every
+// action except Pull diagnostics stops here on the J5, before anything (even the remount) is done.
+func j5Refusal(r remoteRunner, head string) (string, bool) {
+	info, err := r.run("uname -a", nil, 1024)
+	if err != nil {
+		return "", false
+	}
+	text := string(info)
+	if !strings.Contains(text, "hu-jacinto") && !strings.Contains(text, "J5_Evo") {
+		return "", false
+	}
+	return "This address (" + head + ") is the head unit's J5 co-processor (hu-jacinto), not the main iDrive processor, " +
+		"so iDrive's files are not there. Set the head-unit IP to the main processor's address (usually 169.254.199.119) " +
+		"and check again. If SSH is refused there, your SSH tool has opened SSH on the J5 only.", true
+}
+
 func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) (string, error)) inspection {
 	result := inspection{Fingerprint: in.Fingerprint}
 	versionFile, _ := r.run("cat /opt/sys/etc/nbt_version.txt", nil, 1024)
@@ -971,6 +1017,10 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		return result
 	}
 	result.Version = entered
+	if msg, onJ5 := j5Refusal(r, in.Head); onJ5 {
+		result.Result = msg
+		return result
+	}
 	info, err := r.run("uname -a", nil, 1024)
 	platform := strings.Fields(string(info))
 	if err != nil || len(platform) < 4 || platform[0] != "QNX" || platform[2] != "6.5.0" || platform[len(platform)-1] != "armle" {
@@ -1094,6 +1144,11 @@ var apps = []plugin{
 	// its copies and written.bin stay in MServiceData (outside the plugin folder), so a reinstall keeps them.
 	{"MService", "mservice-qnx", "250", []string{"dash-screen-qnx", "MService_screen.pak"}},
 	{"Airplay", "airplay-receiver-qnx", "248", []string{"Airplay_screen.pak"}},
+	// BM3 and MGFlasher (2026-12-09, design docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): live settings
+	// of a bootmod3 CustomROM / MG Flasher Custom Code 7.3. Full-screen only. Never in "Install everything", only
+	// installed with the tune confirmation ticked, and never both on one car (tuneApps).
+	{"BM3", "bm3-qnx", "251", []string{"dash-screen-qnx", "BM3_screen.pak"}},
+	{"MGFlasher", "mgflasher-qnx", "252", []string{"dash-screen-qnx", "MGFlasher_screen.pak"}},
 	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
 	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
 	// instead of mshift-screen-qnx and dash-screen-qnx; one pack per app. Never installed next to any of the five
@@ -1108,6 +1163,28 @@ var apps = []plugin{
 // settings files (appExtraFiles) are the same paths for both sides, so they stay where they are.
 var mAppsMembers = []string{"MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"}
 
+// tuneApps change a tune's live settings: a car runs one tune, so installing one moves the other's plugin folder
+// aside (displacedApps), and both together are refused. They are installed only when the user ticked the warning
+// "Needs a bootmod3 CustomROM / MG Flasher Custom Code 7.3-7.3.4..." (design 5.5).
+var tuneApps = []string{"BM3", "MGFlasher"}
+
+// tuneAppsAllowed refuses BM3 and MGFlasher together, and either of them without the confirmation tick.
+func tuneAppsAllowed(selected []plugin, confirmed bool) error {
+	var chosen []string
+	for _, app := range selected {
+		if slices.Contains(tuneApps, app.name) {
+			chosen = append(chosen, app.name)
+		}
+	}
+	switch {
+	case len(chosen) > 1:
+		return errors.New("BM3 and MGFlasher can't both be installed: a car runs one tune. Choose the app for your car's tune")
+	case len(chosen) == 1 && !confirmed:
+		return errors.New(chosen[0] + " needs the tune warning ticked to confirm: it is only for a car with that tune")
+	}
+	return nil
+}
+
 // displacedApps are the installed plugin folders an install of selected replaces: the five for M Apps, M Apps for
 // any of the five. Choosing M Apps together with any of the five is refused.
 func displacedApps(selected []plugin) ([]string, error) {
@@ -1119,15 +1196,24 @@ func displacedApps(selected []plugin) ([]string, error) {
 			member = true
 		}
 	}
+	var displaced []string
 	switch {
 	case mapps && member:
 		return nil, errors.New("M Apps already contains MShift, MBoost, MTemps, MLaunch and MStrobe: choose M Apps or those apps, not both")
 	case mapps:
-		return append([]string{}, mAppsMembers...), nil
+		displaced = append(displaced, mAppsMembers...)
 	case member:
-		return []string{"MApps"}, nil
+		displaced = append(displaced, "MApps")
 	}
-	return nil, nil
+	// A car runs one tune: BM3 moves MGFlasher aside and MGFlasher moves BM3 aside (tuneAppsAllowed refuses both).
+	for _, app := range selected {
+		for i, name := range tuneApps {
+			if app.name == name {
+				displaced = append(displaced, tuneApps[1-i])
+			}
+		}
+	}
+	return displaced, nil
 }
 
 type manifest struct {
@@ -1171,7 +1257,7 @@ func selectedApps(names []string) ([]plugin, error) {
 	if len(names) == 0 {
 		var all []plugin
 		for _, app := range apps {
-			if app.name != "MApps" {
+			if app.name != "MApps" && !slices.Contains(tuneApps, app.name) {
 				all = append(all, app)
 			}
 		}
@@ -1475,6 +1561,8 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 }
 
 // accentApps are the apps whose button outlines follow the MTools accent colour (native/tools/make_accent_maps.py).
+// BM3 and MGFlasher are left out: they keep bootmod3's orange and MG Flasher's red (owner 2026-12-09: match the tune
+// makers' own apps).
 var accentApps = []string{"MCodes", "MHDLive", "MLaunch", "MStrobe", "MTools"}
 
 // reapplyAccentScript puts the saved accent colour back on our apps' buttons after an install has published fresh
@@ -1835,6 +1923,11 @@ var appExtraFiles = map[string][]string{
 	"MStrobe": {"MStrobe-light-family", "MStrobe-light-family.tmp"},
 	// MService: only its logs. MServiceData (the copies of the history and written.bin) is never removed.
 	"MService": {"MService-log.txt", "MService-log.txt.previous"},
+	// BM3: the tune question's answer and the last good read. MGFlasher: the generation (profile) and the last read.
+	"BM3": {"BM3-confirmed", "BM3-last", "BM3-confirmed.tmp", "BM3-last.tmp", "BM3-log.txt",
+		"BM3-log.txt.previous"},
+	"MGFlasher": {"MGFlasher-profile", "MGFlasher-last", "MGFlasher-profile.tmp", "MGFlasher-last.tmp",
+		"MGFlasher-log.txt", "MGFlasher-log.txt.previous"},
 }
 
 // M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
@@ -1995,6 +2088,10 @@ func displayName(name string) string {
 		return "Airplay (iPhone screen mirroring)"
 	case "MApps":
 		return "M Apps (MShift, MBoost, MTemps, MLaunch, MStrobe in one)"
+	case "BM3":
+		return "BM3 (live settings, works with bootmod3 CustomROMs)"
+	case "MGFlasher":
+		return "MGFlasher (live settings, works with MG Flasher Custom Code 7.3)"
 	}
 	return name
 }

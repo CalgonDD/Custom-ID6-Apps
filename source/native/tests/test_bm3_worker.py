@@ -1,0 +1,247 @@
+"""The BM3 worker (src/bm3_worker.c) against a fake bootmod3 DME behind a local HSFZ gateway.
+
+Covers the tune-question gate, the marker read order (plain read first, F301 cleared right after a define), the ROM
+row rules, map and burble writes with read-back, the flap and Active Sound requests, MOST and no-reply handling."""
+from pathlib import Path
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_mstrobe import Gateway  # noqa: E402  (the HSFZ simulator)
+
+BUILD = Path(__file__).resolve().parents[1] / "build"
+WORKER = str(BUILD / "bm3-host")
+ADDRS = [bytes.fromhex(a) for a in ("807FFE50", "0977FE4C", "801FFDAC", "8005FE1E")]
+R4 = dict(map=bytes.fromhex("60038006"), enable=bytes.fromhex("60038099"), timing=bytes.fromhex("60038100"))
+
+
+def binary_marker(token):
+    m = bytearray(b"\xff" * 255)
+    m[0:4] = b"BM3_"
+    for i in range(64):
+        v = (0x11 + i * 7) & 0xFF
+        m[4 + i] = 0x24 if v == 0x23 else v
+    at = 68
+    m[at:at + 3] = b"~|~"
+    at += 3
+    m[at:at + 30] = b"_" * 30
+    at += 30
+    m[at] = ord("#")
+    m[at + 1:at + 1 + len(token)] = token.encode()
+    m[at + 1 + len(token)] = 0
+    return bytes(m)
+
+
+def text_marker(text):
+    m = bytearray(255)
+    m[2:2 + len(text)] = text.encode()
+    return bytes(m)
+
+
+class Dme:
+    """A bootmod3 DME. marker_at: which address holds the marker (None: none). plain: how the plain 23 14 read
+    of that address answers ('ok' or an NRC); define_nrc / f301_nrc: refuse those. Memory writes land in mem and
+    read back from it (unless readback is given). flap_nrc / write_nrc refuse those requests."""
+
+    def __init__(self, marker=binary_marker("R4C9H5V02OKLX0"), marker_at=0, plain="ok", define_nrc=None,
+                 f301_nrc=None, flap_nrc=None, write_nrc=None, readback=None, silent=False):
+        self.marker, self.marker_at, self.plain = marker, marker_at, plain
+        self.define_nrc, self.f301_nrc, self.flap_nrc, self.write_nrc = define_nrc, f301_nrc, flap_nrc, write_nrc
+        self.readback, self.silent, self.defined = readback, silent, None
+        self.mem = {R4["map"]: bytes([1, 1]), R4["enable"]: b"\x00", R4["timing"]: bytes(24)}
+
+    def contents(self, addr):
+        if self.marker_at is not None and addr == ADDRS[self.marker_at]:
+            return self.marker
+        return bytes(255)
+
+    def __call__(self, ecu, req):
+        if self.silent or ecu != 0x12:
+            return None
+        nrc = lambda code: bytes((0x7F, req[0], code))  # noqa: E731
+        if req[:2] == b"\x23\x14" and len(req) == 7:
+            addr, n = req[2:6], req[6]
+            if n == 0xFF and addr in ADDRS:
+                if self.plain != "ok":
+                    return nrc(self.plain)
+                return b"\x63" + self.contents(addr)
+            if self.readback is not None and addr == R4["map"]:
+                return b"\x63" + self.readback
+            data = self.mem.get(addr, bytes(n))
+            return b"\x63" + data[:n].ljust(n, b"\x00")
+        if req[:4] == bytes.fromhex("2c02f301"):
+            if self.define_nrc:
+                return nrc(self.define_nrc)
+            self.defined = req[5:9]
+            return bytes.fromhex("6c02f301")
+        if req == bytes.fromhex("22f301"):
+            if self.f301_nrc or self.defined is None:
+                return nrc(self.f301_nrc or 0x31)
+            return bytes.fromhex("62f301") + self.contents(self.defined)
+        if req == bytes.fromhex("2c03f301"):
+            self.defined = None
+            return bytes.fromhex("6c03f301")
+        if req[:1] in (b"\x3d", b"\x3e") and req[1] == 0x14:
+            if self.write_nrc:
+                return nrc(self.write_nrc)
+            addr, n = req[2:6], req[6]
+            self.mem[addr] = req[7:7 + n]
+            return b"\x7e\x3d" if req[0] == 0x3E else b"\x7d"
+        if req[:3] == bytes.fromhex("2f60fd"):
+            if self.flap_nrc:
+                return nrc(self.flap_nrc)
+            return bytes.fromhex("6f60fd") + req[3:4]
+        if req[:3] == bytes.fromhex("2e5ffd"):
+            return bytes.fromhex("6e5ffd")
+        return nrc(0x11)
+
+
+class Bm3WorkerTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.confirmed = os.path.join(self.dir.name, "BM3-confirmed")
+        with open(self.confirmed, "w", newline="\n") as f:
+            f.write("yes\n")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_worker(self, dme, *args, confirmed=None):
+        gw = Gateway(dme)
+        try:
+            result = subprocess.run([WORKER, "--host", "127.0.0.1", "--port", str(gw.port), "--confirmed",
+                                     confirmed or self.confirmed, *args], capture_output=True, timeout=60)
+        finally:
+            gw.close()
+        # closing the listener while it still waits for a connection is expected when nothing connects
+        self.assertFalse([e for e in gw.errors if not isinstance(e, OSError)], gw.errors)
+        lines = result.stdout.decode().strip().splitlines()
+        return (lines[-1] if lines else ""), [r for _, r in gw.requests]
+
+    def no_writes(self, reqs):
+        for r in reqs:
+            self.assertNotIn(r[:1], (b"\x2e", b"\x2f", b"\x3d", b"\x3e"), r.hex())
+
+    def test_unconfirmed_sends_nothing(self):
+        bad = os.path.join(self.dir.name, "nope")
+        with open(bad, "w", newline="\n") as f:
+            f.write("yes")  # no newline: not exactly yes\n
+        for path in (bad, os.path.join(self.dir.name, "missing")):
+            line, reqs = self.run_worker(Dme(), "--identify", confirmed=path)
+            self.assertEqual(line, "REFUSED Not confirmed")
+            self.assertEqual(reqs, [])
+
+    def test_plain_read_first(self):
+        line, reqs = self.run_worker(Dme(), "--identify")
+        self.assertEqual(reqs[0], bytes.fromhex("2314807FFE50FF"))
+        self.assertFalse([r for r in reqs if r[:1] == b"\x2c"])
+        self.assertEqual(line, "OK rom=R4C9H5V02 map=2 burbles=0")
+        self.no_writes(reqs)
+
+    def test_define_path_clears_f301(self):
+        line, reqs = self.run_worker(Dme(plain=0x31), "--identify")
+        self.assertEqual(line, "OK rom=R4C9H5V02 map=2 burbles=0")
+        i = reqs.index(bytes.fromhex("2C02F30124807FFE5000FF"))
+        self.assertEqual(reqs[i + 1], bytes.fromhex("22F301"))
+        self.assertEqual(reqs[i + 2], bytes.fromhex("2C03F301"))
+
+    def test_all_addresses_refused_clears_f301(self):
+        line, reqs = self.run_worker(Dme(plain=0x31, f301_nrc=0x31), "--identify")
+        self.assertEqual(line, "NOMARKER")
+        self.assertEqual(reqs.count(bytes.fromhex("2C03F301")), 4)
+        for i, r in enumerate(reqs):  # every define is followed (after its F301 read) by a clear
+            if r[:2] == bytes.fromhex("2c02"):
+                self.assertEqual(reqs[i + 2], bytes.fromhex("2C03F301"))
+        self.no_writes(reqs)
+
+    def test_no_marker_anywhere(self):
+        line, reqs = self.run_worker(Dme(marker_at=None), "--map", "2")
+        self.assertEqual(line, "NOMARKER")
+        self.no_writes(reqs)
+
+    def test_unknown_rom_no_map_write(self):
+        line, reqs = self.run_worker(Dme(marker=binary_marker("UNKNOWN12OKLX0")), "--map", "2")
+        self.assertEqual(line, "UNSUPPORTED rom=?")
+        self.no_writes(reqs)
+
+    def test_two_rows_refused(self):
+        line, reqs = self.run_worker(Dme(marker=text_marker("BM3_REV #011000 #R4C9H5V02")), "--burbles", "1")
+        self.assertEqual(line, "UNSUPPORTED rom=?")
+        self.no_writes(reqs)
+
+    def test_requests_are_logged(self):
+        """The plugin starts the worker with stderr on /dev/null, so the trace goes to <data>/BM3-log.txt."""
+        state = BUILD / "state"
+        state.mkdir(exist_ok=True)
+        log = state / "BM3-log.txt"
+        log.unlink(missing_ok=True)
+        self.run_worker(Dme(), "--map", "3")
+        text = log.read_text()
+        self.assertIn("--map 3", text)
+        self.assertIn("S > 3E14600380060202", text)
+
+    def test_map_verified(self):
+        line, reqs = self.run_worker(Dme(), "--map", "3")
+        self.assertEqual(line, "OK map=3 verified")
+        self.assertIn(bytes.fromhex("3E14600380060202 01".replace(" ", "")), reqs)
+
+    def test_map_readback_mismatch_warns(self):
+        line, _ = self.run_worker(Dme(readback=b"\x00"), "--map", "3")
+        self.assertTrue(line.startswith("WARN "), line)
+
+    def test_burbles_order_on_and_off(self):
+        on = bytes.fromhex("3E1460038099 01 01".replace(" ", ""))
+        off = bytes.fromhex("3E1460038099 01 00".replace(" ", ""))
+        line, reqs = self.run_worker(Dme(), "--burbles", "2")
+        self.assertEqual(line, "OK burbles=2 verified")
+        timing = [i for i, r in enumerate(reqs) if r[:6] == bytes.fromhex("3E1460038100")]
+        self.assertEqual(len(timing), 1)
+        self.assertEqual(reqs[timing[0]][7:], b"\xf0" * 24)
+        self.assertLess(timing[0], reqs.index(on))
+        self.assertIn(bytes.fromhex("231460038100") + b"\x18", reqs)
+        self.assertIn(bytes.fromhex("23146003809901"), reqs)
+        line, reqs = self.run_worker(Dme(), "--burbles", "0")
+        self.assertEqual(line, "OK burbles=0 verified")
+        timing = [i for i, r in enumerate(reqs) if r[:6] == bytes.fromhex("3E1460038100")]
+        self.assertLess(reqs.index(off), timing[0])
+
+    def test_burbles_refused_on_most(self):
+        line, reqs = self.run_worker(Dme(), "--most", "--burbles", "1")
+        self.assertEqual(line, "REFUSED Burbles need the network connection")
+        self.assertEqual(reqs, [])
+
+    def test_flap_sent(self):
+        line, reqs = self.run_worker(Dme(marker=binary_marker("UNKNOWN12OKLX0")), "--flap", "1")
+        self.assertEqual(line, "OK flap=1 sent")  # a marker is enough, no ROM row needed
+        self.assertIn(bytes.fromhex("2F60FD0314FE"), reqs)
+
+    def test_flap_nrc31_no_fallback(self):
+        line, reqs = self.run_worker(Dme(flap_nrc=0x31), "--flap", "2")
+        self.assertEqual(line, "REFUSED Flap not supported on this engine yet - send diagnostics")
+        self.assertEqual([r for r in reqs if r[:1] == b"\x2f"], [bytes.fromhex("2F60FD032328")])
+
+    def test_sound(self):
+        line, reqs = self.run_worker(Dme(), "--sound", "0")
+        self.assertEqual(line, "OK sound=0 sent")
+        self.assertIn(bytes.fromhex("2E5FFD01"), reqs)
+
+    def test_no_reply(self):
+        line, reqs = self.run_worker(Dme(silent=True), "--identify")
+        self.assertEqual(line, "ERROR no reply")
+        self.assertEqual(len(reqs), 1)
+
+    def test_no_gateway(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            result = subprocess.run([WORKER, "--host", "127.0.0.1", "--port", str(port), "--confirmed",
+                                     self.confirmed, "--identify"], capture_output=True, timeout=60)
+        self.assertEqual(result.stdout.decode().strip().splitlines()[-1], "ERROR no reply")
+
+
+if __name__ == "__main__":
+    unittest.main()

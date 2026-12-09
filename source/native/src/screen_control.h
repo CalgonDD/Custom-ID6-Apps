@@ -38,6 +38,9 @@ enum {
     /* 2026-12-08 MService (approved design v2). 42897 is mservice-qnx's job lock (127.0.0.1); 1311 and 1306 are
      * Airplay's surfaces. */
     MSERVICE_SCREEN_CONTROL_PORT = 42895, MSERVICE_SCREEN_STATUS_PORT = 42896, MSERVICE_SCREEN_SURFACE = 1312,
+    /* 2026-12-09 the tune apps BM3 and MGFlasher (approved Previews/BM3_MGFlasher_2026-12-09/v3). */
+    BM3_SCREEN_CONTROL_PORT = 42905, BM3_SCREEN_STATUS_PORT = 42906, BM3_SCREEN_SURFACE = 1313,
+    MGF_SCREEN_CONTROL_PORT = 42907, MGF_SCREEN_STATUS_PORT = 42908, MGF_SCREEN_SURFACE = 1314,
     /* M Apps v2 (2026-12-07, src/mapps_screen.c): one window for its five apps, on their own ports above; the plugin
      * names the app in front ("active K") and ends the program ("quit") here. */
     MAPPS_SCREEN_HOST_PORT = 42903

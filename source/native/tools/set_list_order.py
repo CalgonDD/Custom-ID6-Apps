@@ -11,7 +11,7 @@ NATIVE = Path(__file__).resolve().parents[1]
 TOP = 220   # Airplay (first alphabetically) 220, so every other app keeps its weight (2026-11-30)
 RESERVED = {217}   # a weight no longer used (2026-11-30): the other apps keep theirs
 # Every XML that sets an installed app's weight: the plugin XMLs, the design layouts, MTools' package copy.
-APPS = ["Airplay", "MBoost", "MCodes", "MHDLive", "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools"]
+APPS = ["Airplay", "BM3", "MBoost", "MCodes", "MGFlasher", "MHDLive", "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools"]
 
 
 def weights():

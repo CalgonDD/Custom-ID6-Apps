@@ -1,0 +1,279 @@
+/* bm3-qnx: the BM3 worker. One job per run, one result line on stdout (read by src/bm3.cpp); every request and
+ * reply goes to stderr as "S > hex" / "S < hex" for the diagnostics pull.
+ *
+ *   bm3-qnx [--host H (empty or left out: MOST only)] [--port P] [--most] --confirmed FILE (--identify | --map 1..4 | --flap 0..2 | --sound 0|1 |
+ *           --burbles 0..3)
+ *
+ * Nothing is sent unless FILE holds exactly "yes\n" (the user's answer to "Does this car run bootmod3?").
+ * Every job reads the bootmod3 marker first: a plain 23 14 <addr> FF read of the four addresses, and only after a
+ * refusal (bm3_fallthrough_nrc) the 2C define of F301, its read, and the 2C 03 clear right after. Flap and Active
+ * Sound need a marker; maps and burbles need exactly one ROM row. Burbles are refused on MOST. No S55 flap
+ * fallback form is ever sent.
+ *
+ * Results: OK rom=R map=N burbles=P | OK map=N verified | OK burbles=P verified | OK flap=M sent | OK sound=S sent |
+ *          WARN text | REFUSED text | ERROR text | NOMARKER | UNSUPPORTED rom=?
+ * BM3 is not made or supported by bootmod3. Request bytes: bm3_proto.c (MIT notices there). */
+#define _POSIX_C_SOURCE 200809L
+#include "bm3_proto.h"
+#include "diag_link.h"
+#include "worker_log.h"
+#include "gauge_core.h"
+
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { CONNECT_ATTEMPTS = 4, CONNECT_RETRY_MS = 500, REPLY_MS = 1600 };
+enum { RES_OK = 0, RES_REFUSED = -2, RES_NOREPLY = -1 };
+
+static struct diag_link dlink;
+static unsigned last_nrc;
+
+static void hex(const char *dir, const unsigned char *b, int n) {
+    int i;
+    fprintf(stderr, "S %s ", dir);
+    for (i = 0; i < n; ++i) fprintf(stderr, "%02X", b[i]);
+    fputc('\n', stderr);
+}
+
+/* The reply length, -2 negative (last_nrc), -1 no reply. */
+static int ask(const unsigned char *req, size_t n, const unsigned char *prefix, unsigned pn, unsigned char *reply,
+               unsigned cap) {
+    int got;
+    hex(">", req, (int)n);
+    got = diag_link_request(&dlink, BM3_DME, req, (unsigned)n, prefix, pn, reply, cap, REPLY_MS, &last_nrc);
+    if (got >= 0) hex("<", reply, got);
+    else if (got == -2) fprintf(stderr, "S < NRC %02X\n", last_nrc);
+    else fprintf(stderr, "S < none\n");
+    return got == -2 ? -2 : got < 0 ? -1 : got;
+}
+
+static int result(const char *fmt, const char *a, unsigned v) {
+    printf(fmt, a, v);
+    putchar('\n');
+    fflush(stdout);
+    return 0;
+}
+
+static int confirmed(const char *path) {
+    char buf[8] = {0};
+    size_t n;
+    FILE *f = path ? fopen(path, "rb") : 0;
+    if (!f) return 0;
+    n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    return n == 4 && !memcmp(buf, "yes\n", 4);
+}
+
+/* Reads the marker. Returns 1 found (bytes in m), 0 none, -1 no reply, -2 refused with another NRC. */
+static int read_marker(unsigned char *m) {
+    unsigned char req[16], reply[512];
+    static const unsigned char p63[] = {0x63}, p6c2[] = {0x6C, 0x02, 0xF3, 0x01}, p62[] = {0x62, 0xF3, 0x01},
+                               p6c3[] = {0x6C, 0x03, 0xF3, 0x01};
+    unsigned a;
+    for (a = 0; a < 4 && diag_running; ++a) {
+        int n = ask(req, bm3_req_plain_read(bm3_marker_addresses[a], req), p63, 1, reply, sizeof reply), off = 1;
+        if (n == -2 && bm3_fallthrough_nrc(last_nrc)) {
+            n = ask(req, bm3_req_define(bm3_marker_addresses[a], req), p6c2, 4, reply, sizeof reply);
+            if (n >= 0) {
+                int read = ask(req, bm3_req_read_f301(req), p62, 3, reply, sizeof reply);
+                unsigned keep = last_nrc;
+                int clear = ask(req, bm3_req_clear(req), p6c3, 4, (unsigned char[8]){0}, 8);
+                if (clear == -1) return -1;
+                last_nrc = keep;
+                n = read;
+                off = 3;
+            }
+        }
+        if (n == -1) return -1;
+        if (n == -2) {
+            if (bm3_fallthrough_nrc(last_nrc)) continue;
+            return -2;
+        }
+        if (n == off + BM3_MARKER_SIZE && bm3_has_marker(reply + off)) {
+            memcpy(m, reply + off, BM3_MARKER_SIZE);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* A memory write: 1 acknowledged, -2 refused, -1 no reply. */
+static int write_mem(int row, const unsigned char *req, size_t n) {
+    unsigned char reply[64], ack[2];
+    int got;
+    ack[0] = bm3_write_ack(row);
+    ack[1] = 0x3D;
+    got = ask(req, n, ack, bm3_write_ack_size(row), reply, sizeof reply);
+    return got >= 0 ? 1 : got;
+}
+
+/* Reads n bytes at the request's address into out: 1, or 0. */
+static int read_mem(const unsigned char *req, size_t rn, unsigned char *out, unsigned n) {
+    static const unsigned char p63[] = {0x63};
+    unsigned char reply[64];
+    int got = ask(req, rn, p63, 1, reply, sizeof reply);
+    if (got != (int)n + 1) return 0;
+    memcpy(out, reply + 1, n);
+    return 1;
+}
+
+static int current_map(int row) {
+    unsigned char req[16], v;
+    return read_mem(req, bm3_req_map_read(row, req), &v, 1) && v <= 3 ? v + 1 : 0;
+}
+
+/* The burble preset now set (0..3), or -1 unknown. */
+static int current_burbles(int row) {
+    unsigned char req[16], on, t[BM3_BURBLE_TABLE], want[BM3_BURBLE_TABLE];
+    unsigned p;
+    if (!bm3_burbles_ok(row) || !read_mem(req, bm3_req_burble_enable_read(row, req), &on, 1)) return -1;
+    if (!on) return 0;
+    if (!read_mem(req, bm3_req_burble_timing_read(row, req), t, BM3_BURBLE_TABLE)) return -1;
+    for (p = 1; p <= 3; ++p) {
+        bm3_burble_table(row, p, want);
+        if (!memcmp(t, want, sizeof t)) return (int)p;
+    }
+    return -1;
+}
+
+static int do_burbles(int row, unsigned preset) {
+    unsigned char en[16], tm[BM3_MAX_REQUEST], req[16], on, t[BM3_BURBLE_TABLE], want[BM3_BURBLE_TABLE];
+    size_t en_n = bm3_req_burble_enable(row, preset != 0, en), tm_n = bm3_req_burble_timing(row, preset, tm);
+    int a, b;
+    if (!en_n || !tm_n) return result("REFUSED Burbles are not known for this ROM%s", "", 0);
+    /* On: the timing table first, then enable. Off: disable first, then the table. */
+    a = write_mem(row, preset ? tm : en, preset ? tm_n : en_n);
+    b = a == 1 ? write_mem(row, preset ? en : tm, preset ? en_n : tm_n) : a;
+    if (a == -2 || b == -2) return result("REFUSED Burbles refused by the DME (NRC %s%02X)", "", last_nrc);
+    if (a == -1 || b == -1) return result("WARN Burbles sent, no reply%s", "", 0);
+    bm3_burble_table(row, preset, want);
+    if (read_mem(req, bm3_req_burble_timing_read(row, req), t, BM3_BURBLE_TABLE) && !memcmp(t, want, sizeof t) &&
+        read_mem(req, bm3_req_burble_enable_read(row, req), &on, 1) && on == (preset != 0))
+        return result("OK burbles=%s%u verified", "", preset);
+    return result("WARN Burbles %s%u sent, the read-back did not match", "", preset);
+}
+
+static int do_map(int row, unsigned slot) {
+    unsigned char req[16];
+    int w = write_mem(row, req, bm3_req_map(row, slot, req)), now;
+    if (w == -2) return result("REFUSED Map change refused by the DME (NRC %s%02X)", "", last_nrc);
+    now = current_map(row);
+    if (w == 1 && now == (int)slot) return result("OK map=%s%u verified", "", slot);
+    if (now) {
+        printf("WARN Map %u not confirmed, the DME reports map %d\n", slot, now);
+        return 0;
+    }
+    return result("WARN Map %s%u not confirmed", "", slot);
+}
+
+static int do_flap(unsigned mode) {
+    unsigned char req[8], reply[32], ack[4] = {0x6F, 0x60, 0xFD, 0};
+    size_t n = bm3_req_flap(mode, req);
+    int got;
+    ack[3] = req[3];
+    got = ask(req, n, ack, 4, reply, sizeof reply);
+    if (got >= 0) return result("OK flap=%s%u sent", "", mode);
+    if (got == -2 && (last_nrc == 0x13 || last_nrc == 0x31))
+        return result("REFUSED Flap not supported on this engine yet - send diagnostics%s", "", 0);
+    if (got == -2) return result("REFUSED Flap refused by the DME (NRC %s%02X)", "", last_nrc);
+    return result("WARN Flap sent, no reply%s", "", 0);
+}
+
+static int do_sound(int on) {
+    unsigned char req[8], reply[32];
+    static const unsigned char ack[] = {0x6E, 0x5F, 0xFD};
+    int got = ask(req, bm3_req_sound(on, req), ack, 3, reply, sizeof reply);
+    if (got >= 0) return result("OK sound=%s%u sent", "", (unsigned)on);
+    if (got == -2) return result("REFUSED Active Sound refused by the DME (NRC %s%02X)", "", last_nrc);
+    return result("WARN Active Sound sent, no reply%s", "", 0);
+}
+
+static int connect_link(void) {
+    unsigned i;
+    for (i = 0; i < CONNECT_ATTEMPTS && diag_running; ++i) {
+        if (i) poll(0, 0, CONNECT_RETRY_MS);
+        if (diag_link_up(&dlink)) return 1;
+    }
+    return 0;
+}
+
+static int usage(void) {
+    fputs("usage: bm3-qnx [--host H] [--port P] [--most] --confirmed FILE (--identify | --map 1..4 | --flap 0..2 |"
+          " --sound 0|1 | --burbles 0..3)\n", stderr);
+    return 2;
+}
+
+int main(int argc, char **argv) {
+    const char *host = 0, *file = 0, *job = 0;
+    unsigned port = 6801, value = 0;
+    int most = 0, i, found, row, rc;
+    unsigned char marker[BM3_MARKER_SIZE];
+    struct diag_link_cfg cfg;
+
+    worker_log_open(ID6_DATA_ROOT "/BM3-log.txt", argc, argv);
+
+    for (i = 1; i < argc; ++i) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--host") && i + 1 < argc) host = argv[++i];
+        else if (!strcmp(a, "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);
+        else if (!strcmp(a, "--confirmed") && i + 1 < argc) file = argv[++i];
+        else if (!strcmp(a, "--most")) most = 1;
+        else if (!job && !strcmp(a, "--identify")) job = a;
+        else if (!job && i + 1 < argc &&
+                 (!strcmp(a, "--map") || !strcmp(a, "--flap") || !strcmp(a, "--sound") || !strcmp(a, "--burbles"))) {
+            char *end;
+            job = a;
+            value = (unsigned)strtoul(argv[++i], &end, 10);
+            if (*end || !*argv[i]) return usage();
+        } else return usage();
+    }
+    if (host && !*host) host = 0;   /* no saved gateway address: MOST only (diag_link) */
+    if (!job || !port || port > 65535 || !file) return usage();
+    if ((!strcmp(job, "--map") && (value < 1 || value > 4)) || (!strcmp(job, "--flap") && value > 2) ||
+        (!strcmp(job, "--sound") && value > 1) || (!strcmp(job, "--burbles") && value > 3))
+        return usage();
+    if (!confirmed(file)) return result("REFUSED Not confirmed%s", "", 0);
+    if (most && !strcmp(job, "--burbles")) return result("REFUSED Burbles need the network connection%s", "", 0);
+
+    memset(&cfg, 0, sizeof cfg);
+    cfg.host = host;
+    cfg.port = port;
+    cfg.transport = most ? DIAG_MOST : DIAG_AUTO;
+    cfg.kind = DIAG_ONESHOT;
+    cfg.dsi_name = "bm3";
+    diag_link_signals();
+    diag_link_init(&dlink, &cfg);
+    if (!diag_link_reserve_oneshot(&dlink)) return result("ERROR Another app is using the diagnostics%s", "", 0);
+    if (!connect_link()) {
+        diag_link_close(&dlink);
+        return result("ERROR no reply%s", "", 0);
+    }
+    if (!strcmp(job, "--burbles") && diag_link_on_most(&dlink)) {
+        diag_link_close(&dlink);
+        return result("REFUSED Burbles need the network connection%s", "", 0);
+    }
+    found = read_marker(marker);
+    row = found == 1 ? bm3_match(marker) : -1;
+    if (found == -1) rc = result("ERROR no reply%s", "", 0);
+    else if (found == -2) rc = result("ERROR Marker read refused (NRC %s%02X)", "", last_nrc);
+    else if (!found) rc = result("NOMARKER%s", "", 0);
+    else if (!strcmp(job, "--flap")) rc = do_flap(value);
+    else if (!strcmp(job, "--sound")) rc = do_sound((int)value);
+    else if (row < 0) rc = result("UNSUPPORTED rom=?%s", "", 0);
+    else if (!strcmp(job, "--map")) rc = do_map(row, value);
+    else if (!strcmp(job, "--burbles")) rc = do_burbles(row, value);
+    else {
+        int map = current_map(row), burbles = current_burbles(row);
+        printf("OK rom=%s map=", bm3_rom(row));
+        if (map) printf("%d", map); else putchar('?');
+        printf(" burbles=");
+        if (burbles >= 0) printf("%d\n", burbles); else puts("?");
+        fflush(stdout);
+        rc = 0;
+    }
+    diag_link_close(&dlink);
+    return rc;
+}

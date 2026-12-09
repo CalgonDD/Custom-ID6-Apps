@@ -1,0 +1,16 @@
+BM3 and MGFlasher - third-party notices
+
+BM3's bootmod3 requests, marker reading and CustomROM table (native/src/bm3_proto.c, bm3_profiles.h) and MGFlasher's
+feature table (native/src/mgf_proto.c) come from iDriveDeck by inotbarnacle (ID6 Apps contributors), commit
+9ded3910ca77d628ebe381e95cbb7adb0c78738d, under the MIT licence (iDriveDeck-MIT-LICENSE).
+https://github.com/inotbarnacle/iDriveDeck
+
+iDriveDeck's bootmod3 protocol and ROM profiles are a port of cauliflowermossgrape's idrive7-apps
+(apps/live_adjustments/bm3_protocol.js and bm3_profiles.js), under the MIT licence
+(idrive7-apps-cauliflowermossgrape-MIT-LICENSE). https://github.com/cauliflowermossgrape
+That work in turn came from "BM3 Live" by ezl0l.
+
+Trademarks: bootmod3 is a trademark of its owner, and MG Flasher of its owner. BM3 and MGFlasher are unofficial
+apps, not made, supported or endorsed by bootmod3 or MG Flasher; the names describe what the apps work with. The
+bootmod3 wordmark is used unchanged under bootmod3's brand guidelines as "works with". MG Flasher's logo is not in
+this source: a source build shows the text "works with MG Flasher".

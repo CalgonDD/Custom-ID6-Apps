@@ -27,6 +27,9 @@ APPS = (
     # M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one (native/tools/make_mapps.py); MShift's
     # worker is its worker, the other four workers and the full-screen window program are extras.
     ("MApps", "mshift-qnx", "249"),
+    # BM3 and MGFlasher (2026-12-09, docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only.
+    ("BM3", "bm3-qnx", "251"),
+    ("MGFlasher", "mgflasher-qnx", "252"),
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -48,6 +51,8 @@ RUNTIME_IMAGES = {
     "MHDLive": set(range(56000, 56016)),
     "MCodes": {57002, 57010, 57011, 57012, 55998},
     "MService": set(),   # everything else is in MService_screen.pak
+    "BM3": set(),        # everything is in BM3_screen.pak (tools/tune_app.py)
+    "MGFlasher": set(),  # everything is in MGFlasher_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -77,6 +82,8 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           # 2026-11-27: MStrobe full-screen (approved Previews/Fullscreen_four_2026-11-27)
           "MCodes": (("out", "dash-screen-qnx"), ("plugin", "MCodes_screen.pak")),
           "MService": (("out", "dash-screen-qnx"), ("plugin", "MService_screen.pak")),   # 2026-12-08
+          "BM3": (("out", "dash-screen-qnx"), ("plugin", "BM3_screen.pak")),               # 2026-12-09
+          "MGFlasher": (("out", "dash-screen-qnx"), ("plugin", "MGFlasher_screen.pak")),   # 2026-12-09
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
