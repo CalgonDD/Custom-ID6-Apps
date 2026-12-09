@@ -17,7 +17,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. |
 | **MCodes** | Engine fault codes (read and clear), battery voltage and exhaust-flap control. |
 | **MService** | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy. See [MService](#mservice). |
-| **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests. No Park or speed check: off-road use only. |
+| **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests, on a picture of your car (seven to pick from in the installer). No Park or speed check: off-road use only. |
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
@@ -26,7 +26,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 
 ## Screenshots
 
-Photos of the apps running on the head unit in the car.
+Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed.
 
 <table>
   <tr>
@@ -39,7 +39,23 @@ Photos of the apps running on the head unit in the car.
   </tr>
   <tr>
     <td><img src="docs/screenshots/mhdlive.jpg" alt="MHDLive: MHD maps, exhaust and cooling" width="400"><br><sub>MHDLive: MHD maps, exhaust and cooling</sub></td>
-    <td><img src="docs/screenshots/mstrobe.jpg" alt="MStrobe: light patterns" width="400"><br><sub>MStrobe: light patterns</sub></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/installer-mstrobe-car.jpg" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
+    <td><img src="docs/screenshots/mstrobe-car-m140i.jpg" alt="MStrobe: M140i (1 Series), every lamp lit (preview)" width="400"><br><sub>MStrobe: M140i (1 Series), every lamp lit (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mstrobe-car-m240i.jpg" alt="MStrobe: M240i (2 Series, the default) in the car" width="400"><br><sub>MStrobe: M240i (2 Series, the default) in the car</sub></td>
+    <td><img src="docs/screenshots/mstrobe-car-m3.jpg" alt="MStrobe: M3 Competition (preview)" width="400"><br><sub>MStrobe: M3 Competition (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mstrobe-car-m4.jpg" alt="MStrobe: M4 Competition (preview)" width="400"><br><sub>MStrobe: M4 Competition (preview)</sub></td>
+    <td><img src="docs/screenshots/mstrobe-car-m5.jpg" alt="MStrobe: M5 Competition (preview)" width="400"><br><sub>MStrobe: M5 Competition (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mstrobe-car-m6.jpg" alt="MStrobe: M6 Competition (preview)" width="400"><br><sub>MStrobe: M6 Competition (preview)</sub></td>
+    <td><img src="docs/screenshots/mstrobe-car-750i.jpg" alt="MStrobe: 7 Series (750i) (preview)" width="400"><br><sub>MStrobe: 7 Series (750i) (preview)</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/mcodes-menu.jpg" alt="MCodes: menu" width="400"><br><sub>MCodes: menu</sub></td>
@@ -172,6 +188,17 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   high beam and rear lamp tests.
 - **This build has no Park or speed check:** the patterns run whenever you start them. Use them only off the public
   road (off-road, track or show) where that is allowed.
+- **Car picture:** when MStrobe or M Apps is ticked, the installer shows an **MStrobe car picture** list: M240i
+  (2 Series, the default), M140i (1 Series), M3 Competition, M4 Competition, M5 Competition, M6 Competition or
+  7 Series (750i). The lamps light up on that car's picture. To change it later, install MStrobe again with another
+  car. The MTools accent colour works on every car picture.
+- **Lighting modules:** before it switches anything, MStrobe reads which lighting module the car has: front and rear
+  modules (FEM + REM), a body domain controller (BDC) or an older footwell module (FRM3). Each gets its own lamp
+  codes. Dipped beam is never flashed or switched on, and lamps the car does not have are skipped. On FRM3 cars,
+  patterns 4-9 and the two lamp tests are not available.
+- **Only the FEM + REM setup (an F22 M240i) has been tested in a car.** BDC and FRM3 are untested. If MStrobe
+  does something wrong on your car, tick every box under **Pull diagnostics** in the installer, zip the folder it
+  saves and attach it to a new [issue](../../issues) with your car model, year and iDrive version.
 
 ### MTemps
 
