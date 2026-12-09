@@ -13,7 +13,7 @@ https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it
 | MBoost | Nine live engine gauges, bar or dial style, metric or imperial units, optional alerts. |
 | MShift | Rev bar with a shift light (5,500-7,000 rpm), speed, current gear (1-8, P, R, N) and gear-change point. |
 | MHDLive | MHD map, exhaust and cooling controls on one full-screen page, with what the engine reports back. |
-| MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control. |
+| MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control (only the B58 flap command is car-tested; other engines' commands are untested, so please send Pull diagnostics from any car that tries them). |
 | MService | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy (MService keeps a copy before every change). |
 | MStrobe | Exterior light patterns and lamp tests. No Park or speed check in this build: off-road use only. |
 | MTemps | Oil, coolant and gearbox temperatures with a warm-up guide. OPTION > Target temperatures sets your own warmed-up targets (defaults 85 / 75 / 40 °C). |

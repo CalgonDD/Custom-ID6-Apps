@@ -213,5 +213,136 @@ class MCodesTest(unittest.TestCase):
             state.write_text("1\n")
 
 
+def flap_dme(family):
+    """A DME's answers to the flap requests (2F <id> 00 release, 2F <id> 03 <data> force), per BMW family.
+    b58: 60FD x100 2 bytes (proven on the owner's car); s55: 60FD 3 bytes, a 2-byte value gets NRC 13;
+    s58: 60FD force refused (NRC 22), regulated 611E works; s58_only: no 60FD at all; vacuum: 60C1 only;
+    none: no flap identifier at all."""
+    ok = lambda req: [bytes((req[0] + 0x40,)) + req[1:4]]
+    nrc = lambda code: [bytes((0x7F, 0x2F, code))]
+    def reply(ecu, req):
+        assert ecu == 0x12 and req[0] == 0x2F, req.hex()
+        did, data = req[1:3].hex(), req[3:]
+        release = data == b"\x00"
+        if did == "60fd":
+            if family in ("b58", "s55", "s58"):
+                if release:
+                    return ok(req)
+                if family == "b58":
+                    return ok(req) if len(data) == 3 else nrc(0x13)
+                if family == "s55":
+                    return ok(req) if len(data) == 4 else nrc(0x13)
+                return nrc(0x22)
+            return nrc(0x31)
+        if did == "611e":
+            return ok(req) if family in ("s58", "s58_only") and len(data) in (1, 3) else nrc(0x31)
+        if did == "60c1":
+            return ok(req) if family == "vacuum" else nrc(0x31)
+        return nrc(0x31)
+    return reply
+
+
+class FlapEnginesTest(unittest.TestCase):
+    """The exhaust flap on each engine family: the exact bytes sent to force open, force closed, re-send and release."""
+    STATE = BUILD / "state"
+    run_scan = MCodesTest.run_scan
+
+    def setUp(self):
+        (self.STATE / "MHDLive-exhaust").write_text("1\n")
+        (self.STATE / "MCodes-flap-mode").write_text("0\n")
+        (self.STATE / "MCodes-flap-variant").unlink(missing_ok=True)
+
+    tearDown = setUp
+
+    def flap(self, family, *args):
+        out, requests = self.run_scan([], flap_dme(family), list(args))
+        return out, [r.hex() for _, r in requests]
+
+    def saved(self, name):
+        return (self.STATE / name).read_text().strip()
+
+    def test_b58_bytes_are_unchanged(self):
+        # The owner's car: exactly what earlier builds sent, probe then the 2-byte value.
+        out, sent = self.flap("b58", "--flap", "1")
+        self.assertEqual(sent, ["2f60fd00", "2f60fd0303e8"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual((self.saved("MCodes-flap-mode"), self.saved("MCodes-flap-variant")), ("1", "1"))
+        out, sent = self.flap("b58", "--flap", "2")         # open -> closed: no probe
+        self.assertEqual(sent, ["2f60fd032328"])
+        out, sent = self.flap("b58", "--flap", "2")         # the 15 s re-send: the same, no probe
+        self.assertEqual(sent, ["2f60fd032328"])
+        out, sent = self.flap("b58", "--flap", "0")
+        self.assertEqual(sent, ["2f60fd00"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual((self.saved("MCodes-flap-mode"), self.saved("MCodes-flap-variant")), ("0", "0"))
+
+    def test_s55_nrc_13_gets_the_three_byte_format(self):
+        out, sent = self.flap("s55", "--flap", "1")
+        self.assertEqual(sent, ["2f60fd00", "2f60fd0303e8", "2f60fd031999ff"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(self.saved("MCodes-flap-variant"), "2")
+        out, sent = self.flap("s55", "--flap", "2")
+        self.assertEqual(sent, ["2f60fd03e666ff"])
+        out, sent = self.flap("s55", "--flap", "0")
+        self.assertEqual(sent, ["2f60fd00"])
+        self.assertIn("P E OK\n", out)
+
+    def test_s58_refusal_gets_the_regulated_flap(self):
+        out, sent = self.flap("s58", "--flap", "1")
+        self.assertEqual(sent, ["2f60fd00", "2f60fd0303e8", "2f611e030333"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(self.saved("MCodes-flap-variant"), "3")
+        out, sent = self.flap("s58", "--flap", "2")
+        self.assertEqual(sent, ["2f611e031ccd"])
+        out, sent = self.flap("s58", "--flap", "0")          # released where it was forced
+        self.assertEqual(sent, ["2f611e00"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(self.saved("MCodes-flap-variant"), "0")
+
+    def test_regulated_flap_without_60fd(self):
+        out, sent = self.flap("s58_only", "--flap", "2")
+        self.assertEqual(sent, ["2f60fd00", "2f611e00", "2f611e031ccd"])
+        self.assertIn("P E OK\n", out)
+        out, sent = self.flap("s58_only", "--flap", "0")
+        self.assertEqual(sent, ["2f611e00"])
+
+    def test_vacuum_flap_bytes_are_unchanged(self):
+        out, sent = self.flap("vacuum", "--flap", "1")
+        self.assertEqual(sent, ["2f60fd00", "2f611e00", "2f60c100", "2f60c103ff00feff"])
+        self.assertIn("P P OK\n", out)
+        out, sent = self.flap("vacuum", "--flap", "0")
+        self.assertEqual(sent, ["2f60fd00", "2f611e00", "2f60c100"])
+        self.assertIn("P P OK\n", out)
+
+    def test_no_flap_identifier(self):
+        out, sent = self.flap("none", "--flap", "1")
+        self.assertEqual(sent, ["2f60fd00", "2f611e00", "2f60c100"])
+        self.assertIn("P - NONE 31\n", out)
+        self.assertEqual(self.saved("MCodes-flap-mode"), "0")
+
+    def test_other_refusals_are_reported_without_another_format(self):
+        def reply(ecu, req):
+            if req[3:] == b"\x00":
+                return [bytes((0x6F,)) + req[1:4]]
+            return [bytes.fromhex("7f2f33")]                   # security access denied
+        out, requests = self.run_scan([], reply, ["--flap", "1"])
+        self.assertEqual([r.hex() for _, r in requests], ["2f60fd00", "2f60fd0303e8"])
+        self.assertIn("P E NRC 33\n", out)
+
+    def test_60fd_refusal_without_regulated_flap_reports_the_60fd_nrc(self):
+        def reply(ecu, req):
+            did = req[1:3].hex()
+            if did == "60fd":
+                return [bytes((0x6F,)) + req[1:4]] if req[3:] == b"\x00" else [bytes.fromhex("7f2f22")]
+            return [bytes.fromhex("7f2f31")]
+        out, requests = self.run_scan([], reply, ["--flap", "1"])
+        self.assertEqual([r.hex() for _, r in requests], ["2f60fd00", "2f60fd0303e8", "2f611e030333"])
+        self.assertIn("P E NRC 22\n", out)
+        # The variant says 611E, which this DME doesn't have (NRC 31): the release falls back to 60FD.
+        out, requests = self.run_scan([], reply, ["--flap", "0"])
+        self.assertEqual([r.hex() for _, r in requests], ["2f611e00", "2f60fd00"])
+        self.assertIn("P E OK\n", out)
+
+
 if __name__ == "__main__":
     unittest.main()

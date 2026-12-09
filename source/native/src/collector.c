@@ -622,48 +622,103 @@ static void battery(int *fd) {
 }
 
 /* Exhaust flap through BMW's own output control on the DME (2F, as BimmerLink
-   does it), so it works without MHD. 2F 60 xx 00 hands control back to the DME
-   and also tells the flap type: FD = electric, C1 = vacuum.
-   mode 0 = car controls it, 1 = hold open, 2 = hold closed. Confirmed on this
-   car (electric flap): mode 1 (open) is the LOW value, mode 2 (closed) is the
-   HIGH value -- the reverse of the first guess. */
+   does it), so it works without MHD. 2F <id> 00 hands control back to the DME
+   and also tells the flap type: 60FD = electric, 611E = regulated electric,
+   60C1 = vacuum. mode 0 = car controls it, 1 = hold open, 2 = hold closed.
+
+   Electric flap formats, one per DME family, from BMW's own description files
+   (open = 10 % duty, closed = 90 %):
+     1  2F 60 FD 03 HH LL      duty % x 100     MEVD17.2.3 B38/B48/B58, DME 8.
+                                                PROVEN on the owner's B58 (03E8 open, 2328 closed).
+     2  2F 60 FD 03 HH LL TT   duty % x 655.36, TT = hold time in s / 2 (FF = 510 s)
+                                                MEVD17.2.x: S55, N20, N55, N63TU, S63TU. The DME
+                                                answers format 1 with NRC 13 (wrong length).
+     3  2F 61 1E 03 HH LL      set-point % x 81.92   DME 8 regulated flap (G-series S58 reports:
+                                                60FD refused with NRC 22).
+   Formats 2 and 3 are unproven on a car. The format that worked is kept in
+   flap_variant_file, so a re-send skips the probe and a release hands back
+   the right identifier. */
+static const char flap_variant_file[]=ID6_DATA_ROOT "/MCodes-flap-variant";
+
+static int flap_send(int *fd, unsigned char hi, unsigned char lo, const unsigned char *data, unsigned size, unsigned *nrc) {
+    unsigned char request[8]={0x2f,hi,lo}, reply[16];
+    memcpy(request+3,data,size);
+    return diag_request(fd,0x12,request,3+size,reply,sizeof reply,2000,nrc);
+}
+static int flap_release(int *fd, unsigned char hi, unsigned char lo, unsigned *nrc) {
+    static const unsigned char end[]={0x00};
+    return flap_send(fd,hi,lo,end,1,nrc);
+}
+/* -4: the format could not be saved, so nothing was sent. */
+static int flap_force(int *fd, unsigned variant, unsigned mode, unsigned *nrc) {
+    static const unsigned char data[4][2][4]={
+        {{0}},
+        {{0x03,0x03,0xe8},      {0x03,0x23,0x28}},
+        {{0x03,0x19,0x99,0xff}, {0x03,0xe6,0x66,0xff}},
+        {{0x03,0x03,0x33},      {0x03,0x1c,0xcd}}};
+    if (!save_state(flap_variant_file,variant)) return -4;
+    return flap_send(fd,variant==3 ? 0x61 : 0x60,variant==3 ? 0x1e : 0xfd,data[variant][mode-1],variant==2 ? 4u : 3u,nrc);
+}
+static void flap_result(char type, int n, unsigned nrc) {
+    if (n == -4) puts("E Could not save flap ownership");
+    else if (n >= 3) printf("P %c OK\n", type);
+    else if (n == -2) printf("P %c NRC %02X\n", type, nrc);
+    else printf("P %c NONE 00\n", type);
+}
 static void flap(int *fd, unsigned mode) {
-    unsigned char request[8] = {0x2f, 0x60, 0xfd, 0x00}, reply[16];
-    unsigned nrc, value;
-    int n, size = 4;
-    if (mode && state_digit(mhd_exhaust_file)>1) { puts("E MHDLive is forcing the exhaust"); return; }
+    unsigned char vacuum[5] = {0x03, 0xff, 0x00, 0xfe, 0xff};
+    unsigned nrc = 0, other, refused;
+    unsigned variant = state_digit(flap_variant_file), owner = state_digit(flap_state_file);
+    int n, regulated = 0;
     char type = 'E';
-    n = diag_request(fd, 0x12, request, 4, reply, sizeof reply, 2000, &nrc);
-    if (n < 3) {
-        request[2] = 0xc1;
-        type = 'P';
-        n = diag_request(fd, 0x12, request, 4, reply, sizeof reply, 2000, &nrc);
-    }
-    if (n < 3) { printf("P - NONE %02X\n", nrc); return; }
+    if (mode && state_digit(mhd_exhaust_file)>1) { puts("E MHDLive is forcing the exhaust"); return; }
     if (mode == 0) {
-        if (save_state(flap_state_file,0)) printf("P %c OK\n", type);
+        /* Hand back what was forced. NRC 31 = the DME has no regulated flap, so it was not forced there. */
+        n = -1;
+        if (variant == 3) n = flap_release(fd, 0x61, 0x1e, &nrc);
+        if (variant != 3 || (n == -2 && nrc == 0x31)) {
+            n = flap_release(fd, 0x60, 0xfd, &nrc);
+            if (n >= 3 && variant == 9) (void)flap_release(fd, 0x61, 0x1e, &other);   /* format unknown: both */
+            if (n < 3) n = flap_release(fd, 0x61, 0x1e, &nrc);
+            if (n < 3) { type = 'P'; n = flap_release(fd, 0x60, 0xc1, &nrc); }
+            if (n < 3) { printf("P - NONE %02X\n", nrc); return; }
+        }
+        if (n < 3) { flap_result(type, n, nrc); return; }
+        if (save_state(flap_state_file,0) && save_state(flap_variant_file,0)) printf("P %c OK\n", type);
         else puts("E Released; could not save flap ownership");
         return;
     }
     if (!running) return;
-    if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
-    request[3] = 0x03;   /* short-term adjustment */
-    if (type == 'E') {
-        value = mode == 1 ? 0x03e8 : 0x2328;
-        request[4] = (unsigned char)(value >> 8);
-        request[5] = (unsigned char)value;
-        size = 6;
-    } else {
-        request[4] = 0xff;
-        request[5] = (unsigned char)(mode == 1 ? 0 : 1);
-        request[6] = 0xfe;
-        request[7] = 0xff;
-        size = 8;
+    /* Already ours (re-sent every 15 s, or open <-> closed): the format is known, so no probe, which would
+       briefly hand the flap back. */
+    if ((owner == 1 || owner == 2) && variant >= 1 && variant <= 3) {
+        if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
+        flap_result('E', flap_force(fd, variant, mode, &nrc), nrc);
+        return;
     }
-    n = diag_request(fd, 0x12, request, (unsigned)size, reply, sizeof reply, 2000, &nrc);
-    if (n >= 3) printf("P %c OK\n", type);
-    else if (n == -2) printf("P %c NRC %02X\n", type, nrc);
-    else printf("P %c NONE 00\n", type);
+    n = flap_release(fd, 0x60, 0xfd, &nrc);
+    if (n < 3) { n = flap_release(fd, 0x61, 0x1e, &nrc); regulated = n >= 3; }
+    if (n < 3) { type = 'P'; n = flap_release(fd, 0x60, 0xc1, &nrc); }
+    if (n < 3) { printf("P - NONE %02X\n", nrc); return; }
+    if (!running) return;
+    if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
+    if (type == 'P') {
+        /* Vacuum flap: unchanged, never tested on a car. */
+        if (!save_state(flap_variant_file,0)) { puts("E Could not save flap ownership"); return; }
+        vacuum[2] = (unsigned char)(mode == 1 ? 0 : 1);
+        n = flap_send(fd, 0x60, 0xc1, vacuum, sizeof vacuum, &nrc);
+    } else if (regulated) {
+        n = flap_force(fd, 3, mode, &nrc);
+    } else {
+        n = flap_force(fd, 1, mode, &nrc);
+        if (n == -2 && nrc == 0x13 && running) n = flap_force(fd, 2, mode, &nrc);
+        if (n == -2 && (nrc == 0x22 || nrc == 0x31) && running) {
+            refused = nrc;
+            n = flap_force(fd, 3, mode, &nrc);
+            if (n == -2 && nrc == 0x31) nrc = refused;   /* no regulated flap either: report the 60FD refusal */
+        }
+    }
+    flap_result(type, n, nrc);
 }
 
 int main(int argc, char **argv) {

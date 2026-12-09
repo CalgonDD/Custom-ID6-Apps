@@ -54,6 +54,9 @@ const unsigned kQuietMs = 400u;          // no screen writes this long after a b
 const unsigned kSettleMs = 1500u;        // after a page opens or gets the focus back
 const unsigned kWritesPerTick = 2u;
 const unsigned kReleaseRetryMs = 1000u; // pace between automatic flap-release retries
+// Some DMEs drop a forced flap after about 20 s (DME 8 / S58 owners' reports; the owner's B58 holds it until
+// ignition off), so while the Exhaust flap page holds it forced the same command is sent again this often.
+const unsigned kFlapResendMs = 15000u;
 const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MCodes/mcodes-qnx";
 const unsigned kFirstText = 50u, kLastText = 95u;
 // Room for the longest official DME fault title (181 bytes) - the screen may
@@ -167,6 +170,7 @@ class MCodes : public bmw::PluginApp {
     // the connection can still fail after that.
     bool releaseFlapPending_;
     uint64_t releaseRetryAt_;  // backoff between release attempts once one fails
+    uint64_t resendAt_;        // next re-send of the forced flap (0 = none); only while page 104 is shown
 
     unsigned page_;          // page on screen: 100-104, 0 = none
     bool focused_;
@@ -594,6 +598,7 @@ class MCodes : public bmw::PluginApp {
             }
             else if (sawDone && !resultsOverflow_ && (flapType=='E' || flapType=='P') && !strcmp(flapResult,"OK")) {
                 flapMode_=jobArg_;
+                resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
                 showFlap(0);
                 // Confirmed, not just attempted: this is the only place that
                 // may clear releaseFlapPending_. Whatever got it to Disabled -
@@ -604,6 +609,8 @@ class MCodes : public bmw::PluginApp {
                 // Not confirmed: if this was a release attempt, tick() must
                 // keep retrying, paced by releaseRetryAt_ below.
                 if (releaseFlapPending_) releaseRetryAt_=nowMs()+kReleaseRetryMs;
+                // Still forced as before (a failed re-send or switch): keep re-sending.
+                resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
                 if (flapType=='-') showFlap("No flap control on this car");
                 else if (!strcmp(flapResult,"NRC")) {
                     snprintf(buf,sizeof buf,"Refused by the DME (%02X)",nrc);
@@ -788,6 +795,13 @@ class MCodes : public bmw::PluginApp {
             jobArg_=0;
             if (!startWorker(kFlap,"--flap","0")) releaseRetryAt_=now+kReleaseRetryMs;
         }
+        // Keep a forced flap forced while its page is shown: the same command again, no text change.
+        // Leaving the page releases it instead (pageVisibility), so this never runs off the page.
+        if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && page_==104u && !busy()) {
+            resendAt_=now+kFlapResendMs;
+            jobArg_=flapMode_;
+            (void)startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2");
+        }
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
         if (dash_.available()) {   // full-screen: the pages are plain pictures, nothing is written to iDrive
@@ -812,7 +826,7 @@ class MCodes : public bmw::PluginApp {
         // Next tick only after this one's writes are done.
         tickRunning_=false;
         if (dashVisible_ || dash_.wantsFastTick()) ensureTick(kDashTickMs);
-        else if (busy() || batteryReadAt_ || releaseFlapPending_ || (page_ && screenPending())) ensureTick();
+        else if (busy() || batteryReadAt_ || releaseFlapPending_ || (resendAt_ && page_==104u) || (page_ && screenPending())) ensureTick();
     }
 
 public:
@@ -820,7 +834,7 @@ public:
                bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),
           job_(kNone),jobArg_(0),moduleCount_(0),codeCount_(0),codePage_(0),codesEverRead_(false),scanComplete_(false),resultsOverflow_(false),viaMost_(false),expectedModules_(0),millivolts_(-2),
-          flapMode_(0),flapShown_(0),releaseFlapPending_(false),releaseRetryAt_(0),
+          flapMode_(0),flapShown_(0),releaseFlapPending_(false),releaseRetryAt_(0),resendAt_(0),
           page_(0),focused_(true),tickRunning_(false),quietUntil_(0),
           batteryReadAt_(0),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),visibleMask_(0),
           focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
@@ -871,6 +885,7 @@ public:
         focused_=true;
         batteryReadAt_=0;
         releaseRetryAt_=0;
+        resendAt_=0;
         typedef bmw::Delegate<bool,const bmw::Parcel&> Action;
         Action action;
         action.m_obj=this;

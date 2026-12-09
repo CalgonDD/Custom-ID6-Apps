@@ -134,6 +134,12 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Battery & service:** the battery voltage.
 - **Exhaust flap** (cars without MHD): Disabled (the car decides), Force Open or Force Closed. Leaving the page always
   hands the flap back to the car. On a car with MHD, use MHDLive for the exhaust instead.
+  - MCodes works out which flap command your engine's DME accepts and remembers it. While the page is open it
+    sends the forced setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
+  - Only the B58 command has been tested in a car. The commands for other engines (S55, S58, N20, N55, N63TU,
+    S63TU and other DME 8 cars) are **untested**. If you try the flap on one of those, whether it worked or not,
+    please use **Pull diagnostics** in the installer (tick every box), zip the folder it saves and attach it to a
+    [GitHub issue](https://github.com/CalgonDD/Custom-ID6-Apps/issues).
 
 ### MService
 

@@ -289,6 +289,12 @@ for f in ` + root + `/MCodes-scan.txt ` + root + `/MCodes-clear.txt ` + root + `
     fi
     echo
 done
+# Exhaust flap state: who holds it (0 car, 1 open, 2 closed) and which DME format worked
+# (1 = 60FD x100, 2 = 60FD with hold time (S55 family), 3 = 611E regulated, 0 = none / vacuum).
+for f in ` + root + `/MCodes-flap-mode ` + root + `/MCodes-flap-variant; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    v=; read -r v < "$f"; echo "-- $f: $v --"
+done
 echo
 `},
 	// MService (2026-12-08, owner: "Make sure the relevant diagnostics are added"): what its worker did (each request
@@ -1766,7 +1772,7 @@ var appExtraFiles = map[string][]string{
 	"MTools": {"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"},
 	"MLaunch": {"MLaunch.records", "MLaunch.60-130", "MLaunch.0-100", "MLaunch.100-200", "MLaunch.mode",
 		"MLaunch.0-100mph", "MLaunch.100-200mph", "MLaunch.0-60kmh", "MLaunch.0-200kmh"},
-	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
+	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-flap-variant", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
 	// MService: only its logs. MServiceData (the copies of the history and written.bin) is never removed.
 	"MService": {"MService-log.txt", "MService-log.txt.previous"},
 }
