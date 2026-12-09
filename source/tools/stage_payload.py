@@ -174,7 +174,9 @@ def main():
         binary = destination if args.check else native / "out"
         manifest = plugin / f"{app}.manifest"
         description = plugin / f"{app}.xml"
-        images = plugin / f"{app}_ALL_Images.zip"
+        # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries the owner's
+        # MG Flasher logo (native/private/plugin), the public source a text-only one.
+        images = (plugin if args.check else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
         texts = plugin / f"{app}_ALL_Texts.zip"
         library = binary / f"lib{app}.so"
         executable = binary / worker
