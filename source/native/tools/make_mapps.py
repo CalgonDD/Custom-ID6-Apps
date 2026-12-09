@@ -482,7 +482,7 @@ def build_xml():
         for info in src.infolist():
             out.writestr(info.filename, src.read(info))
     (PLUGIN / "MApps.manifest").write_text(
-        (PLUGIN / "MShift.manifest").read_text().replace("MShift", "MApps").replace(">226<", f">{CONNECTOR}<")   # MShift's connector (226 since 2026-12-09),
+        (PLUGIN / "MShift.manifest").read_text().replace("MShift", "MApps").replace(">226<", f">{CONNECTOR}<"),   # MShift's connector (226 since 2026-12-09)
         newline="\n")
     return tables
 

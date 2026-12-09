@@ -259,13 +259,18 @@ build/test-mgf-proto: tests/test_mgf_proto.c $(MGF_PROTO) | build
 build/mgf-host: src/mgf_worker.c $(MGF_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
+# The same worker on a simulated MOST tunnel (tests/fake_most_mgf.c): MGFlasher over MOST like BM3.
+FAKE_MOST_MGF = tests/fake_most_mgf.c tests/fake_dsi.c tests/fake_dme.c tests/fake_dsi.h tests/fake_dme.h
+build/mgf-most: src/mgf_worker.c $(MGF_PROTO) $(CORE) $(TRANSPORT) $(FAKE_MOST_MGF) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+
 build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflasher.cpp src/dash_models_MGFlasher.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mgf_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/test-mgf-page
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page
 	./build/test-core
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py

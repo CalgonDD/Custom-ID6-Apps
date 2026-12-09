@@ -257,7 +257,7 @@ class MGFlasher : public bmw::PluginApp {
         last[strcspn(last,"\r")]=0;
         trace("worker_result job=%d %s",job,last);
         if (!strncmp(last,"ERROR no reply",14)) {
-            say("%s","No reply from the DME - ignition on? MG Flasher needs the network (ENET) connection.");
+            say("%s","No reply from the DME - try again with the ignition on.");
             return;
         }
         if (job==kStatus) {

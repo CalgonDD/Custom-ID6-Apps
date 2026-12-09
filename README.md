@@ -207,8 +207,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MGFlasher
 
-- **Needs:** MG Flasher Custom Code 7.3 to 7.3.4, and the network (ENET) cable: MGFlasher never uses the MOST
-  fallback. Never use it on a car with MHD, bootmod3 or a stock tune.
+- **Needs:** MG Flasher Custom Code 7.3 to 7.3.4. It uses the network (ENET) cable when it is plugged in, and the
+  MOST fallback without it, like the other apps. Never use it on a car with MHD, bootmod3 or a stock tune.
 - **First time:** **Setup...** asks "Does this car run MG Flasher Custom Code 7.3?". Answer **Yes**, then choose your
   DME generation: **Gen 1** (R0 / R1) or **Gen 2** (R4 / F4), from the first two characters of your software name.
   **No** or **Off** means nothing is ever sent.

@@ -6,8 +6,8 @@
  *             ethanol-enable 0-1, ethanol-value 0-100 (%), radiator 0-2 (Gen 2 only)
  *
  * Nothing is sent unless FILE is exactly "MGF73 GEN1\n" or "MGF73 GEN2\n" (written only after the user answered Yes
- * to "Does this car run MG Flasher Custom Code 7.3?" and chose the generation). HSFZ only: MG Flasher's live
- * settings are never sent through the MOST tunnel. A write is sent only after a valid current value was read; NRC 21
+ * to "Does this car run MG Flasher Custom Code 7.3?" and chose the generation). The network (HSFZ) first, then the
+ * MOST tunnel like BM3 (2026-12-09: every request is 5-7 bytes); --most, or no --host, is MOST only. A write is sent only after a valid current value was read; NRC 21
  * (busy) is retried every 200 ms (20 times at most); NRC 69 is a refusal. Then the active-DID echo and the value are
  * read back.
  *
@@ -153,14 +153,14 @@ int main(int argc, char **argv) {
     if (gen < 0) return puts("REFUSED Choose the DME generation first"), 0;
     if (job >= 0 && !mgf_req_read(gen, (enum mgf_feature)job, (unsigned char[8]){0}))
         return puts("REFUSED The radiator flap is Gen 2 only"), 0;
-    if (most || !host || !*host) return puts("REFUSED MG Flasher needs the network connection"), 0;
+    if (host && !*host) host = 0;   /* no saved gateway address: MOST only (diag_link) */
 
     memset(&cfg, 0, sizeof cfg);
     cfg.host = host;
     cfg.port = port;
-    cfg.transport = DIAG_HSFZ;
+    cfg.transport = most ? DIAG_MOST : DIAG_AUTO;
     cfg.kind = DIAG_ONESHOT;
-    cfg.dsi_name = "id6mgflasher";   /* not upstream iDriveDeck's "mgflasher" (unused: HSFZ only) */
+    cfg.dsi_name = "id6mgflasher";   /* the MOST client name; not upstream iDriveDeck's "mgflasher" */
     diag_link_signals();
     diag_link_init(&dlink, &cfg);
     if (!diag_link_reserve_oneshot(&dlink)) return puts("ERROR Another app is using the diagnostics"), 0;

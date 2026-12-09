@@ -1,6 +1,6 @@
 """The MGFlasher worker (src/mgf_worker.c) against a fake MG Flasher Custom Code 7.3 DME behind a local HSFZ gateway.
 
-Covers the profile gate, read-before-write, the NRC 21 retry, NRC 69 refused, the active-DID echo (9696 / 6969),
+Covers the profile gate, read-before-write, the NRC 21 retry, NRC 69 refused, the active-DID echo (9696 / 6969), MOST,
 read-back verification, Gen 1 radiator, MOST refused and no reply."""
 from pathlib import Path
 import os
@@ -13,7 +13,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_mstrobe import Gateway  # noqa: E402
 
-WORKER = str(Path(__file__).resolve().parents[1] / "build" / "mgf-host")
+BUILD = Path(__file__).resolve().parents[1] / "build"
+WORKER = str(BUILD / "mgf-host")
 GEN2 = {"map": ("60107F32", 2), "burbles": ("60107F67", 1), "cooling": ("60107F98", 1), "antilag": ("60107F1A", 2),
         "exhaust": ("60107F6F", 1), "valet": ("60107FC7", 1), "ethanol-enable": ("60107F8B", 1),
         "ethanol-value": ("60107F26", 2), "radiator": ("B0007345", 1), "ethanol-content": ("60107F28", 2)}
@@ -157,10 +158,25 @@ class MgfWorkerTest(unittest.TestCase):
         self.assertEqual(lines[-1], "REFUSED The radiator flap is Gen 2 only")
         self.assertEqual(reqs, [])
 
-    def test_most_refused(self):
-        lines, reqs = self.run_worker(Dme(), "--status", extra=("--most",))
-        self.assertEqual(lines[-1], "REFUSED MG Flasher needs the network connection")
-        self.assertEqual(reqs, [])
+    # MOST (2026-12-09, owner "Yes"): MGFlasher uses the MOST tunnel like BM3 (tests/fake_most_mgf.c, a Gen 2 DME
+    # on map 2). --most, and no network address at all, both go through the tunnel.
+    def run_most(self, *args):
+        (BUILD / "state").mkdir(parents=True, exist_ok=True)
+        profile = self.make_profile("MGF73 GEN2\n", "most")
+        result = subprocess.run([str(BUILD / "mgf-most"), *args, "--profile", profile], capture_output=True, text=True,
+                                timeout=60, env=dict(os.environ, ID6_FAKE_MOST="up"))
+        return result.stdout.splitlines(), result.stderr
+
+    def test_status_over_most(self):
+        lines, err = self.run_most("--most", "--status")
+        self.assertIn("V map 2", lines, err[-1500:])
+        self.assertEqual(lines[-1], "OK", err[-1500:])
+
+    def test_write_over_most_without_a_network_address(self):
+        lines, err = self.run_most("--map", "2")
+        self.assertEqual(lines[-1], "OK map=2 verified", err[-1500:])
+        log = (BUILD / "state" / "MGFlasher-log.txt").read_text(errors="replace")   # the worker logs requests here
+        self.assertIn("S > 2E694502B0", log.split("--profile")[-1])
 
     def test_status(self):
         lines, reqs = self.run_worker(Dme({"map": 2, "antilag": 6001}), "--status")

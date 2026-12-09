@@ -139,7 +139,8 @@ equals the value; else "sent, not confirmed".
 exhaust (OEM, Closed, Open), valet on/off, antilag 1500-6000 rpm (steps of 500, my call: 10 choices fit a tile row;
 the protocol allows 100 rpm steps), ethanol override on/off and 0-100 % in steps of 5 (owner 2026-12-09; shown with - / + tiles),
 radiator flap OEM/Closed/Open (Gen 2 only; hidden on Gen 1). Ethanol content shown, read only.
-- Network (HSFZ) only, as upstream: on MOST the page says "MG Flasher needs the network connection".
+- Network (HSFZ) first, then the MOST fallback like BM3 (owner 2026-12-09: upstream was network-only, with no reason;
+  every MGF request is 5-7 bytes). Superseded: "Network (HSFZ) only, as upstream".
 
 ### 5.4 Pages
 
@@ -178,7 +179,7 @@ The look is decided with previews before building (the owner approves previews f
   "not supported" and no fallback bytes; burbles refused on MOST.
 - `test_mgf_proto.c`: checksums, byte order per generation, range checks.
 - `test_mgf_worker.py` with a fake DME: **no write without a valid read**; no profile file = nothing sent; NRC 21
-  retries; NRC 69 = refused; 9696 / 6969 echoes; Gen 1 radiator refused; MOST refused.
+  retries; NRC 69 = refused; 9696 / 6969 echoes; Gen 1 radiator refused; status and a write over MOST (fake tunnel).
 - `test_bm3_page.cpp` / `test_mgf_page.cpp`: freeze rules (no writes in handlers, quiet and settle), one job at a
   time, a write never killed, 200-press button bash, page leave hands the flap back.
 - Go: both apps staged, the install warning and tick required, BM3 + MGFlasher not both installable.
