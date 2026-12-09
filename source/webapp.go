@@ -23,22 +23,27 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-
-	webview2 "github.com/jchv/go-webview2"
 )
 
+type webView interface {
+	Dispatch(func())
+	Eval(string)
+	Terminate()
+}
+
 type app struct {
-	w webview2.WebView
+	w       webView
+	eventMu sync.Mutex
+	events  []browserEvent
 	// carBusy single-flights every action that opens an SSH session to the
-	// head unit (connect/doAction/pullDiagnostics). The JS side already sets
-	// a "busy" flag to stop a second click, but that only guards the one
-	// button that was clicked - a second tab, a stale retry, or a race
-	// between the JS flag and an in-flight request could still open a
-	// second SSH session, and this car's temporary debug SSH only tolerates
-	// one at a time (see the "handshake failed" / dropped-session reports
-	// from testing with more than one session open). findCar() isn't
-	// guarded: discover() is a UDP broadcast, not an SSH session.
+	// head unit (connect/doAction/pullDiagnostics). findCar() isn't guarded:
+	// discovery is a UDP broadcast, not an SSH session.
 	carBusy sync.Mutex
+}
+
+type browserEvent struct {
+	Kind    string      `json:"kind"`
+	Payload interface{} `json:"payload"`
 }
 
 // withCar runs action only if no other car-touching action is already in
@@ -60,6 +65,12 @@ func (a *app) withCar(action func()) (ok bool) {
 // Safe to call from any goroutine - it hops onto the UI thread itself.
 func (a *app) emit(kind string, payload interface{}) {
 	logActionEvent(kind, payload)
+	if a.w == nil {
+		a.eventMu.Lock()
+		a.events = append(a.events, browserEvent{Kind: kind, Payload: payload})
+		a.eventMu.Unlock()
+		return
+	}
 	kindJSON, err := json.Marshal(kind)
 	if err != nil {
 		return
@@ -143,7 +154,9 @@ func (a *app) quit() (bool, error) {
 	// Dispatch: Terminate stops Run()'s loop, but doing it from inside this
 	// same synchronous bound call would tear down the window before the
 	// call's own JSON response could be delivered back to the page.
-	a.w.Dispatch(func() { a.w.Terminate() })
+	if a.w != nil {
+		a.w.Dispatch(func() { a.w.Terminate() })
+	}
 	return true, nil
 }
 

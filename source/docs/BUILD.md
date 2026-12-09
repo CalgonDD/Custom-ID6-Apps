@@ -123,6 +123,20 @@ With the ARM outputs staged and checked, run:
 python3 tools/build_release.py
 ```
 
-An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
+An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package. ## macOS release
+
+On macOS 11 or later, with Go and the Apple command-line tools installed:
+
+```sh
+./build-macos.sh
+```
+
+The builder verifies the staged ARM payload, creates a universal Intel/Apple
+Silicon executable, packages `ID6 App Installer.app`, and creates
+`dist/ID6-App-Installer-macOS.dmg` plus `SHA256SUMS-macOS.json`.
+
+The macOS UI is served only on loopback and opens in the default browser.
+Saved SSH passwords are stored in macOS Keychain. No external network service
+is used.
 
 Use [the installer guide](../README.md#connect-and-install). The live folders are `/var/opt/hmi/data/ID5/Plugins/MBoost`, `MShift`, `MHDLive`, `MCodes` and `MStrobe`. Recovery must use the reported transaction folder and only the affected apps. Do not confuse a successful local build with an installation or an on-car test.

@@ -2,6 +2,8 @@
 
 Ten native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
 **ID6 App Installer** for Windows x64 (it needs Microsoft WebView2, which Windows 10 and 11 already have).
+macOS 11+ builds are available as a universal `.app`/`.dmg`; run
+`./build-macos.sh` from `source/` to package them from verified local payloads.
 
 **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I` and
 an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, tick every
