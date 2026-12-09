@@ -123,17 +123,37 @@ With the ARM outputs staged and checked, run:
 python3 tools/build_release.py
 ```
 
-An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package. ## macOS release
+An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package.
 
-On macOS 11 or later, with Go and the Apple command-line tools installed:
+## macOS release
+
+The desktop installer runs on macOS 11 or later. Its car payload is made of
+QNX ARM binaries, not macOS binaries. Build and stage the complete payload on
+the existing licensed Windows/Linux build host first:
 
 ```sh
-./build-macos.sh
+python tools/stage_payload.py
+python tools/stage_payload.py --check
 ```
 
-The builder verifies the staged ARM payload, creates a universal Intel/Apple
-Silicon executable, packages `ID6 App Installer.app`, and creates
-`dist/ID6-App-Installer-macOS.dmg` plus `SHA256SUMS-macOS.json`.
+Copy the resulting `payload/` directory to the Mac. With Go and Xcode Command
+Line Tools installed on the Mac, build the desktop app and DMG:
+
+```sh
+./build-macos.sh --payload-dir /path/to/copied/payload
+```
+
+The Mac build independently validates the transferred payload's manifests,
+archives, required image IDs, ARM ELF files, and MStrobe car variants; it does
+not require the QNX SDK or private BMW frameworks on the Mac. The SDK and
+authorized framework pair are still required on the Windows/Linux machine
+that produces the payload. Do not copy the Windows/Linux desktop installer
+binary: transfer the staged `payload/` directory.
+
+The builder creates a universal Intel/Apple Silicon `ID6 App Installer.app`,
+`dist/ID6-App-Installer-macOS.dmg`, and `SHA256SUMS-macOS.json`. If the
+payload is already in this checkout's `payload/` directory, `--payload-dir`
+can be omitted.
 
 The macOS UI is served only on loopback and opens in the default browser.
 Saved SSH passwords are stored in macOS Keychain. No external network service

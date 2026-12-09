@@ -16,10 +16,61 @@ def run(*args, **kwargs):
     subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
+def parse_args():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_dir_pos", nargs="?", type=Path,
+                        help="output directory (default: dist/)")
+    parser.add_argument("--payload-dir", type=Path,
+                        help="complete payload staged on a licensed Windows/Linux build host")
+    parser.add_argument("--output-dir", type=Path,
+                        help="output directory (default: dist/)")
+    return parser.parse_args()
+
+
+def prepare_payload(source):
+    payload = ROOT / "payload"
+    if source is not None:
+        source = source.expanduser().resolve()
+        if not source.is_dir():
+            raise SystemExit(f"Payload directory does not exist: {source}")
+        run(sys.executable, "tools/stage_payload.py", "--check-payload", "--payload-dir", source)
+        if source != payload.resolve():
+            generated = (
+                "MBoost", "MShift", "MHDLive", "MCodes", "MService", "MStrobe",
+                "MTemps", "MLaunch", "MTools", "Airplay", "MApps", "mstrobe-cars", "tools",
+            )
+            existing = [name for name in generated if (payload / name).exists()]
+            if existing:
+                raise SystemExit(
+                    "Refusing to overwrite existing generated payload folders in "
+                    f"{payload}: {', '.join(existing)}. Use that payload directly or "
+                    "move the existing generated folders aside first."
+                )
+            for name in generated:
+                item = source / name
+                if item.is_dir():
+                    shutil.copytree(item, payload / name)
+        run(sys.executable, "tools/stage_payload.py", "--check-payload", "--payload-dir", payload)
+        return
+
+    # If all QNX products are already available in this checkout, stage and
+    # compare them. Otherwise validate the transferred payload independently.
+    if (ROOT / "native" / "out" / "appinstaller-fileops").is_file():
+        run(sys.executable, "tools/stage_payload.py")
+        run(sys.executable, "tools/stage_payload.py", "--check")
+    else:
+        run(sys.executable, "tools/stage_payload.py", "--check-payload")
+
+
 def main():
     os.chdir(ROOT)
-    run(sys.executable, "tools/stage_payload.py", "--check")
-    dest = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "dist"
+    args = parse_args()
+    prepare_payload(args.payload_dir)
+    dest = (args.output_dir or args.output_dir_pos or ROOT / "dist").expanduser().resolve()
+    if not shutil.which("lipo"):
+        raise SystemExit("lipo is required to create the advertised universal macOS app; install Xcode Command Line Tools.")
     dest.mkdir(parents=True, exist_ok=True)
 
     builds = []
@@ -40,10 +91,7 @@ def main():
     resources.mkdir(parents=True)
 
     universal = macos / "ID6 App Installer"
-    if shutil.which("lipo"):
-        run("lipo", "-create", *builds, "-output", str(universal))
-    else:
-        shutil.copyfile(builds[-1], universal)
+    run("lipo", "-create", *builds, "-output", str(universal))
     universal.chmod(0o755)
 
     plist = """<?xml version="1.0" encoding="UTF-8"?>
