@@ -92,6 +92,11 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
                     ("plugin", "MApps_MTemps_screen.pak"), ("plugin", "MApps_MLaunch_screen.pak"),
                     ("plugin", "MApps_MStrobe_screen.pak"))}
 PACK_MAGIC = b"MSP1"
+# MStrobe car pictures (owner 2026-12-09; native/tools/make_mstrobe_cars.py): payload/mstrobe-cars/<car>/ holds the
+# three files the installer swaps in when another car than the default M240i is chosen (install.go mstrobeCarFiles).
+CARS_DIR = "mstrobe-cars"
+CAR_FILES = ("MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak")
+CARS = ("M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
 
 
 def source_of(native, folder, name):
@@ -108,13 +113,19 @@ def check_accent_map(path, native, payload=None):
     lines = path.read_text().splitlines()
     if not lines or lines[0] != "MTOOLS-ACCENT-APPS 1" or lines[-1] != "end":
         raise ValueError(f"{path}: not an accent map")
+    listed = {}
     for line in lines:
         if line.startswith("file "):
             _, app, name, sha = line.split()
-            target = payload / app / name if payload else source_of(native, "plugin", name) / name
-            if hashlib.sha256(target.read_bytes()).hexdigest() != sha:
-                raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
-                                 "(run native/tools/make_accent_maps.py after the packs)")
+            listed.setdefault((app, name), set()).add(sha)
+    for (app, name), shas in listed.items():
+        target = payload / app / name if payload else source_of(native, "plugin", name) / name
+        # MStrobe's pack per car picture (2026-12-09): every car's version must be listed, and nothing else
+        cars = payload / CARS_DIR if payload else native / "plugin" / "mstrobe_cars"
+        versions = [target] + (sorted(cars.glob(f"*/{name}")) if app == "MStrobe" else [])
+        if {hashlib.sha256(v.read_bytes()).hexdigest() for v in versions} != shas:
+            raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
+                             "(run native/tools/make_accent_maps.py after the packs)")
 
 
 def stale_files(payload, copies):
@@ -185,6 +196,17 @@ def main():
             elif extra.read_bytes()[:4] != PACK_MAGIC:
                 raise ValueError(f"{extra}: not a full-screen picture pack")
             copies.append((extra, destination / name))
+    for car in CARS:
+        for name in CAR_FILES:
+            built = (payload / CARS_DIR if args.check else native / "plugin" / "mstrobe_cars") / car / name
+            if name.endswith(".pak") and built.read_bytes()[:4] != PACK_MAGIC:
+                raise ValueError(f"{built}: not a full-screen picture pack")
+            if name.endswith(".zip"):
+                default = source_of(native, "plugin", name) / name
+                with ZipFile(built) as archive, ZipFile(default) as defaults:
+                    if archive.testzip() is not None or sorted(archive.namelist()) != sorted(defaults.namelist()):
+                        raise ValueError(f"{built}: invalid archive or not the default's pictures")
+            copies.append((built, payload / CARS_DIR / car / name))
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
@@ -198,6 +220,8 @@ def main():
         for staged, _ in copies:
             kind = "plugin" if staged.suffix in (".xml", ".manifest", ".zip", ".pak", ".map") else "out"
             current = source_of(native, kind, staged.name) / staged.name
+            if staged.parent.parent.name == CARS_DIR:
+                current = native / "plugin" / "mstrobe_cars" / staged.parent.name / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
     if not args.check:
@@ -205,7 +229,7 @@ def main():
             path.unlink()
             print(f"removed {path.relative_to(ROOT)}: not part of the payload")
         for source, destination in copies:
-            destination.parent.mkdir(exist_ok=True)
+            destination.parent.mkdir(parents=True, exist_ok=True)
             copyfile(source, destination)
     print(f"Verified all {len(APPS)} app payloads and the ARM helper.")
 

@@ -158,6 +158,14 @@ def load(app, kind):
     return data
 
 
+def variants(app, kind):
+    """Other versions of an app's file the installer may put on the car instead: MStrobe's pack for each car picture
+    (tools/make_mstrobe_cars.py, owner 2026-12-09). Same name, same listed pictures (only the car differs)."""
+    if (app, kind) != ("MStrobe", "pak"):
+        return []
+    return sorted((PLUGIN / "mstrobe_cars").glob(f"*/{file_name(app, kind)}"))
+
+
 def build_map():
     lines = ["MTOOLS-ACCENT-APPS 1"]
     files = []
@@ -168,6 +176,8 @@ def build_map():
     for app, kind in files:
         data = load(app, kind)
         lines.append(f"file {app} {file_name(app, kind)} {hashlib.sha256(data).hexdigest()}")
+        for other in variants(app, kind):   # the same file in another version: its pictures are listed once for all
+            lines.append(f"file {app} {file_name(app, kind)} {hashlib.sha256(other.read_bytes()).hexdigest()}")
         cache[(app, kind)] = pak_images(data) if kind == "pak" else zipfile.ZipFile(io.BytesIO(data))
     total = 0
     for app, kind, pic, rule, twin in PICS:

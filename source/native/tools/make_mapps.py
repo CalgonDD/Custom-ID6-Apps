@@ -233,9 +233,10 @@ def header_slots(pack):
     return {c[0] for c in pack["comps"] if pack["defaults"].get(c[0]) == 55997}
 
 
-def mapps_pack(app):
+def mapps_pack(app, source=None, target=None):
+    """source / target: another version of the app's pack (MStrobe per car, tools/make_mstrobe_cars.py)."""
     k = APPS.index(app)
-    pack = read_pack(PLUGIN / f"{app}_screen.pak")
+    pack = read_pack(source or PLUGIN / f"{app}_screen.pak")
     t = Transform(app)
     head = header_slots(pack)
     assert head, app
@@ -291,7 +292,7 @@ def mapps_pack(app):
                 gx, gy, gpic = scaled(ox, oy, pic, t)
                 out += [code, t.size(advance) & 0xFFFFFFFF] + picture_words(gx, gy, gpic)
     data = struct.pack(f"<{len(out)}I", *out)
-    (PLUGIN / f"MApps_{app}_screen.pak").write_bytes(data)
+    (target or PLUGIN / f"MApps_{app}_screen.pak").write_bytes(data)
     return t, len(data)
 
 

@@ -155,6 +155,10 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     goes back to 0. **Read current** fills in the car's mileage. The mileage is always entered in km; iDrive's own
     page shows it in your units (miles on a car set to miles).
   - **Service no.:** five digit buttons that work the same way. iDrive shows the number followed by BMW.
+  - **Date: UK / Date: US** (bottom right): push it to switch how MService shows every date, day.month.year (UK)
+    or month/day/year (US). It starts on UK and remembers your choice (kept with MService's saved copies, also
+    after a reinstall). It changes only what MService shows, never what it writes, and iDrive's own page uses the
+    car's own date setting.
   - **Use these values** takes you back to the New entry page with them.
 - **Delete entry:** only entries MService added can be deleted. **Restore:** MService saves a copy of the history
   before every change; restoring a copy puts the history back as it was.

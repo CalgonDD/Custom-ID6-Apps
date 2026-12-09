@@ -296,6 +296,13 @@ static int apps_set(const char* hex) {
                 free(og); ++failed; continue;
             }
         } else {
+            /* 2026-12-09: live is another listed version of this file (MStrobe with another car picture, installed
+             * since): that version's own entry does it; this one's saved original must not be put over it. */
+            int g, other = 0;
+            for (g = 0; g < m.nfiles && !other; ++g)
+                other = g != f && !strcmp(m.files[g].app, mf->app) && !strcmp(m.files[g].file, mf->file) &&
+                        sha_is(lv, ln, m.files[g].sha);
+            if (other) { free(lv); continue; }
             og = read_alloc(orig, &on);
             if (!og || !sha_is(og, on, mf->sha)) {
                 fprintf(stderr, "apps: %s is another version, skipped\n", live);

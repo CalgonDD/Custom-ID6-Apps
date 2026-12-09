@@ -138,6 +138,14 @@ let diagSectionList = []; // [{Key, Label}]
 // the page unticks the other side and asks first when the other side is on the car (result.Installed).
 const MAPPS_MEMBERS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"];
 let installedSwapApps = null; // from the last compatibility check; null = unknown
+// MStrobe's car picture (owner 2026-12-09; install.go mstrobeCars, native/tools/mstrobe_cars.py CHOICES). The first
+// is the default (MStrobe as built). Shown while MStrobe or M Apps is ticked; the last choice is remembered.
+const MSTROBE_CARS = [
+  ["M240i", "M240i (2 Series)"], ["M140i", "M140i (1 Series)"], ["M3_Competition", "M3 Competition"],
+  ["M4_Competition", "M4 Competition"], ["M5_Competition", "M5 Competition"], ["M6_Competition", "M6 Competition"],
+  ["7_Series_750i", "7 Series (750i)"],
+];
+const MSTROBE_CAR_KEY = "mstrobeCar";
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -168,6 +176,33 @@ function renderAppLists() {
       }
     }
   }
+  renderMStrobeCars();
+}
+
+// renderMStrobeCars (re)builds the car-picture list, keeping the choice (or the remembered one on first render).
+function renderMStrobeCars() {
+  const select = el("field-mstrobe-car");
+  let chosen = select.value;
+  if (!chosen) {
+    try { chosen = localStorage.getItem(MSTROBE_CAR_KEY) || ""; } catch (e) { chosen = ""; }
+  }
+  select.innerHTML = "";
+  MSTROBE_CARS.forEach(([id, name], i) => {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = i === 0 ? `${name} - ${t("mstrobeCarDefault")}` : name;
+    select.appendChild(option);
+  });
+  select.value = MSTROBE_CARS.some(([id]) => id === chosen) ? chosen : MSTROBE_CARS[0][0];
+  select.onchange = () => {
+    try { localStorage.setItem(MSTROBE_CAR_KEY, select.value); } catch (e) { /* not remembered */ }
+  };
+}
+
+// The car picture is only sent (and shown) when MStrobe or M Apps is being installed.
+function mstrobeCarWanted() {
+  const ticked = checkedApps("install");
+  return ticked.includes("MStrobe") || ticked.includes("MApps");
 }
 
 // Ticking M Apps clears its five apps in the install list, and ticking any of them clears M Apps.
@@ -239,6 +274,7 @@ function setBusy(busy) {
 
 function updateButtonStates() {
   const busy = state.busy;
+  el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   if (!busy) {
     el("action-install").disabled = checkedApps("install").length === 0;
@@ -259,6 +295,7 @@ function buildInput() {
     Fingerprint: state.fingerprint,
     Apps: checkedApps("install"),
     UninstallApps: checkedApps("uninstall"),
+    MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,
     Height: parseInt(el("field-height").value, 10) || 0,

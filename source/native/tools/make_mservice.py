@@ -1,7 +1,7 @@
 """MService (service history app, owner-approved design v2 2026-12-08: design/mservice/MSERVICE_DESIGN_v2_2026-12-08.md and
 previews_v2). Writes everything the app needs, the MCodes way (tools/make_mcodes_fullscreen.py):
 
-  plugin/MService_screen.pak   the full-screen pack for src/dash_screen.c: eight page backgrounds, 53 tile places with
+  plugin/MService_screen.pak   the full-screen pack for src/dash_screen.c: eight page backgrounds, 54 tile places with
                                their knob rings, and the text models the plugin fills in
   src/dash_models_MService.h   models, picture ids and places for src/mservice.cpp
   plugin/MService.xml          the iDrive pages: the plain picture plus the real buttons at the tiles' places (each with
@@ -40,6 +40,7 @@ CORNER = {100: "SERVICE HISTORY", 101: "NEW ENTRY", 102: "DATE, MILEAGE, SERVICE
           105: "DELETE AN ENTRY", 106: "DELETE AN ENTRY", 107: "RESTORE A COPY", 108: "RESTORE A COPY"}
 BG_MODEL0, TILE_MODEL0, RING_MODEL0 = 700, 710, 770
 BG_IMAGE0, BLANK, TILE_IMAGE0, BADGE_IMAGE0, RING_IMAGE0 = 56900, 56899, 56910, 56970, 56980
+DATE_US_IMAGE = 56975   # after the four badges, before the rings
 SELECT0 = 640
 BUTTON_IMAGE, BUTTON_MODEL = 57002, 81
 GOTO = {100: 10, 101: 11, 105: 12, 107: 13, 102: 14, 103: 15, 106: 16, 108: 17}   # page -> forward hmiAction id
@@ -72,11 +73,18 @@ PLACES = (
     [((896, 198, 310, 60), 102, ("ra", 56), "Read current")] +                                               # 24
     [((330 + i * 92, 286, 82, 60), 102, ("ra", 60 + i), "") for i in range(5)] +                             # 25-29
     [((440, 380, 400, 68), 102, ("back", 101), "Use these values")] +                                        # 30
-    [((330, 372, 300, 68), 103, ("ra", 70), "Write entry"), ((650, 372, 300, 68), 103, ("back", 100), "Back to the list")] +   # 31-32
-    row_places(105) + bottom(["Previous page", "Next page"], 105, [("ra", 23), ("ra", 24)]) +              # 33-40
-    [((330, 372, 300, 68), 106, ("ra", 71), "Delete entry"), ((650, 372, 300, 68), 106, ("back", 100), "Back to the list")] +  # 41-42
-    row_places(107) + bottom(["Previous page", "Next page"], 107, [("ra", 25), ("ra", 26)]) +              # 43-50
-    [((330, 372, 300, 68), 108, ("ra", 72), "Restore copy"), ((650, 372, 300, 68), 108, ("back", 100), "Back to the list")])  # 51-52
+    [((880, 380, 336, 68), 102, ("ra", 47), "Date: UK")] +                                                   # 31
+    [((330, 372, 300, 68), 103, ("ra", 70), "Write entry"), ((650, 372, 300, 68), 103, ("back", 100), "Back to the list")] +   # 32-33
+    row_places(105) + bottom(["Previous page", "Next page"], 105, [("ra", 23), ("ra", 24)]) +              # 34-41
+    [((330, 372, 300, 68), 106, ("ra", 71), "Delete entry"), ((650, 372, 300, 68), 106, ("back", 100), "Back to the list")] +  # 42-43
+    row_places(107) + bottom(["Previous page", "Next page"], 107, [("ra", 25), ("ra", 26)]) +              # 44-51
+    [((330, 372, 300, 68), 108, ("ra", 72), "Restore copy"), ((650, 372, 300, 68), 108, ("back", 100), "Back to the list")])  # 52-53
+# The date-format tile (owner-approved 2026-12-09, previews in Previews/MService_date_format_2026-12-09): one push
+# switches every date MService shows between UK (day.month.year) and US (month/day/year). Its UK picture is the usual
+# tile picture; the US one is DATE_US_IMAGE.
+DATE_PLACE = 31
+DATE_SUB = {"Date: UK": "day.month.year", "Date: US": "month/day/year"}
+assert PLACES[DATE_PLACE][3] == "Date: UK" and TILE_IMAGE0 + len(PLACES) <= BADGE_IMAGE0
 FIRST_PLACE = {page: min(k for k, p in enumerate(PLACES) if p[1] == page) for page in PAGES}
 
 # Text models (ids) and where they are drawn.
@@ -140,6 +148,8 @@ def tile_picture(k):
         return fs_tiles.tile(w, h, title, "iDrive clock", None, 19)
     if title == "Read current":
         return fs_tiles.tile(w, h, title, "km from the car", None, 20)
+    if title in DATE_SUB:
+        return fs_tiles.tile(w, h, title, DATE_SUB[title], None, 21)
     if title == "Date, km, service no...":
         return fs_tiles.tile(w, h, title, " ", None, 21)   # the sub line is the text model T_SUB
     size = 22 if page == 101 else 19 if page == 102 else 21
@@ -161,6 +171,8 @@ def pack():
     for j, name in enumerate(ITEMS):   # an item tile with the orange "Added" badge
         (_, _, w, h), _, _, _ = PLACES[5 + j]
         images[BADGE_IMAGE0 + j] = fs_tiles.tile(w, h, name, None, "Added", 22)
+    (_, _, w, h), _, _, _ = PLACES[DATE_PLACE]
+    images[DATE_US_IMAGE] = fs_tiles.tile(w, h, "Date: US", DATE_SUB["Date: US"], None, 21)
     for k, ((x, y, w, h), _, _, _) in enumerate(PLACES):
         p = fs_tiles.RING_PAD
         comps.append((RING_MODEL0 + k, x - p, y - p, w + 2 * p, h + 2 * p))
@@ -189,6 +201,7 @@ def pack():
         f"static const unsigned kFsBgModel0 = {BG_MODEL0}u, kFsTileModel0 = {TILE_MODEL0}u, kFsRingModel0 = {RING_MODEL0}u;\n"
         f"static const unsigned kFsBgImage0 = {BG_IMAGE0}u, kFsBlank = {BLANK}u, kFsTileImage0 = {TILE_IMAGE0}u, "
         f"kFsBadgeImage0 = {BADGE_IMAGE0}u;\n"
+        f"static const unsigned kFsDatePlace = {DATE_PLACE}u, kFsDateUsImage = {DATE_US_IMAGE}u;\n"
         f"static const unsigned kFsPlaces = {len(PLACES)}u, kFsSelect0 = {SELECT0}u;\n"
         f"static const unsigned kFsPlacePage[{len(PLACES)}] = {{{', '.join(str(p[1]) for p in PLACES)}}};\n"
         f"static const unsigned kFsPlacePageIndex[{len(PLACES)}] = {{{', '.join(str(page_index[p[1]]) for p in PLACES)}}};\n"

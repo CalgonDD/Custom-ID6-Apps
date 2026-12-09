@@ -37,6 +37,7 @@ func TestMServiceAppDiagnostics(t *testing.T) {
 		"MService-log.txt":                 "write: > 31 01 A0 80\n",
 		"MServiceData/job.txt":             "copy c1765200000-w-1.bin\n",
 		"MServiceData/c1765200000-w-1.bin": "x",
+		"MServiceData/date-format":         "US\n",
 		"HMI-apps-trace.txt":               "1 2 MService press=70\n1 2 MCodes tick\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {
@@ -49,7 +50,7 @@ func TestMServiceAppDiagnostics(t *testing.T) {
 	}
 	text := string(out)
 	for _, want := range []string{"old-log-line", "write: > 31 01 A0 80", "copy c1765200000-w-1.bin",
-		"c1765200000-w-1.bin", "MService press=70"} {
+		"c1765200000-w-1.bin", "MService press=70", "-- date-format (the Date: UK / US tile on the date page) --\nUS\n"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q:\n%s", want, text)
 		}

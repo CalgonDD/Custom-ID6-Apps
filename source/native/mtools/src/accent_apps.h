@@ -115,26 +115,30 @@ static int acc_map_parse(const char* text, long n, acc_map* m) {
         if (!strncmp(line, "pic ", 4)) {
             char app[32], file[64], key[40], kind[4];
             long count;
-            int i;
+            int i, found = 0;
             acc_mpic p;
             if (sscanf(line + 4, "%31s %63s %39s %3s %ld", app, file, key, kind, &count) != 5 || count < 0 ||
                 (strcmp(kind, "g") != 0 && strcmp(kind, "r") != 0) || !acc_safe_name(key)) { acc_map_free(m); return 0; }
-            p.file = -1;
-            for (i = 0; i < m->nfiles; ++i)
-                if (!strcmp(m->files[i].app, app) && !strcmp(m->files[i].file, file)) p.file = i;
-            if (p.file < 0) { acc_map_free(m); return 0; }
             snprintf(p.key, sizeof p.key, "%s", key);
             p.kind = kind[0];
             p.span0 = m->nspans;
             p.nspans = count;
-            if (m->npics == cap_p) {
-                acc_mpic* p2;
-                cap_p *= 2;
-                p2 = (acc_mpic*)realloc(m->pics, sizeof(acc_mpic) * (size_t)cap_p);
-                if (!p2) { acc_map_free(m); return 0; }
-                m->pics = p2;
+            /* 2026-12-09: one file may be listed in several versions (MStrobe's pack per car picture): the picture
+             * belongs to every one of them, sharing the spans that follow. */
+            for (i = 0; i < m->nfiles; ++i) {
+                if (strcmp(m->files[i].app, app) != 0 || strcmp(m->files[i].file, file) != 0) continue;
+                p.file = i;
+                if (m->npics == cap_p) {
+                    acc_mpic* p2;
+                    cap_p *= 2;
+                    p2 = (acc_mpic*)realloc(m->pics, sizeof(acc_mpic) * (size_t)cap_p);
+                    if (!p2) { acc_map_free(m); return 0; }
+                    m->pics = p2;
+                }
+                m->pics[m->npics++] = p;
+                ++found;
             }
-            m->pics[m->npics++] = p;
+            if (!found) { acc_map_free(m); return 0; }
             want_spans = count;
             continue;
         }

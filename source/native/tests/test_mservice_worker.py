@@ -40,14 +40,16 @@ ADD = bytes.fromhex("3101A081")
 
 
 class FakeHU:
-    """faults: {request number (1-based): 'nrc' | 'silent' | 'noeffect' | 'pending' | 'down'}; 'down' closes the
-    connection and refuses every later request."""
+    """faults: {request number (1-based): 'nrc' | 'silent' | 'noeffect' | 'pending' | 'hold' | 'down'}; 'down' closes
+    the connection and refuses every later request; 'hold' answers "response pending" and then waits until the test
+    sets self.release (at most 8 s, inside the worker's 10 s pending limit)."""
 
     def __init__(self, history, faults=None):
         self.history = history
         self.faults = dict(faults or {})
         self.requests = []
         self.down = False
+        self.release = threading.Event()
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(4)
@@ -99,6 +101,9 @@ class FakeHU:
                 if fault == "pending":
                     reply(bytes([0x7F, 0x31, 0x78]))
                     time.sleep(0.3)
+                if fault == "hold":
+                    reply(bytes([0x7F, 0x31, 0x78]))
+                    self.release.wait(8)
                 if fault != "noeffect":
                     if uds == ERASE:
                         self.history.write_bytes(b"")
@@ -282,9 +287,16 @@ class WorkerTest(unittest.TestCase):
 
     def test_twenty_writes_at_once_make_exactly_one_entry(self):
         self.history.write_bytes(OLD)
-        hu = self.start_hu({2: "pending"})   # slow enough that the others start while the first runs
+        # The first job is held (response pending) until all 20 have been started, however slowly this PC starts
+        # processes (2026-12-09: at about 130 ms each, a 0.3 s pause let the first job finish before the 4th started,
+        # so the later ones ran one after another and each wrote; the lock itself was fine).
+        hu = self.start_hu({2: "hold"})
         procs = [subprocess.Popen([str(WORKER), "--write", NEW.hex(), "--host", "127.0.0.1", "--port", str(hu.port)],
                                   cwd=self.dir, stdout=subprocess.PIPE, text=True) for _ in range(20)]
+        give_up = time.monotonic() + 7
+        while sum(p.poll() is not None for p in procs) < 19 and time.monotonic() < give_up:
+            time.sleep(0.05)   # the other 19 have each met the lock and stopped
+        hu.release.set()
         outs = [p.communicate(timeout=120)[0] for p in procs]
         self.assertEqual(sum("\nOK\n" in o for o in outs), 1, outs)
         self.assertEqual(self.history.read_bytes(), NEW + OLD)

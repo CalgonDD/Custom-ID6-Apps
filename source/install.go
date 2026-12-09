@@ -325,6 +325,8 @@ if test -d "$d"; then
     if test -f "$d/job.txt"; then dd if="$d/job.txt" bs=65536 count=1 2>/dev/null; else echo '(none)'; fi
     echo '-- written.bin (every entry MService wrote) --'
     if test -f "$d/written.bin"; then od -A d -t x1 "$d/written.bin" 2>/dev/null || echo '(od not available here)'; else echo '(none)'; fi
+    echo '-- date-format (the Date: UK / US tile on the date page) --'
+    if test -f "$d/date-format"; then v=; read -r v < "$d/date-format"; echo "$v"; else echo '(none: UK)'; fi
 else
     echo "($d not present: MService has not been opened yet)"
 fi
@@ -376,6 +378,8 @@ else
     "$worker" --host "$gateway" --identify 2>&1
     echo "(identify exit status $?; B = diagnostics busy, G = gateway not reached - is OBD plugged in?)"
 fi
+echo '-- lighting family the last pattern found (A FEM+REM, B BDC, D FRM3) --'
+if test -f ` + root + `/MStrobe-light-family; then cat ` + root + `/MStrobe-light-family; else echo '(none yet: no pattern played since this version was installed)'; fi
 if test -x "$worker"; then
     echo '--- the same, forced through the MOST tunnel (no OBD needed; reads only) ---'
     # The SSH shell lacks /opt/sys/lib, where the DSI library's dependencies live; the apps get it from
@@ -743,6 +747,7 @@ func deleteBackups(r remote) ([]string, error) {
 type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
+	MStrobeCar                                                              string // mstrobeCars; "" = default
 }
 
 type inspection struct {
@@ -981,7 +986,8 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	}{{appFramework, &actual.app}, {coreFramework, &actual.core}} {
 		raw, err := r.run("cat /opt/hmi/ID5/lib/"+framework.name, nil, 4<<20)
 		if err != nil {
-			result.Result = "Could not read " + framework.name + " over SSH. Check the head-unit IP and temporary SSH access."
+			// Show the car's own reason (a Y21432J report, 2026-12-09: SSH and uname worked, only this read failed).
+			result.Result = "Could not read " + framework.name + " over SSH (" + err.Error() + "). Check the head-unit IP and temporary SSH access."
 			return result
 		}
 		*framework.hash = digest(raw)
@@ -1255,7 +1261,56 @@ func pruneBackups(r remoteRunner, tx string, selected []plugin) {
 	_, _ = runMutation(r, "/bin/sh -s", backupRetentionScript(tx, selected), 2048)
 }
 
+// mstrobeCars are the car pictures MStrobe can draw (owner 2026-12-09: "create an options so users can change the
+// picture depending on what car they have, but the current M240i picture will stay as the default"). The default is
+// MStrobe as built; each other car has its own three files in payload/mstrobe-cars/<car>/
+// (native/tools/make_mstrobe_cars.py), swapped in for MStrobe's and M Apps' own.
+var mstrobeCars = []string{"M240i", "M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition",
+	"7_Series_750i"}
+
+const mstrobeCarsDir = "payload/mstrobe-cars"
+
+// mstrobeCarFiles swaps the chosen car's pictures into an app's files: MStrobe's images zip and pack, or M Apps'
+// MStrobe pack. Other apps, and the default car ("" or "M240i"), are left as they are.
+func mstrobeCarFiles(app, car string, files map[string][]byte) error {
+	if car == "" || car == mstrobeCars[0] {
+		return nil
+	}
+	if !slices.Contains(mstrobeCars, car) {
+		return errors.New("unknown MStrobe car picture: " + car)
+	}
+	var names []string
+	switch app {
+	case "MStrobe":
+		names = []string{"MStrobe_ALL_Images.zip", "MStrobe_screen.pak"}
+	case "MApps":
+		names = []string{"MApps_MStrobe_screen.pak"}
+	default:
+		return nil
+	}
+	for _, name := range names {
+		if _, ok := files[name]; !ok {
+			return errors.New("embedded payload is incomplete")
+		}
+		data, err := fs.ReadFile(bundled, mstrobeCarsDir+"/"+car+"/"+name)
+		if err != nil {
+			return fmt.Errorf("MStrobe car picture %s: %w", car, err)
+		}
+		files[name] = data
+	}
+	return nil
+}
+
 func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin) (string, error) {
+	return installWithCar(r, gateway, screen, recoverLock, selected, "")
+}
+
+// installWithCar is install with MStrobe's car picture chosen in the installer (mstrobeCars; "" = the default).
+func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	car string) (string, error) {
+	if car != "" && !slices.Contains(mstrobeCars, car) {
+		return "", errors.New("unknown MStrobe car picture: " + car)
+	}
 	if _, err := usableIP(gateway); err != nil {
 		return "", err
 	}
@@ -1363,6 +1418,9 @@ func install(r remoteRunner, gateway string, screen panel, recoverLock bool, sel
 		}
 		if len(filesData) != 7+len(app.extras) {
 			return tx, errors.New("embedded payload is incomplete")
+		}
+		if err := mstrobeCarFiles(app.name, car, filesData); err != nil {
+			return tx, err
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
@@ -1773,6 +1831,8 @@ var appExtraFiles = map[string][]string{
 	"MLaunch": {"MLaunch.records", "MLaunch.60-130", "MLaunch.0-100", "MLaunch.100-200", "MLaunch.mode",
 		"MLaunch.0-100mph", "MLaunch.100-200mph", "MLaunch.0-60kmh", "MLaunch.0-200kmh"},
 	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-flap-variant", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
+	// MStrobe (multi-car, 2026-12-09): which lighting module family the worker found (Pull diagnostics shows it).
+	"MStrobe": {"MStrobe-light-family", "MStrobe-light-family.tmp"},
 	// MService: only its logs. MServiceData (the copies of the history and written.bin) is never removed.
 	"MService": {"MService-log.txt", "MService-log.txt.previous"},
 }

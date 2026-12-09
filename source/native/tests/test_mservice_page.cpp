@@ -4,7 +4,8 @@
 // quickly (owner 2026-12-08): 20 presses of Write entry in one tick start one job; presses during a job are ignored;
 // page turns: the last press wins; digits / items / date steps: every press counts; Read current: once, then 2 s
 // quiet; closing the app never kills a write job; nothing is ever written to iDrive (no updateModel at all), also in
-// a 200-press random "button bash".
+// a 200-press random "button bash". The date-format tile (owner 2026-12-09): UK by default, US on a push, every date
+// MService shows follows it, and the choice is kept in MServiceData for the next start.
 #include "bmw_list.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -67,6 +68,7 @@ template<class V>static inline void trace_update(bmw::PluginApp* app,const char*
 static inline pid_t trace_launch(const char*,const void*,const char* const* args,int output){return launch(args,output);}
 #define MSERVICE_DASH_PROGRAM "build/no-such-program"
 #define MSERVICE_DASH_PACK "plugin/MService_screen.pak"
+#define MSERVICE_DATA_DIR "build/test-mservice-data"
 #include "plugin_factory.h"
 #include "hmi_deadline.h"
 #define class struct
@@ -88,6 +90,17 @@ static void leave_page(MService* app,unsigned page){app->event(page,1,false);app
 static void press(MService* app,unsigned id,unsigned times=1){for(unsigned i=0;i<times;++i)app->event(0,id,true);}
 static void knob(MService* app,unsigned place){app->event(0,kFsSelect0+place,true);}
 static void tick(MService* app){app->advance(hmi_test_now+600);}
+static const char kDateFileForTest[]="build/test-mservice-data/date-format";
+static void put_date_file(const char* text){
+    mkdir("build/test-mservice-data",0755);
+    FILE* f=fopen(kDateFileForTest,"w");assert(f);fputs(text,f);fclose(f);
+}
+static void expect_date_file(const char* want){
+    char got[16]="";
+    FILE* f=fopen(kDateFileForTest,"r");
+    if(f){if(!fgets(got,sizeof got,f))got[0]=0;fclose(f);}
+    if(strcmp(got,want)){fprintf(stderr,"date-format file: expected \"%s\", got \"%s\"\n",want,got);abort();}
+}
 static MService* make(){
     static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
     MService* app=static_cast<MService*>(pluginAppInfo.create(dispatcher,"host-test",bundle,bundle));
@@ -97,6 +110,7 @@ static MService* make(){
 
 int main(){
     signal(SIGPIPE,SIG_IGN);   // a job ending after the app closed its end (the worker ignores SIGPIPE too)
+    unlink(kDateFileForTest);   // a first start: no choice saved, so UK
     snprintf(list_reply,sizeof list_reply,"F ok 1\nR 0 %s\nC 1765200000 f 1 c1765200000-f-1.bin\nDONE\n",OLD);
     MService* app=make();
     assert(!app->dash_.available());
@@ -214,7 +228,7 @@ int main(){
     // one tick; exactly one job at a time (launch() asserts it) and nothing ever written to iDrive.
     {
         static const unsigned pages[]={100u,101u,102u,103u,105u,106u,107u,108u};
-        static const unsigned ids[]={21,22,23,24,25,26,31,32,33,34,40,41,42,43,44,45,46,50,51,52,53,54,55,56,60,61,62,63,64,70,71,72};
+        static const unsigned ids[]={21,22,23,24,25,26,31,32,33,34,40,41,42,43,44,45,46,47,50,51,52,53,54,55,56,60,61,62,63,64,70,71,72};
         unsigned seed=12345u;
         for(unsigned i=0;i<200u;++i){
             seed=seed*1103515245u+12345u;
@@ -242,6 +256,72 @@ int main(){
         open_page(codes,100u);
         expect_text(codes,100u,kTRow0+2u,"Engine oil, code 2, code 99");
         memcpy(list_reply,saved,sizeof saved);
+    }
+    // The date-format tile (owner 2026-12-09). Until now everything was UK and no file was written.
+    {
+        assert(!again->usDates_);
+        unlink(kDateFileForTest);
+        MService* d=make();
+        assert(!d->usDates_);
+        open_page(d,100u);
+        expect_text(d,100u,kTRow0,"12.05.2019");
+        open_page(d,101u);
+        expect_prefix(d,101u,kTBar,"14.11.2023  -  0 km");
+        open_page(d,102u);
+        assert(d->tilePicture(kFsDatePlace)==kFsTileImage0+kFsDatePlace);   // "Date: UK  day.month.year"
+        expect_text(d,102u,kTDate,"14.11.2023");
+        // One push: US, saved; the day, month and year themselves don't change.
+        press(d,kDateFormat);tick(d);
+        assert(d->usDates_ && d->day_==14u && d->month_==11u && d->year_==2023u);
+        expect_date_file("US\n");
+        assert(d->tilePicture(kFsDatePlace)==kFsDateUsImage);
+        expect_text(d,102u,kTDate,"11/14/2023");
+        expect_prefix(d,101u,kTBar,"11/14/2023  -  0 km");
+        expect_prefix(d,101u,kTSub,"11/14/2023  -  0 km");
+        expect_text(d,100u,kTRow0,"05/12/2019");
+        expect_text(d,103u,kTValue0,"11/14/2023");
+        open_page(d,105u);
+        expect_text(d,105u,kTRow0,"05/12/2019");
+        knob(d,kFsFirstPlace[MService::pageIndex(105u)]);
+        open_page(d,106u);
+        expect_prefix(d,106u,kTCenter,"05/12/2019  -  51,234 km");
+        open_page(d,107u);
+        expect_text(d,107u,kTRow0,"12/08/2025");
+        knob(d,kFsFirstPlace[MService::pageIndex(107u)]);
+        open_page(d,108u);
+        expect_prefix(d,108u,kTCenter,"Copy from 12/08/2025 13:20 (when MService first opened)");
+        // The record a write sends is the same in both formats (day, month, year bytes).
+        {
+            unsigned char us[SH_MAX_REQUEST],uk[SH_MAX_REQUEST];
+            d->items_=1u;d->setKm(1234ul);
+            const size_t nUs=d->buildRequest(us);
+            d->usDates_=false;
+            const size_t nUk=d->buildRequest(uk);
+            d->usDates_=true;
+            assert(nUs && nUs==nUk && !memcmp(us,uk,nUs) && us[4]==14u && us[5]==11u);
+        }
+        // A restart keeps it.
+        MService* d2=make();
+        assert(d2->usDates_);
+        // Two pushes in one tick leave it as it was; one more push goes back to UK, saved.
+        open_page(d2,101u);open_page(d2,102u);
+        press(d2,kDateFormat,2);tick(d2);
+        assert(d2->usDates_);
+        press(d2,kDateFormat);tick(d2);
+        assert(!d2->usDates_);
+        expect_date_file("UK\n");
+        expect_text(d2,102u,kTDate,"14.11.2023");
+        assert(d2->tilePicture(kFsDatePlace)==kFsTileImage0+kFsDatePlace);
+        // Anything but US in the file (damaged, empty) is UK.
+        put_date_file("xx\n");
+        assert(!make()->usDates_);
+        put_date_file("");
+        assert(!make()->usDates_);
+        put_date_file("US");
+        assert(make()->usDates_);
+        // The tile is on page 102 only, next to "Use these values", and pushes ra 47.
+        assert(kFsPlacePage[kFsDatePlace]==102u && kFsDatePlace==kFsFirstPlace[MService::pageIndex(103u)]-1u);
+        unlink(kDateFileForTest);
     }
     assert(hmi_test_write_count==0);   // MService never writes a model or a property to iDrive
     printf("mservice page: ok (lists %u, km %u, writes %u, deletes %u, restores %u)\n",n_list,n_km,n_write,n_delete,n_restore);

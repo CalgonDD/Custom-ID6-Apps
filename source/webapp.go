@@ -156,6 +156,7 @@ type actionInput struct {
 	Width, Height                                        int
 	Remember                                             bool
 	Remount                                              bool
+	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
 }
 
 // buildVehicleInput mirrors the old ui.buildInput(): validates, fills in the
@@ -174,6 +175,7 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		Password:      in.Password,
 		Apps:          in.Apps,
 		UninstallApps: in.UninstallApps,
+		MStrobeCar:    in.MStrobeCar,
 	}
 	out.DisplayResolution = in.Display
 	if in.Display == "custom" {

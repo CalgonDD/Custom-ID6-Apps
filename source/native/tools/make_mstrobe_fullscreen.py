@@ -74,10 +74,12 @@ def no_border(pic):
     return pic
 
 
-def build():
+def build(images_zip=None, pack=None, header=True):
+    """images_zip / pack: another car's pictures (tools/make_mstrobe_cars.py); header=False leaves
+    src/dash_models_MStrobe.h alone (it is the same for every car)."""
     root = make_dash_pack.ET.parse(plain_page.design_xml(APP)).getroot().find("pluginApp")
     defaults = {int(m.get("id")): int(m.get("imageId")) for m in root.find("models") if m.tag == "imageIdModel"}
-    archive = zipfile.ZipFile(NATIVE / "plugin" / f"{APP}_ALL_Images.zip")
+    archive = zipfile.ZipFile(images_zip or NATIVE / "plugin" / f"{APP}_ALL_Images.zip")
     pic = lambda i: Image.open(io.BytesIO(archive.read(f"{i}.png"))).convert("RGBA")
 
     # components in drawing order: (model, x, y, w, h)
@@ -148,8 +150,10 @@ def build():
         for code, advance, cell, px, py in glyphs:
             ox, oy, cw, ch, words = make_screen_pack.runs(cell)
             out += [code, advance, (ox - px) & 0xFFFFFFFF, (oy - py) & 0xFFFFFFFF, cw, ch] + words
-    pack = NATIVE / "plugin" / f"{APP}_screen.pak"
+    pack = pack or NATIVE / "plugin" / f"{APP}_screen.pak"
     pack.write_bytes(struct.pack(f"<{len(out)}I", *out))
+    if not header:
+        return pack, kept
 
     models = sorted(slots)
     (NATIVE / "src" / f"dash_models_{APP}.h").write_text(

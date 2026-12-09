@@ -81,6 +81,11 @@ func loadTestPayload() error {
 			payload[prefix+name] = &fstest.MapFile{Data: []byte(name)}
 		}
 	}
+	for _, car := range mstrobeCars[1:] { // MStrobe car pictures (2026-12-09)
+		for _, name := range []string{"MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak"} {
+			payload[mstrobeCarsDir+"/"+car+"/"+name] = &fstest.MapFile{Data: []byte(car + " " + name)}
+		}
+	}
 	bundled = payload
 	return nil
 }
@@ -154,6 +159,34 @@ func TestN18092IIsAccepted(t *testing.T) {
 	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.Version != "NBTevo_N18092I" {
 		t.Fatalf("N18092I refused: %+v", got)
+	}
+}
+
+// unreadableFramework fails the framework read the way a car can (a Y21432J report, 2026-12-09: SSH and uname
+// worked, only this read failed), so the message must carry the real reason instead of hiding it.
+type unreadableFramework struct {
+	compatibilityFixture
+	name string
+}
+
+func (r unreadableFramework) run(cmd string, input []byte, limit int) ([]byte, error) {
+	if cmd == "cat /opt/hmi/ID5/lib/"+r.name {
+		return nil, fmt.Errorf("Process exited with status 1: cat: /opt/hmi/ID5/lib/%s: Permission denied", r.name)
+	}
+	return r.compatibilityFixture.run(cmd, input, limit)
+}
+
+func TestFrameworkReadErrorIsShown(t *testing.T) {
+	for _, name := range []string{appFramework, coreFramework} {
+		fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+		fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
+		input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
+		reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
+		got := inspect(unreadableFramework{fixture, name}, input, reportsHead)
+		if got.Ready || !strings.Contains(got.Result, "Could not read "+name+" over SSH") ||
+			!strings.Contains(got.Result, "Permission denied") || !strings.Contains(got.Result, "temporary SSH access") {
+			t.Fatalf("%s: read error not shown: %+v", name, got)
+		}
 	}
 }
 

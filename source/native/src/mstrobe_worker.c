@@ -4,7 +4,8 @@
  *   'S'    pattern started
  *   result 'D' done, 'K' done but a lamp was unsupported, 'L' no selected lamp supported,
  *          'P' not in Park, 'M' moving, 'T'/'V' Park/speed not confirmed, 'E' no extended session,
- *          'U' unsupported lighting module, 'B' diagnostics busy, 'G' gateway unreachable,
+ *          'U' no supported lighting module, 'X' not available on this car's module yet (FRM3 per-side),
+ *          'B' diagnostics busy, 'G' gateway unreachable,
  *          'N' a pulse was not confirmed
  *
  * Usage: mstrobe-qnx --host IPv4 [--port 6801] [--track] PATTERN   (PATTERN 0 Front, 1 Rear, 2 Both, 3 Insane,
@@ -31,10 +32,11 @@
  * it gets a bounded connect retry instead (CONNECT_ATTEMPTS, CONNECT_RETRY_MS apart): a gateway that is a
  * moment late does not fail the request outright, and a gateway that is gone gives 'G' within ~5 s.
  *
- * Safety (outside Track mode): nothing is changed unless the FEM's identity
- * matches the one profile this was written for, the gearbox reports Park and the DME reports zero speed -
- * and Park and speed are checked again before every step. --identify and --stopped only read (UDS 22 /
- * OBD 01): no session change, no write; --identify skips the VIN on purpose. The default session is requested on every way out, even after a
+ * Safety: nothing is changed unless a supported lighting module answers (detect(): family A, B or D below).
+ * Dipped beam is never pulsed or switched on (lamp_allowed()). The Park and zero-speed checks exist only in
+ * builds with MSTROBE_GATES=1 (a test build); the installer's build has none (owner, 2026-11-18 and 2026-12-01).
+ * --identify and --stopped only read (UDS 22 / OBD 01): no session change, no write; --identify skips the VIN
+ * on purpose. The default session is requested on every way out, even after a
  * timed-out extended-session request, and on SIGTERM (the plugin's Stop button and page exit). */
 #define _POSIX_C_SOURCE 200809L
 #include "diag_link.h"
@@ -61,7 +63,9 @@
 enum { FOG = 1, HIGH = 2, POSITION = 4, REVERSE = 8, QUICK = 16,
        PULSE_MS = 160, PERIOD_MS = 500, QUICK_MS = 250,
        CONNECT_ATTEMPTS = 4, CONNECT_RETRY_MS = 500, REQUEST_TIMEOUT_MS = 250 };
-static const unsigned char lamp_functions[] = {0x08, 0x05, 0x01, 0x0f};
+/* D542 lamp functions, in the order of the pattern bits: fog, high beam, position, reverse. */
+static const unsigned char lamp_functions[] = {0x08, 0x05, 0x01, 0x0f};   /* FEM and BDC */
+static const unsigned char frm_functions[] = {0x04, 0x03, 0x02, 0x0e};    /* FRM3: its own codes */
 
 /* MSTROBE_GATES 1: the Park + zero-speed gate before the run and before every step (the original design,
  * and --track to skip it while keeping the reversing lights off). 0 (the current default, owner's
@@ -71,6 +75,42 @@ static const unsigned char lamp_functions[] = {0x08, 0x05, 0x01, 0x0f};
 #ifndef MSTROBE_GATES
 #define MSTROBE_GATES 0
 #endif
+
+#ifndef ID6_DATA_ROOT
+#define ID6_DATA_ROOT "/var/opt/hmi/data/ID5"
+#endif
+
+/* Multi-car (owner 2026-12-09: "I want the MStrobe app to be like the MCodes app where its compatible with multiple
+ * cars"; ids and codes from the owner's lighting pack, LIGHTING_CONTROL_IDS.md 2026-12-09, read from BMW's
+ * description files). Which lighting module this car has is found by reads only, before anything is switched:
+ *   'A' FEM 0x40 (front) + REM 0x72 (rear): F2x, F3x, F8x. Car-proven on the owner's F22.
+ *   'B' BDC 0x40, front and rear in one module (F15/F16, F4x, F85/F86, MINI, and early G-series G11/G12, G3x,
+ *       G01/G02): the FEM's commands, and the rear lamps through the same module with 2F 45 01 03. Not car-tested.
+ *   'D' FRM3 0x72 (F10/F11/F07, F06/F12/F13, F25/F26): its own D542 codes, timed in 100 ms steps. Its per-side
+ *       outputs are unconfirmed, so only the timed patterns (0-3) play; the others answer 'X'. Not car-tested.
+ * 0x40 answers 22 F150 and 22 D542: 'A' if 0x72 also answers the lamp status 22 4500, else 'B'. 0x40 silent and
+ * 0x72 answers 22 D530: 'D'. Nothing else: 'U'. Found again on every run (never taken from the file); the
+ * answer is written to MStrobe-light-family for Pull diagnostics.
+ * Rule (owner, 2026-12-09: kept because it wears xenon ballasts): dipped beam is never pulsed or switched on, on any
+ * car - D542 code 0x03 (FEM/BDC) or 0x01 (FRM3), outputs 0x01/0x02, and the all-outputs id 0xFE. */
+enum { FAM_FEM = 'A', FAM_BDC = 'B', FAM_FRM = 'D' };
+static int family;
+static const char family_file[] = ID6_DATA_ROOT "/MStrobe-light-family";
+
+static unsigned lamp_ecu(void) { return family == FAM_FRM ? 0x72u : 0x40u; }
+
+/* 0 for a dipped-beam request (never sent), 1 otherwise. d542: a D542 function code, else a 0x4501 output id. */
+static int lamp_allowed(int d542, unsigned code, unsigned on) {
+    if (d542) return code != (family == FAM_FRM ? 0x01u : 0x03u);
+    return !on || (code != 0x01 && code != 0x02 && code != 0xFE);
+}
+
+static const char *family_name(int f) {
+    return f == FAM_FEM ? "A FEM 0x40 + REM 0x72 (car-proven on the owner's F22)"
+         : f == FAM_BDC ? "B BDC 0x40, front and rear in one module (not car-tested)"
+         : f == FAM_FRM ? "D FRM3 0x72, timed patterns only (not car-tested)"
+         : "none (no supported lighting module answered)";
+}
 
 /* One pulse per selected lamp in a step. Each is independently timed by the FEM. */
 static const unsigned char patterns[][22] = {
@@ -119,13 +159,37 @@ static int connect_with_retry(struct diag_link *link) {
     return 0;
 }
 
-static int supported(struct diag_link *link) {
-    const unsigned char identity[] = {0x22, 0xf1, 0x50};
-    const unsigned char expected[] = {0x62, 0xf1, 0x50, 0x0f, 0x16, 0xb0};
-    const unsigned char capability[] = {0x22, 0xd5, 0x42}, positive[] = {0x62, 0xd5, 0x42};
-    unsigned char reply[64];
-    return request(link, 0x40, identity, sizeof identity, expected, sizeof expected, reply) == sizeof expected &&
-           request(link, 0x40, capability, sizeof capability, positive, sizeof positive, reply) > 3;
+/* The length of a positive answer to the 3-byte read req at ecu, or <= 0. */
+static int answers(struct diag_link *link, unsigned ecu, unsigned did) {
+    const unsigned char req[] = {0x22, (unsigned char)(did >> 8), (unsigned char)did};
+    const unsigned char ok[] = {0x62, req[1], req[2]};
+    unsigned char reply[255];
+    unsigned negative = 0;
+    return diag_link_request(link, ecu, req, sizeof req, ok, sizeof ok, reply, sizeof reply, REQUEST_TIMEOUT_MS,
+                             &negative);
+}
+
+static void remember_family(int f) {
+    char tmp[sizeof family_file + 8];
+    FILE *out;
+    snprintf(tmp, sizeof tmp, "%s.tmp", family_file);
+    out = fopen(tmp, "w");
+    if (!out) return;
+    fprintf(out, "%s\n", family_name(f));
+    if (fclose(out) != 0 || rename(tmp, family_file) != 0) remove(tmp);
+}
+
+/* Which lighting family answers (FAM_*), or 0. Reads only. */
+static int detect(struct diag_link *link) {
+    int found = 0;
+    if (answers(link, 0x40, 0xF150) >= 3 && answers(link, 0x40, 0xD542) > 3)
+        found = answers(link, 0x72, 0x4500) > 3 ? FAM_FEM : FAM_BDC;
+    else if (!cancelled && answers(link, 0x72, 0xD530) > 3)
+        found = FAM_FRM;
+    family = found;
+    remember_family(found);
+    diag_link_event(link, "mstrobe lighting family: %s", family_name(found));
+    return found;
 }
 
 /* An explicit stop reason if either signal cannot confirm Park and zero speed. */
@@ -141,14 +205,18 @@ static unsigned char parking_status(struct diag_link *link) {
 
 enum PulseResult { PULSE_FAILED, PULSE_ACCEPTED, PULSE_UNSUPPORTED };
 
-static enum PulseResult pulse(struct diag_link *link, unsigned lamp) {
-    const unsigned char req[] = {0x2e, 0xd5, 0x42, 0, (unsigned char)lamp, 0, PULSE_MS / 10};
+/* One timed D542 pulse of lamp_functions index (the module switches it off itself). FEM/BDC time in 10 ms steps,
+ * FRM3 in 100 ms steps (rounded to the nearest). */
+static enum PulseResult pulse(struct diag_link *link, unsigned index) {
+    const unsigned lamp = (family == FAM_FRM ? frm_functions : lamp_functions)[index];
+    const unsigned char time = (unsigned char)(family == FAM_FRM ? (PULSE_MS + 50) / 100 : PULSE_MS / 10);
+    const unsigned char req[] = {0x2e, 0xd5, 0x42, 0, (unsigned char)lamp, 0, time};
     const unsigned char positive[] = {0x6e, 0xd5, 0x42};
     unsigned char reply[64];
     unsigned negative;
     int n;
-    if (cancelled) return PULSE_FAILED;
-    n = diag_link_request(link, 0x40, req, sizeof req, positive, sizeof positive,
+    if (cancelled || !lamp_allowed(1, lamp, 1)) return PULSE_FAILED;
+    n = diag_link_request(link, lamp_ecu(), req, sizeof req, positive, sizeof positive,
                           reply, sizeof reply, REQUEST_TIMEOUT_MS, &negative);
     if (n == sizeof positive) return PULSE_ACCEPTED;
     if (n == -2 && negative == 0x31) return PULSE_UNSUPPORTED;
@@ -170,7 +238,7 @@ static unsigned char show(struct diag_link *link, unsigned pattern) {
             unsigned lamp = 1u << index;
             enum PulseResult result;
             if (!(mask & lamp)) continue;
-            result = pulse(link, lamp_functions[index]);
+            result = pulse(link, index);
             if (result == PULSE_FAILED) return 'N';
             if (result == PULSE_UNSUPPORTED) {
                 unavailable |= lamp;
@@ -285,7 +353,7 @@ static void scan_modules(struct diag_link *link) {
 /* --identify: what this car's lighting module (and gearbox) report, as text. Reads only. */
 static void identify(struct diag_link *link) {
     static const struct { unsigned ecu, did; const char *what; } reads[] = {
-        {0x40, 0xF150, "FEM software version: the profile check compares this"},
+        {0x40, 0xF150, "FEM/BDC software version: an answer here is family A or B"},
         {0x40, 0xF101, "FEM software list (SVK)"},
         {0x40, 0xF187, "FEM spare part number"},
         {0x40, 0xF189, "FEM software version number"},
@@ -313,7 +381,7 @@ static void identify(struct diag_link *link) {
         fflush(stdout);
     }
     print_outputs(link, "ID ");
-    printf("ID profile %s\n", supported(link) ? "supported" : "NOT supported (expected F150 reply 62F1500F16B0)");
+    printf("ID family %s\n", family_name(detect(link)));
 }
 
 /* --most --identify (owner's request, 2026-11-18): can the lighting module be reached without OBD? Only
@@ -411,6 +479,7 @@ static int io_control(struct diag_link *link, const unsigned char *req, unsigned
 
 static int output_set(struct diag_link *link, unsigned output, unsigned on) {
     const unsigned char req[] = {0x2f, 0x45, 0x01, 0x03, (unsigned char)output, (unsigned char)(on ? 1 : 0)};
+    if (!lamp_allowed(0, output, on)) return -1;   /* dipped beam: never sent */
     return io_control(link, req, sizeof req);
 }
 
@@ -477,8 +546,53 @@ enum { REAR_BIT = 0x80, REM_ADDR = 0x72,
        O_REV_L = REAR_BIT | 0x1E, O_REV_R = REAR_BIT | 0x1F };
 static const unsigned char rear_outputs[] = {O_BL_L, O_BL_R, O_IND_RL, O_IND_RR, O_REV_L, O_REV_R};
 static int rear_set(struct diag_link *link, unsigned service, unsigned output, unsigned on);
+/* A rear output goes to the REM (family A, 2E) or, on a BDC, through the one module like the front ones. */
 static int side_set(struct diag_link *link, unsigned code, unsigned on) {
-    return (code & REAR_BIT) ? rear_set(link, 0x2e, code & ~(unsigned)REAR_BIT, on) : output_set(link, code, on);
+    if (!(code & REAR_BIT)) return output_set(link, code, on);
+    return family == FAM_BDC ? output_set(link, code & ~(unsigned)REAR_BIT, on)
+                             : rear_set(link, 0x2e, code & ~(unsigned)REAR_BIT, on);
+}
+
+/* Which lamps this car has (22 4500: FF = not fitted or faulty), read once before a side pattern. Front (and BDC
+ * rear): byte N = output id N (car-proven on the FEM; assumed on the BDC). Family A rear: the REM's 16 bytes, ids
+ * 0x14-0x23 (car-proven). A lamp is only skipped when its byte reads FF; no answer means "try it" (as before). */
+static unsigned char front_states[OUTPUT_COUNT], rear_states[16];
+static unsigned front_count, rear_count;
+static int high_beam_swapped;   /* an LED car: high beam on FL 07/08 instead of the bi-xenon flaps */
+
+static void read_fitted(struct diag_link *link, int rear) {
+    const unsigned char req[] = {0x22, 0x45, 0x00}, ok[] = {0x62, 0x45, 0x00};
+    unsigned char reply[64];
+    unsigned negative = 0;
+    int n;
+    front_count = read_outputs(link, front_states);
+    rear_count = 0;
+    high_beam_swapped = 0;
+    if (!rear || family != FAM_FEM) return;
+    n = diag_link_request(link, 0x72, req, sizeof req, ok, sizeof ok, reply, sizeof reply, 1000, &negative);
+    if (n > 3) {
+        rear_count = (unsigned)n - 3 > sizeof rear_states ? (unsigned)sizeof rear_states : (unsigned)n - 3;
+        memcpy(rear_states, reply + 3, rear_count);
+    }
+}
+
+static int fitted(unsigned code) {
+    unsigned id = code & ~(unsigned)REAR_BIT;
+    if ((code & REAR_BIT) && family == FAM_FEM)
+        return !(id >= 0x14 && id - 0x14 < rear_count && rear_states[id - 0x14] == 0xFF);
+    return !(id < front_count && front_states[id] == 0xFF);
+}
+
+/* The output to switch for a pattern's lamp on this car, or 0 to skip it. High beam: the bi-xenon flap (as on the
+ * owner's F22), or FL_L/FL_R where the car has no flap (LED headlights). */
+static unsigned usable(unsigned code) {
+    if ((code == O_HB_L || code == O_HB_R) && !fitted(code)) {
+        unsigned led = code == O_HB_L ? 0x07u : 0x08u;
+        if (!fitted(led)) return 0;
+        high_beam_swapped = 1;
+        return led;
+    }
+    return fitted(code) ? code : 0;
 }
 struct side_step { unsigned char on[2]; unsigned char count; unsigned short on_ms, gap_ms; };
 static const struct side_step wigwag[] = {{{O_HB_L}, 1, 250, 80}, {{O_HB_R}, 1, 250, 80}};
@@ -510,8 +624,11 @@ static void side_off_all(struct diag_link *link, int rear) {
     static const unsigned char give_back[] = {0x2f, 0x45, 0x01, 0x00};
     unsigned i;
     for (i = 0; i < sizeof side_outputs; ++i) (void)output_set(link, side_outputs[i], 0);
+    if (high_beam_swapped) { (void)output_set(link, 0x07, 0); (void)output_set(link, 0x08, 0); }
+    /* BDC: the rear lamps are in the same module, so off before control is handed back */
+    for (i = 0; rear && family == FAM_BDC && i < sizeof rear_outputs; ++i) (void)side_set(link, rear_outputs[i], 0);
     (void)io_control(link, give_back, sizeof give_back);
-    for (i = 0; rear && i < sizeof rear_outputs; ++i) (void)side_set(link, rear_outputs[i], 0);
+    for (i = 0; rear && family == FAM_FEM && i < sizeof rear_outputs; ++i) (void)side_set(link, rear_outputs[i], 0);
 }
 
 static int pattern_uses_rear(const struct side_pattern *pat) {
@@ -531,26 +648,29 @@ static int uses_rear(unsigned which) {
 }
 
 static unsigned char side_run(struct diag_link *link, unsigned which, int rear) {
-    unsigned r, i, k;
+    unsigned r, i, k, any = 0;
     if (cancelled || !emit('S')) return 0;
     for (r = 0; r < side_patterns[which].repeats && !cancelled; ++r) {
         for (i = 0; i < side_patterns[which].count && !cancelled; ++i) {
             const struct side_step *st = &side_patterns[which].steps[i];
-            unsigned lit = 0;
+            unsigned codes[2], n = 0, lit = 0;
             int failed = 0;
-            for (k = 0; k < st->count; ++k) {
-                int rc = side_set(link, st->on[k], 1);
+            for (k = 0; k < st->count; ++k)   /* the lamps this car has */
+                if ((codes[n] = usable(st->on[k])) != 0) ++n;
+            any += n;
+            for (k = 0; k < n; ++k) {
+                int rc = side_set(link, codes[k], 1);
                 if (rc == 0) { ++lit; continue; }
                 failed = rc;
                 break;
             }
             if (lit) {
                 unsigned bits = 0;
-                for (k = 0; k < lit; ++k) bits |= layer_bit(st->on[k]);
+                for (k = 0; k < lit; ++k) bits |= layer_bit(codes[k]);
                 emit_layers(bits);
             }
             if (!failed) wait_until(bd_mono_ms() + st->on_ms);
-            for (k = 0; k < st->count; ++k) (void)side_set(link, st->on[k], 0);   /* always, even after SIGTERM */
+            for (k = 0; k < n; ++k) (void)side_set(link, codes[k], 0);   /* always, even after SIGTERM */
             (void)emit(0);
             if (failed) {
                 side_off_all(link, rear);
@@ -563,7 +683,7 @@ static unsigned char side_run(struct diag_link *link, unsigned which, int rear) 
         }
     }
     side_off_all(link, rear);   /* belt and braces, and control handed back */
-    return cancelled ? 0 : 'D';
+    return cancelled ? 0 : any ? 'D' : 'L';
 }
 
 /* Several side patterns at the same time, each on its own timing (owner's "Custom", 2026-11-19: Wig-wag and Side
@@ -591,6 +711,14 @@ static unsigned char side_overlay(struct diag_link *link, const struct side_patt
     unsigned n = 0, i, j, bits = 0;
     uint64_t start;
     for (i = 0; i < count; ++i) n = overlay_events(&parts[i], ev, n);
+    for (i = j = 0; i < n; ++i) {   /* only the lamps this car has */
+        unsigned code = usable(ev[i].code);
+        if (!code) continue;
+        ev[j] = ev[i];
+        ev[j++].code = (unsigned char)code;
+    }
+    n = j;
+    if (!n) { if (cancelled || !emit('S')) return 0; return 'L'; }
     for (i = 1; i < n; ++i) {   /* by time, offs before ons at the same moment */
         struct overlay_event e = ev[i];
         for (j = i; j > 0 && (ev[j - 1].t > e.t || (ev[j - 1].t == e.t && ev[j - 1].on > e.on)); --j) ev[j] = ev[j - 1];
@@ -630,11 +758,14 @@ static unsigned char side_show(struct diag_link *link, unsigned which) {
     int rear;
     if ((which >= sizeof side_patterns / sizeof side_patterns[0] && which != CUSTOM) || cancelled) return 0;
     rear = uses_rear(which);
-    if (rear && request(link, REM_ADDR, extended, sizeof extended, extended_ok, sizeof extended_ok, reply) < 2)
+    read_fitted(link, rear);
+    /* Family A: the rear lamps are in the REM, which needs its own session. A BDC has them in the one module. */
+    if (rear && family == FAM_FEM &&
+        request(link, REM_ADDR, extended, sizeof extended, extended_ok, sizeof extended_ok, reply) < 2)
         return 'E';
     result = which == CUSTOM ? side_overlay(link, custom_parts, sizeof custom_parts / sizeof custom_parts[0], rear)
                              : side_run(link, which, rear);
-    if (rear) (void)request(link, REM_ADDR, normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
+    if (rear && family == FAM_FEM) (void)request(link, REM_ADDR, normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
     return result;
 }
 
@@ -647,6 +778,8 @@ static unsigned char side_show(struct diag_link *link, unsigned which) {
  * accepts is used for the rest of the run. Every "on" is followed by its "off", every output is switched off at
  * the end, control is handed back (2F 45 01 00, after 2F only), and the REM is returned to its default session. */
 enum { REM_ECU = 0x72, REAR_ON_MS = 1000, REAR_GAP_MS = 800, REAR_ROUNDS = 2 };
+/* Where the rear lamps are: the REM (family A) or the BDC itself (family B). */
+static unsigned rear_ecu(void) { return family == FAM_BDC ? 0x40u : (unsigned)REM_ECU; }
 static const struct { unsigned char element; const char *name; } rear_steps[] = {
     {0x18, "BL_L"}, {0x19, "BL_R"}, {0x20, "FRA_H_L"}, {0x21, "FRA_H_R"}, {0x1E, "RFS_L"}, {0x1F, "RFS_R"}
 };
@@ -660,8 +793,8 @@ static int rear_set(struct diag_link *link, unsigned service, unsigned output, u
     unsigned char reply[64];
     unsigned negative = 0;
     int n = service == 0x2f
-        ? diag_link_request(link, REM_ECU, io, sizeof io, io_ok, sizeof io_ok, reply, sizeof reply, REQUEST_TIMEOUT_MS, &negative)
-        : diag_link_request(link, REM_ECU, wr, sizeof wr, wr_ok, sizeof wr_ok, reply, sizeof reply, REQUEST_TIMEOUT_MS, &negative);
+        ? diag_link_request(link, rear_ecu(), io, sizeof io, io_ok, sizeof io_ok, reply, sizeof reply, REQUEST_TIMEOUT_MS, &negative)
+        : diag_link_request(link, rear_ecu(), wr, sizeof wr, wr_ok, sizeof wr_ok, reply, sizeof reply, REQUEST_TIMEOUT_MS, &negative);
     if (n >= 3) return 0;
     if (n == -2) return negative ? (int)negative : -1;
     return -1;
@@ -674,7 +807,7 @@ static void rear_off(struct diag_link *link, unsigned service) {
     if (!service) return;   /* nothing was accepted, so nothing is on */
     for (i = 0; i < REAR_STEPS; ++i) (void)rear_set(link, service, rear_steps[i].element, 0);
     if (service == 0x2f)
-        (void)diag_link_request(link, REM_ECU, give_back, sizeof give_back, ok, sizeof ok, reply, sizeof reply,
+        (void)diag_link_request(link, rear_ecu(), give_back, sizeof give_back, ok, sizeof ok, reply, sizeof reply,
                                 REQUEST_TIMEOUT_MS, &negative);
 }
 
@@ -683,7 +816,7 @@ static void rear_log_states(struct diag_link *link, unsigned i) {
     unsigned char reply[64];
     char hex[2 * sizeof reply + 1];
     unsigned negative = 0, k;
-    int n = diag_link_request(link, REM_ECU, req, sizeof req, ok, sizeof ok, reply, sizeof reply, 1000, &negative);
+    int n = diag_link_request(link, rear_ecu(), req, sizeof req, ok, sizeof ok, reply, sizeof reply, 1000, &negative);
     hex[0] = 0;
     for (k = 3; n > 3 && k < (unsigned)n; ++k) snprintf(hex + 2 * (k - 3), 3, "%02X", reply[k]);
     diag_link_event(link, "mstrobe rear %02X %s on: 4500=%s", rear_steps[i].element, rear_steps[i].name,
@@ -696,8 +829,8 @@ static unsigned char rear_test(struct diag_link *link) {
     const unsigned char normal[] = {0x10, 0x01}, normal_ok[] = {0x50, 0x01};
     unsigned char reply[64], result = 0;
     unsigned service = 0, round, i;
-    if (request(link, REM_ECU, ident, sizeof ident, ident_ok, sizeof ident_ok, reply) < 3) return 'U';
-    if (request(link, REM_ECU, extended, sizeof extended, extended_ok, sizeof extended_ok, reply) < 2) return 'E';
+    if (request(link, rear_ecu(), ident, sizeof ident, ident_ok, sizeof ident_ok, reply) < 3) return 'U';
+    if (request(link, rear_ecu(), extended, sizeof extended, extended_ok, sizeof extended_ok, reply) < 2) return 'E';
     if (cancelled || !emit('R')) goto done;
     for (round = 0; round < REAR_ROUNDS && !cancelled && !result; ++round) {
         for (i = 0; i < REAR_STEPS && !cancelled; ++i) {
@@ -743,7 +876,7 @@ static unsigned char rear_test(struct diag_link *link) {
     if (!result && !cancelled) result = 'D';
 done:
     rear_off(link, service);
-    (void)request(link, REM_ECU, normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
+    (void)request(link, rear_ecu(), normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
     return cancelled ? 0 : result;
 }
 
@@ -856,7 +989,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     else if (stopped_only) result = standstill(&link);
-    else if (!supported(&link)) result = 'U';
+    else if (!detect(&link)) result = 'U';
+    else if (family == FAM_FRM && (high_beam || rear || pattern[0] >= '4')) result = 'X';   /* per-side: unconfirmed */
     else if (MSTROBE_GATES && !track && (result = parking_status(&link)) != 0) {
         /* Neither the diagnostic session nor the lamps have been changed. */
     } else if (cancelled) {
@@ -867,12 +1001,12 @@ int main(int argc, char **argv) {
         unsigned char reply[64];
         const unsigned char extended[] = {0x10, 0x03}, extended_ok[] = {0x50, 0x03};
         const unsigned char normal[] = {0x10, 0x01}, normal_ok[] = {0x50, 0x01};
-        int session = request(&link, 0x40, extended, sizeof extended, extended_ok, sizeof extended_ok, reply);
+        int session = request(&link, lamp_ecu(), extended, sizeof extended, extended_ok, sizeof extended_ok, reply);
         result = session < 2 ? 'E' : high_beam ? high_beam_test(&link)
                : pattern[0] >= '4' ? side_show(&link, (unsigned)(pattern[0] - '4'))
                : show(&link, (unsigned)(pattern[0] - '0'));
         /* Even a timed-out session request may have reached the FEM. */
-        (void)request(&link, 0x40, normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
+        (void)request(&link, lamp_ecu(), normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
     }
     if (result && !cancelled) (void)emit(result);
     diag_link_close(&link);

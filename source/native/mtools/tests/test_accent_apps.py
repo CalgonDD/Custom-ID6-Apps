@@ -2,6 +2,7 @@
 -DACCENT_HOST_TEST): the real program, the real app files from native/plugin and the real accent-apps.map, against
 the reference recolour in tools/make_accent_maps.py.
 usage: python -I test_accent_apps.py TOOL_EXE FACTORY_DIR WORK_DIR"""
+import glob
 import io
 import os
 import shutil
@@ -184,6 +185,54 @@ fresh()
 run("--apply", "0066FF")
 codes = [run("--started") for _ in range(4)]
 check(codes == [0, 0, 0, 20] and all_original(), "automatic restore: apps original again")
+
+
+# MStrobe with another car picture (2026-12-09, tools/make_mstrobe_cars.py): the map lists every car's pack, so the
+# knob ring is coloured on whichever one the installer put in, and restore gives back that car's own file.
+CARS = sorted(glob.glob(os.path.join(ref.PLUGIN, "mstrobe_cars", "*", "MStrobe_screen.pak")))
+check(len(CARS) == 6, f"six car packs to test ({len(CARS)})")
+
+
+def strobe_as_reference(data, hexstr):
+    got = live("MStrobe", "MStrobe_screen.pak")
+    want = ref.recolour_pictures("MStrobe", "MStrobe_screen.pak", data, hexstr, MAPTEXT)
+    if len(got) != len(data) or not want:
+        return False
+    g, o = pak_words(got), pak_words(data)
+    for iid in o:
+        if str(iid) in want:
+            for q, c in want[str(iid)].items():
+                w = premul(c)
+                if max(abs(((w >> s) & 255) - ((g[iid][q] >> s) & 255)) for s in (0, 8, 16, 24)) > 1:
+                    return False
+        elif g[iid] != o[iid]:
+            return False
+    return any(g[int(k)][q] != o[int(k)][q] for k in want for q in want[k])
+
+
+for car in CARS:
+    data = open(car, "rb").read()
+    name = os.path.basename(os.path.dirname(car))
+    fresh()
+    open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write(data)
+    check(run("--apply", "0066FF") == 0 and strobe_as_reference(data, "0066FF") and
+          live("MCodes", "MCodes_screen.pak") != ORIG[("MCodes", "MCodes_screen.pak")],
+          f"{name}: ring coloured, other apps too")
+    check(open(os.path.join(work, "var", "apps", "MStrobe", "MStrobe_screen.pak"), "rb").read() == data,
+          f"{name}: its own pack kept as the original")
+    check(run("--restore") == 0 and live("MStrobe", "MStrobe_screen.pak") == data, f"{name}: restore gives it back")
+# installed again with another car while a colour is saved: --apps colours the new car's pack
+fresh()
+first, second = (open(c, "rb").read() for c in CARS[:2])
+open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write(first)
+run("--apply", "00C000")
+open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write(second)
+check(run("--apps") == 0 and strobe_as_reference(second, "00C000"), "another car installed: colour back on it")
+check(run("--restore") == 0 and live("MStrobe", "MStrobe_screen.pak") == second, "restore: the new car's own pack")
+# and back to the default M240i
+open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write(ORIG[("MStrobe", "MStrobe_screen.pak")])
+check(run("--apply", "FF0000") == 0 and strobe_as_reference(ORIG[("MStrobe", "MStrobe_screen.pak")], "FF0000"),
+      "back to the default car: coloured")
 
 print(f"{passes} passed, {fails} failed")
 sys.exit(1 if fails else 0)

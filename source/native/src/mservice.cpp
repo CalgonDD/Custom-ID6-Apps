@@ -14,6 +14,9 @@
 //   - Previous/Next page: the last press wins.  Digits, date steps and item tiles: every press counts.
 //   - Read current: one MOST read at a time, and nothing for 2 s after it.
 //   - Leaving a page or closing the app never stops a write job (it is not killed; the worker blocks SIGTERM).
+// Date format (owner-approved 2026-12-09): the "Date: UK / Date: US" tile on page 102 switches every date MService
+// shows between day.month.year and month/day/year. Only the display changes (the record keeps day, month and year
+// bytes). The choice is a one-line file in MServiceData, which no reinstall or uninstall removes; missing = UK.
 #ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
 #define HMI_RESCUE_APP "MService"
 #endif
@@ -28,6 +31,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 
@@ -45,6 +49,11 @@ const unsigned kPageGoneMs = 200u, kFocusGoneMs = 200u;
 const DashConfig kDash = {"MService", MSERVICE_DASH_PROGRAM, MSERVICE_DASH_PACK, MSERVICE_SCREEN_CONTROL_PORT,
                           MSERVICE_SCREEN_STATUS_PORT, MSERVICE_SCREEN_SURFACE};
 const char kWorker[] = MSERVICE_WORKER;
+#ifndef MSERVICE_DATA_DIR   // the worker's MS_DATA_DIR: outside the plugin folder, so a reinstall keeps it
+#define MSERVICE_DATA_DIR "/var/opt/hmi/data/ID5/MServiceData"
+#endif
+const char kDataDir[] = MSERVICE_DATA_DIR;
+const char kDateFile[] = MSERVICE_DATA_DIR "/date-format";   // "US" or "UK"
 const unsigned kFirstText = 60u, kLastText = 118u, kTextSize = 128u;
 const unsigned kRows = 6u, kMaxEntries = 64u, kMaxCopies = 60u, kSteps = 6u;
 const unsigned kHexMax = 2u*(SH_RECORD_HEAD+SH_MAX_ITEMS*SH_ITEM_LEN)+1u;
@@ -53,7 +62,7 @@ const unsigned char kItemCode[4] = {1u, 4u, 11u, 16u};   // engine oil, microfil
 const char* const kItemName[4] = {"Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"};
 // raAction ids (tools/make_mservice.py PLACES)
 enum { kPrev100 = 21u, kNext100 = 22u, kPrev105 = 23u, kNext105 = 24u, kPrev107 = 25u, kNext107 = 26u,
-       kItem0 = 31u, kToday = 40u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
+       kItem0 = 31u, kToday = 40u, kDateFormat = 47u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
        kWrite = 70u, kDelete = 71u, kRestore = 72u, kPressIds = 80u };
 const unsigned kListPages[3] = {100u, 105u, 107u};
 
@@ -123,6 +132,8 @@ class MService : public bmw::PluginApp {
     bool listWanted_;
     uint64_t listRetryAt_;
     unsigned listTries_;
+
+    bool usDates_;                   // the date-format tile: month/day/year (false: day.month.year)
 
     // The new entry.
     unsigned items_;                 // bit j: kItemCode[j] chosen
@@ -212,6 +223,29 @@ class MService : public bmw::PluginApp {
         year_=static_cast<unsigned>(utc.tm_year+1900);
         if (year_<2010u || year_>2099u) { year_=2026u; month_=1u; day_=1u; }   // a clock not set yet
         dateSet_=true;
+    }
+    // A date as the date-format tile says (UK day.month.year, US month/day/year).
+    void showDate(unsigned day, unsigned month, unsigned year, char (&out)[16]) const {
+        if (usDates_) snprintf(out,sizeof out,"%02u/%02u/%04u",month%100u,day%100u,year%10000u);
+        else snprintf(out,sizeof out,"%02u.%02u.%04u",day%100u,month%100u,year%10000u);
+    }
+    void loadDateFormat() {
+        char line[8]="";
+        FILE* f=fopen(kDateFile,"r");
+        if (f) { if (!fgets(line,sizeof line,f)) line[0]=0; fclose(f); }
+        usDates_=!strncmp(line,"US",2);
+        trace("date_format=%s%s",usDates_ ? "US" : "UK",f ? "" : " (no file)");
+    }
+    // A small file, written whole (temp file, then rename), so a power cut leaves the old choice or the new one.
+    bool saveDateFormat() {
+        char temp[sizeof kDateFile+8];
+        snprintf(temp,sizeof temp,"%s.tmp",kDateFile);
+        mkdir(kDataDir,0755);
+        FILE* f=fopen(temp,"w");
+        if (!f) return false;
+        const bool written=fputs(usDates_ ? "US\n" : "UK\n",f)>=0;
+        if (fclose(f)!=0 || !written || rename(temp,kDateFile)!=0) { unlink(temp); return false; }
+        return true;
     }
     unsigned itemCount() const {
         unsigned n=0;
@@ -491,6 +525,11 @@ class MService : public bmw::PluginApp {
     void applyPresses(uint64_t now) {
         for (unsigned j=0;j<4;++j) if (take(kItem0+j)%2u) items_^=1u<<j;
         if (take(kToday)) setToday();
+        if (take(kDateFormat)%2u) {   // every press counts: an even number leaves it as it was
+            usDates_=!usDates_;
+            const bool saved=saveDateFormat();
+            trace("date_format=%s%s",usDates_ ? "US" : "UK",saved ? " saved" : " not_saved");
+        }
         for (unsigned id=kToday+1u;id<=kToday+6u;++id) {
             unsigned n=take(id);
             if (n) dateSet_=true;
@@ -589,9 +628,7 @@ class MService : public bmw::PluginApp {
         vsnprintf(text_[model-kFirstText],kTextSize,fmt,ap);
         va_end(ap);
     }
-    void entryDate(const sh_entry& e, char (&out)[16]) const {
-        snprintf(out,sizeof out,"%02u.%02u.%04u",e.day%100u,e.month%100u,e.year%10000u);
-    }
+    void entryDate(const sh_entry& e, char (&out)[16]) const { showDate(e.day,e.month,e.year,out); }
     void entryNumber(const sh_entry& e, char (&out)[12]) const {
         size_t n=strlen(e.dealer);
         while (n && e.dealer[n-1]==' ') --n;
@@ -626,7 +663,7 @@ class MService : public bmw::PluginApp {
         time_t seconds=c.epoch;
         struct tm utc;
         gmtime_r(&seconds,&utc);
-        snprintf(date,sizeof date,"%02d.%02d.%04d",utc.tm_mday,utc.tm_mon+1,utc.tm_year+1900);
+        showDate(static_cast<unsigned>(utc.tm_mday),static_cast<unsigned>(utc.tm_mon+1),static_cast<unsigned>(utc.tm_year+1900),date);
         snprintf(clock,sizeof clock,"%02d:%02d",utc.tm_hour,utc.tm_min);
     }
     void listBar(unsigned l, unsigned count) {
@@ -656,7 +693,7 @@ class MService : public bmw::PluginApp {
     }
     void checkWrite() {
         char date[16], km[24], items[kTextSize], number[8];
-        snprintf(date,sizeof date,"%02u.%02u.%04u",day_,month_,year_);
+        showDate(day_,month_,year_,date);
         groupKm(kmValue(),km,sizeof km);
         serviceNo(number);
         number[5]=0;
@@ -739,7 +776,7 @@ class MService : public bmw::PluginApp {
         }
         case 101u: case 102u: {
             char date[16], km[24], number[8];
-            snprintf(date,sizeof date,"%02u.%02u.%04u",day_,month_,year_);
+            showDate(day_,month_,year_,date);
             groupKm(kmValue(),km,sizeof km);
             serviceNo(number);
             number[5]=0;
@@ -799,6 +836,7 @@ class MService : public bmw::PluginApp {
         }
         if ((page==103u || page==106u || page==108u) && k==first && actionLocked_ && actionPage_==page) return kFsBlank;
         if (page==101u && k>=first && k<first+4u && (items_&(1u<<(k-first)))) return kFsBadgeImage0+(k-first);
+        if (k==kFsDatePlace && usDates_) return kFsDateUsImage;
         return kFsTileImage0+k;
     }
     void dashValues() {
@@ -898,7 +936,7 @@ public:
              bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),overflow_(false),
           job_(kNone),entryCount_(0),file_(kUnknown),badAt_(0),copyCount_(0),loaded_(false),listWanted_(false),
-          listRetryAt_(0),listTries_(0),items_(0),day_(1),month_(1),year_(2026),dateSet_(false),kmQuietUntil_(0),
+          listRetryAt_(0),listTries_(0),usDates_(false),items_(0),day_(1),month_(1),year_(2026),dateSet_(false),kmQuietUntil_(0),
           actionLocked_(false),actionJob_(kNone),actionPage_(0),actionDone_(false),stepCount_(0),delPick_(-1),
           resPick_(-1),page_(0),tickRunning_(false),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),
           visibleMask_(0),focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
@@ -937,6 +975,7 @@ public:
 #endif
         leaveWorker();
         page_=0;
+        loadDateFormat();
         Action action;
         action.m_obj=this;
         addPress<kPrev100>(action); addPress<kNext100>(action); addPress<kPrev105>(action);
@@ -944,6 +983,7 @@ public:
         addPress<kItem0>(action); addPress<kItem0+1u>(action); addPress<kItem0+2u>(action); addPress<kItem0+3u>(action);
         addPress<kToday>(action); addPress<kToday+1u>(action); addPress<kToday+2u>(action); addPress<kToday+3u>(action);
         addPress<kToday+4u>(action); addPress<kToday+5u>(action); addPress<kToday+6u>(action);
+        addPress<kDateFormat>(action);
         addPress<kKmDigit0>(action); addPress<kKmDigit0+1u>(action); addPress<kKmDigit0+2u>(action);
         addPress<kKmDigit0+3u>(action); addPress<kKmDigit0+4u>(action); addPress<kKmDigit0+5u>(action);
         addPress<kReadKm>(action);

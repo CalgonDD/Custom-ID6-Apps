@@ -1,4 +1,5 @@
-// MStrobe: Front, Rear, Both and Insane exterior light patterns, in Park at zero speed only.
+// MStrobe: exterior light patterns. No Park or speed check in the installer build (MSTROBE_GATES=0, owner 2026-11-18);
+// multi-car since 2026-12-09: the worker finds the car's lighting module family itself (mstrobe_worker.c detect()).
 // mstrobe-qnx (src/mstrobe_worker.c) drives the lighting module and reports one byte per event on a pipe.
 //
 // Screen writes follow this project's freeze rules (Diagnostics/Crash_analysis_work/FINDINGS_HMI_freeze),
@@ -371,7 +372,8 @@ class MStrobe : public bmw::PluginApp {
         case 'K': status("Pattern finished  |  An unsupported lamp was skipped"); return;
         case 'L': status("None of the selected lamps are supported"); return;
         case 'E': status("Lighting diagnostic session unavailable"); return;
-        case 'U': status("Lighting module profile unavailable"); return;
+        case 'U': status("No supported lighting module found"); return;
+        case 'X': status("Not available on this car's lighting module yet"); return;   // FRM3 per-side (multi-car)
         case 'B': status("Diagnostics busy  |  Try again"); return;
         case 'G': status("Lighting gateway unavailable"); return;
         default: status("Lighting module did not confirm the pulse"); return;
