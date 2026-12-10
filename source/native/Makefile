@@ -200,6 +200,10 @@ build/test-mshift-screen-control: tests/test_mshift_screen_control.cpp tests/stu
 build/mhd-screen: src/mhd_screen.c src/mhd_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h | build
 	$(CC) $(CFLAGS) -Isrc $< -o $@
 
+# The V2 look (2026-12-11): the same plugin with the V2 pack installed and a stand-in worker.
+build/test-mhd-v2-control: tests/test_mhd_v2_control.cpp tests/stubs/bmw_list.h src/mhdlive.cpp src/screen_control.h build/hmi-test-core.o build/mhd-screen | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) '-DMHD_SCREEN_PROGRAM="build/mhd-screen$(EXE)"' '-DMHD_SCREEN_PACK="plugin/mhdlive-v2/MHDLive_screen.pak"' tests/test_mhd_v2_control.cpp -x none build/hmi-test-core.o -lm -o $@
+
 build/test-mhd-screen-control: tests/test_mhd_screen_control.cpp tests/stubs/bmw_list.h src/mhdlive.cpp src/screen_control.h build/hmi-test-core.o build/mhd-screen | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) '-DMHD_SCREEN_PROGRAM="build/mhd-screen$(EXE)"' '-DMHD_SCREEN_PACK="plugin/MHDLive_screen.pak"' tests/test_mhd_screen_control.cpp -x none build/hmi-test-core.o -lm -o $@
 
@@ -288,7 +292,7 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page
 	./build/test-core
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
@@ -306,6 +310,7 @@ test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker b
 	$(PYTHON) -B tests/test_upstream_ports.py
 	$(PYTHON) -B tests/test_mshift_screen.py
 	./build/test-mhd-screen-control
+	./build/test-mhd-v2-control
 	./build/test-dash-MTemps
 	./build/test-dash-MBoost
 	./build/test-dash-MStrobe
@@ -318,6 +323,7 @@ test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker b
 	$(PYTHON) -B tests/test_mapps_screen.py
 	$(PYTHON) -B tests/test_mapps_options.py
 	$(PYTHON) -B tests/test_mhd_screen.py
+	$(PYTHON) -B tests/test_mhd_v2_screen.py
 	./build/test-most-vehicle
 	./build/test-hmi-deadline
 	./build/test-gateway-selection

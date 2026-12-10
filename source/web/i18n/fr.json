@@ -30,6 +30,8 @@
   "mstrobeCarTitle": "Image de voiture MStrobe",
   "mstrobeCarHint": "La voiture affichée par MStrobe (aussi dans M Apps). Pour la changer plus tard, réinstallez MStrobe.",
   "mstrobeCarDefault": "par défaut",
+  "mhdliveLookTitle": "Apparence de MHDLive",
+  "mhdliveLookHint": "L'apparence de la page MHDLive : tuiles Classic, ou V2 en trois colonnes avec 12 V / huile / liquide de refroidissement. Pour changer, réinstallez MHDLive.",
   "tuneTitle": "BM3 et MGFlasher : à lire d'abord",
   "tuneWarning": "BM3 nécessite une CustomROM bootmod3. MGFlasher nécessite MG Flasher Custom Code 7.3 à 7.3.4. Aucune n'a été testée sur une voiture. Ne les installez jamais sur une voiture avec MHD ou un logiciel d'origine. Si MHDLive est aussi installée, utilisez seulement l'app du tune de votre voiture. Une seule des deux peut être installée.",
   "tuneConfirm": "Ma voiture a ce tune : installer",

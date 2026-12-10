@@ -86,6 +86,12 @@ func loadTestPayload() error {
 			payload[mstrobeCarsDir+"/"+car+"/"+name] = &fstest.MapFile{Data: []byte(car + " " + name)}
 		}
 	}
+	v2, err := os.ReadFile(filepath.Join("native", "plugin", "mhdlive-v2", "MHDLive.xml")) // MHDLive V2 (2026-12-11)
+	if err != nil {
+		return err
+	}
+	payload[mhdliveV2Dir+"/MHDLive.xml"] = &fstest.MapFile{Data: v2}
+	payload[mhdliveV2Dir+"/MHDLive_screen.pak"] = &fstest.MapFile{Data: []byte("V2 MHDLive_screen.pak")}
 	bundled = payload
 	return nil
 }

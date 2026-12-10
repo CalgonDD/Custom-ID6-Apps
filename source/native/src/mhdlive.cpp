@@ -59,6 +59,11 @@ const unsigned kScreenShowMs = 300u;    // full-screen comes up this long after 
 const unsigned kScreenTickMs = 100u;    // the tick while full-screen is wanted (the program hides after 1 s without "show")
 const unsigned kNoteMs = 6000u;         // "Accepted by DME: ..." stays this long on the full-screen status line
 const unsigned kFocusNone = 9u;         // no knob position known yet (src/mhd_view.h MV_FOCUS_NONE)
+// V2 look (2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md): the installer swapped in the V2 pack
+// (version 2, tools/make_mhd_v2.py). Its status line rests on "VEHICLE CONTROLS", 12 V / oil / coolant go top right
+// (the worker's LIVE line), and the DME is read again this often while full-screen is up.
+const unsigned kV2RefreshMs = 10000u;
+const int kUnread = -999;
 // Full-screen steps aside for these (car data, as MShift: driving.gear 2 = R, sensors.PDCStatus 1 = PDC on).
 const int kReverseGear = 2;
 const int kPdcActive = 1;
@@ -95,6 +100,12 @@ class MHDLive : public bmw::PluginApp {
     // Current state: 0 = not known. cooling_: 1 = off, 2 = on.
     unsigned map_, exhaust_, cooling_;
     bool readFailed_;    // the last page-open read could not read the DME (showing remembered values)
+    bool v2_;            // the V2 pack is installed
+    int volt_mv_, coolant_c_, oil_c_;   // the last LIVE readings (kUnread = not known)
+    // A press that landed while a status read ran: sent when that read ends (kNone = none).
+    Job pendingJob_;
+    const char* pendingOption_;
+    unsigned pendingArg_, pendingValue_;
     unsigned shownMap_, shownExhaust_, shownCooling_;  // tile images last sent
     unsigned page_;      // state shown last: 100 (exhaust), 105 (maps) or 107 (cooling)
     bool focused_;       // false while OPTION (or anything else) has taken focus; see visibility()
@@ -239,6 +250,7 @@ class MHDLive : public bmw::PluginApp {
         ++generation_;
         tickRunning_=false;
         statusReadAt_=clearAt_=0;
+        pendingJob_=kNone;
         page_=0;
         if (pipe_>=0) { close(pipe_); pipe_=-1; }
         reap();
@@ -293,13 +305,14 @@ class MHDLive : public bmw::PluginApp {
         if (exhaust_>=1u && exhaust_<=3u) snprintf(parts[n++],sizeof parts[0],"%s",exhaust[exhaust_]);
         if (cooling_>=1u && cooling_<=2u) snprintf(parts[n++],sizeof parts[0],"%s",cooling[cooling_]);
         if (!n) { snprintf(text,size,"Waiting for the DME"); return; }
+        if (v2_) { snprintf(text,size,"VEHICLE CONTROLS"); return; }   // the ACTIVE tags say the rest
         int used=snprintf(text,size,"Last accepted by DME: %s",parts[0]);
         for (unsigned i=1;i<n && used>0 && static_cast<size_t>(used)<size;++i)
             used+=snprintf(text+used,size-static_cast<size_t>(used),"  |  %s",parts[i]);
     }
     // "show <focus> <map> <exhaust> <cooling> <seq> <status line>" (src/mhd_screen.c); cooling 2 = on, 1 = off.
     void screenShow(uint64_t now) {
-        char text[224],status_line[160];
+        char text[360],status_line[160],readings[96]="";
         if (!screen_asked_) {
             vc_shown_=vc_;
             char event[80];
@@ -307,7 +320,15 @@ class MHDLive : public bmw::PluginApp {
             trace_event("MHDLive",event);
         }
         screenText(status_line,sizeof status_line,now);
-        snprintf(text,sizeof text,"show %u %u %u %u %u %s",focus_,map_,exhaust_,cooling_,++screen_seq_,status_line);
+        if (v2_) {   // "\t14.2 V     OIL: 92\xb0C     COOLANT: 88\xb0C" (0xB0: the pack's degree glyph)
+            char volt[16]="--",oil[16]="--",coolant[16]="--";
+            if (volt_mv_!=kUnread) snprintf(volt,sizeof volt,"%d.%d",volt_mv_/1000,(volt_mv_%1000)/100);
+            if (oil_c_!=kUnread) snprintf(oil,sizeof oil,"%d\xb0" "C",oil_c_);
+            if (coolant_c_!=kUnread) snprintf(coolant,sizeof coolant,"%d\xb0" "C",coolant_c_);
+            snprintf(readings,sizeof readings,"\t%s V     OIL: %s     COOLANT: %s",volt,oil,coolant);
+        }
+        snprintf(text,sizeof text,"show %u %u %u %u %u %s%s",focus_,map_,exhaust_,cooling_,++screen_seq_,status_line,
+                 readings);
         screenCommand(text);
         screen_asked_=true;
     }
@@ -472,6 +493,10 @@ class MHDLive : public bmw::PluginApp {
     // on success the tile turns Active, and only problems get a message.
     void request(Job job, const char* option, unsigned arg, unsigned value) {
         const char text[]={static_cast<char>('0'+arg),0};
+        if (job_==kStatus && busy()) {   // a background read: the press goes out the moment it ends
+            pendingJob_=job; pendingOption_=option; pendingArg_=arg; pendingValue_=value;
+            return;
+        }
         quiet();       // iDrive is busy with the press: write nothing for a moment
         clearAt_=0;    // a new request replaces any message still showing
         statusReadAt_=0;
@@ -611,6 +636,11 @@ class MHDLive : public bmw::PluginApp {
             }
         }
         reap();
+        if (pendingJob_!=kNone && !busy()) {
+            const Job job=pendingJob_;
+            pendingJob_=kNone;
+            request(job,pendingOption_,pendingArg_,pendingValue_);
+        }
         const uint64_t now=nowMs();
         // Car data subscriptions from a tick, not onInit() (as MShift / NBT-AAD): only needed for full-screen.
         if (!cds_registered_ && screen_available_) registerCarData();
@@ -646,6 +676,12 @@ class MHDLive : public bmw::PluginApp {
             if (liveCooling>2) liveCooling=0;
             const char* newline=strchr(result_,'\n');
             message=newline ? newline+1 : "";
+            int v,c,o;
+            if (!strncmp(message,"LIVE ",5) && sscanf(message+5,"%d %d %d",&v,&c,&o)==3) {
+                volt_mv_=v; coolant_c_=c; oil_c_=o;
+                newline=strchr(message,'\n');
+                message=newline ? newline+1 : "";
+            }
         }
         const bool confirmed=!strncmp(message,"Confirmed: ",11);
         // Each group stands on its own: one slow read never flags the others,
@@ -662,6 +698,7 @@ class MHDLive : public bmw::PluginApp {
         // The worker publishes exhaust ownership before it releases the lease.
         if (cooling_ && loadDigit(kCoolingFile,2)!=cooling_) saveDigit(kCoolingFile,cooling_);
 
+        if (v2_ && page_==100u) statusReadAt_=nowMs()+kV2RefreshMs;   // keep the readings fresh, after any job
         if (job_==kStatus) { showState(); return; }
         const unsigned now=job_==kMap ? liveMap : job_==kExhaust ? liveExhaust : liveCooling;
         const bool mismatch=confirmed && now && now!=jobValue_;
@@ -684,7 +721,8 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),
           generation_(0),used_(0),job_(kNone),jobValue_(0),map_(0),exhaust_(0),cooling_(0),
           // What the page XML shows before anything is written: "none active" tiles.
-          readFailed_(false),shownMap_(kMapTiles),shownExhaust_(kExhaustTiles),
+          readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),pendingJob_(kNone),
+          pendingOption_(0),pendingArg_(0),pendingValue_(0),shownMap_(kMapTiles),shownExhaust_(kExhaustTiles),
           shownCooling_(kCoolingNone),page_(0u),focused_(true),
           tickRunning_(false),quietUntil_(0),statusReadAt_(0),clearAt_(0),
           screen_available_(false),screen_child_(-1),screen_socket_(-1),status_socket_(-1),screen_state_(SCREEN_DOWN),
@@ -766,6 +804,12 @@ public:
         readFailed_=false;
         closeSockets();
         screen_available_=access(kScreenProgram,X_OK)==0 && access(kScreenPack,R_OK)==0;
+        v2_=false;
+        if (screen_available_) {   // "MSP1", version: 2 = the V2 look (Classic's pack is version 1)
+            int fd=::open(kScreenPack,O_RDONLY);
+            uint32_t head[2]={0,0};
+            if (fd>=0) { v2_=read(fd,head,sizeof head)==sizeof head && head[0]==0x3150534Du && head[1]==2u; close(fd); }
+        }
         if (screen_available_) {
             screen_socket_=socket(AF_INET,SOCK_DGRAM,0);
             if (screen_socket_>=0 && (fcntl(screen_socket_,F_SETFL,O_NONBLOCK)<0 ||
@@ -790,7 +834,8 @@ public:
         }
         {
             char build[64];
-            snprintf(build,sizeof build,"build fullscreen=%d show_ms=%u",screen_available_ ? 1 : 0,kScreenShowMs);
+            snprintf(build,sizeof build,"build fullscreen=%d v2=%d show_ms=%u",screen_available_ ? 1 : 0,v2_ ? 1 : 0,
+                     kScreenShowMs);
             trace_event("MHDLive",build);
         }
         // The page XML already shows the "none active" tiles and an empty status

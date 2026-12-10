@@ -30,6 +30,8 @@
   "mstrobeCarTitle": "MStrobe 车辆图片",
   "mstrobeCarHint": "MStrobe 显示的车辆（M Apps 中也一样）。以后要更改，请重新安装 MStrobe。",
   "mstrobeCarDefault": "默认",
+  "mhdliveLookTitle": "MHDLive 外观",
+  "mhdliveLookHint": "MHDLive 页面的外观：Classic 磁贴，或三栏并显示 12 V / 机油 / 冷却液读数的 V2。以后要更改，请重新安装 MHDLive。",
   "tuneTitle": "BM3 和 MGFlasher：请先阅读",
   "tuneWarning": "BM3 需要 bootmod3 CustomROM。MGFlasher 需要 MG Flasher Custom Code 7.3 至 7.3.4。两者都未在实车上测试。切勿安装在使用 MHD 或原厂程序的车上。如果也安装了 MHDLive，请只使用与您车辆程序对应的应用。两者只能安装其一。",
   "tuneConfirm": "我的车使用该程序：安装",

@@ -807,6 +807,7 @@ type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
 	MStrobeCar                                                              string // mstrobeCars; "" = default
+	MHDLiveLook                                                             string // mhdliveLooks; "" = Classic
 	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
 }
 
@@ -1429,15 +1430,39 @@ func mstrobeCarFiles(app, car string, files map[string][]byte) error {
 	return nil
 }
 
+// mhdliveLooks are MHDLive's full-screen looks (owner 2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md):
+// Classic is MHDLive as built; V2 swaps in its page and picture pack from payload/mhdlive-v2/
+// (native/tools/make_mhd_v2.py) before the page is scaled.
+var mhdliveLooks = []string{"Classic", "V2"}
+
+const mhdliveV2Dir = "payload/mhdlive-v2"
+
+// payloadPath is where an app's file comes from: its payload folder, or the V2 look's folder for MHDLive's page and pack.
+func payloadPath(app, name, look string) string {
+	if app == "MHDLive" && look == "V2" && (name == "MHDLive.xml" || name == "MHDLive_screen.pak") {
+		return mhdliveV2Dir + "/" + name
+	}
+	return "payload/" + app + "/" + name
+}
+
 func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin) (string, error) {
-	return installWithCar(r, gateway, screen, recoverLock, selected, "")
+	return installWithChoices(r, gateway, screen, recoverLock, selected, "", "")
 }
 
 // installWithCar is install with MStrobe's car picture chosen in the installer (mstrobeCars; "" = the default).
 func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car string) (string, error) {
+	return installWithChoices(r, gateway, screen, recoverLock, selected, car, "")
+}
+
+// installWithChoices is install with MStrobe's car picture and MHDLive's look (mhdliveLooks; "" = Classic).
+func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	car, look string) (string, error) {
 	if car != "" && !slices.Contains(mstrobeCars, car) {
 		return "", errors.New("unknown MStrobe car picture: " + car)
+	}
+	if look != "" && !slices.Contains(mhdliveLooks, look) {
+		return "", errors.New("unknown MHDLive look: " + look)
 	}
 	if _, err := usableIP(gateway); err != nil {
 		return "", err
@@ -1535,7 +1560,7 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 					return tx, errors.New("unexpected file in embedded payload")
 				}
 			}
-			data, err := fs.ReadFile(bundled, "payload/"+app.name+"/"+name)
+			data, err := fs.ReadFile(bundled, payloadPath(app.name, name, look))
 			if err != nil {
 				return tx, err
 			}

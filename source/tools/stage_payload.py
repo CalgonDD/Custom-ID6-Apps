@@ -107,6 +107,10 @@ PACK_MAGIC = b"MSP1"
 CARS_DIR = "mstrobe-cars"
 CAR_FILES = ("MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak")
 CARS = ("M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
+# MHDLive's V2 look (owner 2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
+# installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
+V2_DIR = "mhdlive-v2"
+V2_FILES = ("MHDLive.xml", "MHDLive_screen.pak")
 
 
 def source_of(native, folder, name):
@@ -219,6 +223,13 @@ def main():
                     if archive.testzip() is not None or sorted(archive.namelist()) != sorted(defaults.namelist()):
                         raise ValueError(f"{built}: invalid archive or not the default's pictures")
             copies.append((built, payload / CARS_DIR / car / name))
+    for name in V2_FILES:
+        built = payload / V2_DIR / name if args.check else source_of(native, "plugin/" + V2_DIR, name) / name
+        if name.endswith(".pak") and built.read_bytes()[:8] != PACK_MAGIC + struct.pack("<I", 2):
+            raise ValueError(f"{built}: not a version 2 picture pack (the plugin tells V2 by it)")
+        if name.endswith(".xml"):
+            ElementTree.parse(built)
+        copies.append((built, payload / V2_DIR / name))
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
@@ -234,6 +245,8 @@ def main():
             current = source_of(native, kind, staged.name) / staged.name
             if staged.parent.parent.name == CARS_DIR:
                 current = native / "plugin" / "mstrobe_cars" / staged.parent.name / staged.name
+            if staged.parent.name == V2_DIR:
+                current = source_of(native, "plugin/" + V2_DIR, staged.name) / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
     if not args.check:

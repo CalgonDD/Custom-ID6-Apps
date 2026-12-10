@@ -334,7 +334,8 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			checked.Ready = false
 			return checked
 		}
-		backup, err := installWithCar(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar)
+		backup, err := installWithChoices(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
+			in.MHDLiveLook)
 		if err != nil {
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
 			var blocked *blockedInstall

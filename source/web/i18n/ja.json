@@ -30,6 +30,8 @@
   "mstrobeCarTitle": "MStrobe の車の画像",
   "mstrobeCarHint": "MStrobe が表示する車（M Apps でも同じ）。後で変更するには MStrobe を再インストールしてください。",
   "mstrobeCarDefault": "既定",
+  "mhdliveLookTitle": "MHDLive の表示",
+  "mhdliveLookHint": "MHDLive の画面: Classic のタイル、または 3 列で 12 V / 油温 / 冷却水温を表示する V2。後で変更するには MHDLive を再インストールしてください。",
   "tuneTitle": "BM3 と MGFlasher: 最初にお読みください",
   "tuneWarning": "BM3 には bootmod3 CustomROM が必要です。MGFlasher には MG Flasher Custom Code 7.3〜7.3.4 が必要です。どちらも実車では未テストです。MHD や純正ソフトの車には絶対にインストールしないでください。MHDLive もインストールされている場合は、車のチューンに合ったアプリだけを使ってください。インストールできるのはどちらか一方だけです。",
   "tuneConfirm": "車にそのチューンが入っている: インストールする",

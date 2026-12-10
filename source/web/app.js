@@ -152,6 +152,10 @@ const MSTROBE_CARS = [
   ["7_Series_750i", "7 Series (750i)"],
 ];
 const MSTROBE_CAR_KEY = "mstrobeCar";
+// MHDLive's look (owner 2026-12-11; install.go mhdliveLooks): Classic (the default) or V2. Shown while MHDLive is
+// ticked; the last choice is remembered.
+const MHDLIVE_LOOKS = ["Classic", "V2"];
+const MHDLIVE_LOOK_KEY = "mhdliveLook";
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -183,6 +187,7 @@ function renderAppLists() {
     }
   }
   renderMStrobeCars();
+  renderMHDLiveLooks();
   el("field-tune-confirm").onchange = updateButtonStates;
 }
 
@@ -204,6 +209,29 @@ function renderMStrobeCars() {
   select.onchange = () => {
     try { localStorage.setItem(MSTROBE_CAR_KEY, select.value); } catch (e) { /* not remembered */ }
   };
+}
+
+function renderMHDLiveLooks() {
+  const select = el("field-mhdlive-look");
+  let chosen = select.value;
+  if (!chosen) {
+    try { chosen = localStorage.getItem(MHDLIVE_LOOK_KEY) || ""; } catch (e) { chosen = ""; }
+  }
+  select.innerHTML = "";
+  MHDLIVE_LOOKS.forEach((id, i) => {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = i === 0 ? `${id} - ${t("mstrobeCarDefault")}` : id;
+    select.appendChild(option);
+  });
+  select.value = MHDLIVE_LOOKS.includes(chosen) ? chosen : MHDLIVE_LOOKS[0];
+  select.onchange = () => {
+    try { localStorage.setItem(MHDLIVE_LOOK_KEY, select.value); } catch (e) { /* not remembered */ }
+  };
+}
+
+function mhdliveLookWanted() {
+  return checkedApps("install").includes("MHDLive");
 }
 
 // The car picture is only sent (and shown) when MStrobe or M Apps is being installed.
@@ -284,6 +312,7 @@ function setBusy(busy) {
 function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
+  el("panel-mhdlive-look").hidden = !mhdliveLookWanted();
   el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   if (!busy) {
@@ -307,6 +336,7 @@ function buildInput() {
     Apps: checkedApps("install"),
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
+    MHDLiveLook: mhdliveLookWanted() ? el("field-mhdlive-look").value : "",
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,

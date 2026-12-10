@@ -945,6 +945,16 @@ static int engine_rpm_link(struct diag_link *link) {
     return ((int)reply[2]*256+reply[3])/4;
 }
 
+/* MHDLive V2's top-right readings (2026-12-11), standard OBD mode 01 from the DME, read-only: the value of
+   <pid> (01 42: 12 V in millivolts; 01 05 coolant / 01 5C oil: A - 40 degrees C), or -999 if it cannot be read. */
+static int obd_reading_link(struct diag_link *link, unsigned char pid) {
+    unsigned char req[]={0x01,pid}, prefix[]={0x41,pid}, reply[8];
+    unsigned negative;
+    int n=diag_link_request(link,0x12,req,sizeof req,prefix,sizeof prefix,reply,sizeof reply,500,&negative);
+    if (pid==0x42) return n==4 ? (int)reply[2]*256+reply[3] : -999;
+    return n==3 ? (int)reply[2]-40 : -999;
+}
+
 int main(int argc, char **argv) {
     if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
     static const char *const exhaust_names[]={"OEM","Force Open","Force Closed"};
@@ -990,7 +1000,11 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (status) {
+        int volt, coolant;
         print_state_link(&link);
+        volt=obd_reading_link(&link,0x42);
+        coolant=obd_reading_link(&link,0x05);
+        printf("LIVE %d %d %d\n",volt,coolant,obd_reading_link(&link,0x5C));
         puts("");
     } else if (have_mode && mode && state_digit(flap_state_file)) {
         puts("STATE 0 0 0\nMCodes is holding the flap");

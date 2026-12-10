@@ -7,7 +7,8 @@
  *   mhdlive-screen-qnx --restore       take the layer off (the plugin runs this if the program died)
  *
  * The plugin sends, to MHD_SCREEN_CONTROL_PORT (src/screen_control.h), one per packet:
- *   "show <focus 0-9> <map 0-4> <exhaust 0-3> <cooling 0-2> <seq> <status text>"   while showing is allowed
+ *   "show <focus 0-9> <map 0-4> <exhaust 0-3> <cooling 0-2> <seq> <status text>[<tab><readings>]"   while showing
+ *   is allowed (the readings, V2 look only: "14.2 V  OIL: 92\xb0C ...", drawn where its pack says)
  *   "hide <seq>" / "quit"
  * and gets the 12-byte screen_status back on MHD_SCREEN_STATUS_PORT. As MShift's program: it hides by itself
  * with no "show" for 1 s, and takes the layer off and exits with no message for 5 s or on SIGTERM. Hiding posts a
@@ -111,14 +112,14 @@ typedef struct {
     int fd;
     int want;                 /* last command was "show" */
     unsigned focus, map, exhaust, cooling, seq;
-    char text[MV_TEXT_MAX + 1];
+    char text[MV_TEXT_MAX + 1], readings[MV_TEXT_MAX + 1];
     uint64_t last_show, last_msg;
     int quit;
 } control;
 
 /* Reads every queued command. Returns 1 if the layer must come down now (a "hide" or "quit" arrived). */
 static int read_control(control *c, uint64_t now) {
-    char msg[256];
+    char msg[400];
     ssize_t got;
     int down = 0;
     while ((got = recv(c->fd, msg, sizeof msg - 1, 0)) > 0) {
@@ -135,7 +136,9 @@ static int read_control(control *c, uint64_t now) {
             c->exhaust = e <= 3u ? e : 0u;
             c->cooling = k <= 2u ? k : 0u;
             c->seq = s;
-            snprintf(c->text, sizeof c->text, "%s", text);
+            const char *tab = strchr(text, '\t');
+            snprintf(c->text, sizeof c->text, "%.*s", tab ? (int)(tab - text) : MV_TEXT_MAX, text);
+            snprintf(c->readings, sizeof c->readings, "%s", tab ? tab + 1 : "");
             c->last_show = now;
         } else if (sscanf(msg, "hide %u", &s) == 1) {
             c->want = 0;
@@ -160,15 +163,15 @@ static int stop_check(void *arg) {
 #endif
 
 /* Everything the picture depends on, to post only when something changed. */
-typedef struct { unsigned focus, map, exhaust, cooling; char text[MV_TEXT_MAX + 1]; } drawn;
+typedef struct { unsigned focus, map, exhaust, cooling; char text[MV_TEXT_MAX + 1], readings[MV_TEXT_MAX + 1]; } drawn;
 
 static void draw(const sp_pack *pack, const control *c, sl_layer *layer) {
     uint32_t image[SP_MAX_MODEL];
     uint32_t *dst = sl_back(layer);
     memcpy(image, pack->defaults, sizeof image);
-    mv_models(image, c->focus, c->map, c->exhaust, c->cooling);
+    mv_models(image, c->focus, c->map, c->exhaust, c->cooling, sp_find(pack, MV_RING + 1) != 0);
     sp_compose(pack, image, dst, SL_W, SL_W, SL_H);
-    mv_text(pack, c->text, dst, SL_W, SL_W, SL_H);
+    mv_text(pack, c->text, c->readings, dst, SL_W, SL_W, SL_H);
     sl_post(layer);
 }
 
@@ -279,7 +282,8 @@ int main(int argc, char **argv) {
                   ctl.exhaust, ctl.cooling, (unsigned)(now_ms() - t0));
             send_status(SCREEN_UP, ctl.seq);
         } else if (posted.focus == ctl.focus && posted.map == ctl.map && posted.exhaust == ctl.exhaust &&
-                   posted.cooling == ctl.cooling && !strcmp(posted.text, ctl.text)) {
+                   posted.cooling == ctl.cooling && !strcmp(posted.text, ctl.text) &&
+                   !strcmp(posted.readings, ctl.readings)) {
             continue;                     /* nothing changed: nothing posted */
         } else {
             draw(&pack, &ctl, &layer);
@@ -292,6 +296,7 @@ int main(int argc, char **argv) {
         posted.exhaust = ctl.exhaust;
         posted.cooling = ctl.cooling;
         memcpy(posted.text, ctl.text, sizeof posted.text);
+        memcpy(posted.readings, ctl.readings, sizeof posted.readings);
     }
     if (layer.shown) sl_hide(&layer);
     sl_restore(&layer);

@@ -157,6 +157,7 @@ type actionInput struct {
 	Remember                                             bool
 	Remount                                              bool
 	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
+	MHDLiveLook                                          string // MHDLive's look (install.go mhdliveLooks)
 	TuneConfirmed                                        bool   // the BM3 / MGFlasher warning ticked (install.go tuneApps)
 }
 
@@ -177,6 +178,7 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		Apps:          in.Apps,
 		UninstallApps: in.UninstallApps,
 		MStrobeCar:    in.MStrobeCar,
+		MHDLiveLook:   in.MHDLiveLook,
 		TuneConfirmed: in.TuneConfirmed,
 	}
 	out.DisplayResolution = in.Display
