@@ -182,7 +182,7 @@ def main():
         description = plugin / f"{app}.xml"
         # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries the owner's
         # MG Flasher logo (native/private/plugin), the public source a text-only one.
-        images = (plugin if args.check else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
+        images = (plugin if check_only else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
         texts = plugin / f"{app}_ALL_Texts.zip"
         library = binary / f"lib{app}.so"
         executable = binary / worker

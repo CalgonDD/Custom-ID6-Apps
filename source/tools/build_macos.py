@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,37 +23,108 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_dir_pos", nargs="?", type=Path,
                         help="output directory (default: dist/)")
-    parser.add_argument("--payload-dir", type=Path,
-                        help="complete payload staged on a licensed Windows/Linux build host")
+    payload = parser.add_mutually_exclusive_group()
+    payload.add_argument("--payload-dir", type=Path,
+                         help="directory containing a complete staged payload")
+    payload.add_argument("--payload-archive", type=Path,
+                         help="ZIP containing payload/<app>/ folders (default: payload/ID6-App-Installer-payloads.zip)")
     parser.add_argument("--output-dir", type=Path,
                         help="output directory (default: dist/)")
     return parser.parse_args()
 
 
-def prepare_payload(source):
+PAYLOAD_FOLDERS = (
+    "Airplay", "BM3", "MApps", "MBoost", "MCodes", "MHDLive", "MGFlasher",
+    "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools",
+    "mstrobe-cars", "tools",
+)
+
+
+def extract_payload_archive(archive, destination):
+    allowed = set(PAYLOAD_FOLDERS)
+    extracted = 0
+    with zipfile.ZipFile(archive) as source:
+        for info in source.infolist():
+            if not info.filename.startswith("payload/"):
+                continue
+            relative = Path(*Path(info.filename).parts[1:])
+            if not relative.parts or relative.parts[0] not in allowed:
+                continue
+            if any(part in ("", ".", "..") for part in relative.parts):
+                raise SystemExit(f"Unsafe payload archive path: {info.filename}")
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                raise SystemExit(f"Symlinks are not allowed in payload archives: {info.filename}")
+            target = destination / relative
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if mode not in (0, 0o100000):
+                raise SystemExit(f"Unsupported payload archive entry: {info.filename}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source.open(info) as src, target.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            extracted += 1
+    if extracted == 0:
+        raise SystemExit(f"No supported payload files found in {archive}")
+
+
+def install_payload(source):
     payload = ROOT / "payload"
-    if source is not None:
-        source = source.expanduser().resolve()
-        if not source.is_dir():
-            raise SystemExit(f"Payload directory does not exist: {source}")
-        run(sys.executable, "tools/stage_payload.py", "--check-payload", "--payload-dir", source)
-        if source != payload.resolve():
-            generated = (
-                "MBoost", "MShift", "MHDLive", "MCodes", "MService", "MStrobe",
-                "MTemps", "MLaunch", "MTools", "Airplay", "MApps", "mstrobe-cars", "tools",
-            )
-            existing = [name for name in generated if (payload / name).exists()]
-            if existing:
-                raise SystemExit(
-                    "Refusing to overwrite existing generated payload folders in "
-                    f"{payload}: {', '.join(existing)}. Use that payload directly or "
-                    "move the existing generated folders aside first."
-                )
-            for name in generated:
-                item = source / name
-                if item.is_dir():
-                    shutil.copytree(item, payload / name)
-        run(sys.executable, "tools/stage_payload.py", "--check-payload", "--payload-dir", payload)
+    source = source.expanduser().resolve()
+    if not source.is_dir():
+        raise SystemExit(f"Payload directory does not exist: {source}")
+    run(sys.executable, "tools/stage_payload.py", "--check-payload", "--payload-dir", source)
+    if source != payload.resolve():
+        for name in PAYLOAD_FOLDERS:
+            item = source / name
+            existing = payload / name
+            if not item.is_dir():
+                if existing.exists():
+                    raise SystemExit(f"Payload source is missing {name}, but {existing} already exists.")
+                continue
+            if existing.exists():
+                if not existing.is_dir() or not same_payload_tree(item, existing):
+                    raise SystemExit(
+                        f"Refusing to replace different or unsafe payload data in {existing}. "
+                        "Move that folder aside before building."
+                    )
+                continue
+            shutil.copytree(item, existing)
+    run(sys.executable, "tools/stage_payload.py", "--check-payload", "--payload-dir", payload)
+
+
+def same_payload_tree(left, right):
+    def files(root):
+        result = {}
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                return None
+            if path.is_file():
+                result[path.relative_to(root)] = path
+        return result
+
+    left_files, right_files = files(left), files(right)
+    if left_files is None or right_files is None or left_files.keys() != right_files.keys():
+        return False
+    return all(left_files[name].read_bytes() == right_files[name].read_bytes() for name in left_files)
+
+
+def prepare_payload(payload_dir, payload_archive):
+    if payload_dir is not None:
+        install_payload(payload_dir)
+        return
+    if payload_archive is None:
+        candidate = ROOT / "payload" / "ID6-App-Installer-payloads.zip"
+        payload_archive = candidate if candidate.is_file() else None
+    if payload_archive is not None:
+        payload_archive = payload_archive.expanduser().resolve()
+        if not payload_archive.is_file():
+            raise SystemExit(f"Payload archive does not exist: {payload_archive}")
+        with tempfile.TemporaryDirectory(prefix="id6-payload-") as temp:
+            extracted = Path(temp)
+            extract_payload_archive(payload_archive, extracted)
+            install_payload(extracted)
         return
 
     # If all QNX products are already available in this checkout, stage and
@@ -67,7 +139,7 @@ def prepare_payload(source):
 def main():
     os.chdir(ROOT)
     args = parse_args()
-    prepare_payload(args.payload_dir)
+    prepare_payload(args.payload_dir, args.payload_archive)
     dest = (args.output_dir or args.output_dir_pos or ROOT / "dist").expanduser().resolve()
     if not shutil.which("lipo"):
         raise SystemExit("lipo is required to create the advertised universal macOS app; install Xcode Command Line Tools.")

@@ -136,19 +136,23 @@ python tools/stage_payload.py
 python tools/stage_payload.py --check
 ```
 
-Copy the resulting `payload/` directory to the Mac. With Go and Xcode Command
-Line Tools installed on the Mac, build the desktop app and DMG:
+Copy the resulting `payload/` directory to the Mac. Alternatively, place the
+repo's release `ID6-App-Installer-payloads.zip` at `source/payload/`; the Mac builder
+recognizes that archive automatically. With Go and Xcode Command Line Tools
+installed, build the desktop app and DMG:
 
 ```sh
-./build-macos.sh --payload-dir /path/to/copied/payload
+./build-macos.sh
 ```
 
 The Mac build independently validates the transferred payload's manifests,
 archives, required image IDs, ARM ELF files, and MStrobe car variants; it does
 not require the QNX SDK or private BMW frameworks on the Mac. The SDK and
 authorized framework pair are still required on the Windows/Linux machine
-that produces the payload. Do not copy the Windows/Linux desktop installer
-binary: transfer the staged `payload/` directory.
+that produces the payload. An alternate archive path can be supplied with
+`--payload-archive /path/to/ID6-App-Installer-payloads.zip`, or a directory
+with `--payload-dir /path/to/payload`. The installer includes every app in the
+provided archive, including BM3 and MGFlasher.
 
 The builder creates a universal Intel/Apple Silicon `ID6 App Installer.app`,
 `dist/ID6-App-Installer-macOS.dmg`, and `SHA256SUMS-macOS.json`. If the

@@ -20,7 +20,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-//go:embed payload
+//go:embed payload/Airplay payload/BM3 payload/MApps payload/MBoost payload/MCodes payload/MHDLive payload/MLaunch payload/MGFlasher payload/MService payload/MShift payload/MStrobe payload/MTemps payload/MTools payload/mstrobe-cars payload/tools
 var embeddedPayload embed.FS
 
 var bundled fs.FS = embeddedPayload
