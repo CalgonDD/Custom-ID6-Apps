@@ -252,6 +252,22 @@ build/bm3-host: src/bm3_worker.c $(BM3_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | 
 build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_bm3_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
+# MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): the pure protocol module.
+HYBRID_PROTO = src/hybrid_proto.c src/hybrid_proto.h
+build/test-hybrid-proto: tests/test_hybrid_proto.c $(HYBRID_PROTO) | build
+	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
+
+# The MHybrid worker on the host (tests/test_mhybrid_worker.py against a fake gateway), and on a simulated MOST
+# tunnel (tests/fake_most_mhybrid.c).
+build/mhybrid-host: src/mhybrid_worker.c src/hybrid_frame.h $(HYBRID_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+FAKE_MOST_MHYBRID = tests/fake_most_mhybrid.c tests/fake_dsi.c tests/fake_dme.c tests/fake_dsi.h tests/fake_dme.h
+build/mhybrid-most: src/mhybrid_worker.c src/hybrid_frame.h $(HYBRID_PROTO) $(CORE) $(TRANSPORT) $(FAKE_MOST_MHYBRID) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+
+build/test-mhybrid-page: tests/test_mhybrid_page.cpp tests/stubs/bmw_list.h src/mhybrid.cpp src/hybrid_frame.h src/dash_models_MHybrid.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mhybrid_page.cpp -x none build/hmi-test-core.o -lm -o $@
+
 # MGFlasher (MG Flasher Custom Code 7.3): the pure protocol module.
 MGF_PROTO = src/mgf_proto.c src/mgf_proto.h
 build/test-mgf-proto: tests/test_mgf_proto.c $(MGF_PROTO) | build
@@ -272,13 +288,16 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page
 	./build/test-core
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
 	./build/test-bm3-page
 	./build/test-mgf-proto
+	./build/test-hybrid-proto
+	./build/test-mhybrid-page
 	$(PYTHON) -B tests/test_mgf_worker.py
+	$(PYTHON) -B tests/test_mhybrid_worker.py
 	./build/test-mgf-page
 	./build/test-mservice-km
 	./build/test-mservice-page

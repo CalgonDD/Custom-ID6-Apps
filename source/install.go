@@ -366,6 +366,38 @@ echo '=== Workers running? ==='
 pidin 2>&1 | grep -i -E 'bm3-qnx|mgflasher-qnx'
 echo
 `},
+	// MHybrid (2026-12-10): read-only probe of every reading through its own worker, over OBD and over MOST, and its
+	// log. Plug-in hybrids only; untested on a car, so this is what testers send back.
+	{"mhybrid", "MHybrid: hybrid battery (read-only)", `echo '=== MHybrid: hybrid battery (read-only reads, no writes) ==='
+dir="` + root + `/Plugins/MHybrid"
+worker="$dir/mhybrid-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MHybrid is not installed, or its worker is missing - install MHybrid, then pull this section again)"
+elif test -z "$gateway"; then
+    echo "(MHybrid has no gateway-ip.txt: OBD probe skipped)"
+else
+    echo "gateway: $gateway"
+    "$worker" --host "$gateway" --probe 2>&1
+    echo "(OBD probe exit status $?)"
+fi
+if test -x "$worker"; then
+    echo '--- the same through the MOST tunnel (no OBD needed; reads only) ---'
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --probe 2>&1
+    echo "(MOST probe exit status $?)"
+fi
+for f in ` + root + `/MHybrid-log.txt.previous ` + root + `/MHybrid-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+for name in MHybrid-tiles MHybrid-units MHybrid-poll; do
+    f="` + root + `/"$name
+    if test -f "$f"; then v=; read -r v < "$f"; echo "$name: $v"; else echo "$name: (not present)"; fi
+done
+pidin 2>&1 | grep -i mhybrid-qnx
+echo
+`},
 	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
 for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
     f="` + root + `/"$name
@@ -1155,6 +1187,8 @@ var apps = []plugin{
 	// installed with the tune confirmation ticked, and never both on one car (tuneApps).
 	{"BM3", "bm3-qnx", "251", []string{"dash-screen-qnx", "BM3_screen.pak"}},
 	{"MGFlasher", "mgflasher-qnx", "252", []string{"dash-screen-qnx", "MGFlasher_screen.pak"}},
+	// MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): plug-in hybrids' HV battery, read-only.
+	{"MHybrid", "mhybrid-qnx", "244", []string{"dash-screen-qnx", "MHybrid_screen.pak"}},
 	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
 	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
 	// instead of mshift-screen-qnx and dash-screen-qnx; one pack per app. Never installed next to any of the five
@@ -1946,6 +1980,9 @@ var appExtraFiles = map[string][]string{
 		"BM3-log.txt.previous"},
 	"MGFlasher": {"MGFlasher-profile", "MGFlasher-last", "MGFlasher-profile.tmp", "MGFlasher-last.tmp",
 		"MGFlasher-log.txt", "MGFlasher-log.txt.previous"},
+	// MHybrid: the tile choice, the units, what the worker reads and its log.
+	"MHybrid": {"MHybrid-tiles", "MHybrid-units", "MHybrid-poll", "MHybrid-tiles.tmp", "MHybrid-units.tmp",
+		"MHybrid-poll.tmp", "MHybrid-log.txt", "MHybrid-log.txt.previous"},
 }
 
 // M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
@@ -2110,6 +2147,8 @@ func displayName(name string) string {
 		return "BM3 (live settings, works with bootmod3 CustomROMs)"
 	case "MGFlasher":
 		return "MGFlasher (live settings, works with MG Flasher Custom Code 7.3)"
+	case "MHybrid":
+		return "MHybrid (plug-in hybrid battery, live)"
 	}
 	return name
 }

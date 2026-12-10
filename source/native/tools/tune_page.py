@@ -25,7 +25,7 @@ W, BAND = 1280, 44
 RING_PAD = fs_tiles.RING_PAD
 BM3_MARK = NATIVE / "art" / "brand" / "bootmod3-wordmark-white.png"
 MG_LOGO = NATIVE / "private" / "art" / "mgflasher_logo.png"
-APP_KIND = {"BM3": "bm3", "MGFlasher": "mg"}
+APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid"}
 TITLE = "Live Control"
 
 THEME = {
@@ -35,7 +35,18 @@ THEME = {
     "bm3": dict(bg=0x0B0B0B, card=(24, 24, 26), tile=(38, 38, 42), on=(253, 151, 0), on_text=(11, 11, 11),
                 text=(245, 245, 247), dim=(150, 150, 156), ring=(253, 151, 0), off_text=(235, 235, 238),
                 grey_text=(95, 95, 100)),
+    # MHybrid (2026-12-10, owner-approved Previews/MHybrid_2026-12-10): MTemps' dark tiles, green on, blue ring.
+    "hybrid": dict(bg=0x0B0E13, card=(28, 33, 41), tile=(40, 46, 56), on=(70, 200, 110), on_text=(11, 14, 19),
+                   text=(236, 240, 244), dim=(150, 158, 170), ring=(120, 190, 255), off_text=(236, 240, 244),
+                   grey_text=(95, 95, 100), warn=(240, 170, 40)),
 }
+# Text styles some kinds add to tools/tune_app.py's four: (size, bold, colour, anchor).
+EXTRA_STYLES = {"hybrid": {"value": (40, True, THEME["hybrid"]["text"], "lm"),
+                           "detail": (32, True, THEME["hybrid"]["text"], "lm"),
+                           "green": (32, True, THEME["hybrid"]["on"], "lm"),
+                           "unit": (20, False, THEME["hybrid"]["dim"], "lm"),
+                           "warn": (18, False, THEME["hybrid"]["warn"], "lm"),
+                           "button": (20, True, THEME["hybrid"]["text"], "lm")}}
 
 
 def rgb(kind):
@@ -57,6 +68,9 @@ def header(app):
     t = THEME[kind]
     im = Image.new("RGBA", (W, BAND), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
+    if kind == "hybrid":   # no tune maker: just the app's name
+        d.text((24, BAND // 2 + 4), app, font=fs_tiles.font(30, True), fill=t["text"], anchor="lm")
+        return im
     d.text((24, BAND // 2 + 4), TITLE, font=fs_tiles.font(30, True), fill=t["text"], anchor="lm")
     cy = BAND // 2 + 4
     if kind == "bm3":

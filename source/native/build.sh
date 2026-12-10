@@ -77,6 +77,10 @@ cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/bm3.cpp     "
 worker src/bm3_worker.c src/bm3_proto.c out/core.o -o out/bm3-qnx
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mgflasher.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMGFlasher.so -o out/libMGFlasher.so
 worker src/mgf_worker.c src/mgf_proto.c out/core.o -o out/mgflasher-qnx
+# MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): full-screen only; mhybrid-qnx reads (22 to 07,
+# 01 to the DME) over HSFZ or MOST.
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mhybrid.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMHybrid.so -o out/libMHybrid.so
+worker src/mhybrid_worker.c src/hybrid_proto.c out/core.o -o out/mhybrid-qnx
 # MStrobe: same freeze rescue switch as
 # MBoost/MHDLive/MCodes. mstrobe-qnx is a
 # one-shot HSFZ-only writer with a bounded connect retry (see each worker's header).

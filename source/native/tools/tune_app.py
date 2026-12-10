@@ -32,8 +32,9 @@ FIRST_TEXT = 60
 
 def styles(kind):
     t = tune_page.THEME[kind]
-    return {"bar": (18, False, t["on"], "lm"), "note": (15, False, t["dim"], "lm"), "text": (18, False, t["text"], "lm"),
-            "big": (26, True, t["text"], "lm")}
+    return dict({"bar": (18, False, t["on"], "lm"), "note": (15, False, t["dim"], "lm"),
+                 "text": (18, False, t["text"], "lm"), "big": (26, True, t["text"], "lm")},
+                **tune_page.EXTRA_STYLES.get(kind, {}))
 
 
 def tile_pictures(spec, k):
@@ -50,12 +51,18 @@ def tile_pictures(spec, k):
 def pack(spec):
     places, pages = spec.PLACES, spec.PAGES
     assert len(places) <= 50 and TILE_MODEL0 + len(places) <= RING_MODEL0 and SELECT0 + len(places) <= BG_MODEL0
-    fs_pack.set_header(spec.APP, spec.APP)
+    fs_pack.set_header(spec.APP, getattr(spec, "HEADER_NAME", spec.APP))
     comps, defaults, images = [], {}, {BLANK: None}
     for i, page in enumerate(pages):
         comps.append((BG_MODEL0 + i, 0, 0, W, H))
         defaults[BG_MODEL0 + i] = BLANK
         images[BG_IMAGE0 + i] = spec.background(page)
+    # EXTRA (optional): [(model, x, y, w, h, {image id: picture})] image models the plugin switches, drawn over the
+    # backgrounds and under the tiles (MHybrid's detail view, bars and dial). Their default is BLANK.
+    for model, x, y, w, h, pictures in getattr(spec, "EXTRA", []):
+        comps.append((model, x, y, w, h))
+        defaults[model] = BLANK
+        images.update(pictures)
     for k, ((x, y, w, h), *_rest) in enumerate(places):
         comps.append((TILE_MODEL0 + k, x, y, w, h))
         defaults[TILE_MODEL0 + k] = BLANK
@@ -115,7 +122,8 @@ def button(spec, ind, k):
 
 
 def xml(spec, weight):
-    ra = sorted({p[2][1] for p in spec.PLACES if p[2][0] == "ra"})
+    options = getattr(spec, "OPTIONS", [])   # page 100's OPTION menu: [(text, ("ra", id) | ("goto", page))]
+    ra = sorted({p[2][1] for p in spec.PLACES if p[2][0] == "ra"} | {a[1] for _t, a in options if a[0] == "ra"})
     out = ["<?xml version='1.0' encoding='utf-8'?>\n<pluginApps>\n",
            f'  <pluginApp applicationType="VehicleInformation" applicationWeight="{weight}" text="{spec.APP}">\n',
            f'    <entryButton id="1" action="{spec.GOTO[100]}" previewModel="{add_still_previews.PREVIEW_MODEL}">\n'
@@ -135,7 +143,13 @@ def xml(spec, weight):
     ind = "          "
     for i, page in enumerate(spec.PAGES):
         parent = f' parentId="{spec.PARENT[page]}"' if page in spec.PARENT else ""
-        out.append(f'      <hmiState id="{page}"{parent} text="{spec.TITLE[page]}">\n        <components>\n')
+        out.append(f'      <hmiState id="{page}"{parent} text="{spec.TITLE[page]}">\n')
+        if page == 100 and options:
+            out.append("        <optionComponents>\n")
+            out += [f'          <button id="{30 + i}" action="{a[1] if a[0] == "ra" else spec.GOTO[a[1]]}" '
+                    f'text="{t}" />\n' for i, (t, a) in enumerate(options)]
+            out.append("        </optionComponents>\n")
+        out.append("        <components>\n")
         out.append(f'{ind}<image id="{299 - i}" model="{plain_page.MODEL}">\n{ind}  <properties>\n'
                    f'{ind}    <property id="20" value="0" />\n{ind}    <property id="21" value="0" />\n'
                    f'{ind}    <property id="9" value="{W}" />\n{ind}    <property id="10" value="{H}" />\n'

@@ -25,6 +25,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
+| **MHybrid** | Plug-in hybrids only: the high-voltage battery live (charge, health, pack voltage and current, power, temperatures, 12 V), eight tiles you choose and a Battery detail view. Reads only. **Untested on a car.** See [MHybrid](#mhybrid). |
 
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
@@ -130,6 +131,10 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/mservice-delete.jpg" alt="MService: Delete entry, only entries MService added" width="400"><br><sub>MService: Delete entry, only entries MService added</sub></td>
     <td></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/mhybrid.jpg" alt="MHybrid: the hybrid battery live (preview)" width="400"><br><sub>MHybrid: the hybrid battery live (preview)</sub></td>
+    <td><img src="docs/screenshots/mhybrid-detail.jpg" alt="MHybrid: Battery detail (preview)" width="400"><br><sub>MHybrid: Battery detail (preview)</sub></td>
+  </tr>
 </table>
 
 
@@ -230,6 +235,19 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   (1,500-6,000 in 500s) and the ethanol override (0-100 % in 5s); only **Set** sends the value. Ethanol override on
   or off. The radiator flap is Gen 2 only.
 - **Untested on a car.** Please send **Pull diagnostics** (MGFlasher section) after trying it, working or not.
+
+### MHybrid
+
+- **Needs:** a plug-in hybrid (for example 330e, 530e, X5 45e, i8). Like the other apps it uses the network (ENET)
+  cable when it is plugged in and the MOST fallback without it. It only reads: nothing is ever written to the car.
+- **What it does:** shows the battery live while the page is open, every second, no Refresh button. Eight tiles and
+  a power gauge (charging green, using amber). **Battery detail** (top right) switches the same page to the detail
+  view: real charge, cell temperatures, contactors, HV interlock, insulation, the battery unit and the charge and
+  discharge limits. **Back** returns.
+- **OPTION:** **Choose tiles** (pick a tile, then the reading it shows), **Temperature units** (°C or °F) and
+  **All back to default**.
+- A reading that stops answering shows **--**. If the battery unit never answers, the page says so.
+- **Untested on a car.** Please send **Pull diagnostics** (MHybrid section) after trying it, working or not.
 
 ### MStrobe
 
@@ -446,6 +464,7 @@ Developed by CalgonDD, with help from Claude (Anthropic).
   ported them from cauliflowermossgrape's idrive7-apps (MIT), itself from BM3 Live by ezl0l. See
   [`source/third-party/BM3-MGFlasher-NOTICE.txt`](source/third-party/BM3-MGFlasher-NOTICE.txt).
   bootmod3 and MG Flasher are trademarks of their owners; BM3 and MGFlasher are not made or supported by them.
+* MHybrid's idea and its list of hybrid battery readings come from iDriveDeck's HybridDeck (MIT).
 * UxPlay by FDH2 and contributors provides the AirPlay protocol in Airplay's receiver (GPL-3).
   [UxPlay source and license](https://github.com/FDH2/UxPlay)
 * The Chinese translation of the installer is by 小白151 ([JackieZ123430](https://github.com/JackieZ123430)) (MIT).
