@@ -8,7 +8,7 @@ TRANSPORT_PYTHON ?= $(PYTHON)
 CXXFLAGS ?= -O2 -std=gnu++98 -Wall -Wextra -Werror -Wno-subobject-linkage -Wno-format-truncation -Wno-restrict -fno-rtti -fno-exceptions
 CFLAGS ?= -O2 -std=c99 -Wall -Wextra -Werror
 CORE = src/gauge_core.c
-HEADERS = src/gauge_core.h src/drive_frame.h src/diagnostic_lease.h src/diag_link.h src/gateway_selection.h src/hmi_trace_sink.h src/hmi_trace_protocol.h
+HEADERS = src/gauge_core.h src/drive_frame.h src/diagnostic_lease.h src/diag_link.h src/gateway_selection.h src/hmi_trace_sink.h src/hmi_trace_protocol.h src/gearbox_temp.h
 # diag_link.c + most/*.c carry the HSFZ-then-MOST link (see build.sh's own
 # worker() helper): every worker links it, including mcodes, which never
 # calls into it - collector.c's shared stop() clears diag_link.c's

@@ -3,6 +3,7 @@
 #include "diagnostic_lease.h"
 #include "diag_link.h"
 #include "gateway_selection.h"
+#include "gearbox_temp.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -1389,7 +1390,10 @@ int main(int argc, char **argv) {
                 const unsigned bit = i ? 1u << (i-1) : 0;
                 const int has_fallback = i && (i-1 == BD_COOLANT || i-1 == BD_RAIL);
                 if (i != 0 && !(has_fallback && !(did_values & bit))) f.valid &= ~bit;
-                rc = read_did(&link, dids[i] == 0xda12 ? 0x18 : 0x12, dids[i], &v);
+                rc = dids[i] == 0xda12 ? gearbox_temperature(&link, &v) : read_did(&link, 0x12, dids[i], &v);
+                if (dids[i] == 0xda12 && trace_reads && rc >= 0)   /* gearbox: 0 8HP, 1 M DCT, 2 7DCT, 3 old M DCT */
+                    fprintf(stderr, "RAW mono_ms=%llu ecu=18 did=DA12 gearbox=%d %s%.6f\n",
+                            (unsigned long long)bd_mono_ms(), gearbox_kind, rc ? "decoded=" : "unavailable ", rc ? v : 0.0);
                 /* A gearbox that does not answer through the tunnel (another car, another gateway): each
                    miss costs the ~2 s MOST wait, so pause just this read for 30 s and go on with the DME
                    reads after it instead of ending the tick. */

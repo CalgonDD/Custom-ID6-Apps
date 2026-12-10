@@ -35,6 +35,11 @@ def exact(conn, n):
 
 
 OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
+# DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
+# mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
+DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
+       "7dct": {0x40A0: bytes.fromhex("0168")},                           # s16 / 4
+       "mdct_old": {0x210A: bytes([90 + 55])}}                           # 21 0A: raw - 55
 
 
 class TransportTest(unittest.TestCase):
@@ -74,6 +79,13 @@ class TransportTest(unittest.TestCase):
                             reply = bytes([0x41, pid]) + data if data else bytes([0x7F, 0x01, 0x31])
                             conn.sendall(frame(1, bytes([0x12, 0xF4]) + reply))
                             continue
+                        if req[2] == 0x21:  # the old M DCT read, 21 0A, to the gearbox only
+                            self.assertEqual((length, req[1], req[3]), (4, 0x18, 0x0A))
+                            data = DCT.get(mode, {}).get(0x210A)
+                            conn.sendall(frame(2, req))
+                            reply = bytes([0x61, 0x0A]) + data if data else bytes([0x7F, 0x21, 0x11])
+                            conn.sendall(frame(1, bytes([0x18, 0xF4]) + reply))
+                            continue
                         self.assertEqual(length, 5)
                         if req[2] == 0x2c:  # the always-on ethanol read, a different UDS service
                             self.assertEqual(req[1], 0x12)
@@ -90,7 +102,7 @@ class TransportTest(unittest.TestCase):
                             continue
                         self.assertEqual(req[2], 0x22)  # read only
                         ecu, did = req[1], int.from_bytes(req[3:], "big")
-                        self.assertEqual(ecu, 0x18 if did == 0xDA12 else 0x12)
+                        self.assertEqual(ecu, 0x18 if did in (0xDA12, 0xDE31, 0x40A0) else 0x12)
                         if mode == "timeout":
                             time.sleep(.8)
                             return
@@ -109,8 +121,10 @@ class TransportTest(unittest.TestCase):
                         # Wrong source with a valid-looking payload must be ignored.
                         conn.sendall(frame(1, bytes([0x99, 0xF4, 0x62]) + req[3:] + b"\0\0"))
                         conn.sendall(frame(1, bytes([ecu, 0xF4, 0x7F, 0x22, 0x78])))
-                        if mode == "no_trans" and did == 0xDA12:
+                        if ecu == 0x18 and (mode == "no_trans" or mode in DCT) and did not in DCT.get(mode, {}):
                             result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
+                        elif ecu == 0x18 and mode in DCT:
+                            result = bytes([ecu, 0xF4, 0x62]) + req[3:] + DCT[mode][did]
                         else:
                             values = CAR_VALUES if mode == "car_snapshot" else VALUES
                             payload = values[did]
@@ -196,6 +210,29 @@ class TransportTest(unittest.TestCase):
     def test_rejected_transmission_is_missing(self):
         p, _, _ = self.run_collector("no_trans")
         self.assertEqual(int(p[3]), 495)
+
+    def gearbox_reads(self, requests):
+        return [r[2:] for r in requests if r[1] == 0x18]
+
+    def test_dct_gearbox_temperatures(self):
+        for mode, last in (("mdct", b"\x22\xde\x31"), ("7dct", b"\x22\x40\xa0"), ("mdct_old", b"\x21\x0a")):
+            p, requests, _ = self.run_collector(mode, cycles=2)
+            self.assertEqual(int(p[3]), 511, mode)                      # the gearbox tile has a value
+            self.assertAlmostEqual(float(p[5 + 2 * 4]), 90.0, msg=mode)  # BD_TRANS
+            reads = self.gearbox_reads(requests)
+            self.assertEqual(reads[0], b"\x22\xda\x12", mode)         # 8HP first
+            self.assertEqual(reads.count(b"\x22\xda\x12"), 1, mode)   # then remembered: never asked again
+            self.assertEqual(reads[-1], last, mode)
+
+    def test_8hp_asks_only_da12(self):
+        _, requests, _ = self.run_collector(cycles=2)
+        self.assertEqual(set(self.gearbox_reads(requests)), {b"\x22\xda\x12"})
+
+    def test_no_gearbox_answer_is_asked_once(self):
+        p, requests, _ = self.run_collector("no_trans", cycles=2)
+        self.assertEqual(int(p[3]), 495)
+        self.assertEqual(self.gearbox_reads(requests),
+                         [b"\x22\xda\x12", b"\x22\xde\x31", b"\x22\x40\xa0", b"\x21\x0a"])
 
     def test_heartbeat_reply_uses_full_ediabaslib_shape(self):
         p, requests, _ = self.run_collector("heartbeat")
