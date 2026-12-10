@@ -14,7 +14,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | --- | --- |
 | **MBoost** | Nine live engine gauges (boost, temperatures, ethanol and more), bar or dial style, metric or imperial units and alerts. |
 | **MShift** | Rev bar with a shift light, speed, the current gear and a selectable shift point. |
-| **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. |
+| **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. Classic or V2 look. |
 | **MCodes** | Engine fault codes (read and clear), battery voltage and exhaust-flap control. |
 | **MService** | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy. See [MService](#mservice). |
 | **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests, on a picture of your car (seven to pick from in the installer). No Park or speed check: off-road use only. |
@@ -57,7 +57,7 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
   </tr>
   <tr>
     <td><img src="docs/screenshots/mgflasher-generation.jpg" alt="MGFlasher: choose the DME generation (preview)" width="400"><br><sub>MGFlasher: choose the DME generation (preview)</sub></td>
-    <td></td>
+    <td><img src="docs/screenshots/mhdlive-v2.jpg" alt="MHDLive: the V2 look, chosen in the installer" width="400"><br><sub>MHDLive: the V2 look, chosen in the installer</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/installer-mstrobe-car.jpg" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
@@ -164,6 +164,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - For cars flashed with **MHD**. One page with all nine controls: exhaust (OEM, Force Open, Force Closed), maps 1-4
   and Max Cooling on or off. Each tile shows what the engine reports back, so you can see the change take effect.
 - Choose a tile and push to switch. Maps and cooling are also under **OPTION → MHD Maps** and **MHD Cooling**.
+- **Two looks**, chosen in the installer when MHDLive is ticked: **Classic** (the tiles, the default) or **V2**: three
+  columns with pictures, **ACTIVE** on the chosen options, and the 12 V battery, oil and coolant temperatures top
+  right, read every 10 seconds (`--` if the car doesn't answer). To change the look, install MHDLive again.
 
 ### MCodes
 
@@ -410,6 +413,9 @@ To go back to the original: **MTools → Car picture → Restore factory picture
 Any message that says *Nothing changed* left the original picture in place, so it is safe to try again.
 
 ## Install
+
+New to this? [Connecting your laptop to the car and installing the apps](docs/CONNECT_AND_INSTALL.md) walks through
+everything, from the cable to buy to seeing the apps under **My Vehicle**.
 
 1. Download `ID6-App-Installer-Windows-x64.zip` from the [Releases](../../releases) page and unzip it.
 2. Park the car, switch on the ignition and let iDrive start. Connect the computer to the OBD port with a wired
