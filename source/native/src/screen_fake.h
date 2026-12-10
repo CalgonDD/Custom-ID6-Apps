@@ -6,6 +6,9 @@
 #define SCREEN_FAKE_H
 
 static uint32_t *fake_px[2];
+/* Window size (property 40) and buffer size (property 5) as set; like libscreen, buffers without their own size
+ * take the window's. Frames are written at the buffer size. */
+static int fake_win_w = SL_W, fake_win_h = SL_H, fake_buf_w = 0, fake_buf_h = 0, fake_w = SL_W, fake_h = SL_H;
 static unsigned fake_posts = 0;
 static char fake_order[200] = "256(0x100)";
 
@@ -59,11 +62,18 @@ static int fake_create_window_type(void **win, void *ctx, int type) { (void)ctx;
 static int fake_destroy_window(void *win) { (void)win; free(fake_px[0]); free(fake_px[1]); fake_px[0] = fake_px[1] = 0; return 0; }
 static int fake_create_window_buffers(void *win, int count) {
     (void)win; (void)count;
-    fake_px[0] = (uint32_t *)calloc((size_t)SL_W * SL_H, 4);
-    fake_px[1] = (uint32_t *)calloc((size_t)SL_W * SL_H, 4);
+    fake_w = fake_buf_w ? fake_buf_w : fake_win_w;
+    fake_h = fake_buf_h ? fake_buf_h : fake_win_h;
+    fake_px[0] = (uint32_t *)calloc((size_t)fake_w * fake_h, 4);
+    fake_px[1] = (uint32_t *)calloc((size_t)fake_w * fake_h, 4);
     return fake_px[0] && fake_px[1] ? 0 : -1;
 }
-static int fake_set_window_iv(void *win, int prop, const int *val) { (void)win; (void)prop; (void)val; return 0; }
+static int fake_set_window_iv(void *win, int prop, const int *val) {
+    (void)win;
+    if (prop == 40) { fake_win_w = val[0]; fake_win_h = val[1]; }
+    if (prop == 5) { fake_buf_w = val[0]; fake_buf_h = val[1]; }
+    return 0;
+}
 static int fake_set_window_cv(void *win, int prop, int len, const char *val) { (void)win; (void)prop; (void)len; (void)val; return 0; }
 static int fake_get_window_pv(void *win, int prop, void **val) { (void)win; (void)prop; val[0] = &fake_px[0]; val[1] = &fake_px[1]; return 0; }
 static int fake_get_buffer_pv(void *buf, int prop, void **val) { (void)prop; *val = *(uint32_t **)buf; return 0; }
@@ -75,8 +85,8 @@ static int fake_post_window(void *win, void *buf, int count, const int *rects, i
     (void)win; (void)count; (void)rects; (void)flags;
     snprintf(path, sizeof path, "%s/frame.ppm", fake_dir());
     if ((f = fopen(path, "wb")) != 0) {
-        fprintf(f, "P6\n%d %d\n255\n", SL_W, SL_H);
-        for (i = 0; i < SL_W * SL_H; ++i) {
+        fprintf(f, "P6\n%d %d\n255\n", fake_w, fake_h);
+        for (i = 0; i < fake_w * fake_h; ++i) {
             unsigned char rgb[3] = {(unsigned char)(px[i] >> 16), (unsigned char)(px[i] >> 8), (unsigned char)px[i]};
             if (px[i]) clear = 0;
             fwrite(rgb, 1, 3, f);

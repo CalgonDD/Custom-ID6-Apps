@@ -262,17 +262,37 @@ class DashScreenTest(unittest.TestCase):
     def test_fits_every_installer_size(self):
         """GitHub issue 6 (2019 750Li, 1440x540, picture drawn in the top-left corner). The 1280x480 picture is fitted
         to the iDrive layer like the installer fits the pages (display.go scaleLayout): as large as fits, never
-        stretched, centred (2026-12-09)."""
-        for layer, want in [("1280x480", "0 0 1280 480"), ("1440x540", "0 0 1440 540"), ("800x480", "0 90 800 300"),
-                            ("1920x720", "0 0 1920 720"), ("1920x640", "107 0 1706 640"), ("960x576", "0 108 960 360"),
-                            (None, "0 0 1280 480")]:
+        stretched, centred (2026-12-09). 2026-12-10 (same car, v1.7.0 photo): that unit ignores a destination region
+        larger than the window, so the window and its buffers are the layer's own size (as MTools' snow, which fills
+        that screen) and the picture is scaled into the fitted place by the program; outside it, see-through."""
+        self.start("MLaunch")
+        try:
+            self.show(0.6, 1, {})
+            plain = self.frame()
+        finally:
+            self.tearDown()
+        for layer, want in [("1280x480", (0, 0, 1280, 480)), ("1440x540", (0, 0, 1440, 540)),
+                            ("800x480", (0, 90, 800, 300)), ("1920x720", (0, 0, 1920, 720)),
+                            ("1920x640", (107, 0, 1706, 640)), ("960x576", (0, 108, 960, 360)),
+                            (None, (0, 0, 1280, 480))]:
             with self.subTest(layer=layer):
                 self.start("MLaunch", layer=layer)
                 try:
                     self.show(0.6, 1, {})
+                    lw, lh = map(int, (layer or "1280x480").split("x"))
                     log = (Path(self.dir) / "lmc.log").read_text()
-                    self.assertIn("set surface 1305 source region 0 0 1280 480", log)
-                    self.assertIn("set surface 1305 destination region " + want, log)
+                    self.assertIn(f"set surface 1305 source region 0 0 {lw} {lh}", log)
+                    self.assertIn(f"set surface 1305 destination region 0 0 {lw} {lh}", log)
+                    got = self.frame()
+                    self.assertEqual(got.size, (lw, lh))
+                    x, y, w, h = want
+                    outside = Image.new("RGB", (lw, lh))
+                    outside.paste(got, (0, 0))
+                    outside.paste((0, 0, 0), (x, y, x + w, y + h))
+                    self.assertIsNone(outside.getbbox(), "drawn outside the fitted place")
+                    placed = got.crop((x, y, x + w, y + h)).resize((1280, 480), Image.BILINEAR)
+                    worst, mean = differences(placed, plain)
+                    self.assertLess(mean, 6.0, f"{layer}: fitted picture is not the 1280x480 one (mean {mean:.2f})")
                 finally:
                     self.tearDown()
         self.start("MLaunch")   # for the class tearDown

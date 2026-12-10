@@ -525,6 +525,7 @@ type compatibilityFixture struct {
 	identifyOnly
 	app, core []byte
 	display   string
+	layer     string
 }
 
 func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
@@ -539,6 +540,8 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 		return r.core, nil
 	case "/opt/sys/bin/LayerManagerControl get screen 0":
 		return []byte(r.display), nil
+	case "/opt/sys/bin/LayerManagerControl get layer 0x80000000":
+		return []byte(r.layer), nil
 	}
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
@@ -548,6 +551,38 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)
 	return nil, nil
+}
+
+// GitHub issue 6 (2017 F13 M6, 2026-12-09 report): "get screen 0" gave no properties, so the installer asked for
+// a size and the owner chose 1280x480, but iDrive draws on a 1440x540 layer (every layer's "original size"). The
+// layer's size is then the car's size, as the full-screen programs and MTools' snow already read it.
+func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
+	const version = "NBTevo_V20153I"
+	fixture := compatibilityFixture{
+		identifyOnly: identifyOnly{version, t},
+		app:          []byte("app framework"), core: []byte("core framework"),
+		display: "screen 0 (0x0)\n---\nLayerManagerService returned: resource was not found\n",
+		layer: "layer 2147483648 (0x80000000)\n---\n- created by pid:       127006\n" +
+			"- original size:        x=1440, y=540\n- destination region:   x=0, y=0, w=1440, h=540\n",
+	}
+	saved := profiles[version]
+	profiles[version] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	defer func() { profiles[version] = saved }()
+	input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: version, DisplayResolution: "1280x480"}
+	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
+	if got := inspect(fixture, input, reportsHead); got.Ready || !strings.Contains(got.Result, "differs") ||
+		got.Display != "1440 × 540" {
+		t.Fatal(got)
+	}
+	input.DisplayResolution = "1440x540"
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1440, 540}) {
+		t.Fatal(got)
+	}
+	fixture.layer = "LayerManagerService returned: resource was not found\n"
+	input.DisplayResolution = "1280x480"
+	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1280, 480}) {
+		t.Fatal("neither size known: the owner's choice stands", got)
+	}
 }
 
 func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {

@@ -2,7 +2,9 @@
  * (2026-11-26). It is the route a display test proved on this car (2026-11-18: sharp,
  * correctly placed, 24-26 fps, restored every time, colour order 0xAARRGGBB), made reusable:
  *
- *   sl_open()     Screen context + panel-sized window with id string SCREEN_SURFACE, two buffers.
+ *   sl_open()     Screen context + a window the size of iDrive's layer with id string SCREEN_SURFACE, two buffers.
+ *                 The programs always draw 1280x480 (sl_back); on another layer size sl_post scales that into the
+ *                 fitted place (sl_fit_region), the rest see-through.
  *   sl_show()     first time: a transparent first post (creates the LayerManager surface), source/destination
  *                 region, opacity; every time: our surface first in the HMI layer's render order (keeping all
  *                 others), visibility 1.
@@ -34,9 +36,9 @@ enum { SL_W = 1280, SL_H = 480, SL_MAX_ORDER = 16 };
 
 /* QNX Screen numbers on this unit's libscreen. */
 enum {
-    SL_APPLICATION_CONTEXT = 0, SL_APPLICATION_WINDOW = 0, SL_PROPERTY_FORMAT = 14, SL_PROPERTY_ID_STRING = 20,
-    SL_PROPERTY_POINTER = 34, SL_PROPERTY_POSITION = 35, SL_PROPERTY_RENDER_BUFFERS = 37,
-    SL_PROPERTY_SOURCE_SIZE = 40, SL_PROPERTY_USAGE = 48, SL_FORMAT_RGBA8888 = 8, SL_USAGE_NATIVE = 1,
+    SL_APPLICATION_CONTEXT = 0, SL_APPLICATION_WINDOW = 0, SL_PROPERTY_BUFFER_SIZE = 5, SL_PROPERTY_FORMAT = 14,
+    SL_PROPERTY_ID_STRING = 20, SL_PROPERTY_POINTER = 34, SL_PROPERTY_POSITION = 35, SL_PROPERTY_RENDER_BUFFERS = 37,
+    SL_PROPERTY_SIZE = 40, SL_PROPERTY_USAGE = 48, SL_FORMAT_RGBA8888 = 8, SL_USAGE_NATIVE = 1,
     SL_USAGE_WRITE = 4
 };
 
@@ -66,6 +68,10 @@ typedef struct {
     unsigned back;        /* the buffer to draw next */
     int surface_ready;    /* LayerManager surface made and given its regions */
     int shown;
+    int lw, lh;           /* window and buffer size = iDrive's layer (0 before sl_open) */
+    int fx, fy, fw, fh;   /* where the 1280x480 picture goes in it */
+    uint32_t *frame;      /* the 1280x480 drawing when the layer is another size (else 0: drawn straight in) */
+    int *xmap, *ymap;     /* source column / row of each fitted column / row */
 } sl_layer;
 
 static void sl_logf(const sl_layer *l, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -178,11 +184,49 @@ static int sl_restore(const sl_layer *l) {
     return n >= 0;
 }
 
-/* Context, window and two buffers. Nothing is on screen yet. 0 = ok. */
+/* Where our 1280x480 picture goes on iDrive's layer (2026-12-09, GitHub issue 6: a 1440x540 750Li showed it in
+ * the top-left corner). The layer's size is its "original size" (the snow program reads the same; the owner's car:
+ * 1280x480). Fitted exactly as the installer fits the pages over it (display.go scaleLayout): as large as fits,
+ * never stretched, centred, with the same integer arithmetic so picture and page line up. Unknown: 1280x480. */
+static void sl_fit_region(sl_layer *l) {
+    char out[2048];
+    const char *k;
+    unsigned lw = 0, lh = 0;
+    sl_lm(l, out, sizeof out, "get layer " SL_HMI_LAYER);
+    k = strstr(out, "original size:");
+    if (!k || sscanf(k, "original size: x=%u, y=%u", &lw, &lh) != 2 || lw < 640 || lh < 240 || lw > 4096 || lh > 4096)
+        lw = SL_W, lh = SL_H;
+    l->lw = (int)lw;
+    l->lh = (int)lh;
+    l->fw = l->lw < l->lh * SL_W / SL_H ? l->lw : l->lh * SL_W / SL_H;
+    l->fh = l->lh < l->lw * SL_H / SL_W ? l->lh : l->lw * SL_H / SL_W;
+    l->fx = (l->lw - l->fw) / 2;
+    l->fy = (l->lh - l->fh) / 2;
+    sl_logf(l, "layer %ux%u picture %d,%d %dx%d", lw, lh, l->fx, l->fy, l->fw, l->fh);
+}
+
+/* Context, window and two buffers, the size of iDrive's layer (2026-12-10, GitHub issue 6: on the 750Li's
+ * 1440x540 layer a 1280x480 window given a 1440x540 destination region stayed 1280x480 in the top-left corner;
+ * MTools' snow, whose window is the layer's size, filled that screen). Nothing is on screen yet. 0 = ok. */
 static int sl_open(sl_layer *l) {
     char idstr[16];
-    int usage = SL_USAGE_NATIVE | SL_USAGE_WRITE, format = SL_FORMAT_RGBA8888, size[2] = {SL_W, SL_H}, pos[2] = {0, 0};
+    int usage = SL_USAGE_NATIVE | SL_USAGE_WRITE, format = SL_FORMAT_RGBA8888, size[2], pos[2] = {0, 0};
     int i;
+    sl_fit_region(l);
+    size[0] = l->lw;
+    size[1] = l->lh;
+    if (l->lw != SL_W || l->lh != SL_H) {
+        l->frame = (uint32_t *)calloc((size_t)SL_W * SL_H, 4u);
+        l->xmap = (int *)malloc((size_t)l->fw * sizeof(int));
+        l->ymap = (int *)malloc((size_t)l->fh * sizeof(int));
+        if (!l->frame || !l->xmap || !l->ymap) {
+            sl_logf(l, "fail step=scale_memory");
+            return -1;
+        }
+        for (i = 0; i < l->fw; ++i) l->xmap[i] = (int)(((long long)(2 * i + 1) * SL_W) / (2LL * l->fw));
+        for (i = 0; i < l->fh; ++i) l->ymap[i] = (int)(((long long)(2 * i + 1) * SL_H) / (2LL * l->fh));
+        sl_logf(l, "scaled window %dx%d", l->lw, l->lh);
+    }
     if (l->api->create_context(&l->ctx, SL_APPLICATION_CONTEXT) != 0 || !l->ctx) {
         sl_logf(l, "fail step=create_context errno=%d", errno);
         return -1;
@@ -195,7 +239,8 @@ static int sl_open(sl_layer *l) {
     l->api->set_window_cv(l->win, SL_PROPERTY_ID_STRING, (int)strlen(idstr), idstr);
     l->api->set_window_iv(l->win, SL_PROPERTY_USAGE, &usage);
     l->api->set_window_iv(l->win, SL_PROPERTY_FORMAT, &format);
-    l->api->set_window_iv(l->win, SL_PROPERTY_SOURCE_SIZE, size);
+    l->api->set_window_iv(l->win, SL_PROPERTY_BUFFER_SIZE, size);
+    l->api->set_window_iv(l->win, SL_PROPERTY_SIZE, size);
     l->api->set_window_iv(l->win, SL_PROPERTY_POSITION, pos);
     if (l->api->create_window_buffers(l->win, 2) != 0) {
         sl_logf(l, "fail step=create_buffers errno=%d", errno);
@@ -211,38 +256,32 @@ static int sl_open(sl_layer *l) {
         sl_logf(l, "fail step=buffer_pointers");
         return -1;
     }
-    memset(l->px[0], 0, (size_t)SL_W * SL_H * 4u);
-    memset(l->px[1], 0, (size_t)SL_W * SL_H * 4u);
+    memset(l->px[0], 0, (size_t)l->lw * l->lh * 4u);   /* outside the fitted place stays see-through */
+    memset(l->px[1], 0, (size_t)l->lw * l->lh * 4u);
     return 0;
 }
 
-/* The buffer to draw the next frame into (stride = width: this unit's libscreen has no buffer stride call). */
-static uint32_t *sl_back(sl_layer *l) { return l->px[l->back]; }
+/* Where to draw the next 1280x480 frame (stride 1280): the buffer itself on a 1280x480 layer, else the drawing
+ * that sl_post scales (this unit's libscreen has no buffer stride call, so buffers are stride = width). */
+static uint32_t *sl_back(sl_layer *l) { return l->frame ? l->frame : l->px[l->back]; }
 
 static int sl_post(sl_layer *l) {
-    int rect[4] = {0, 0, SL_W, SL_H};
-    int rc = l->api->post_window(l->win, l->bufs[l->back], 1, rect, 0);
+    int rect[4] = {0, 0, l->lw, l->lh}, rc, x, y;
+    if (l->frame) {   /* nearest pixel into the fitted place; a row like the one above is copied */
+        uint32_t *dst = l->px[l->back];
+        for (y = 0; y < l->fh; ++y) {
+            uint32_t *row = dst + (size_t)(l->fy + y) * l->lw + l->fx;
+            if (y && l->ymap[y] == l->ymap[y - 1]) {
+                memcpy(row, row - l->lw, (size_t)l->fw * 4u);
+            } else {
+                const uint32_t *src = l->frame + (size_t)l->ymap[y] * SL_W;
+                for (x = 0; x < l->fw; ++x) row[x] = src[l->xmap[x]];
+            }
+        }
+    }
+    rc = l->api->post_window(l->win, l->bufs[l->back], 1, rect, 0);
     l->back ^= 1u;
     return rc;
-}
-
-/* Where our 1280x480 picture goes on iDrive's layer (2026-12-09, GitHub issue 6: a 1440x540 750Li showed it in
- * the top-left corner). The layer's size is its "original size" (the snow program reads the same; the owner's car:
- * 1280x480). Fitted exactly as the installer fits the pages over it (display.go scaleLayout): as large as fits,
- * never stretched, centred, with the same integer arithmetic so picture and page line up. Unknown: 1280x480. */
-static void sl_fit_region(const sl_layer *l, int *x, int *y, int *w, int *h) {
-    char out[2048];
-    const char *k;
-    unsigned lw = 0, lh = 0;
-    sl_lm(l, out, sizeof out, "get layer " SL_HMI_LAYER);
-    k = strstr(out, "original size:");
-    if (!k || sscanf(k, "original size: x=%u, y=%u", &lw, &lh) != 2 || lw < 640 || lh < 240 || lw > 4096 || lh > 4096)
-        lw = SL_W, lh = SL_H;
-    *w = (int)lw < (int)lh * SL_W / SL_H ? (int)lw : (int)lh * SL_W / SL_H;
-    *h = (int)lh < (int)lw * SL_H / SL_W ? (int)lh : (int)lw * SL_H / SL_W;
-    *x = ((int)lw - *w) / 2;
-    *y = ((int)lh - *h) / 2;
-    sl_logf(l, "layer %ux%u picture %d,%d %dx%d", lw, lh, *x, *y, *w, *h);
 }
 
 /* Makes the layer visible; the caller has drawn and posts the frame right after. stop() is asked between the
@@ -250,20 +289,19 @@ static void sl_fit_region(const sl_layer *l, int *x, int *y, int *w, int *h) {
 static int sl_show(sl_layer *l, int (*stop)(void *), void *stop_arg) {
     unsigned ids[SL_MAX_ORDER + 1], with[SL_MAX_ORDER + 1];
     char list[200], out[2048];
-    int n, i, dx = 0, dy = 0, dw = SL_W, dh = SL_H;
+    int n, i;
     if (!l->surface_ready) {
         memset(sl_back(l), 0, (size_t)SL_W * SL_H * 4u);
         i = sl_post(l);                                  /* transparent: makes the LayerManager surface */
         sl_logf(l, "first_post rc=%d", i);
-        sl_fit_region(l, &dx, &dy, &dw, &dh);
         for (i = 0; i < 10; ++i) {
             const char *k;
             long long native = -1;
             if (stop && stop(stop_arg)) return -2;
             sl_lm(l, out, sizeof out,
-                  "set surface %u source region 0 0 %d %d; " SL_ENV SL_LMC " set surface %u destination region %d %d %d %d; "
+                  "set surface %u source region 0 0 %d %d; " SL_ENV SL_LMC " set surface %u destination region 0 0 %d %d; "
                   SL_ENV SL_LMC " set surface %u opacity 1.0; " SL_ENV SL_LMC " get surface %u",
-                  l->surface, SL_W, SL_H, l->surface, dx, dy, dw, dh, l->surface, l->surface);
+                  l->surface, l->lw, l->lh, l->surface, l->lw, l->lh, l->surface, l->surface);
             k = strstr(out, "native surface:");
             if (k) native = strtoll(k + 15, 0, 10);
             if (native > 0 && native != 4294967295LL) {
@@ -316,6 +354,11 @@ static void sl_close(sl_layer *l) {
     if (l->ctx) l->api->destroy_context(l->ctx);
     l->win = l->ctx = 0;
     l->px[0] = l->px[1] = 0;
+    free(l->frame);
+    free(l->xmap);
+    free(l->ymap);
+    l->frame = 0;
+    l->xmap = l->ymap = 0;
 }
 
 /* Binds the real libscreen (it lives in /fs/sda0/lib on this unit). 0 = ok. */

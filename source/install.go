@@ -1062,6 +1062,12 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if err == nil {
 		result.screen = readPanel(display)
 	}
+	if result.screen == (panel{}) {
+		// GitHub issue 6 (2017 F13 M6): screen 0 gave no properties, but iDrive's layer has the size it draws at.
+		if layer, err := r.run("/opt/sys/bin/LayerManagerControl get layer 0x80000000", nil, 8192); err == nil {
+			result.screen = readLayerPanel(layer)
+		}
+	}
 	result.Display = result.screen.String()
 	if in.DisplayResolution != "" {
 		selected := manualPanel(in.DisplayResolution)
