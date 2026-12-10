@@ -84,8 +84,10 @@ func scaleLayout(xml []byte, name string, p panel) []byte {
 		xScale = min(xScale, p.height*1280/480)
 		yScale = min(yScale, p.width*480/1280)
 	}
-	// The iDrive list's hover preview card (the hmiState a StatePreview model names) keeps its size: iDrive's
-	// preview box is no larger on a 1440x540 screen, and a scaled card ran off it (GitHub issue 6, 2026-12-10).
+	// The iDrive list's hover preview card (the hmiState a StatePreview model names) is not scaled with the pages.
+	// Up to 1280 wide it keeps its size; on a wider screen it is 0.76 of it (549x484 -> 417x368): on Josh's 1440x540
+	// 750Li the card starts about 1076 px across and iDrive draws it at about 0.83, so 549 px ran off the screen
+	// (GitHub issue 6, 2026-12-10).
 	keep := map[string]bool{}
 	for _, m := range previewState.FindAllSubmatch(xml, -1) {
 		keep[string(m[1])] = true
@@ -98,10 +100,22 @@ func scaleLayout(xml []byte, name string, p panel) []byte {
 		}
 		done := len(xml) - len(rest)
 		out = append(out, scaleProperties(xml[done:span[0]], p, xScale, yScale)...)
-		out = append(out, xml[span[0]:span[1]]...)
+		out = append(out, previewCard(xml[span[0]:span[1]], p)...)
 		rest = xml[span[1]:]
 	}
 	return append(out, scaleProperties(rest, p, xScale, yScale)...)
+}
+
+// previewCard: the preview card's geometry, 0.76 of its size on screens wider than 1280.
+func previewCard(xml []byte, p panel) []byte {
+	if p.width <= 1280 {
+		return xml
+	}
+	return position.ReplaceAllFunc(xml, func(property []byte) []byte {
+		match := position.FindSubmatch(property)
+		value, _ := strconv.Atoi(string(match[2]))
+		return fmt.Appendf(nil, `<property id="%s" value="%d"`, match[1], (value*76+50)/100)
+	})
 }
 
 func scaleProperties(xml []byte, p panel, xScale, yScale int) []byte {

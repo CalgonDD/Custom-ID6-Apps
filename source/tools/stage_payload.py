@@ -17,7 +17,7 @@ APPS = (
     ("MHDLive", "mhdlive-qnx", "225"),
     ("MCodes", "mcodes-qnx", "105"),
     ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
-    ("MStrobe", "mstrobe-qnx", "230"),
+    ("MStrobe", "mstrobe-qnx", "243"),
     ("MTemps", "mtemp-qnx", "227"),
     ("MLaunch", "mlaunch-qnx", "228"),
     # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.

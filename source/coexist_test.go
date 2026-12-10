@@ -13,6 +13,18 @@ import (
 var upstreamConnectors = []string{"100", "102", "103", "104", "111", "112", "115", "116", "117", "120",
 	"217", "218", "229", "231", "232", "233", "234", "235", "236", "237", "238", "239", "240", "241", "242"}
 
+// Other people's iDrive apps seen on testers' cars. NBT Tools uses 230 (GitHub issue 6, 2026-12-10: the 750Li has
+// NbtTools in Plugins, and the installer would not put MStrobe, then on 230, next to it).
+var otherConnectors = map[string]string{"230": "NBT Tools"}
+
+func TestConnectorsClearOfOtherApps(t *testing.T) {
+	for _, app := range apps {
+		if other, clash := otherConnectors[app.connector]; clash {
+			t.Errorf("%s uses connector %s, which %s also uses", app.name, app.connector, other)
+		}
+	}
+}
+
 func TestConnectorsClearOfUpstream(t *testing.T) {
 	seen := map[string]string{}
 	for _, app := range apps {

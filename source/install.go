@@ -1134,7 +1134,7 @@ var apps = []plugin{
 	// Full-screen (2026-11-27): the shared program and its pack (five pages, exhaust valve tiles).
 	{"MCodes", "mcodes-qnx", "105", []string{"dash-screen-qnx", "MCodes_screen.pak"}},
 	// Full-screen (2026-11-27, approved Previews/Fullscreen_four_2026-11-27): the shared program and its pack.
-	{"MStrobe", "mstrobe-qnx", "230", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
+	{"MStrobe", "mstrobe-qnx", "243", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
 	// MTemps' worker is named mtemp-qnx.
 	{"MTemps", "mtemp-qnx", "227", []string{"dash-screen-qnx", "MTemps_screen.pak"}},
 	{"MLaunch", "mlaunch-qnx", "228", []string{"dash-screen-qnx", "MLaunch_screen.pak"}},
