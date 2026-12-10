@@ -238,7 +238,7 @@ class MShift : public bmw::PluginApp {
         shift_=false;
         memset(digit_images_,0xff,sizeof digit_images_);
         for (unsigned i=0;i<4;++i) digit_images_[i]=kDigitBase+(i==1 || i==2 ? 10u : 11u);   // 60..63
-        for (unsigned i=0;i<3;++i) digit_images_[10u+i]=kDigitBase+(i>0 ? 10u : 11u);       // 70..72 " --"
+        for (unsigned i=0;i<3;++i) digit_images_[10u+i]=kDigitHalf+(i<2 ? 10u : 11u);       // 70..72 "--" centred
         target_dirty_=target_!=kDefaultTarget;
         status_=kStatusNoData;
         status_number_=kStatusNumberNone;
@@ -498,11 +498,13 @@ class MShift : public bmw::PluginApp {
                  why,gear_,pdc_,focused_ ? 1 : 0,screen_blocked_ ? 1 : 0,screen_state_,gear_raw_,pdc_raw_);
         trace_event("MShift",event);
     }
-    // Sends changed digit images while budget lasts; returns false if it ran out.
-    // align: 0 left, 1 centred, 2 right.
-    bool digits(unsigned model, unsigned width, const char* text, unsigned base, unsigned align, unsigned& budget) {
+    // Sends changed digit images while budget lasts; returns false if it ran out. Centred (2026-12-09; owner: the
+    // digits sat off-centre): an odd number of free slots puts the digits in the half-slot-shifted set (kDigitHalf,
+    // white: an odd count of RPM digits is never at the shift point).
+    bool digits(unsigned model, unsigned width, const char* text, unsigned base, unsigned& budget) {
         unsigned length=static_cast<unsigned>(strlen(text));
-        unsigned offset=length>=width ? 0 : align==2 ? width-length : align==1 ? (width-length)/2 : 0;
+        unsigned offset=length>=width ? 0 : (width-length)/2;
+        if (length<width && (width-length)%2u) base=kDigitHalf;
         for (unsigned i=0;i<width;++i) {
             char c=i>=offset && i-offset<length ? text[i-offset] : ' ';
             unsigned image=base+(c==' ' ? 11u : c=='-' ? 10u : c-'0');
@@ -572,11 +574,11 @@ class MShift : public bmw::PluginApp {
         // Alternate which number gets the remaining writes, so changing RPM
         // cannot permanently starve speed under the shared three-write cap.
         if ((digit_turn_++)&1u) {
-            digits(70u,3u,text,kDigitBase,2u,budget);   // right-aligned in the left wing
-            digits(60u,4u,rpm_text,shift ? kDigitWarn : kDigitBase,1u,budget);
+            digits(70u,3u,text,kDigitBase,budget);   // centred over the speed legend in the left wing
+            digits(60u,4u,rpm_text,shift ? kDigitWarn : kDigitBase,budget);
         } else {
-            digits(60u,4u,rpm_text,shift ? kDigitWarn : kDigitBase,1u,budget);
-            digits(70u,3u,text,kDigitBase,2u,budget);   // right-aligned in the left wing
+            digits(60u,4u,rpm_text,shift ? kDigitWarn : kDigitBase,budget);
+            digits(70u,3u,text,kDigitBase,budget);   // centred over the speed legend in the left wing
         }
         // Then the speed scale: ticks lit for the speed (0-160 mph / 0-260 km/h), only when the count changes; a
         // reading must be three quarters of a tick past the one shown before it moves, so a speed on a tick

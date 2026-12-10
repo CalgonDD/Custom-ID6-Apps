@@ -48,9 +48,9 @@
       <imageIdModel id="67" imageId="55919" />
       <imageIdModel id="68" imageId="55731" />
       <imageIdModel id="69" imageId="55930" />
-      <imageIdModel id="70" imageId="55901" />
-      <imageIdModel id="71" imageId="55900" />
-      <imageIdModel id="72" imageId="55900" />
+      <imageIdModel id="70" imageId="55827" />
+      <imageIdModel id="71" imageId="55827" />
+      <imageIdModel id="72" imageId="55828" />
       <imageIdModel id="74" imageId="55763" />
       <imageIdModel id="73" imageId="55761" />
       <raPreviewModel id="120" modelType="StatePreview" previewState="106" />
@@ -97,7 +97,7 @@
             <properties>
               <property id="20" value="852" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -107,7 +107,7 @@
             <properties>
               <property id="20" value="914" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -117,7 +117,7 @@
             <properties>
               <property id="20" value="976" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -127,7 +127,7 @@
             <properties>
               <property id="20" value="1038" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -217,7 +217,7 @@
             <properties>
               <property id="20" value="158" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -227,7 +227,7 @@
             <properties>
               <property id="20" value="220" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -237,7 +237,7 @@
             <properties>
               <property id="20" value="282" />
               <property id="21" value="160" />
-              <property id="9" value="62" />
+              <property id="9" value="93" />
               <property id="10" value="116" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -255,7 +255,7 @@
           </image>
           <image id="219" model="73">
             <properties>
-              <property id="20" value="232" />
+              <property id="20" value="201" />
               <property id="21" value="278" />
               <property id="9" value="100" />
               <property id="10" value="30" />

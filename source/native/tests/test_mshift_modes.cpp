@@ -69,6 +69,11 @@ static inline unsigned max_per_instant(unsigned begin){
     }
     return best;
 }
+// The picture model m shows: its last write, else the layout's default (no data: "--" / "--").
+static inline unsigned shown(unsigned model){
+    for(unsigned i=hmi_test_write_count;i-->0;)if(hmi_test_writes[i].model==model)return hmi_test_writes[i].image;
+    return model==61 || model==62 ? kDigitBase+10u : model==70 || model==71 ? kDigitHalf+10u : model==72 ? kDigitHalf+11u : kDigitBase+11u;
+}
 static inline bool wrote(unsigned begin,unsigned model){
     for(unsigned i=begin;i<hmi_test_write_count;++i)if(hmi_test_writes[i].model==model)return true;
     return false;
@@ -122,7 +127,11 @@ int main(){
     const unsigned after_ramp=hmi_test_write_count;
     drive(app,opened+kSettleMs+kRampMs+5500,3000,50);
     assert(max_per_instant(after_ramp)<=3);
-    assert(wrote(before,54) && !wrote(before,59) && wrote(before,61) && wrote(before,62) && wrote(before,71) && wrote(before,72));   // speed right-aligned; 3000 rpm lights only the tachometer's lower half (model 54)
+    assert(wrote(before,54) && !wrote(before,59) && wrote(before,61) && wrote(before,62) && wrote(before,71));   // 3000 rpm lights only the tachometer's lower half (model 54)
+    // Centred digits (2026-12-09; owner: they sat off-centre): an even count in whole slots (kDigitBase), an odd one
+    // in the half-slot-shifted set (kDigitHalf). 3000 rpm: 4 digits; 31 mph: 2 of 3 slots, shifted, slots 70-71.
+    assert(shown(60)==kDigitBase+3u && shown(61)==kDigitBase && shown(62)==kDigitBase && shown(63)==kDigitBase);
+    assert(shown(70)==kDigitHalf+3u && shown(71)==kDigitHalf+1u && shown(72)==kDigitHalf+11u);
     assert(!wrote(0,56) && !wrote(0,68) && !wrote(0,57));   // default target, shift flag never changed
     // Back to no data: the dashes come back (they differ from what is on screen now).
     const unsigned stale=hmi_test_write_count;
@@ -132,6 +141,12 @@ int main(){
     assert(wrote(before,69) && wrote(stale,69));
     // Live speed scale (model 58): lit for 50 km/h (31 mph = 9 of 45 ticks), back to none once data is stale.
     assert(wrote(before,58) && wrote(stale,58));
+    // Idle: 900 rpm = 3 digits, shifted, slots 60-62; 8 mph (13 km/h) = 1 digit in the middle slot; 105 mph = 3.
+    drive(app,hmi_test_now+3000,900,13);
+    assert(shown(60)==kDigitHalf+9u && shown(61)==kDigitHalf && shown(62)==kDigitHalf && shown(63)==kDigitHalf+11u);
+    assert(shown(70)==kDigitBase+11u && shown(71)==kDigitBase+8u && shown(72)==kDigitBase+11u);
+    drive(app,hmi_test_now+3000,3000,169);
+    assert(shown(70)==kDigitBase+1u && shown(71)==kDigitBase && shown(72)==kDigitBase+5u);
     // SHIFT flag hysteresis (default target 6500): on at 6500, still on at 6450, off only below 6400.
     unsigned mark=hmi_test_write_count;
     drive(app,hmi_test_now+3000,6500,90);

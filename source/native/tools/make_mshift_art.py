@@ -9,7 +9,10 @@ adds the status strip (model 69). Every image keeps its ID and model (shift_asse
   55800 + n / 55833 + n  tachometer, 0-32 ticks lit (250 rpm each), normal / warning (model 54)
   55866 + n              shift lights, 0-12 lit, 13 = all red (model 55)
   55701 + target         target label, e.g. "6500" (model 56);  55721 + target: target marker on the wing (model 68)
-  55890 + g / 55902 + g  digits 0-9, '-', blank, white / red (models 60-63 RPM, 70-72 speed)
+  55890 + g / 55902 + g  digits 0-9, '-', blank, white / red (models 60-63 RPM, 70-72 speed), centred in their slots
+  55817 + g              the white digits half a slot to the right (2026-12-09; owner: the digits sat off-centre): an
+                         odd number of free slots uses these (src/mshift.cpp digits(), src/shift_view.h sv_digits).
+                         Every digit picture is DIGIT_PIC_W wide (room for the shift).
   55914 / 55915          SHIFT flag off / on (model 57)
   55916 / 55917          left / right wing frames, speed scale, RPM legend (models 64 / 65)
   55761 / 55762          speed legend MPH / KM/H (model 73, the MShift speed-unit setting, 2026-11-26)
@@ -56,7 +59,9 @@ GEAR = (560, 140, 160, 170)   # the gear readout in the centre (full-screen only
 GEAR_MODEL, GEAR_BASE, GEAR_WARN, STATUS_SHIFT = 76, 55764, 55776, 55788
 GEAR_CHARS = "12345678PRN-"
 RPM_DIGITS_X, DIGITS_Y = 852, 160
-SPEED_DIGITS_X = 158   # speed is right-aligned in its three slots
+SPEED_DIGITS_X = 158   # speed is centred in its three slots, over the legend
+DIGIT_HALF = 55817
+DIGIT_PIC_W = GLYPH_W + GLYPH_W // 2
 
 WHITE, DIM, FAINT = (240, 244, 248), (128, 138, 150), (52, 58, 68)
 M_LIGHT_BLUE, M_DARK_BLUE, M_RED = (60, 160, 235), (20, 60, 140), (226, 16, 48)
@@ -351,8 +356,9 @@ def speed_wing():
     return done(big, WING_W, WING_H)
 
 
-# Where the speed legend sits: under a right-aligned 2-digit speed, as it was drawn in the wing (2026-11-23).
-LEGEND_X, LEGEND_Y = SPEED_DIGITS_X + 2 * GLYPH_W, DIGITS_Y + GLYPH_H + 2
+# Where the speed legend sits: under the middle of the three speed slots (2026-12-09; it was under a right-aligned
+# 2-digit speed, and 1- and 3-digit speeds sat off it).
+LEGEND_X, LEGEND_Y = SPEED_DIGITS_X + 3 * GLYPH_W // 2, DIGITS_Y + GLYPH_H + 2
 LEGEND = (LEGEND_X - 50, LEGEND_Y, 100, 30)
 
 
@@ -504,7 +510,7 @@ def wing_frame(right):
         n = inward(dirn, False)
         d.line(scaled([(p[0] + n[0] * 5, p[1] + n[1] * 5), (p[0] + n[0] * 25, p[1] + n[1] * 25)]),
                fill=(120, 126, 136, 255), width=5 * SS)
-        legend_x, legend = SPEED_DIGITS_X - LEFT[0] + 2.0 * GLYPH_W, "MPH"   # under a right-aligned 2-digit speed
+        legend_x, legend = SPEED_DIGITS_X - LEFT[0] + 1.5 * GLYPH_W, "MPH"   # under the middle speed slot
     d.text((legend_x * SS, (DIGITS_Y - LEFT[1] + GLYPH_H + 2) * SS), legend, font=font(20 * SS, False),
            fill=DIM + (255,), anchor="mt")
     return done(big, WING_W, WING_H)
@@ -625,11 +631,13 @@ def flag(on):
     return done(big, w, h)
 
 
-def glyph(c, colour):
-    big, d = canvas(GLYPH_W, GLYPH_H)
+def glyph(c, colour, half=False):
+    """One digit slot; half: drawn half a slot to the right (DIGIT_HALF)."""
+    big, d = canvas(DIGIT_PIC_W, GLYPH_H)
     if c != " ":
-        d.text((GLYPH_W / 2 * SS, GLYPH_H / 2 * SS), c, font=font(108 * SS), fill=colour + (255,), anchor="mm")
-    return done(big, GLYPH_W, GLYPH_H)
+        x = GLYPH_W / 2 + (GLYPH_W / 2 if half else 0)
+        d.text((x * SS, GLYPH_H / 2 * SS), c, font=font(108 * SS), fill=colour + (255,), anchor="mm")
+    return done(big, DIGIT_PIC_W, GLYPH_H)
 
 
 def gear_picture(c, colour):
@@ -700,6 +708,7 @@ def build_images():
     for g, c in enumerate("0123456789- "):
         images[55890 + g] = glyph(c, WHITE)
         images[55902 + g] = glyph(c, (255, 66, 76))
+        images[DIGIT_HALF + g] = glyph(c, WHITE, half=True)
     images[55914], images[55915] = flag(False), flag(True)
     for lit in range(SPEED_TICKS + 1):
         images[55951 + lit] = speed_scale(lit)
@@ -734,9 +743,9 @@ def layout():
            64: LEFT + (WING_W, WING_H), 66: CENTRE_TOP, 67: CENTRE_BOTTOM, 55: LIGHTS, 57: FLAG,
            56: TARGET_LABEL, 69: STATUS, 58: LEFT + (WING_W, WING_H), 73: LEGEND, 74: STATUS}
     for i in range(4):
-        geo[60 + i] = (RPM_DIGITS_X + i * GLYPH_W, DIGITS_Y, GLYPH_W, GLYPH_H)
+        geo[60 + i] = (RPM_DIGITS_X + i * GLYPH_W, DIGITS_Y, DIGIT_PIC_W, GLYPH_H)
     for i in range(3):
-        geo[70 + i] = (SPEED_DIGITS_X + i * GLYPH_W, DIGITS_Y, GLYPH_W, GLYPH_H)
+        geo[70 + i] = (SPEED_DIGITS_X + i * GLYPH_W, DIGITS_Y, DIGIT_PIC_W, GLYPH_H)
     design = plain_page.design_xml("MShift")   # the full page as designed (plugin/MShift.xml is the plain page)
     raw = design.read_bytes()
     crlf = b"\r\n" in raw
@@ -797,9 +806,9 @@ def layout():
         assert m, model
         page = page[:m.start()] + set_geometry(m.group(0), *box) + page[m.end():]
     t = t[:start] + page + t[end:]
-    for i, glyph_index in enumerate((11, 10, 10)):   # speed is right-aligned: no data = " --"
+    for i, glyph_index in enumerate((10, 10, 11)):   # speed is centred: no data = "--" in the half-shifted set
         t = re.sub(r'<imageIdModel id="%d" imageId="\d+" ?/>' % (70 + i),
-                   '<imageIdModel id="%d" imageId="%d" />' % (70 + i, 55890 + glyph_index), t)
+                   '<imageIdModel id="%d" imageId="%d" />' % (70 + i, DIGIT_HALF + glyph_index), t)
     if '<imageIdModel id="59"' not in t:
         m = re.search(r'\n( *)<imageIdModel id="54" imageId="\d+" ?/>', t)
         t = t[:m.end()] + f'\n{m.group(1)}<imageIdModel id="59" imageId="55833" />' + t[m.end():]
@@ -867,7 +876,7 @@ def write_assets_header():
               ("kShiftTargetMin", TARGETS[0]), ("kShiftTargetStep", TARGETS[1] - TARGETS[0]),
               ("kShiftTargetCount", len(TARGETS)), ("kDefaultTarget", DEFAULT_TARGET),
               ("kGearModel", GEAR_MODEL), ("kGearBase", GEAR_BASE), ("kGearWarn", GEAR_WARN),
-              ("kStatusShift", STATUS_SHIFT))
+              ("kStatusShift", STATUS_SHIFT), ("kDigitHalf", DIGIT_HALF))
     text = "// Generated by tools/make_mshift_art.py.\n" + "".join(
         f"static const unsigned {name} = {value}u;\n" for name, value in values)
     (ROOT / "src" / "shift_assets.h").write_text(text, encoding="utf-8", newline="\n")

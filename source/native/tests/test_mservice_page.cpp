@@ -222,10 +222,10 @@ int main(){
     MService* again=make();
     open_page(again,100u);
     open_page(again,107u);
-    expect_text(again,107u,kTRow0+1u,"13:20  when MService first opened");
+    expect_text(again,107u,kTRow0+1u,"13:20  on first open");
     knob(again,kFsFirstPlace[MService::pageIndex(107u)]);
     open_page(again,108u);
-    expect_prefix(again,108u,kTCenter,"Copy from 08.12.2025 13:20 (when MService first opened)");
+    expect_prefix(again,108u,kTCenter,"Copy from 08.12.2025 13:20 (on first open)");
     press(again,kRestore,4);tick(again);
     assert(n_restore==1 && !strcmp(last_args,"--restore c1765200000-f-1.bin "));
     end_job("S restore: copy saved\nE no answer to erase\nS putting the old history back\nX restored\nDONE\n");
@@ -298,7 +298,7 @@ int main(){
         expect_text(d,107u,kTRow0,"12/08/2025");
         knob(d,kFsFirstPlace[MService::pageIndex(107u)]);
         open_page(d,108u);
-        expect_prefix(d,108u,kTCenter,"Copy from 12/08/2025 13:20 (when MService first opened)");
+        expect_prefix(d,108u,kTCenter,"Copy from 12/08/2025 13:20 (on first open)");
         // The record a write sends is the same in both formats (day, month, year bytes).
         {
             unsigned char us[SH_MAX_REQUEST],uk[SH_MAX_REQUEST];

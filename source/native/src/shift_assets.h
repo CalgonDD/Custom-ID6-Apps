@@ -21,3 +21,4 @@ static const unsigned kGearModel = 76u;
 static const unsigned kGearBase = 55764u;
 static const unsigned kGearWarn = 55776u;
 static const unsigned kStatusShift = 55788u;
+static const unsigned kDigitHalf = 55817u;

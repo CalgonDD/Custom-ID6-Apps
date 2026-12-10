@@ -1657,11 +1657,11 @@ any() {
 #               fresh-* (fully published; the lock was just never released);
 #   staging   - holds only new-* (publication never started: no app was moved).
 # A transaction with both new-* and old-* / fresh-* (publication stopped between apps), or removed-* /
-# settings-* without "complete" (an uninstall that stopped), needs a person. At least one staging
-# transaction must explain the lock. The live apps do not matter here: staging never touches them.
+# settings-* without "complete" (an uninstall that stopped), needs a person. An empty lock with only finished
+# transactions, or none, is also safe (issue #7, 2026-12-09: every app installed, the lock never released, and
+# no button to clear it). The live apps do not matter here: staging never touches them.
 staged_only() {
     test -d "$lock" && test ! -L "$lock" && lock_empty || return 1
-    staging=0
     for tx in "$root"/AppInstaller-Backup-????????????????; do
         if test "$tx" = "$current" || ! exists "$tx"; then continue; fi
         test -d "$tx" && test ! -L "$tx" || return 1
@@ -1669,10 +1669,9 @@ staged_only() {
         if any "$tx"/removed-* "$tx"/settings-*; then return 1; fi
         if any "$tx"/new-*; then
             if any "$tx"/old-* "$tx"/fresh-*; then return 1; fi
-            staging=1
         fi
     done
-    test "$staging" = 1
+    return 0
 }
 if staged_only; then
     if test -n "$current"; then
@@ -1841,29 +1840,30 @@ done_ok=1
 // selected touches only those apps' own folder and stray files, leaving
 // the rest of the install untouched.
 func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
+	// Uninstall always works, whatever lock is on the car (owner, 2026-12-09, issue #7: a car with every app
+	// installed could neither reinstall nor uninstall). An existing lock is not deleted: it is moved into this
+	// uninstall's backup folder as stale-lock, next to the plugin folders it removes, and a fresh lock is taken.
 	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
 	lock, err := r.run(lockCheck, nil, 512)
 	if err != nil {
 		return "", nil, fmt.Errorf("install lock check failed: %w", err)
 	}
-	if strings.TrimSpace(string(lock)) == "locked" {
-		_, report, err := inspectInstallLock(r, "")
-		if err != nil {
-			return "", nil, fmt.Errorf("could not inspect the existing install lock: %w", err)
-		}
-		return "", nil, fmt.Errorf("an install is already in progress or left an unresolved lock.\n\n%s", report)
-	} else if len(bytes.TrimSpace(lock)) != 0 {
+	locked := strings.TrimSpace(string(lock)) == "locked"
+	if !locked && len(bytes.TrimSpace(lock)) != 0 {
 		return "", nil, errors.New("unexpected response from the install-lock check")
 	}
-	if err := claimLock(r); err != nil {
-		return "", nil, err
-	}
-	releaseOwned := true
+	releaseOwned := false
 	defer func() {
 		if releaseOwned {
 			releaseLock(r)
 		}
 	}()
+	if !locked {
+		if err := claimLock(r); err != nil {
+			return "", nil, err
+		}
+		releaseOwned = true
+	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return "", nil, err
@@ -1874,6 +1874,16 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 	}
 	if err := stageFileOps(r, tx); err != nil {
 		return tx, nil, err
+	}
+	if locked {
+		move := "ops=\"" + tx + "/" + fileOpsName + "\"\n\"$ops\" move \"" + installLock + "\" \"" + tx + "/stale-lock\"\n"
+		if _, err := r.run("/bin/sh -s", []byte(move), 512); err != nil {
+			return tx, nil, fmt.Errorf("could not move the old install lock aside: %w", err)
+		}
+		if err := claimLock(r); err != nil {
+			return tx, nil, fmt.Errorf("install lock: %w", err)
+		}
+		releaseOwned = true
 	}
 	releaseOwned = false // A failed or interrupted script owns rollback and lock retention.
 	out, err := runMutation(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)

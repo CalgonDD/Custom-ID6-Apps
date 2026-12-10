@@ -343,7 +343,7 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 				// Say which case this is in the text too, so a pasted status shows it (2026-11-18: the
 				// Recover button sits below the report and was easy to miss).
 				if blocked.canRecover {
-					checked.Result = "Install stopped: an earlier install was interrupted before it changed any app. " +
+					checked.Result = "Install stopped: an earlier install or uninstall left its lock behind without leaving any app half-changed. " +
 						"Press \"Clear lock and install\" (below this report) to clean up and install. " + err.Error()
 				} else {
 					checked.Result = "Install stopped: an earlier install or uninstall needs review before anything else " +

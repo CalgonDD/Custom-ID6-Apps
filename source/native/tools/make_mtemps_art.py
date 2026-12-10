@@ -8,16 +8,17 @@ Images (plugin/MTemps_ALL_Images.zip, rewritten whole):
                    segments are on the page underneath). 60 segments, 3 per step:
                    steps 0-14 run from cold up to the target mark (blue to white), 15-19 the green zone past the
                    target, 20 the red zone (overheat). src/mtemps.cpp maps each fluid onto these steps.
-  58700 + g        big digit glyphs, g = 0-9, '-' (10), blank (11): each reading is 3 right-aligned slots
-                   (models 70-72 oil, 73-75 coolant, 76-78 gearbox) with "°C" on the page after them; no reading
-                   shows "--" (the XML default). One shared set keeps the image file small for the head unit.
+  58700 + g        the reading's cell pictures, g = 0-9, '-' (10), blank (11), "°C" (12), "°F" (13). Centred
+                   2026-12-09 (owner: "102" sat left of the dial and touched the ring): each reading is four cells
+                   (models 70-72 + 79 oil, 73-75 + 82 coolant, 76-78 + 85 gearbox) holding the digits AND the unit,
+                   centred as one group; an even count of symbols uses these, an odd count
+  58720 + g        the same pictures drawn half a cell to the right. No reading shows "--°C" (the XML default).
+                   One shared set keeps the image file small for the head unit.
   58160 / 58161 / 58162   rev guide: blank / "WARM-UP GUIDE 2500 RPM" / "... 3500 RPM" in orange (model 54)
 The status line (model 53) stays a text label.
 Temperature units (2026-11-26, owner approved FULLSCREEN_DESIGN_2026-11-26.md), OPTIONS > "Temperature units":
-  58151            the page in Fahrenheit: "°F" and the targets 185/167/104° (model 65 shows 58150 or 58151)
-  58720 + g        the Fahrenheit digits: 74 px instead of 86, same baseline, for the second row of slots
-                   (models 79-87, 42 px apart instead of 49) so three-digit readings stay inside the dial.
-                   In Celsius those slots show blank (58731, their default); in Fahrenheit the Celsius ones do.
+  58151            the page for Fahrenheit (model 65 shows 58150 or 58151; since 2026-12-09 the same picture:
+                   the unit is in the reading's cells, "°F" = 13)
   page 101         label (model 55) and two buttons: °C (action 41), °F (action 42)
 Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md), OPTIONS > "Target temperatures":
   58740 + (t-30)/5 the target label "t°" next to each dial's mark, t = 30-120 °C in 5° steps (models 88-90)
@@ -61,9 +62,11 @@ SEGMENTS, SWEEP = 60, 276.0                 # degrees, centred on 12 o'clock
 TARGET_SEGMENT = 42                         # the target mark sits after segment 41 (step 14)
 GREEN_END = 57                              # segments 42-56 green zone, 57-59 red zone
 VALUE_TOP, VALUE_H = DIAL_Y - 40, 100        # the reading's glyph row
-GLYPH_W, SLOT_W = 56, 49                    # glyph picture width / spacing (digits sit tight)
-DIGITS_END = 24                             # the last digit ends this far right of the dial centre; "°C" follows
+GLYPH_W, SLOT_W = 56, 48                    # a digit's picture width / the cell pitch (digits sit tight)
+CELLS = 4                                   # 3 characters at most (-40 .. 320) + the unit
+CELL_W = GLYPH_W + SLOT_W // 2              # room for the half-cell shift
 GLYPHS = "0123456789- "
+UNITS = ("°C", "°F")                        # g = 12, 13
 GUIDE_BOX = (470, 40)
 STATUS_BOX = (30, 402, 720, 40)
 GUIDE_AT = (W - 30 - GUIDE_BOX[0], 402)
@@ -178,14 +181,9 @@ def background(unit="C"):
             poly = arc_points(cx, DIAL_Y, R_OUT, d0, d1, 6) + arc_points(cx, DIAL_Y, R_IN, d1, d0, 6)
             fill, edge = seg_colour(k, False)
             d.polygon(scaled(poly), fill=fill + (255,), outline=(edge + (255,)) if edge else None, width=SS)
-        # "°C" after the reading's digits.
-        baseline = VALUE_TOP + VALUE_H / 2 + 31
-        d.text(((cx + DIGITS_END + 4) * SS, (baseline - 62) * SS), "°" + unit, font=font(40 * SS), fill=WHITE + (255,),
-               anchor="lt")
+        # (the unit is in the reading's cells since 2026-12-09, so the whole reading can be centred)
     return big.resize((W, H), Image.LANCZOS).convert("RGB")
 
-
-F_SLOT_W = 42   # Fahrenheit digit spacing (three-digit readings stay inside the dial)
 
 
 def fahrenheit(t):
@@ -205,12 +203,18 @@ def target_label(t):
     return done(big, LABEL_W, LABEL_H)
 
 
-def glyph(c, size=86):
-    """One big digit (or '-', or blank), on the same baseline as the page's "°C"."""
-    big, d = canvas(GLYPH_W, VALUE_H)
-    if c != " ":
-        d.text((GLYPH_W / 2 * SS, (VALUE_H / 2 + 31) * SS), c, font=font(size * SS), fill=WHITE + (255,), anchor="ms")
-    return done(big, GLYPH_W, VALUE_H)
+def glyph(c, half=False):
+    """One cell: a big digit, '-', blank, or the unit ("°C" / "°F", raised, as the page used to print it after the
+    digits); half: drawn half a cell to the right (odd symbol counts)."""
+    big, d = canvas(CELL_W, VALUE_H)
+    shift = SLOT_W / 2 if half else 0
+    baseline = VALUE_H / 2 + 31
+    if c in UNITS:
+        d.text((((GLYPH_W - SLOT_W) / 2 + 4 + shift) * SS, (baseline - 62) * SS), c, font=font(40 * SS),
+               fill=WHITE + (255,), anchor="lt")
+    elif c != " ":   # a minus sits up against the digit after it (its cell is as wide as a digit's)
+        d.text(((GLYPH_W / 2 + (12 if c == "-" else 0) + shift) * SS, baseline * SS), c, font=font(86 * SS), fill=WHITE + (255,), anchor="ms")
+    return done(big, CELL_W, VALUE_H)
 
 
 def guide(text):
@@ -229,9 +233,9 @@ def build_images():
     images = {58150: background("C"), 58151: background("F")}
     for step in range(21):
         images[58100 + step] = arc(step)
-    for g, c in enumerate(GLYPHS):
+    for g, c in enumerate(list(GLYPHS) + list(UNITS)):
         images[58700 + g] = glyph(c)
-        images[58720 + g] = glyph(c, 74)
+        images[58720 + g] = glyph(c, half=True)
     for t in range(30, 125, 5):
         images[LABEL_C + (t - 30) // 5] = target_label(t)
         images[LABEL_F + (t - 30) // 5] = target_label(fahrenheit(t))
@@ -266,10 +270,11 @@ def layout():
     m = re.search(r"\n( *)<models>.*?</models>", t, re.S)
     i = m.group(1)
     models = [f'{i}  <imageIdModel id="65" imageId="58150" />']
-    models += [f'{i}  <imageIdModel id="{70 + k}" imageId="{58711 if k % 3 == 0 else 58710}" />' for k in range(9)]
+    # The reading's cells, default "--°C" (3 symbols: the half-cell set, cells 0-2; cell 3 blank).
+    models += [f'{i}  <imageIdModel id="{70 + k}" imageId="{58732 if k % 3 == 2 else 58730}" />' for k in range(9)]
     models += [f'{i}  <raDataModel id="53" modelType="Richtext" />', f'{i}  <imageIdModel id="54" imageId="58160" />']
     models += [f'{i}  <imageIdModel id="{60 + k}" imageId="58100" />' for k in range(3)]
-    models += [f'{i}  <imageIdModel id="{79 + k}" imageId="58731" />' for k in range(9)]   # Fahrenheit digits
+    models += [f'{i}  <imageIdModel id="{79 + 3 * k}" imageId="58731" />' for k in range(3)]   # each 4th cell
     models += [f'{i}  <raDataModel id="55" modelType="Richtext" />']                       # units page label
     models += [f'{i}  <imageIdModel id="{88 + k}" imageId="{LABEL_C + (t - 30) // 5}" />' for k, t in enumerate(TARGETS)]
     models += [f'{i}  <raDataModel id="56" modelType="Richtext" />']                       # targets pages label
@@ -283,15 +288,11 @@ def layout():
         parts.append(f'{i}<image id="{240 + k}" model="{60 + k}">\n'
                      f'{props(i, cx - ARC // 2, DIAL_Y - ARC // 2, ARC, ARC)}\n{i}</image>')
     for k, cx in enumerate(DIAL_X):
-        for slot in range(3):   # right-aligned, ending DIGITS_END right of the centre
-            x = cx + DIGITS_END - (3 - slot) * SLOT_W - (GLYPH_W - SLOT_W) // 2
-            parts.append(f'{i}<image id="{230 + 3 * k + slot}" model="{70 + 3 * k + slot}">\n'
-                         f'{props(i, x, VALUE_TOP, GLYPH_W, VALUE_H)}\n{i}</image>')
-    for k, cx in enumerate(DIAL_X):   # the Fahrenheit row: same right edge and baseline, 42 px apart
-        for slot in range(3):
-            x = cx + DIGITS_END - (3 - slot) * F_SLOT_W - (GLYPH_W - F_SLOT_W) // 2
-            parts.append(f'{i}<image id="{250 + 3 * k + slot}" model="{79 + 3 * k + slot}">\n'
-                         f'{props(i, x, VALUE_TOP, GLYPH_W, VALUE_H)}\n{i}</image>')
+        for cell in range(CELLS):   # four cells centred on the dial (src/mtemps.cpp centres the symbols in them)
+            x = cx - CELLS * SLOT_W // 2 + cell * SLOT_W - (GLYPH_W - SLOT_W) // 2
+            model = 70 + 3 * k + cell if cell < 3 else 79 + 3 * k
+            parts.append(f'{i}<image id="{(230 + 3 * k + cell) if cell < 3 else (250 + k)}" model="{model}">\n'
+                         f'{props(i, x, VALUE_TOP, CELL_W, VALUE_H)}\n{i}</image>')
     parts.append(f'{i}<label id="260" model="53">\n{props(i, *STATUS_BOX, image=False)}\n{i}</label>')
     parts.append(f'{i}<image id="261" model="54">\n{props(i, *GUIDE_AT, *GUIDE_BOX)}\n{i}</image>')
     for k in range(3):
@@ -305,7 +306,7 @@ def layout():
 
 def units_page(t):
     """OPTIONS > "Temperature units" (page 101: label model 55, buttons °C action 41 / °F action 42)."""
-    m = re.search(r"\n( *)<actions>.*?</actions>", t, re.S)
+    m = re.search(r"\n( *)<actions>.*?\n\1</actions>", t, re.S)   # the page's own list, not a combinedAction's
     i = m.group(1)
     acts = [f'{i}  <hmiAction id="10" target="100" />', f'{i}  <hmiAction id="40" target="101" />',
             f'{i}  <raAction id="41" />', f'{i}  <raAction id="42" />', f'{i}  <hmiAction id="43" target="102" />']

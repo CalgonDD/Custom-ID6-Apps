@@ -154,6 +154,32 @@ static int dv_width(const dv_font *f, const char *text) {
     return width;
 }
 
+/* text cut to fit w pixels (2026-12-09; owner's photo: MService's bar ran into the page counter and its item list
+ * off the screen): unchanged if it fits, else the longest start (cut between characters, trailing spaces dropped)
+ * that leaves room for "...", then "..."; empty if not even "..." fits. */
+static void dv_fit(const dv_font *f, const char *text, int w, char out[DV_TEXT_MAX + 1]) {
+    const unsigned char *s = (const unsigned char *)text;
+    size_t keep = 0;
+    int width = 0;
+    const int dots = dv_width(f, "...");
+    if (dv_width(f, text) <= w) {
+        strncpy(out, text, DV_TEXT_MAX);
+        out[DV_TEXT_MAX] = 0;
+        return;
+    }
+    while (*s) {
+        const dv_glyph *g = dv_glyph_for(f, dv_next(&s));
+        width += g ? g->advance : 0;
+        if (width + dots > w) break;
+        keep = (size_t)(s - (const unsigned char *)text);
+    }
+    while (keep && text[keep - 1] == ' ') --keep;
+    if (dots > w) { out[0] = 0; return; }
+    if (keep > DV_TEXT_MAX - 3) keep = DV_TEXT_MAX - 3;
+    memcpy(out, text, keep);
+    memcpy(out + keep, "...", 4);
+}
+
 /* Draws every label that has text, over the pictures sp_compose() drew. */
 static void dv_texts(const dv_tables *t, const uint32_t *image_for, char text_for[][DV_TEXT_MAX + 1], uint32_t *dst,
                      int stride, int w, int h) {
@@ -161,12 +187,15 @@ static void dv_texts(const dv_tables *t, const uint32_t *image_for, char text_fo
     for (i = 0; i < t->ntexts; ++i) {
         const dv_text *x = &t->texts[i];
         const char *text = text_for[x->slot];
+        char fitted[DV_TEXT_MAX + 1];
         const dv_font *f;
         const unsigned char *s;
         int pen;
         if (!text[0]) continue;
         f = dv_font_by_id(t, (x->alert_image && image_for[x->alert_slot] == x->alert_image) ? x->alert_font : x->font);
         if (!f) continue;
+        dv_fit(f, text, x->w, fitted);
+        text = fitted;
         pen = x->x + (x->align == 1u ? (x->w - dv_width(f, text)) / 2 : x->align == 2u ? x->w - dv_width(f, text) : 0);
         s = (const unsigned char *)text;
         while (*s) {

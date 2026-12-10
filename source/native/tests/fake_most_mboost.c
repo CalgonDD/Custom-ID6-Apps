@@ -25,10 +25,19 @@ int most_fake_bind(void)
     const char *mode = getenv("ID6_FAKE_MOST");
     unsigned i;
     fprintf(stderr, "FAKE-MOST bind %s\n", mode ? mode : "unset");
-    if (!mode || strcmp(mode, "up")) return -1;
+    /* "coolant-obd" (2026-12-09): the BMW coolant DID 4300 is refused (NRC 31) and only the OBD coolant PID 05
+       answers (41 05 82 = 90 C), as on a car whose tunnel does not carry that DID; OBD oil temperature 5C too. */
+    static const uint8_t coolant_obd[] = {0x41, 0x05, 0x82}, oil_obd[] = {0x41, 0x5C, 0x82};
+    const int obd = mode && !strcmp(mode, "coolant-obd");
+    if (!mode || (strcmp(mode, "up") && !obd)) return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
     for (i = 0; i < sizeof dids / sizeof dids[0]; ++i) fake_dme_plain((uint16_t)dids[i], two, sizeof two);
+    if (obd) {
+        fake_dme_refuse("224300", 0x31, 0);
+        fake_dme_raw("0105", coolant_obd, sizeof coolant_obd);
+        fake_dme_raw("015C", oil_obd, sizeof oil_obd);
+    }
     atexit(counts);
     return 0;
 }

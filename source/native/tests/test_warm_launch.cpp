@@ -102,6 +102,13 @@ static void warm(bmw::PluginApp* app,uint64_t until,double oil,double coolant,do
         app->advance(hmi_test_now+1000<until ? hmi_test_now+1000 : until);
     }
 }
+// What MTemps cell m shows: its last write after `from`, else the layout default ("--degC", the half-cell set).
+static unsigned cell(unsigned from,unsigned m){
+    const unsigned v=last(from,m);
+    if(v)return v;
+    const unsigned k=m>=79u ? 3u : (m-70u)%3u;
+    return k==3u ? 58731u : k==2u ? 58732u : 58730u;
+}
 int main(){
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
@@ -118,11 +125,16 @@ int main(){
     unsigned before=hmi_test_write_count;
     warm(app,opened+9000,41,36,21);
     assert(max_per_instant(before)<=3);
-    assert(count(0,71)>=1 && count(0,74)>=1 && count(0,77)>=1 && count(0,60)>=1 && count(0,53)>=1);
-    // Option C: 41/36/21 C as right-aligned digit glyphs 58700+d (slot 0 stays blank), the dials on their steps
-    // (oil 41/85*14 = 6, coolant 36/75*14 = 6, gearbox 21/40*14 = 7), and the 2500 rpm guide (oil below 60 C).
-    assert(count(0,70)==0 && last(0,71)==58704 && last(0,72)==58701 && last(0,74)==58703 && last(0,75)==58706 &&
-           last(0,77)==58702 && last(0,78)==58701);
+    assert(count(0,70)>=1 && count(0,73)>=1 && count(0,76)>=1 && count(0,60)>=1 && count(0,53)>=1);
+    // Centred readings (2026-12-09, owner: "102" sat left of the dial and touched the ring): four cells per fluid
+    // (models 70-72 and 79 oil, 73-75 and 82 coolant, 76-78 and 85 gearbox), the digits AND the unit centred as one
+    // group: an even count of symbols in whole cells (58700+g), an odd one in the half-cell-shifted set (58720+g);
+    // g = digit, 10 '-', 11 blank, 12 degC, 13 degF. 41/36/21 C = 3 symbols each: shifted set, cells 0-2.
+    // The dials on their steps (oil 41/85*14 = 6, coolant 36/75*14 = 6, gearbox 21/40*14 = 7), and the 2500 rpm
+    // guide (oil below 60 C).
+    assert(cell(0,70)==58724 && cell(0,71)==58721 && cell(0,72)==58732 && cell(0,79)==58731);
+    assert(cell(0,73)==58723 && cell(0,74)==58726 && cell(0,75)==58732);
+    assert(cell(0,76)==58722 && cell(0,77)==58721 && cell(0,78)==58732);
     assert(last(0,60)==58106 && last(0,61)==58106 && last(0,62)==58107 && last(0,54)==58161);
     assert(barStep(WARM_OIL,85,85)==15 && barStep(WARM_OIL,129,85)==19 && barStep(WARM_OIL,130,85)==20 &&
            barStep(WARM_TRANS,-5,40)==0 && barStep(WARM_OIL,50,100)==7 && barStep(WARM_OIL,100,100)==15);
@@ -130,7 +142,7 @@ int main(){
     // Unchanged values: nothing more is written.
     before=hmi_test_write_count;
     app->advance(hmi_test_now+600);
-    assert(count(before,71)==0 && count(before,72)==0 && count(before,60)==0);
+    assert(count(before,70)==0 && count(before,71)==0 && count(before,72)==0 && count(before,60)==0);
     // OPTION over the page: nothing while unfocused, nothing until settled again.
     app->event(100,1,false);before=hmi_test_write_count;
     warm(app,hmi_test_now+3000,60,50,30);
@@ -141,25 +153,31 @@ int main(){
     // No gearbox reading (e.g. an EGS that does not answer): the other two still show.
     before=hmi_test_write_count;
     warm(app,hmi_test_now+8000,70,60,0,false);
-    assert(count(before,77)>=1 && count(before,71)>=1);
-    assert(last(before,77)==58710 && last(before,78)==58710 && last(0,54)==58162);   // "--"; oil 60-70 C: 3500 rpm
+    assert(count(before,76)>=1 && count(before,70)>=1);
+    assert(cell(before,76)==58730 && cell(before,77)==58730 && cell(before,78)==58732 && last(0,54)==58162);   // "--C"; oil 60-70 C: 3500 rpm
     // Fahrenheit (OPTIONS > Temperature units, 2026-11-26): the button writes nothing; on the page the Fahrenheit
-    // background, the Celsius row blanked and the reading in the Fahrenheit row (models 79-87, glyphs 58720+):
-    // 90/70/40 C = 194/158/104 F.
+    // background and the same cells with degF: 90/70/40 C = 194/158/104 F, 4 symbols each: whole cells.
     app->event(100,1,false);before=hmi_test_write_count;
     app->event(0,42,false);
     assert(hmi_test_write_count==before);
     const uint64_t back=hmi_test_now;app->event(100,1,true);
     warm(app,back+12000,90,70,40);
     assert(last(before,65)==58151);
-    for(unsigned k=0;k<9;++k)assert(last(0,70+k)==58711 || (k%3==0 && last(0,70+k)==0));   // slot 0: blank by default
-    assert(last(0,79)==58721 && last(0,80)==58729 && last(0,81)==58724);   // 194
-    assert(last(0,82)==58721 && last(0,83)==58725 && last(0,84)==58728);   // 158
-    assert(last(0,85)==58721 && last(0,86)==58720 && last(0,87)==58724);   // 104
-    // Back to Celsius: the Fahrenheit row is blanked and the Celsius row and background come back.
+    assert(cell(0,70)==58701 && cell(0,71)==58709 && cell(0,72)==58704 && cell(0,79)==58713);   // 194 F
+    assert(cell(0,73)==58701 && cell(0,74)==58705 && cell(0,75)==58708 && cell(0,82)==58713);   // 158 F
+    assert(cell(0,76)==58701 && cell(0,77)==58700 && cell(0,78)==58704 && cell(0,85)==58713);   // 104 F
+    for(unsigned k=80;k<88;++k)if(k!=82 && k!=85)assert(count(0,k)==0);   // the old Fahrenheit row is gone
+    // Back to Celsius: 90/70/40 C, 3 symbols: shifted set, cell 3 blank again.
     app->event(0,41,false);
     warm(app,hmi_test_now+12000,90,70,40);
-    assert(last(0,65)==58150 && last(0,79)==58731 && last(0,85)==58731 && last(0,71)==58709 && last(0,72)==58700);
+    assert(last(0,65)==58150 && cell(0,70)==58729 && cell(0,71)==58720 && cell(0,72)==58732 && cell(0,79)==58731);
+    assert(cell(0,82)==58731 && cell(0,85)==58731 && cell(0,76)==58724 && cell(0,77)==58720 && cell(0,78)==58732);
+    // Three digits, one digit and a minus (the owner's photo: 102 C): 102 C = 4 symbols in whole cells; 8 C =
+    // 2 symbols in cells 1-2; -5 C = 3 symbols, shifted.
+    warm(app,hmi_test_now+12000,102,8,-5);
+    assert(cell(0,70)==58701 && cell(0,71)==58700 && cell(0,72)==58702 && cell(0,79)==58712);
+    assert(cell(0,73)==58711 && cell(0,74)==58708 && cell(0,75)==58712 && cell(0,82)==58711);
+    assert(cell(0,76)==58730 && cell(0,77)==58725 && cell(0,78)==58732 && cell(0,85)==58731);
     // Target temperatures (2026-12-07): oil 100 C (action 200 + 8), coolant 50 C (220), gearbox 105 C (240 + 15).
     // The mark labels next to the dials (models 88-90, 58740 + (t-30)/5) follow; the page label (56) is text.
     app->event(102,11,true);app->event(102,1,true);

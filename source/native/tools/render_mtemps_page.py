@@ -40,9 +40,11 @@ def render(name, temps, status, guide_rpm):
     models = dict(defaults)
     for i, c in enumerate(temps):
         if c is not None:
-            text = str(round(c)).rjust(3)
-            for slot, ch in enumerate(text):
-                models[70 + 3 * i + slot] = 58700 + (11 if ch == " " else 10 if ch == "-" else int(ch))
+            # src/mtemps.cpp's four centred cells (2026-12-09): the digits and "°C"; odd counts half-shifted
+            glyphs = [10 if ch == "-" else int(ch) for ch in str(round(c))[:3]] + [12]
+            start, base = (4 - len(glyphs)) // 2, 58720 if len(glyphs) % 2 else 58700
+            for k, m in enumerate((70 + 3 * i, 71 + 3 * i, 72 + 3 * i, 79 + 3 * i)):
+                models[m] = base + (glyphs[k - start] if start <= k < start + len(glyphs) else 11)
             models[60 + i] = 58100 + step_for(i, c)
     models[54] = {0: 58160, 2500: 58161, 3500: 58162}[guide_rpm]
     canvas = Image.new("RGBA", (1280, 480), (0, 0, 0, 255))

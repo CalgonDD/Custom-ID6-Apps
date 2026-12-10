@@ -1369,7 +1369,12 @@ int main(int argc, char **argv) {
                     due[i]+=periods[i];
                     if (due[i]<=start) due[i]=start+periods[i];
                 }
-                if (i != 0) f.valid &= ~(1u << (i-1));
+                /* Coolant and rail pressure have an OBD fallback (below). While the value shown came from it, a
+                   refused or failed DID read keeps it: on MOST each read sends a frame at once, and clearing the
+                   bit here showed "--" until the fallback refilled it, every 2 s (owner 2026-12-09, coolant). */
+                const unsigned bit = i ? 1u << (i-1) : 0;
+                const int has_fallback = i && (i-1 == BD_COOLANT || i-1 == BD_RAIL);
+                if (i != 0 && !(has_fallback && !(did_values & bit))) f.valid &= ~bit;
                 rc = read_did(&link, dids[i] == 0xda12 ? 0x18 : 0x12, dids[i], &v);
                 /* A gearbox that does not answer through the tunnel (another car, another gateway): each
                    miss costs the ~2 s MOST wait, so pause just this read for 30 s and go on with the DME
@@ -1382,7 +1387,7 @@ int main(int argc, char **argv) {
                 /* (2026-11-21): a tunnel read that failed but kept the link skips just this
                    DID for 2 s and the cycle goes on with the next one. Before, the break ended the whole round
                    without a pause, so one DID that kept failing on MOST cost the ~2 s wait every cycle. */
-                if (rc == -3) { failed_until[i]=bd_mono_ms()+2000; continue; }
+                if (rc == -3) { failed_until[i]=bd_mono_ms()+2000; if (did_values & bit) f.valid &= ~bit; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);
                     if (diag_link_lost(&link)) { most_lost=1; running=0; diag_running=0; }
@@ -1401,6 +1406,7 @@ int main(int argc, char **argv) {
                 }
                 if (!rc) {   /* refused or unavailable: on MOST or in a session, ask again in 2 s, not every cycle */
                     if (session || on_most) failed_until[i]=bd_mono_ms()+2000;
+                    if (did_values & bit) f.valid &= ~bit;
                     continue;
                 }
                 if (i == 1) {

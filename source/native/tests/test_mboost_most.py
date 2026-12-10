@@ -35,5 +35,35 @@ class MBoostMostTest(unittest.TestCase):
         self.assertGreaterEqual(counts["22580F"], 2, counts)
 
 
+    def test_coolant_from_obd_never_blinks(self):
+        """Owner 2026-12-09 (a friend's car): MBoost's coolant flashed. On MOST every new value goes to the page at
+        once; the coolant DID's valid bit was cleared before its read, so when the car refuses that DID the page got
+        "no coolant" frames (the OBD oil read in between) until the OBD coolant fallback refilled it, every 2 s."""
+        coolant, oil = 7, 9
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rx:
+            rx.bind(("127.0.0.1", 0))
+            rx.settimeout(0.2)
+            (BUILD / "state").mkdir(parents=True, exist_ok=True)
+            proc = subprocess.Popen(
+                [str(BUILD / "mboost-most"), "--host", "127.0.0.1", "--port", str(closed_port()), "--cycles", "60",
+                 "--signals", str((1 << coolant) | (1 << oil)), "--udp-port", str(rx.getsockname()[1])],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, ID6_FAKE_MOST="coolant-obd"))
+            masks = []
+            try:
+                while proc.poll() is None:
+                    try:
+                        data = rx.recv(4096).decode()
+                    except socket.timeout:
+                        continue
+                    masks.append(int(data.split()[3]))
+            finally:
+                proc.kill()
+                err = proc.communicate()[1]
+        seen = [m for m in masks if m & (1 << coolant)]
+        self.assertTrue(seen, err[-2000:])
+        after = masks[masks.index(seen[0]):]
+        self.assertEqual([m for m in after if not m & (1 << coolant)], [], f"{len(after)} frames after coolant appeared")
+
+
 if __name__ == "__main__":
     unittest.main()

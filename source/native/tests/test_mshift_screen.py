@@ -34,6 +34,15 @@ ASSETS = {line.split()[3]: int(line.split()[5].rstrip("u;")) for line in
 GEAR_INDEX = {**{raw: raw - 5 for raw in range(5, 13)}, 3: 8, 2: 9, 1: 10}
 
 
+def centred(model, width, text, base):
+    """sv_digits (2026-12-09): centred; an odd number of free slots uses the half-slot-shifted set."""
+    start = (width - len(text)) // 2
+    if (width - len(text)) % 2:
+        base = ASSETS["kDigitHalf"]
+    return {model + i: base + (11 if not start <= i < start + len(text) else 10 if text[i - start] == "-"
+                               else int(text[i - start])) for i in range(width)}
+
+
 def reference(rpm, kph, target, unit, gear=-1):
     """The page as the iDrive would draw it for these models (sv_models' rules), composed with PIL."""
     app = ET.parse(next(p for p in (NATIVE / "tools" / "layouts" / "MShift.xml", NATIVE / "plugin" / "MShift.xml") if p.exists())).getroot().find("pluginApp")
@@ -46,14 +55,9 @@ def reference(rpm, kph, target, unit, gear=-1):
     models[54], models[59] = 55800 + min(bars, 16), 55833 + max(0, bars - 16)
     approach = rpm - (target_rpm - 2000)
     models[55] = ASSETS["kLightBase"] + (13 if shift else approach * 12 // 2000 if approach > 0 else 0)
-    text = str((rpm + 5) // 10 * 10).center(4)
-    text = text if len(str((rpm + 5) // 10 * 10)) == 4 else text
-    base = ASSETS["kDigitWarn"] if shift else ASSETS["kDigitBase"]
-    for i, c in enumerate(str((rpm + 5) // 10 * 10).rjust(4)):
-        models[60 + i] = base + (11 if c == " " else int(c))
     speed = kph if unit == 1 else (kph * 621371 + 500000) // 1000000
-    for i, c in enumerate(str(speed).rjust(3)):
-        models[70 + i] = ASSETS["kDigitBase"] + (11 if c == " " else int(c))
+    models.update(centred(60, 4, str((rpm + 5) // 10 * 10), ASSETS["kDigitWarn"] if shift else ASSETS["kDigitBase"]))
+    models.update(centred(70, 3, str(speed), ASSETS["kDigitBase"]))
     top = 260 if unit == 1 else 160
     models[58] = 55951 + min(45, (speed * 45 * 4 // top + 2) // 4)
     models[69], models[74] = ASSETS["kStatusTarget"], ASSETS["kStatusNumberBase"] + target
@@ -156,6 +160,9 @@ class MShiftScreenTest(unittest.TestCase):
         # km/h and another target while shown: the next frame follows the new "show".
         self.run_for(0.6, 6418, 132, "show 9 1 2")
         self.assertMatches(6418, 132, 9, 1)                     # SHIFT at 6420 (target 6400), 132 KM/H
+        # Idle (2026-12-09, centred digits): 900 RPM (3 digits, shifted), 8 MPH (1 digit, middle slot).
+        self.run_for(0.6, 900, 13, "show 10 0 2")
+        self.assertMatches(900, 13, 10, 0)
         # "hide": down at once, the last frame see-through.
         self.control("hide 3")
         time.sleep(0.25)

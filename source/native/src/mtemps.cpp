@@ -60,23 +60,23 @@ const unsigned kMaxWritesPerTick = 3u;
 const uint64_t kWorkerRetryMs = 2000u;
 // Option C (OEM thermal dial trio, 2026-11-23; art from tools/make_mtemps_art.py). Every default below is the
 // layout's own, so an empty page needs no writes.
-// The big reading: 3 right-aligned digit slots per fluid (70-72 oil, 73-75 coolant, 76-78 gearbox) from one shared
-// glyph set, "°C" printed on the page after them. A glyph set instead of one picture per temperature keeps the
-// image file small enough for the head unit (2026-11-23).
-const unsigned kDigitModel = 70u;
-const unsigned kGlyphBase = 58700u;       // + 0-9, 10 '-', 11 blank
-const unsigned kGlyphDash = 10u, kGlyphBlank = 11u;
-const unsigned kSlots = 3u;
+// The big reading (centred 2026-12-09; owner: "102" sat left of the dial and touched the ring): four cells per fluid
+// (models 70-72 and 79 oil, 73-75 and 82 coolant, 76-78 and 85 gearbox) hold the digits AND the unit, centred as one
+// group: an even count of symbols uses whole cells (58700 + g), an odd count the same pictures drawn half a cell to
+// the right (58720 + g); g = 0-9, 10 '-', 11 blank, 12 degC, 13 degF (tools/make_mtemps_art.py). One shared set
+// keeps the image file small enough for the head unit (2026-11-23).
+const unsigned kCellModel[4] = {70u, 71u, 72u, 79u};   // + 3 per fluid
+const unsigned kGlyphWhole = 58700u, kGlyphHalf = 58720u;
+const unsigned kGlyphDash = 10u, kGlyphBlank = 11u, kGlyphUnitC = 12u, kGlyphUnitF = 13u;
+const unsigned kCells = 4u;
 const unsigned kStatusModel = 53u;        // the status line, a text label
 const unsigned kGuideModel = 54u;         // rev guide image: blank / 2500 / 3500
 const unsigned kGuideNone = 58160u, kGuide2500 = 58161u, kGuide3500 = 58162u;
 const unsigned kBarModel = 60u;           // 60-62
 const unsigned kBarImage = 58100u;        // + step 0..20
-// Temperature units (2026-11-26, OPTIONS > "Temperature units", page 101): Fahrenheit shows the page with "°F" and
-// 185/167/104° targets (model 65 = 58151) and the reading in the second row of slots (models 79-87, glyphs 58720+,
-// 42 px apart so three digits fit the dial); each row stays blank while the other unit is chosen. Saved by the tick.
+// Temperature units (2026-11-26, OPTIONS > "Temperature units", page 101): Fahrenheit shows the page's Fahrenheit
+// background (model 65 = 58151) and degF in the reading's cells. Saved by the tick.
 const unsigned kBackgroundModel = 65u, kBackgroundC = 58150u, kBackgroundF = 58151u;
-const unsigned kDigitModelF = 79u, kGlyphBaseF = 58720u;
 const unsigned kUnitsLabelModel = 55u;
 const char kUnitFile[] = "/var/opt/hmi/data/ID5/MTemps-temperature-unit";
 const unsigned kQuietMs = 400u;           // no writes this long after a button press
@@ -124,8 +124,8 @@ class MTemps : public bmw::PluginApp {
     WarmProgress progress_;
     // What the screen shows now: the layout's defaults ("--", empty arcs, no guide, empty status) until we write.
     char shownStatus_[64];
-    unsigned shownDigit_[WARM_COUNT * kSlots], shownBar_[WARM_COUNT], shownGuide_;
-    unsigned shownDigitF_[WARM_COUNT * kSlots], shownBackground_;
+    unsigned shownCell_[WARM_COUNT * kCells], shownBar_[WARM_COUNT], shownGuide_;
+    unsigned shownBackground_;
     unsigned unit_;
     bool unit_save_pending_, settings_visible_, settings_focused_, units_label_dirty_;
     unsigned targets_[WARM_COUNT], shownLabel_[WARM_COUNT], settingsPages_;
@@ -224,21 +224,15 @@ class MTemps : public bmw::PluginApp {
         const unsigned guide = (valid & 1u) && eta != 0 ?
                                (frame_.celsius[WARM_OIL] < 60 ? kGuide2500 : kGuide3500) : kGuideNone;
         putImage(kBackgroundModel, shownBackground_, unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
-        for (unsigned i = 0; i < WARM_COUNT; ++i) {   // right-aligned in the 3 slots of the chosen unit's row
-            const unsigned length = static_cast<unsigned>(strlen(value[i]));
-            for (unsigned slot = 0; slot < kSlots; ++slot) {
-                const unsigned pad = kSlots - length;
-                const char c = slot < pad ? ' ' : value[i][slot - pad];
-                const unsigned glyph = c == '-' ? kGlyphDash : c >= '0' && c <= '9' ? static_cast<unsigned>(c - '0') :
-                                       kGlyphBlank;
-                const unsigned k = kSlots * i + slot;
-                if (unit_ == UNIT_F) {   // blank the Celsius row first, so the two never overlap
-                    putImage(kDigitModel + k, shownDigit_[k], kGlyphBase + kGlyphBlank, budget);
-                    putImage(kDigitModelF + k, shownDigitF_[k], kGlyphBaseF + glyph, budget);
-                } else {
-                    putImage(kDigitModelF + k, shownDigitF_[k], kGlyphBaseF + kGlyphBlank, budget);
-                    putImage(kDigitModel + k, shownDigit_[k], kGlyphBase + glyph, budget);
-                }
+        for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the digits and the unit, centred in the 4 cells
+            unsigned glyph[kCells + 1], n = 0;
+            for (const char* c = value[i]; *c && n < kCells - 1; ++c)
+                glyph[n++] = *c == '-' ? kGlyphDash : *c >= '0' && *c <= '9' ? static_cast<unsigned>(*c - '0') : kGlyphBlank;
+            glyph[n++] = unit_ == UNIT_F ? kGlyphUnitF : kGlyphUnitC;
+            const unsigned start = (kCells - n) / 2, base = (kCells - n) % 2 ? kGlyphHalf : kGlyphWhole;
+            for (unsigned cell = 0; cell < kCells; ++cell) {
+                const unsigned g = cell >= start && cell < start + n ? glyph[cell - start] : kGlyphBlank;
+                putImage(kCellModel[cell] + 3u * i, shownCell_[kCells * i + cell], base + g, budget);
             }
         }
         for (unsigned i = 0; i < WARM_COUNT; ++i) putImage(kBarModel + i, shownBar_[i], kBarImage + step[i], budget);
@@ -483,10 +477,10 @@ public:
         memset(&frame_, 0, sizeof frame_);
         shownStatus_[0] = 0;
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the layout's "--" and empty arcs
-            shownDigit_[kSlots * i] = kGlyphBase + kGlyphBlank;
-            shownDigit_[kSlots * i + 1] = shownDigit_[kSlots * i + 2] = kGlyphBase + kGlyphDash;
+            shownCell_[kCells * i] = shownCell_[kCells * i + 1] = kGlyphHalf + kGlyphDash;   // "--degC"
+            shownCell_[kCells * i + 2] = kGlyphHalf + kGlyphUnitC;
+            shownCell_[kCells * i + 3] = kGlyphHalf + kGlyphBlank;
             shownBar_[i] = kBarImage;
-            for (unsigned slot = 0; slot < kSlots; ++slot) shownDigitF_[kSlots * i + slot] = kGlyphBaseF + kGlyphBlank;
         }
         shownGuide_ = kGuideNone;
     }

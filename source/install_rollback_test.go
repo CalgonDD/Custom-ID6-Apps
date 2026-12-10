@@ -238,11 +238,102 @@ func TestPublicationStoppedBetweenAppsStillNeedsReview(t *testing.T) {
 	if state, _, err := inspectInstallLock(shellFixture{dir: dir}, ""); err != nil || state != "review" {
 		t.Fatal(state, err)
 	}
-	// A lone empty lock with nothing staged is not explained either.
+	// A lone empty lock with nothing staged was "review" too until issue #7 (2026-12-09): it left a car with every
+	// app installed and no way to clear the lock from the installer. It is clearable now (the person still presses
+	// "Clear lock and install", and the lock is checked again then).
 	if err := os.RemoveAll(tx); err != nil {
 		t.Fatal(err)
 	}
-	if state, _, err := inspectInstallLock(shellFixture{dir: dir}, ""); err != nil || state != "review" {
+	if state, _, err := inspectInstallLock(shellFixture{dir: dir}, ""); err != nil || state != "staged-only" {
 		t.Fatal(state, err)
+	}
+}
+
+// Issue #7 (2026-12-09): every app installed, but the lock was never released (an empty lock directory, every
+// transaction finished, or none at all). Nothing is half-done, so the install offers "Clear lock and install".
+func TestEmptyLockAfterFinishedInstallsOffersRecovery(t *testing.T) {
+	for _, withTx := range []bool{true, false} {
+		dir := t.TempDir()
+		lock := filepath.Join(dir, "AppInstaller-install-lock")
+		if err := os.Mkdir(lock, 0755); err != nil {
+			t.Fatal(err)
+		}
+		for _, app := range apps {
+			testPlugin(t, dir, app.name)
+		}
+		if withTx {
+			done := filepath.Join(dir, backupPrefix+"1111111111111111")
+			if err := os.MkdirAll(filepath.Join(done, "old-MBoost"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(done, "complete"), nil, 0644); err != nil {
+				t.Fatal(err)
+			}
+			published := filepath.Join(dir, backupPrefix+"2222222222222222", "fresh-MShift")
+			if err := os.MkdirAll(published, 0755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fixture := shellFixture{dir: dir}
+		if state, report, err := inspectInstallLock(fixture, ""); err != nil || state != "staged-only" {
+			t.Fatal(withTx, state, report, err)
+		}
+		_, err := install(fixture, "169.254.21.3", panel{1280, 480}, false, separateApps)
+		if blocked, ok := err.(*blockedInstall); !ok || !blocked.canRecover {
+			t.Fatalf("expected the Recover offer (tx %v): %v", withTx, err)
+		}
+		if _, err := install(fixture, "169.254.21.3", panel{1280, 480}, true, separateApps); err != nil {
+			t.Fatal(withTx, err)
+		}
+		if _, err := os.Stat(lock); !os.IsNotExist(err) {
+			t.Fatal("install lock remains", err)
+		}
+	}
+}
+
+// Owner, 2026-12-09 (issue #7): uninstall must always work, whatever lock is left on the car. The old lock is not
+// deleted: it is moved into the uninstall's own backup folder as stale-lock, and the uninstall takes a fresh one.
+func TestUninstallAlwaysWorksWithAnyLock(t *testing.T) {
+	for _, kind := range []string{"empty", "nonempty", "file"} {
+		dir := t.TempDir()
+		lock := filepath.Join(dir, "AppInstaller-install-lock")
+		switch kind {
+		case "file":
+			if err := os.WriteFile(lock, []byte("x"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		default:
+			if err := os.Mkdir(lock, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if kind == "nonempty" {
+				if err := os.WriteFile(filepath.Join(lock, ".owner"), []byte("old"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		stopped := filepath.Join(dir, backupPrefix+"3333333333333333") // publication stopped between apps
+		for _, p := range []string{"old-MBoost", "new-MShift"} {
+			if err := os.MkdirAll(filepath.Join(stopped, p), 0755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		testPlugin(t, dir, "MBoost")
+		tx, _, err := uninstall(shellFixture{dir: dir}, []plugin{apps[0]})
+		if err != nil {
+			t.Fatal(kind, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "Plugins", "MBoost")); !os.IsNotExist(err) {
+			t.Fatal(kind, "MBoost still installed", err)
+		}
+		if _, err := os.Lstat(lock); !os.IsNotExist(err) {
+			t.Fatal(kind, "lock remains", err)
+		}
+		if _, err := os.Lstat(filepath.Join(strings.Replace(tx, root, dir, 1), "stale-lock")); err != nil {
+			t.Fatal(kind, "old lock not kept in the backup", err)
+		}
+		if _, err := os.Stat(filepath.Join(stopped, "new-MShift")); err != nil {
+			t.Fatal(kind, "the stopped transaction was touched", err)
+		}
 	}
 }

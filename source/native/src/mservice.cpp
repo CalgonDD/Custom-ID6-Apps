@@ -104,7 +104,7 @@ unsigned daysIn(unsigned month, unsigned year) {
 }
 const char* whyWord(char why) {
     switch (why) {
-    case 'f': return "when MService first opened";
+    case 'f': return "on first open";   // short: the restore row's column is 290 px (2026-12-09)
     case 'w': return "before a write";
     case 'd': return "before a delete";
     case 'r': return "before a restore";

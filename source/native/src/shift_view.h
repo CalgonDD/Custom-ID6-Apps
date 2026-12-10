@@ -37,10 +37,11 @@ static unsigned sv_gear(int raw) {
 
 /* rpm and kph: -1 = no reading; gear: the raw driving.gear value, -1 = none. image[model] is filled for every model
  * the page has (models below SV_MODELS). */
-static void sv_digits(uint32_t *image, unsigned model, unsigned width, const char *text, unsigned base, int align) {
-    unsigned length = (unsigned)strlen(text), offset = length >= width ? 0 : align == 2 ? width - length
-                                                                             : align == 1 ? (width - length) / 2 : 0;
+/* Centred (2026-12-09, as src/mshift.cpp): an odd number of free slots uses the half-slot-shifted set (kDigitHalf). */
+static void sv_digits(uint32_t *image, unsigned model, unsigned width, const char *text, unsigned base) {
+    unsigned length = (unsigned)strlen(text), offset = length >= width ? 0 : (width - length) / 2;
     unsigned i;
+    if (length < width && (width - length) % 2u) base = kDigitHalf;
     for (i = 0; i < width; ++i) {
         char c = i >= offset && i - offset < length ? text[i - offset] : ' ';
         image[model + i] = base + (c == ' ' ? 11u : c == '-' ? 10u : (unsigned)(c - '0'));
@@ -68,11 +69,11 @@ static void sv_models(uint32_t *image, sv_state *st, int rpm, int kph, int gear,
     image[55] = kLightBase + lights;
     if (rpm < 0) strcpy(text, "--");
     else snprintf(text, sizeof text, "%d", (rpm + 5) / 10 * 10 > 9999 ? 9999 : (rpm + 5) / 10 * 10);
-    sv_digits(image, 60, 4, text, st->shift_on ? kDigitWarn : kDigitBase, 1);
+    sv_digits(image, 60, 4, text, st->shift_on ? kDigitWarn : kDigitBase);
     speed = kph < 0 ? -1 : unit == SPEED_KMH ? kph : (kph * 621371 + 500000) / 1000000;
     if (speed < 0) strcpy(text, "--");
     else snprintf(text, sizeof text, "%d", speed > 999 ? 999 : speed);
-    sv_digits(image, 70, 3, text, kDigitBase, 2);
+    sv_digits(image, 70, 3, text, kDigitBase);
     {   /* the speed scale: 0-160 mph or 0-260 km/h over 45 ticks; moves only 3/4 of a tick past what is shown */
         const unsigned top = unit == SPEED_KMH ? 260u : 160u;
         unsigned lit = 0;

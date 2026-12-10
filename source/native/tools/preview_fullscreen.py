@@ -105,15 +105,10 @@ C_TARGET, C_WARN = (85, 75, 40), (130, 110, 115)
 
 
 def temps_images(unit):
-    if unit not in _temps_art:
-        subs = []
-        if unit == "F":
-            subs = [("TARGETS = (85, 75, 40)", "TARGETS = (185, 167, 104)"),
-                    ('), "°C", font=font(40', '), "°F", font=font(40'),
-                    # Three-digit °F readings: slightly smaller digits on tighter 42 px slots (see mtemps()).
-                    ("font=font(86 * SS)", "font=font(74 * SS)")]
-        _temps_art[unit] = load("make_mtemps_art.py", subs)["build_images"]()
-    return _temps_art[unit]
+    """The app's pictures; since 2026-12-09 one set serves both units (the unit is a cell picture, src/mtemps.cpp)."""
+    if not _temps_art:
+        _temps_art["all"] = load("make_mtemps_art.py", [])["build_images"]()
+    return _temps_art["all"]
 
 
 def bar_step(i, c):
@@ -132,16 +127,22 @@ def mtemps(celsius, unit="C", guide=58162):
     extra = []
     for i, c in enumerate(celsius):
         shown = round(c * 9 / 5 + 32) if unit == "F" else round(c)
-        for slot, ch in enumerate(str(shown).rjust(3)):
-            g = 58700 + (11 if ch == " " else 10 if ch == "-" else int(ch))
-            models[70 + 3 * i + slot] = g
-            if unit == "F":   # the same right edge (centre + 24) and baseline as °C, 42 px slots
-                x = (240, 640, 1040)[i] + 24 - (3 - slot) * 42 - (56 - 42) // 2
-                extra.append((images[g], (x, 165)))
+        models.update(temps_cells(i, str(shown), unit))
         models[60 + i] = 58100 + bar_step(i, c)
     models[54] = guide
-    skip = range(70, 79) if unit == "F" else ()
-    return compose(TEMPS_PAGE, models, images, (0, 0, 0, 255), skip, extra)
+    if unit == "F":   # the Fahrenheit page and target labels (as src/mtemps.cpp writes them)
+        models[65] = 58151
+        for k, t in enumerate(C_TARGET):
+            models[88 + k] = 58760 + (t - 30) // 5
+    return compose(TEMPS_PAGE, models, images, (0, 0, 0, 255), (), extra)
+
+
+def temps_cells(i, text, unit):
+    """src/mtemps.cpp's four centred cells (2026-12-09): the digits and the unit; odd counts in the half-shifted set."""
+    glyphs = [10 if ch == "-" else int(ch) for ch in text[:3]] + [13 if unit == "F" else 12]
+    start, base = (4 - len(glyphs)) // 2, 58720 if len(glyphs) % 2 else 58700
+    cells = (70 + 3 * i, 71 + 3 * i, 72 + 3 * i, 79 + 3 * i)
+    return {m: base + (glyphs[k - start] if start <= k < start + len(glyphs) else 11) for k, m in enumerate(cells)}
 
 
 if __name__ == "__main__":
