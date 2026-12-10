@@ -176,6 +176,7 @@ def main():
   <key>CFBundleExecutable</key><string>ID6 App Installer</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Connect to the vehicle's iDrive head unit and diagnostic gateway over a directly attached ENET cable.</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
 </dict>
 </plist>

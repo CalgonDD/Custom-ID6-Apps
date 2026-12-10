@@ -160,7 +160,8 @@ payload is already in this checkout's `payload/` directory, `--payload-dir`
 can be omitted.
 
 The macOS UI is served only on loopback and opens in the default browser.
-Saved SSH passwords are stored in macOS Keychain. No external network service
-is used.
+The app requests macOS Local Network access to connect to the vehicle over
+ENET; allow that prompt when it appears. Saved SSH passwords are stored in
+macOS Keychain. No external network service is used.
 
 Use [the installer guide](../README.md#connect-and-install). The live folders are `/var/opt/hmi/data/ID5/Plugins/MBoost`, `MShift`, `MHDLive`, `MCodes` and `MStrobe`. Recovery must use the reported transaction folder and only the affected apps. Do not confuse a successful local build with an installation or an on-car test.

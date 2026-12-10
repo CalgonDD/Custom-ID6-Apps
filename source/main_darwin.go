@@ -106,7 +106,7 @@ func main() {
 	})
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		a.eventMu.Lock()
-		events := append([]browserEvent(nil), a.events...)
+		events := append([]browserEvent{}, a.events...)
 		a.events = nil
 		a.eventMu.Unlock()
 		writeJSON(w, events)
