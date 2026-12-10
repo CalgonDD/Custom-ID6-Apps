@@ -44,6 +44,18 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
   </tr>
   <tr>
     <td><img src="docs/screenshots/mhdlive.jpg" alt="MHDLive: MHD maps, exhaust and cooling" width="400"><br><sub>MHDLive: MHD maps, exhaust and cooling</sub></td>
+    <td><img src="docs/screenshots/bm3.jpg" alt="BM3: bootmod3 maps, burbles, exhaust flap and Active Sound (preview)" width="400"><br><sub>BM3: bootmod3 maps, burbles, exhaust flap and Active Sound (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/bm3-tune-question.jpg" alt="BM3: the tune question, asked before anything is sent (preview)" width="400"><br><sub>BM3: the tune question, asked before anything is sent (preview)</sub></td>
+    <td><img src="docs/screenshots/mgflasher.jpg" alt="MGFlasher: map slots, burbles, exhaust flap, Max Cooling and Valet Mode (preview)" width="400"><br><sub>MGFlasher: map slots, burbles, exhaust flap, Max Cooling and Valet Mode (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mgflasher-antilag-ethanol.jpg" alt="MGFlasher: antilag RPM, ethanol override and the radiator flap (preview)" width="400"><br><sub>MGFlasher: antilag RPM, ethanol override and the radiator flap (preview)</sub></td>
+    <td><img src="docs/screenshots/mgflasher-tune-question.jpg" alt="MGFlasher: the tune question, asked before anything is sent (preview)" width="400"><br><sub>MGFlasher: the tune question, asked before anything is sent (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mgflasher-generation.jpg" alt="MGFlasher: choose the DME generation (preview)" width="400"><br><sub>MGFlasher: choose the DME generation (preview)</sub></td>
     <td></td>
   </tr>
   <tr>
