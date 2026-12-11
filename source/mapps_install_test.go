@@ -49,7 +49,8 @@ func TestInstallEverythingIsTheFiveSeparateApps(t *testing.T) {
 			t.Fatalf("Install everything misses %s", name)
 		}
 	}
-	if len(separateApps) != len(apps)-1-len(tuneApps) {
+	// Every other app, but not the tune apps or M Memory (a preview for M-car testers only, 2026-12-11).
+	if slices.Contains(names, "MMemory") || len(separateApps) != len(apps)-2-len(tuneApps) {
 		t.Fatal("Install everything should be every other app")
 	}
 }

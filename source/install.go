@@ -398,6 +398,17 @@ done
 pidin 2>&1 | grep -i mhybrid-qnx
 echo
 `},
+	// M Memory (2026-12-11, preview): the recordings mmemory-qnx made when a tester pressed Record. Only the log
+	// files: diagnostics never starts the recorder.
+	{"mmemory", "M Memory: M Drive recording (read-only)", `echo '=== M Memory: M Drive recordings (read-only, made when Record was pressed) ==='
+for f in ` + root + `/MMemory-log.txt.previous ` + root + `/MMemory-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+pidin 2>&1 | grep -i mmemory-qnx
+echo
+`},
 	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
 for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
     f="` + root + `/"$name
@@ -1196,6 +1207,9 @@ var apps = []plugin{
 	{"MGFlasher", "mgflasher-qnx", "252", []string{"dash-screen-qnx", "MGFlasher_screen.pak"}},
 	// MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): plug-in hybrids' HV battery, read-only.
 	{"MHybrid", "mhybrid-qnx", "244", []string{"dash-screen-qnx", "MHybrid_screen.pak"}},
+	// M Memory (2026-12-11, docs/superpowers/specs/2026-12-11-mmemory-design.md, preview): records what the head unit
+	// reports about M Drive, for F-series M car testers. Read-only. Never in the empty "all apps" choice.
+	{"MMemory", "mmemory-qnx", "245", []string{"dash-screen-qnx", "MMemory_screen.pak"}},
 	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
 	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
 	// instead of mshift-screen-qnx and dash-screen-qnx; one pack per app. Never installed next to any of the five
@@ -1306,7 +1320,7 @@ func selectedApps(names []string) ([]plugin, error) {
 	if len(names) == 0 {
 		var all []plugin
 		for _, app := range apps {
-			if app.name != "MApps" && !slices.Contains(tuneApps, app.name) {
+			if app.name != "MApps" && app.name != "MMemory" && !slices.Contains(tuneApps, app.name) {
 				all = append(all, app)
 			}
 		}
@@ -2014,6 +2028,8 @@ var appExtraFiles = map[string][]string{
 	// MHybrid: the tile choice, the units, what the worker reads and its log.
 	"MHybrid": {"MHybrid-tiles", "MHybrid-units", "MHybrid-poll", "MHybrid-tiles.tmp", "MHybrid-units.tmp",
 		"MHybrid-poll.tmp", "MHybrid-log.txt", "MHybrid-log.txt.previous"},
+	// M Memory: its recordings.
+	"MMemory": {"MMemory-log.txt", "MMemory-log.txt.previous"},
 }
 
 // M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
@@ -2180,6 +2196,8 @@ func displayName(name string) string {
 		return "MGFlasher (live settings, works with MG Flasher Custom Code 7.3)"
 	case "MHybrid":
 		return "MHybrid (plug-in hybrid battery, live)"
+	case "MMemory":
+		return "M Memory (preview): for F-series M cars. Records what the head unit reports about M Drive; changes nothing."
 	}
 	return name
 }

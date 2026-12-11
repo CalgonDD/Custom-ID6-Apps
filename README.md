@@ -26,6 +26,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
 | **MHybrid** | Plug-in hybrids only: the high-voltage battery live (charge, health, pack voltage and current, power, temperatures, 12 V), eight tiles you choose and a Battery detail view. Reads only. **Untested on a car.** See [MHybrid](#mhybrid). |
+| **M Memory (preview)** | For testers with an F-series M car only. Records what the head unit reports about M Drive (engine, EDC, steering and the M1/M2 setups) for 5 minutes, so the settings can later be remembered at restart. Reads only: changes nothing. **Untested on a car.** See [M Memory](#m-memory-preview). |
 
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
@@ -134,6 +135,10 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
   <tr>
     <td><img src="docs/screenshots/mhybrid.jpg" alt="MHybrid: the hybrid battery live (preview)" width="400"><br><sub>MHybrid: the hybrid battery live (preview)</sub></td>
     <td><img src="docs/screenshots/mhybrid-detail.jpg" alt="MHybrid: Battery detail (preview)" width="400"><br><sub>MHybrid: Battery detail (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mmemory.jpg" alt="M Memory: a recording (preview, example values)" width="400"><br><sub>M Memory: a recording (preview, example values)</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -251,6 +256,23 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   **All back to default**.
 - A reading that stops answering shows **--**. If the battery unit never answers, the page says so.
 - **Untested on a car.** Please send **Pull diagnostics** (MHybrid section) after trying it, working or not.
+
+### M Memory (preview)
+
+- **For testers with an F-series M car only** (M2, M3, M4, M5, M6 and the like, with the M Drive buttons). On other
+  cars it has nothing to record. The goal is an app that puts engine, EDC and steering back the way you left them
+  after a restart; this first step only records how the head unit reports those settings, so the next step can be
+  built from real cars.
+- **It only reads:** it asks the head unit (over MOST, no cable needed) for the M Drive values and listens to what
+  it reports. Nothing is written to the car. Nothing runs until you press **Record**.
+- **How to test:**
+  1. Open M Memory and press **Record** (top right). It records for 5 minutes, also if you leave the page.
+  2. Press each console button (engine, EDC, steering) through all its settings.
+  3. Press **M1** and **M2**.
+  4. Change one row in the iDrive M Drive menu.
+  5. Press **Stop** (or wait for the 5 minutes), then use **Pull diagnostics** in the installer (M Memory section)
+     and send it.
+- The page shows the values as raw numbers; what each number means is not confirmed yet. That is what your log is for.
 
 ### MStrobe
 

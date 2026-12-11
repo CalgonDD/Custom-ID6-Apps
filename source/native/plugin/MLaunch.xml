@@ -4,7 +4,7 @@
      plugin knows where the knob is; src/dash_screen.c draws everything over it. OPTION switches the tiles between the
      MPH and KM/H mode sets. -->
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="229" text="MLaunch">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="230" text="MLaunch">
     <entryButton id="1" action="10" previewModel="950">
       <properties>
         <property id="23" value="2" />

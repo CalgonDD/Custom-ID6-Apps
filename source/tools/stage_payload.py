@@ -31,6 +31,7 @@ APPS = (
     ("BM3", "bm3-qnx", "251"),
     ("MGFlasher", "mgflasher-qnx", "252"),
     ("MHybrid", "mhybrid-qnx", "244"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
+    ("MMemory", "mmemory-qnx", "245"),   # 2026-12-11 docs/superpowers/specs/2026-12-11-mmemory-design.md (preview)
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -55,6 +56,7 @@ RUNTIME_IMAGES = {
     "BM3": set(),        # everything is in BM3_screen.pak (tools/tune_app.py)
     "MGFlasher": set(),  # everything is in MGFlasher_screen.pak
     "MHybrid": set(),    # everything is in MHybrid_screen.pak
+    "MMemory": set(),    # everything is in MMemory_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -87,6 +89,7 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "BM3": (("out", "dash-screen-qnx"), ("plugin", "BM3_screen.pak")),               # 2026-12-09
           "MGFlasher": (("out", "dash-screen-qnx"), ("plugin", "MGFlasher_screen.pak")),   # 2026-12-09
           "MHybrid": (("out", "dash-screen-qnx"), ("plugin", "MHybrid_screen.pak")),       # 2026-12-10
+          "MMemory": (("out", "dash-screen-qnx"), ("plugin", "MMemory_screen.pak")),       # 2026-12-11
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)

@@ -81,6 +81,10 @@ worker src/mgf_worker.c src/mgf_proto.c out/core.o -o out/mgflasher-qnx
 # 01 to the DME) over HSFZ or MOST.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mhybrid.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMHybrid.so -o out/libMHybrid.so
 worker src/mhybrid_worker.c src/hybrid_proto.c out/core.o -o out/mhybrid-qnx
+# M Memory (2026-12-11, docs/superpowers/specs/2026-12-11-mmemory-design.md, preview): full-screen only; mmemory-qnx records
+# 05.00 M Drive messages over MOST (Gets and the 001 Notification only).
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mmemory.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMMemory.so -o out/libMMemory.so
+worker src/mmemory_worker.c src/mm_record.c src/most_vehicle.c out/core.o -o out/mmemory-qnx
 # MStrobe: same freeze rescue switch as
 # MBoost/MHDLive/MCodes. mstrobe-qnx is a
 # one-shot HSFZ-only writer with a bounded connect retry (see each worker's header).

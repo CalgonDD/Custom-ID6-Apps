@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parents[1]
-TOP = 236   # 236-224 (2026-12-10, MHybrid added): clear of upstream iDriveDeck (206-219, 240-252) and the Doom fork (220-223),
+TOP = 237   # 237-224 (2026-12-11, MMemory added): clear of upstream iDriveDeck (206-219, 240-252) and the Doom fork (220-223),
             # so neither set of apps ties with the other in the list (tests/test_upstream_ports.py)
 RESERVED = set()
 # Every XML that sets an installed app's weight: the plugin XMLs, the design layouts, MTools' package copy.
-APPS = ["Airplay", "BM3", "MBoost", "MCodes", "MGFlasher", "MHDLive", "MHybrid", "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools"]
+APPS = ["Airplay", "BM3", "MBoost", "MCodes", "MGFlasher", "MHDLive", "MHybrid", "MLaunch", "MMemory", "MService", "MShift", "MStrobe", "MTemps", "MTools"]
 
 
 def weights():

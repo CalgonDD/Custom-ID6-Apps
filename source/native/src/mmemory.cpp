@@ -97,7 +97,7 @@ class MMemory : public bmw::PluginApp {
     }
 
     // ---- the worker ----
-    void start() {
+    void startRecording() {
         reap_worker(child_);
         if (recording_ || child_ > 0) return;
         int channel[2];
@@ -118,7 +118,7 @@ class MMemory : public bmw::PluginApp {
         haveSetup_[0] = haveSetup_[1] = false;
         trace("record pid=%d", child_);
     }
-    void stop() {
+    void stopRecording() {
         reap_worker(child_);
         if (child_ > 0 && !stopping_) { kill(child_, SIGTERM); trace("stop pid=%d", child_); }
         stopping_ = true;
@@ -218,8 +218,8 @@ class MMemory : public bmw::PluginApp {
         firstPress_ = 0;
         memset(presses_, 0, sizeof presses_);
         if (id != kRecord) return;
-        if (recording_) stop();
-        else start();
+        if (recording_) stopRecording();
+        else startRecording();
     }
 
     void fillTexts() {
@@ -292,7 +292,7 @@ class MMemory : public bmw::PluginApp {
         ++generation_;
         tickRunning_ = false;
         visibleMask_ = 0;
-        if (recording_) stop();
+        if (recording_) stopRecording();
         child_ = -1;
         if (pipe_ >= 0) { close(pipe_); pipe_ = -1; }
         recording_ = false;
