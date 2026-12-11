@@ -546,8 +546,17 @@ enum { REAR_BIT = 0x80, REM_ADDR = 0x72,
        O_REV_L = REAR_BIT | 0x1E, O_REV_R = REAR_BIT | 0x1F };
 static const unsigned char rear_outputs[] = {O_BL_L, O_BL_R, O_IND_RL, O_IND_RR, O_REV_L, O_REV_R};
 static int rear_set(struct diag_link *link, unsigned service, unsigned output, unsigned on);
-/* A rear output goes to the REM (family A, 2E) or, on a BDC, through the one module like the front ones. */
+static int fitted(unsigned code);
+static int high_beam_swapped;   /* an LED car: high beam on FL 07/08 instead of the bi-xenon flaps */
+/* A rear output goes to the REM (family A, 2E) or, on a BDC, through the one module like the front ones.
+ * A BDC high beam (GitHub issue 20, G11 2026-12-11): its flaps read as present, yet its LED lights only answer the
+ * FL outputs, so the flap and FL go on and off together; either accepting counts. */
 static int side_set(struct diag_link *link, unsigned code, unsigned on) {
+    if (family == FAM_BDC && (code == 0x12 || code == 0x13) && fitted(code == 0x12 ? 0x07u : 0x08u)) {
+        int flap = output_set(link, code, on), led = output_set(link, code == 0x12 ? 0x07u : 0x08u, on);
+        high_beam_swapped = 1;   /* side_off_all switches FL off too */
+        return flap == 0 || led == 0 ? 0 : flap;
+    }
     if (!(code & REAR_BIT)) return output_set(link, code, on);
     return family == FAM_BDC ? output_set(link, code & ~(unsigned)REAR_BIT, on)
                              : rear_set(link, 0x2e, code & ~(unsigned)REAR_BIT, on);
@@ -558,7 +567,6 @@ static int side_set(struct diag_link *link, unsigned code, unsigned on) {
  * 0x14-0x23 (car-proven). A lamp is only skipped when its byte reads FF; no answer means "try it" (as before). */
 static unsigned char front_states[OUTPUT_COUNT], rear_states[16];
 static unsigned front_count, rear_count;
-static int high_beam_swapped;   /* an LED car: high beam on FL 07/08 instead of the bi-xenon flaps */
 
 static void read_fitted(struct diag_link *link, int rear) {
     const unsigned char req[] = {0x22, 0x45, 0x00}, ok[] = {0x62, 0x45, 0x00};
