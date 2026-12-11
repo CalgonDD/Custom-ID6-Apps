@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,5 +139,44 @@ func TestInstallReappliesTheAccentToOurApps(t *testing.T) {
 	}
 	if out, err := exec.Command(sh, "-n", "-c", reapplyAccentScript).CombinedOutput(); err != nil {
 		t.Fatalf("--apps script does not parse: %v\n%s", err, out)
+	}
+}
+
+// deadAfterAccent: the car's SSH connection is lost while the accent colour tool runs (its 8 s limit closes the
+// socket), so every later command fails too.
+type deadAfterAccent struct {
+	shellFixture
+	dead *bool
+}
+
+func (f deadAfterAccent) run(command string, input []byte, limit int) ([]byte, error) {
+	if *f.dead {
+		return nil, errors.New("connection lost")
+	}
+	if strings.Contains(command, "mtools-accent-qnx") {
+		*f.dead = true
+		return nil, errors.New("remote command exited without exit status or exit signal")
+	}
+	return f.shellFixture.run(command, input, limit)
+}
+
+// GitHub issue 19 (2026-12-11, 440i with a saved accent colour): "Installed and verified", then Restart iDrive and
+// the next install both stopped on the install lock. The best-effort accent step ran before the lock was released;
+// when it lost the connection, the release failed silently. The lock must be gone before that step runs.
+func TestAccentStepCannotLeaveTheInstallLock(t *testing.T) {
+	dir := t.TempDir()
+	selected, err := selectedApps([]string{"MHDLive", "MBoost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := false
+	if _, err := installWithChoices(deadAfterAccent{shellFixture{dir: dir}, &dead}, "169.254.21.3", panel{1280, 480}, false, selected, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !dead {
+		t.Fatal("the accent step did not run")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(err) {
+		t.Fatalf("install lock left behind: %v", err)
 	}
 }
