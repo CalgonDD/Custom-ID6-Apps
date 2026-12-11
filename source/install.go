@@ -1617,6 +1617,10 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 			return tx, fmt.Errorf("published file differs from staged data: %s", path)
 		}
 	}
+	// Released before the best-effort steps below: one that loses the SSH connection must not strand the lock
+	// (GitHub issue 19: the accent colour tool outran its 8 s limit, and Restart iDrive then refused).
+	releaseOwned = false
+	releaseLock(r)
 	// Every successful install/upgrade leaves its previous version behind as
 	// old-<App> inside this transaction's own folder, for manual recovery.
 	// Without this, repeated installs accumulate one of these per run
@@ -1652,7 +1656,7 @@ fi
 func reapplyAccent(r remoteRunner, selected []plugin) {
 	for _, app := range selected {
 		if slices.Contains(accentApps, app.name) {
-			_, _ = r.run(reapplyAccentScript, nil, 4096)
+			_, _ = runMutation(r, reapplyAccentScript, nil, 4096) // recolouring every app can take longer than 8 s
 			return
 		}
 	}
