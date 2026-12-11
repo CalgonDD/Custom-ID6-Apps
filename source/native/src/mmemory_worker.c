@@ -3,8 +3,8 @@
  *   mmemory-qnx --record [SECONDS]   record the M Drive values for SECONDS (default and at most 300)
  *
  * Stdout, one line each, read by src/mmemory.cpp: "M up" | "M none" | "A <FKT> <HEX>" | "L <seconds left>" |
- * "E <text>", and "DONE" always last. SIGTERM/SIGINT/SIGHUP end the recording early (Stop, app exit); the
- * Notification Clear is still sent. Every 05.00 message goes to MMemory-log.txt (moved to .previous above 256 KiB),
+ * "E <text>", and "DONE" always last. SIGTERM/SIGINT/SIGHUP end the recording early (Stop, app exit). It only
+ * sends Gets, once a second (no Notification: GitHub issue 24). Every 05.00 message goes to MMemory-log.txt (moved to .previous above 256 KiB),
  * which Pull diagnostics collects. */
 #define _POSIX_C_SOURCE 200809L
 #include <signal.h>

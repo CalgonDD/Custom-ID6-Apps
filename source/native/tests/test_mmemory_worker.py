@@ -55,19 +55,19 @@ class Worker(unittest.TestCase):
                               text=True, timeout=timeout)
 
     @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
-    def test_sigterm_still_clears(self):
+    def test_sigterm_ends_cleanly(self):
         t0 = time.monotonic()
         r = self.shell("up", '"$W" --record 300 & pid=$!; sleep 1.5; kill -TERM $pid; wait $pid')
         self.assertLess(time.monotonic() - t0, 4.5)
         self.assertEqual(r.stdout.splitlines()[-1], "DONE", r.stderr)
-        self.assertIn("Notification Clear sent", self.log.read_text())
+        self.assertNotIn("Notification", self.log.read_text())   # issue 24: no Set/Clear ever
         self.assertIn("== recording ended (stopped)", self.log.read_text())
 
     @unittest.skipUnless(shutil.which("sh"), "needs a POSIX shell for a closed pipe")
-    def test_closed_stdout_still_clears(self):
-        """The plugin closes its end of the pipe when it is destroyed: the worker must still send the Clear."""
+    def test_closed_stdout_still_ends(self):
+        """The plugin closes its end of the pipe when it is destroyed: the worker must still finish its log."""
         self.shell("up", '"$W" --record 2 | (exec 0<&-)')
-        self.assertIn("Notification Clear sent", self.log.read_text())
+        self.assertIn("== recording ended", self.log.read_text())
 
     def test_no_mdrive(self):
         rc, lines, err = self.run_worker("nomdrive", "--record", "2")

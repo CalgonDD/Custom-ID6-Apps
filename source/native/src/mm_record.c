@@ -1,8 +1,8 @@
 /* M Memory's recorder (docs/superpowers/specs/2026-12-11-mmemory-design.md, Phase 1). A DSI MOST client in its own
- * thread, as src/most_vehicle.c's probe: Get each of the seven M Drive functions once, set one Notification for them,
- * log every 05.00 message in full, and clear the Notification at the end. The DSI client's guard (unchanged) refuses
- * anything but these Gets and the Notification Set/Clear. 05.00.001 errors (seen on the car, 2026-11-29) are only
- * logged: the Statuses still come. */
+ * thread, as src/most_vehicle.c's probe: Get each of the seven M Drive functions once a second and log every 05.00
+ * message in full. No Notification Set or Clear (GitHub issue 24, 2026-12-11: on an F13 M6 the car's MOST process
+ * stopped about 1 s after the 05.00.001 Set and the head unit rebooted, three recordings out of three). 05.00.001
+ * errors are only logged. */
 #define _POSIX_C_SOURCE 200809L
 #include <poll.h>
 #include <pthread.h>
@@ -162,24 +162,20 @@ int mm_record(unsigned seconds, FILE *log, mm_line_fn out, void *u, const volati
             note("%s", "Vehicle 05.00 not listed");
             say("M none");
         } else if (!stopped(stop)) {
-            uint8_t set[3 + 16], clear[3 + 16];
-            const size_t np = vp_pack_fktids(mm_wanted, MM_NWANTED, set + 3, 16);
             const uint64_t end = bd_mono_ms() + (uint64_t)seconds * 1000u;
+            uint64_t next_get = 0;
             unsigned last_left = ~0u;
             size_t k;
+            (void)device;
             say("M up");
-            for (k = 0; k < MM_NWANTED; ++k)
-                if (dsi_send_to(vehicle, 0x05, 0x00, mm_wanted[k], 0x1, NULL, 0) != 0) note("%s", "a Get was not sent");
-            set[0] = 0x01;                          /* SetFunction */
-            set[1] = (uint8_t)(device >> 8);
-            set[2] = (uint8_t)device;
-            memcpy(clear, set, 3 + np);
-            clear[0] = 0x03;                        /* ClearFunction */
-            note("%s", dsi_send_to(vehicle, 0x05, 0x00, 0x001, 0x0, set, 3 + np) == 0 ? "Notification Set sent"
-                                                                                      : "Notification Set not sent");
             for (;;) {
                 const uint64_t now = bd_mono_ms();
                 if (now >= end || stopped(stop)) break;
+                if (now >= next_get) {
+                    for (k = 0; k < MM_NWANTED; ++k)
+                        if (dsi_send_to(vehicle, 0x05, 0x00, mm_wanted[k], 0x1, NULL, 0) != 0) note("%s", "a Get was not sent");
+                    next_get = now + 1000u;
+                }
                 const unsigned left = (unsigned)((end - now + 999) / 1000);
                 if (left != last_left) {
                     char line[24];
@@ -189,9 +185,7 @@ int mm_record(unsigned seconds, FILE *log, mm_line_fn out, void *u, const volati
                 }
                 nap(50);
             }
-            note("%s", dsi_send_to(vehicle, 0x05, 0x00, 0x001, 0x0, clear, 3 + np) == 0 ? "Notification Clear sent"
-                                                                                        : "Notification Clear not sent");
-            nap(300);   /* Statuses still arriving after the Clear are logged too */
+            nap(300);   /* answers to the last Gets are logged too */
         }
     }
     dsi_unregister_client();

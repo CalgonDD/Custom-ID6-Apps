@@ -1,9 +1,11 @@
 /* M Memory's recorder (src/mm_record.c) against the fake DSI (as tests/test_most_vehicle.c).
  *
  * The fake server answers the registration (client 0x11, device 0x0123), lists Vehicle 05.00 at 0x0100 (or not), and
- * every 50 ms sends 05.00.CF3 and C72 Statuses, a 05.00.001 error, 05.00.621 and a tunnel message. Checks: 7 Gets in
- * the plan's order then one Notification Set, the Clear at the end (time limit or stop), full bytes in the log, only
- * the seven counted as answers, 001 errors not a failure, the guard unchanged, and the setup decode. */
+ * every 50 ms sends 05.00.CF3 and C72 Statuses, a 05.00.001 error, 05.00.621 and a tunnel message. Checks: the 7 Gets
+ * in the plan's order once a second and nothing else (no Notification Set or Clear: on Brad's F13 M6, GitHub issue 24,
+ * 2026-12-11, the car's MOST process stopped and the head unit rebooted about 1 s after the Set, three times), full
+ * bytes in the log, only the seven counted as answers, 001 errors not a failure, the guard unchanged, and the setup
+ * decode. */
 #define _POSIX_C_SOURCE 200809L
 #include <poll.h>
 #include <signal.h>
@@ -128,7 +130,7 @@ static int run(unsigned seconds, int stop_ms, int listed, char **log_text, uint6
     return rc;
 }
 
-/* The MOST messages (request 0x02) sent, in order: fkt and op, and the 001 payload's first byte. */
+/* The MOST messages (request 0x02) sent, in order: fkt and op, and the payload's first byte. */
 static int sent(uint16_t *fkt, uint8_t *op, uint8_t *first, int cap)
 {
     int i, k = 0;
@@ -147,8 +149,8 @@ static int sent(uint16_t *fkt, uint8_t *op, uint8_t *first, int cap)
 int main(void)
 {
     static const uint16_t want[] = {0xC72, 0xCF3, 0xC73, 0xC74, 0xC79, 0xCF2, 0xD05};
-    uint16_t fkt[32];
-    uint8_t op[32], first[32];
+    uint16_t fkt[64];
+    uint8_t op[64], first[64];
     struct mm_setup s;
     char *log;
     uint64_t ms;
@@ -167,14 +169,13 @@ int main(void)
     CHECK(mm_setup_decode(0xC72, c72, 10, &s) == 0);
     CHECK(mm_setup_decode(0xC73, c72, 11, &s) == 0);
 
-    /* Time limit: 2 s, Gets, Set, Statuses, Clear. */
+    /* Time limit: 2 s, the seven Gets at 0 s and 1 s, nothing else. */
     CHECK(run(2, 0, 1, &log, &ms) == 0);
     CHECK(ms >= 2000 && ms < 3500);
-    k = sent(fkt, op, first, 32);
-    CHECK(k == 9);
-    for (i = 0; i < 7 && i < k; ++i) CHECK(fkt[i] == want[i] && op[i] == 0x1);
-    CHECK(k == 9 && fkt[7] == 0x001 && op[7] == 0x0 && first[7] == 0x01);    /* Notification Set */
-    CHECK(k == 9 && fkt[8] == 0x001 && op[8] == 0x0 && first[8] == 0x03);    /* Notification Clear */
+    k = sent(fkt, op, first, 64);
+    CHECK(k == 14);
+    for (i = 0; i < k; ++i) CHECK(fkt[i] == want[i % 7] && op[i] == 0x1);
+    CHECK(strstr(log, "Notification") == NULL);
     CHECK(fake_dsi_req_count(0x10) == 1);
     CHECK(strstr(lines, "M up\n") != NULL);
     CHECK(strstr(lines, "A CF3 00020103020301000203FFFF\n") != NULL);
@@ -189,34 +190,35 @@ int main(void)
        "log full" line, the A lines and the Clear still go on. */
     CHECK(strlen(log) < 4096 + 512);
     CHECK(strstr(log, "log full") != NULL);
-    CHECK(strstr(log, "Notification Clear sent") != NULL);
+    CHECK(strstr(lines, "L 1\n") != NULL);
     free(log);
 
-    /* Stopped after 1 s of a 300 s recording: ends at once, still clears. */
-    CHECK(run(300, 1000, 1, &log, &ms) == 0);
-    CHECK(ms < 2500);
-    k = sent(fkt, op, first, 32);
-    CHECK(k == 9 && fkt[8] == 0x001 && first[8] == 0x03);
+    /* Stopped after 1.5 s of a 300 s recording: ends at once, only Gets were sent. */
+    CHECK(run(300, 1500, 1, &log, &ms) == 0);
+    CHECK(ms < 3000);
+    k = sent(fkt, op, first, 64);
+    CHECK(k == 14);
+    for (i = 0; i < k; ++i) CHECK(fkt[i] != 0x001 && op[i] == 0x1);
     free(log);
 
     /* Stop before MOST gave a client id: no error line, nothing sent (review 2026-12-11). */
     hook_mode = 1;
     CHECK(run(300, 300, 1, &log, &ms) == 0);
     CHECK(ms < 1500 && strstr(lines, "E ") == NULL && strstr(lines, "M none") == NULL);
-    CHECK(sent(fkt, op, first, 32) == 0);
+    CHECK(sent(fkt, op, first, 64) == 0);
     free(log);
     /* A client id but no device list in 2 s: an error, not "M none" (a slow start is not a car without M Drive). */
     hook_mode = 2;
     CHECK(run(300, 0, 1, &log, &ms) == 0);
     CHECK(strstr(lines, "E no device list from MOST\n") != NULL && strstr(lines, "M none") == NULL);
-    CHECK(sent(fkt, op, first, 32) == 0);
+    CHECK(sent(fkt, op, first, 64) == 0);
     free(log);
     hook_mode = 0;
 
     /* Vehicle 05.00 not listed: M none, nothing sent. */
     CHECK(run(2, 0, 0, &log, &ms) == 0);
     CHECK(strstr(lines, "M none\n") != NULL);
-    CHECK(sent(fkt, op, first, 32) == 0);
+    CHECK(sent(fkt, op, first, 64) == 0);
     free(log);
 
     if (failures) { fprintf(stderr, "test-mm-record: %d failed\n", failures); return 1; }

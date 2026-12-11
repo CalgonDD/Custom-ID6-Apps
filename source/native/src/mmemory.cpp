@@ -5,8 +5,8 @@
 // Full-screen only, the MHybrid way (tools/make_mmemory.py, tools/tune_app.py): page 100 is the plain picture plus
 // one real button, Record/Stop; src/dash_screen.c draws everything. Nothing is written to iDrive.
 // Rules:
-//   - Only Record starts a recording (one at a time, 300 s). Record while recording = Stop (SIGTERM; the worker still
-//     sends its Notification Clear). Leaving the page does not stop it; the plugin's destroy does.
+//   - Only Record starts a recording (one at a time, 300 s). Record while recording = Stop (SIGTERM; the worker ends
+//     its log). Leaving the page does not stop it; the plugin's destroy does.
 //   - Handlers only note presses; tick() acts on them (one per tick).
 #ifndef HMI_RESCUE_APP
 #define HMI_RESCUE_APP "MMemory"
