@@ -1197,6 +1197,7 @@
           <radiobutton id="3505" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3506" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3507" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3508" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3509" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3510" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3511" action="3511" model="5311" text="Engine RPM" />
@@ -1231,6 +1232,7 @@
           <radiobutton id="3545" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3546" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3547" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3548" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3549" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3550" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3551" action="3511" model="5311" text="Engine RPM" />
@@ -1265,6 +1267,7 @@
           <radiobutton id="3585" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3586" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3587" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3588" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3589" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3590" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3591" action="3511" model="5311" text="Engine RPM" />
@@ -1299,6 +1302,7 @@
           <radiobutton id="3625" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3626" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3627" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3628" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3629" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3630" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3631" action="3511" model="5311" text="Engine RPM" />
@@ -1333,6 +1337,7 @@
           <radiobutton id="3665" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3666" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3667" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3668" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3669" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3670" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3671" action="3511" model="5311" text="Engine RPM" />
@@ -1367,6 +1372,7 @@
           <radiobutton id="3705" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3706" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3707" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3708" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3709" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3710" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3711" action="3511" model="5311" text="Engine RPM" />
@@ -1401,6 +1407,7 @@
           <radiobutton id="3745" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3746" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3747" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3748" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3749" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3750" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3751" action="3511" model="5311" text="Engine RPM" />
@@ -1435,6 +1442,7 @@
           <radiobutton id="3785" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3786" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3787" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3788" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3789" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3790" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3791" action="3511" model="5311" text="Engine RPM" />
@@ -1469,6 +1477,7 @@
           <radiobutton id="3825" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3826" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3827" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3828" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3829" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3830" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3831" action="3511" model="5311" text="Engine RPM" />

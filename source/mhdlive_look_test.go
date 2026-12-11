@@ -31,6 +31,9 @@ func TestInstallMHDLiveWithALook(t *testing.T) {
 			if look == "V2" {
 				want = embedded(t, mhdliveV2Dir+"/"+name)
 			}
+			if name == "MHDLive.xml" { // the preview card is shrunk on every screen (GitHub issue 19)
+				want = scaleLayout(want, "MHDLive", panel{1280, 480})
+			}
 			if !bytes.Equal(installedFile(t, dir, "MHDLive", name), want) {
 				t.Fatalf("look %q: MHDLive/%s is not that look's file", look, name)
 			}
