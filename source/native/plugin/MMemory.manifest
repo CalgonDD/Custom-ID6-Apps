@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<plugin>
+  <name>MMemory</name>
+  <type>App</type>
+  <file>{pluginDir}/MMemory</file>
+  <config>
+    <autoStart>yes</autoStart>
+    <dependencies>
+      <pluginAppConnector>
+        <type>Etch</type>
+        <id>245</id>
+        <asyncCallbacks>yes</asyncCallbacks>
+      </pluginAppConnector>
+    </dependencies>
+    <parameters>
+      <DescFile>{pluginDir}/MMemory.xml</DescFile>
+      <ImageDBFile>{pluginDir}/MMemory_ALL_Images.zip</ImageDBFile>
+      <TextDBFile>{pluginDir}/MMemory_ALL_Texts.zip</TextDBFile>
+    </parameters>
+  </config>
+</plugin>

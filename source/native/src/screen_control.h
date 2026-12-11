@@ -45,6 +45,7 @@ enum {
     /* 2026-12-10 MHybrid (docs/superpowers/specs/2026-12-10-mhybrid-design.md). 42910-42914 are upstream iDriveDeck's,
      * so its status port is 42915; its worker's frames use 42916 (src/hybrid_frame.h). */
     MHYB_SCREEN_CONTROL_PORT = 42909, MHYB_SCREEN_STATUS_PORT = 42915, MHYB_SCREEN_SURFACE = 1315,
+    MMEM_SCREEN_CONTROL_PORT = 42917, MMEM_SCREEN_STATUS_PORT = 42918, MMEM_SCREEN_SURFACE = 1316,
     /* M Apps v2 (2026-12-07, src/mapps_screen.c): one window for its five apps, on their own ports above; the plugin
      * names the app in front ("active K") and ends the program ("quit") here. */
     MAPPS_SCREEN_HOST_PORT = 42903

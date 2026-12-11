@@ -48,6 +48,8 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, 0);
     sigaction(SIGINT, &sa, 0);
     sigaction(SIGHUP, &sa, 0);
+    sa.sa_handler = SIG_IGN;   /* the plugin closes the pipe when it is destroyed: still send the Clear */
+    sigaction(SIGPIPE, &sa, 0);
 
     if (stat(MM_LOG, &st) == 0 && st.st_size > MM_LOG_MAX) rename(MM_LOG, MM_LOG ".previous");
     log = fopen(MM_LOG, "a");

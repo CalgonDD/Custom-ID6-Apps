@@ -48,6 +48,10 @@ build/test-most-vehicle: tests/test_most_vehicle.c src/most_vehicle.c src/most_v
 build/test-mm-record: tests/test_mm_record.c src/mm_record.c src/mm_record.h src/most_vehicle.c src/most_vehicle.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
 
+# M Memory's plugin (src/mmemory.cpp) on the host with a stand-in worker (tests/test_mmemory_page.cpp).
+build/test-mmemory-page: tests/test_mmemory_page.cpp tests/stubs/bmw_list.h src/mmemory.cpp src/mm_record.h src/dash_models_MMemory.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mmemory_page.cpp -x none build/hmi-test-core.o -lm -o $@
+
 # The M Memory worker (mmemory-qnx --record) on the host against the fake DSI (tests/test_mmemory_worker.py).
 build/mmemory-most: src/mmemory_worker.c src/mm_record.c src/mm_record.h src/most_vehicle.c src/most_vehicle.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_most_mmemory.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
@@ -300,7 +304,7 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-mm-record build/mmemory-most
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-mm-record build/mmemory-most build/test-mmemory-page
 	./build/test-core
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
@@ -308,6 +312,7 @@ test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker b
 	./build/test-mgf-proto
 	./build/test-hybrid-proto
 	./build/test-mhybrid-page
+	./build/test-mmemory-page
 	./build/test-mm-record
 	$(PYTHON) -B tests/test_mgf_worker.py
 	$(PYTHON) -B tests/test_mhybrid_worker.py

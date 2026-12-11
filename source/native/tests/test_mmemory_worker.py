@@ -63,6 +63,12 @@ class Worker(unittest.TestCase):
         self.assertIn("Notification Clear sent", self.log.read_text())
         self.assertIn("== recording ended (stopped)", self.log.read_text())
 
+    @unittest.skipUnless(shutil.which("sh"), "needs a POSIX shell for a closed pipe")
+    def test_closed_stdout_still_clears(self):
+        """The plugin closes its end of the pipe when it is destroyed: the worker must still send the Clear."""
+        self.shell("up", '"$W" --record 2 | (exec 0<&-)')
+        self.assertIn("Notification Clear sent", self.log.read_text())
+
     def test_no_mdrive(self):
         rc, lines, err = self.run_worker("nomdrive", "--record", "2")
         self.assertEqual(rc, 0, err)

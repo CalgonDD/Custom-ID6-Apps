@@ -125,7 +125,7 @@ def xml(spec, weight):
     options = getattr(spec, "OPTIONS", [])   # page 100's OPTION menu: [(text, ("ra", id) | ("goto", page))]
     ra = sorted({p[2][1] for p in spec.PLACES if p[2][0] == "ra"} | {a[1] for _t, a in options if a[0] == "ra"})
     out = ["<?xml version='1.0' encoding='utf-8'?>\n<pluginApps>\n",
-           f'  <pluginApp applicationType="VehicleInformation" applicationWeight="{weight}" text="{spec.APP}">\n',
+           f'  <pluginApp applicationType="VehicleInformation" applicationWeight="{weight}" text="{getattr(spec, 'LIST_NAME', spec.APP)}">\n',
            f'    <entryButton id="1" action="{spec.GOTO[100]}" previewModel="{add_still_previews.PREVIEW_MODEL}">\n'
            '      <properties>\n        <property id="23" value="2" />\n      </properties>\n    </entryButton>\n',
            "    <actions>\n"]

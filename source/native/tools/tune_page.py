@@ -25,7 +25,7 @@ W, BAND = 1280, 44
 RING_PAD = fs_tiles.RING_PAD
 BM3_MARK = NATIVE / "art" / "brand" / "bootmod3-wordmark-white.png"
 MG_LOGO = NATIVE / "private" / "art" / "mgflasher_logo.png"
-APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid"}
+APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid", "MMemory": "hybrid"}
 TITLE = "Live Control"
 
 THEME = {
@@ -69,7 +69,7 @@ def header(app):
     im = Image.new("RGBA", (W, BAND), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if kind == "hybrid":   # no tune maker: just the app's name
-        d.text((24, BAND // 2 + 4), app, font=fs_tiles.font(30, True), fill=t["text"], anchor="lm")
+        d.text((24, BAND // 2 + 4), {"MMemory": "M Memory"}.get(app, app), font=fs_tiles.font(30, True), fill=t["text"], anchor="lm")
         return im
     d.text((24, BAND // 2 + 4), TITLE, font=fs_tiles.font(30, True), fill=t["text"], anchor="lm")
     cy = BAND // 2 + 4
