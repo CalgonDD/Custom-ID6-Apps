@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="231" text="MHDLive">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="232" text="MHDLive">
     <entryButton id="1" action="10" previewModel="120">
       <properties>
         <property id="23" value="2" />
@@ -47,8 +47,6 @@
     <hmiStates>
       <hmiState id="100" text="MHDLive">
         <optionComponents>
-          <button id="30" action="30" text="MHD Maps" />
-          <button id="36" action="37" text="MHD Cooling" />
         </optionComponents>
         <components>
           <image id="299" model="126">

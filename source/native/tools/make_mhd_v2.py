@@ -225,6 +225,9 @@ def xml_text(text):
                 f"\n{ind}    <property id=\"21\" value=\"{y}\" />\n{ind}    <property id=\"9\" value=\"{w}\" />"
                 f"\n{ind}    <property id=\"10\" value=\"{h}\" />\n{ind}  </properties>\n{ind}</button>")
     page = page[:m.start()] + out + page[m.start():]
+    # No options menu: the nine controls are all on this page, and MHD Maps / Cooling from it left the page without
+    # its V2 drawing (GitHub issue 19).
+    page = re.sub(r"(<optionComponents>).*?(\n *</optionComponents>)", r"\1\2", page, flags=re.S)
     return text[:start] + page + text[end:]
 
 

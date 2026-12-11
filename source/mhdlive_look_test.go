@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +66,19 @@ func TestMHDLiveLookReachesTheInstall(t *testing.T) {
 	out, code := buildVehicleInput(actionInput{Head: "169.254.1.1", Gateway: "169.254.1.2", MHDLiveLook: "V2"})
 	if code != "" || out.MHDLiveLook != "V2" {
 		t.Fatalf("look not passed on: %q %q", out.MHDLiveLook, code)
+	}
+}
+
+// GitHub issue 19 (2026-12-11): in V2, MHD Maps / MHD Cooling from the iDrive options menu left the page without
+// its V2 drawing. V2 already has all nine controls on its one page, so its options menu is empty; Classic keeps both.
+func TestMHDLiveV2HasNoOptionMenu(t *testing.T) {
+	option := regexp.MustCompile(`(?s)<optionComponents>(.*?)</optionComponents>`)
+	v2 := option.FindSubmatch(readFS(t, embeddedPayload, mhdliveV2Dir+"/MHDLive.xml"))
+	if v2 != nil && strings.Contains(string(v2[1]), "<button") {
+		t.Fatalf("V2 still has options menu entries:%s", v2[1])
+	}
+	classic := option.FindSubmatch(readFS(t, embeddedPayload, "payload/MHDLive/MHDLive.xml"))
+	if classic == nil || !strings.Contains(string(classic[1]), `text="MHD Maps"`) {
+		t.Fatal("Classic lost its options menu")
 	}
 }
