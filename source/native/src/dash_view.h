@@ -19,7 +19,7 @@
 #include <string.h>
 #include "screen_pack.h"
 
-enum { DV_MAX_MAP = 256, DV_MAX_TEXTS = 64, DV_MAX_FONTS = 8, DV_MAX_GLYPHS = 128, DV_TEXT_MAX = 127 }   /* 127: MTools' picture messages (2026-11-27; was 47) */;
+enum { DV_MAX_MAP = 256, DV_MAX_TEXTS = 64, DV_MAX_FONTS = 16, DV_MAX_GLYPHS = 128, DV_TEXT_MAX = 127 }   /* fonts 16: MHybrid has 10 (issue 13, 2026-12-11; was 8). 127: MTools' picture messages (2026-11-27; was 47) */;
 
 typedef struct { uint32_t code; int advance; sp_image pic; } dv_glyph;
 typedef struct { uint32_t id; unsigned n; dv_glyph glyphs[DV_MAX_GLYPHS]; } dv_font;
