@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// Every app's own XML: its preview card is 549x484 up to 1280 wide and 417x368 on wider screens, and its other
-// pages still scale.
+// Every app's own XML: its preview card is 379x334 on every screen, and its other pages still scale.
 func TestEveryAppFitsItsPreviewCard(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join("native", "plugin", "*.xml"))
 	if len(files) < 13 {
@@ -27,17 +26,18 @@ func TestEveryAppFitsItsPreviewCard(t *testing.T) {
 			continue
 		}
 		card := regexp.MustCompile(`(?s)<hmiState id="` + string(m[1]) + `"[^>]*>.*?</hmiState>`)
-		for _, p := range []panel{{1440, 540}, {1920, 720}, {800, 480}} {
+		for _, p := range []panel{{1440, 540}, {1920, 720}, {800, 480}, {1280, 480}} {
 			got := scaleLayout(xml, name, p)
-			want := string(card.Find(xml))
-			if p.width > 1280 {
-				want = strings.ReplaceAll(strings.ReplaceAll(want, `id="9" value="549"`, `id="9" value="417"`),
-					`id="10" value="484"`, `id="10" value="368"`)
-			}
+			want := strings.ReplaceAll(strings.ReplaceAll(string(card.Find(xml)), `id="9" value="549"`, `id="9" value="379"`),
+				`id="10" value="484"`, `id="10" value="334"`)
 			if string(card.Find(got)) != want {
 				t.Errorf("%s on %v: preview card is\n%s\nwant\n%s", name, p, card.Find(got), want)
 			}
-			if string(got) == string(xml) {
+			if p == (panel{1280, 480}) {
+				if string(card.ReplaceAll(got, nil)) != string(card.ReplaceAll(xml, nil)) {
+					t.Errorf("%s on 1280x480: something besides the preview card changed", name)
+				}
+			} else if string(got) == string(xml) {
 				t.Errorf("%s on %v: nothing else was scaled", name, p)
 			}
 		}
@@ -47,7 +47,8 @@ func TestEveryAppFitsItsPreviewCard(t *testing.T) {
 // GitHub issue 6 (2026-12-10, 2019 750Li, 1440x540): the iDrive list's hover preview card ran off the screen.
 // Scaled up (v1.7.0) "M CODES" was cut; kept at 549x484 (v1.7.1) "SERVICE" still lost its last letter. Josh's
 // photo: the card starts about 1076 px across and iDrive draws it at about 0.83, so about 364 px are left. On wider
-// screens the card is 0.76 of its size (417x368); up to 1280 wide it keeps 549x484; the pages are still scaled.
+// screens the card was 0.76 of its size (417x368). GitHub issue 19 (2026-12-11, 440i NBTevo_Y, 1280x480): the list's
+// preview area there is only about 390 px wide, so "STROBE" was cut. Now the card is 0.69 (379x334) on every screen.
 func TestScaleLayoutFitsThePreviewCard(t *testing.T) {
 	xml := `<models>
       <raPreviewModel id="120" modelType="StatePreview" previewState="106" />
@@ -84,10 +85,7 @@ func TestScaleLayoutFitsThePreviewCard(t *testing.T) {
 			got := string(scaleLayout([]byte(xml), name, p))
 			preview := got[strings.Index(got, `<hmiState id="106"`):]
 			page := got[strings.Index(got, `<hmiState id="100"`):strings.Index(got, `<hmiState id="106"`)]
-			width, height := "549", "484"
-			if p.width > 1280 {
-				width, height = "417", "368"
-			}
+			width, height := "379", "334"
 			for _, want := range []string{`<property id="9" value="` + width + `"`, `<property id="10" value="` + height + `"`,
 				`<property id="20" value="0"`, `<property id="21" value="0"`} {
 				if !strings.Contains(preview, want) {

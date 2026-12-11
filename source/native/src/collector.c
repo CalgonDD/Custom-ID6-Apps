@@ -1440,10 +1440,9 @@ int main(int argc, char **argv) {
             /* Published MHD+ MG1 monitor layout: the tune's active ethanol
                percentage, distinct from the raw ECA sensor. Its own timer, not
                the dids[] staggering above, since it is a different UDS
-               service (2C, not 22). Not over MOST (link.fd<0 there): the
-               tunnel's echo check and 2 s wait do not suit this read, same
-               ethanol is not read on MOST. */
-            if (up && link.fd>=0 && (selected & (1u<<BD_ETHANOL)) && start>=next_ethanol) {
+               service (2C, not 22). Over MOST too (owner 2026-12-11, GitHub
+               issue 19); the tunnel's echo check takes only the 88 for it. */
+            if (up && (link.fd>=0 || diag_link_on_most(&link)) && (selected & (1u<<BD_ETHANOL)) && start>=next_ethanol) {
                 const unsigned char query[]={0x2c,0x88,0x01}, prefix[]={0x6c,0x88};
                 unsigned char reply[38];
                 unsigned negative;

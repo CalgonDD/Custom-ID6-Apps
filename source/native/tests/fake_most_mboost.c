@@ -29,7 +29,11 @@ int most_fake_bind(void)
        answers (41 05 82 = 90 C), as on a car whose tunnel does not carry that DID; OBD oil temperature 5C too. */
     static const uint8_t coolant_obd[] = {0x41, 0x05, 0x82}, oil_obd[] = {0x41, 0x5C, 0x82};
     const int obd = mode && !strcmp(mode, "coolant-obd");
-    if (!mode || (strcmp(mode, "up") && !obd)) return -1;
+    /* "ethanol" (2026-12-11, GitHub issue 19): MHD's monitor read 2C 88 01 answers 6C 88 + 36 bytes, the active
+       ethanol at reply[17] (42 %); the reply does not echo the 01. */
+    const int eth = mode && !strcmp(mode, "ethanol");
+    uint8_t eth_reply[38] = {0x6C, 0x88};
+    if (!mode || (strcmp(mode, "up") && !obd && !eth)) return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
     for (i = 0; i < sizeof dids / sizeof dids[0]; ++i) fake_dme_plain((uint16_t)dids[i], two, sizeof two);
@@ -38,6 +42,7 @@ int most_fake_bind(void)
         fake_dme_raw("0105", coolant_obd, sizeof coolant_obd);
         fake_dme_raw("015C", oil_obd, sizeof oil_obd);
     }
+    if (eth) { eth_reply[17] = 42; fake_dme_raw("2C8801", eth_reply, sizeof eth_reply); }
     atexit(counts);
     return 0;
 }

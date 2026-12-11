@@ -64,6 +64,32 @@ class MBoostMostTest(unittest.TestCase):
         after = masks[masks.index(seen[0]):]
         self.assertEqual([m for m in after if not m & (1 << coolant)], [], f"{len(after)} frames after coolant appeared")
 
+    def test_ethanol_over_most(self):
+        """Owner 2026-12-11 (GitHub issue 19): the active ethanol must read over MOST too, not only over the cable."""
+        ethanol = 8   # BD_ETHANOL
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rx:
+            rx.bind(("127.0.0.1", 0))
+            rx.settimeout(0.2)
+            (BUILD / "state").mkdir(parents=True, exist_ok=True)
+            proc = subprocess.Popen(
+                [str(BUILD / "mboost-most"), "--host", "127.0.0.1", "--port", str(closed_port()), "--cycles", "40",
+                 "--signals", str(1 << ethanol), "--udp-port", str(rx.getsockname()[1])],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, ID6_FAKE_MOST="ethanol"))
+            values = []
+            try:
+                while proc.poll() is None:
+                    try:
+                        p = rx.recv(4096).decode().split()
+                    except socket.timeout:
+                        continue
+                    if int(p[3]) & (1 << ethanol):
+                        values.append(float(p[5 + 2 * ethanol]))
+            finally:
+                proc.kill()
+                err = proc.communicate()[1]
+        self.assertTrue(values, err[-2000:])
+        self.assertEqual(values[0], 42.0)
+
 
 if __name__ == "__main__":
     unittest.main()

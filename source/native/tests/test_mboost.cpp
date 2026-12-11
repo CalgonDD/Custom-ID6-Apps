@@ -151,11 +151,12 @@ int main(){
     assert(count(before,5300+BD_OIL_TEMP)==1 && count(before,5300+BD_BATTERY)==1);
     assert(count_range(before,5300,5300+BD_COUNT-1)==2);
     assert(count(before,340)==1 && count(before,370)==1);
-    // Active ethanol is not offered any more: even its action changes nothing.
+    // Active ethanol is offered again (owner 2026-12-11, GitHub issue 19): choosing it works like any other reading.
     before=hmi_test_write_count;
     press(app,600+BD_ETHANOL);
     frames(app,hmi_test_now+3000);
-    assert(count_range(before,5300,5300+BD_COUNT-1)==0 && count(before,340)==0 && count(before,370)==0);
+    assert(count(before,5300+BD_BATTERY)==1 && count(before,5300+BD_ETHANOL)==1);
+    assert(count_range(before,5300,5300+BD_COUNT-1)==2 && count(before,340)==1 && count(before,370)==1);
     app->event(510,11,false);app->event(520,11,false);
     // 5. Coolant alert (row 5, choice 1 = 220 F = 104.4 C): 110 C for over 1.2 s latches the banner.
     press(app,2400+20*5+1);

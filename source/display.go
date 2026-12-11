@@ -75,9 +75,6 @@ func manualPanel(value string) panel {
 // The bundled XML uses a 1280×480 canvas. Scale only explicit geometry,
 // preserving the native menu controls, text sizing, model IDs and actions.
 func scaleLayout(xml []byte, name string, p panel) []byte {
-	if p == (panel{1280, 480}) {
-		return xml
-	}
 	xScale, yScale := p.width, p.height
 	if name == "MShift" || name == "MHDLive" || name == "MCodes" || name == "MStrobe" {
 		// Fit the bitmap canvas inside the panel without stretching it.
@@ -85,9 +82,8 @@ func scaleLayout(xml []byte, name string, p panel) []byte {
 		yScale = min(yScale, p.width*480/1280)
 	}
 	// The iDrive list's hover preview card (the hmiState a StatePreview model names) is not scaled with the pages.
-	// Up to 1280 wide it keeps its size; on a wider screen it is 0.76 of it (549x484 -> 417x368): on Josh's 1440x540
-	// 750Li the card starts about 1076 px across and iDrive draws it at about 0.83, so 549 px ran off the screen
-	// (GitHub issue 6, 2026-12-10).
+	// On every screen it is 0.69 of its size (549x484 -> 379x334): on Josh's 1440x540 750Li about 364 px are left
+	// (GitHub issue 6), on a 440i NBTevo_Y at 1280x480 about 390 px (GitHub issue 19, "STROBE" was cut).
 	keep := map[string]bool{}
 	for _, m := range previewState.FindAllSubmatch(xml, -1) {
 		keep[string(m[1])] = true
@@ -106,19 +102,19 @@ func scaleLayout(xml []byte, name string, p panel) []byte {
 	return append(out, scaleProperties(rest, p, xScale, yScale)...)
 }
 
-// previewCard: the preview card's geometry, 0.76 of its size on screens wider than 1280.
+// previewCard: the preview card's geometry, 0.69 of its size on every screen.
 func previewCard(xml []byte, p panel) []byte {
-	if p.width <= 1280 {
-		return xml
-	}
 	return position.ReplaceAllFunc(xml, func(property []byte) []byte {
 		match := position.FindSubmatch(property)
 		value, _ := strconv.Atoi(string(match[2]))
-		return fmt.Appendf(nil, `<property id="%s" value="%d"`, match[1], (value*76+50)/100)
+		return fmt.Appendf(nil, `<property id="%s" value="%d"`, match[1], (value*69+50)/100)
 	})
 }
 
 func scaleProperties(xml []byte, p panel, xScale, yScale int) []byte {
+	if p == (panel{1280, 480}) { // the bundled canvas: unchanged
+		return xml
+	}
 	return position.ReplaceAllFunc(xml, func(property []byte) []byte {
 		match := position.FindSubmatch(property)
 		id := string(match[1])
