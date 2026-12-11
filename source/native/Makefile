@@ -44,6 +44,10 @@ build/mstrobe-most: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $
 build/test-most-vehicle: tests/test_most_vehicle.c src/most_vehicle.c src/most_vehicle.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
 
+# M Memory's recorder (2026-12-11, docs/superpowers/specs/2026-12-11-mmemory-design.md) against the fake DSI.
+build/test-mm-record: tests/test_mm_record.c src/mm_record.c src/mm_record.h src/most_vehicle.c src/most_vehicle.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
+
 # The same worker with the Park/speed gates and Track mode (MSTROBE_GATES=1), so they stay tested.
 build/mstrobe-gated: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DMSTROBE_GATES=1 -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
@@ -292,7 +296,7 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page
+test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-mm-record
 	./build/test-core
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
@@ -300,6 +304,7 @@ test: test-hmi build/mboost-collector build/mshift-worker build/mhdlive-worker b
 	./build/test-mgf-proto
 	./build/test-hybrid-proto
 	./build/test-mhybrid-page
+	./build/test-mm-record
 	$(PYTHON) -B tests/test_mgf_worker.py
 	$(PYTHON) -B tests/test_mhybrid_worker.py
 	./build/test-mgf-page
