@@ -774,6 +774,18 @@ class MultiCarTest(unittest.TestCase):
         self.assertIn(b"Y\x01\x00", result.stdout)
         self.assertIn(b"Y\x02\x00", result.stdout)
 
+    def test_bdc_wigwag_switches_flap_and_led_high_beam_together(self):
+        # GitHub issue 20 (G11, 2026-12-11): its BDC reports the bi-xenon flaps as present (0, not FF), but its LED
+        # lights only answer the FL outputs, so only the indicators flashed. On a BDC both go on and off together.
+        gw = Gateway(bdc_car())
+        result, _ = run_worker(gw.port, "4", worker=UNGATED)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        w = self.writes(gw, 0x40)
+        self.assertEqual(w[:4], [(0x12, 1), (0x07, 1), (0x12, 0), (0x07, 0)])
+        self.assertIn((0x07, 0), w[-10:])
+        self.assertIn((0x08, 0), w[-10:])
+
     def test_a_lamp_the_car_does_not_have_is_skipped(self):
         gw = Gateway(bdc_car())
         result, _ = run_worker(gw.port, "5", worker=UNGATED)   # Side chase: front + mirror indicators
