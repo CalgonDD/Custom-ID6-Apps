@@ -15,12 +15,16 @@
 
 static const uint16_t mm_wanted[] = {0xC72, 0xCF3, 0xC73, 0xC74, 0xC79, 0xCF2, 0xD05};
 #define MM_NWANTED (sizeof mm_wanted / sizeof mm_wanted[0])
+#ifndef MM_LOG_CAP
+#define MM_LOG_CAP (2L * 1024 * 1024)   /* per recording: a flooding node must not fill the HMI's data partition */
+#endif
 
 static struct {
     pthread_mutex_t mu;
     int inited, have_client, have_registry, exited, found;
     uint16_t device, vehicle;
     uint64_t t0;
+    long logged;
     FILE *log;
     mm_line_fn out;
     void *u;
@@ -56,11 +60,13 @@ static void h_message(void *u, uint16_t src, uint16_t dst, uint8_t fb, uint8_t i
     (void)u; (void)dst;
     if (fb != 0x05 || inst != 0x00) return;
     pthread_mutex_lock(&mm.mu);
-    if (mm.log) {
-        fprintf(mm.log, "%llu 05.00.%03X op %X src %04X len %lu", (unsigned long long)(bd_mono_ms() - mm.t0),
-                (unsigned)fkt, (unsigned)op, (unsigned)src, (unsigned long)n);
+    if (mm.log && mm.logged < MM_LOG_CAP) {
+        int w = fprintf(mm.log, "%llu 05.00.%03X op %X src %04X len %lu", (unsigned long long)(bd_mono_ms() - mm.t0),
+                        (unsigned)fkt, (unsigned)op, (unsigned)src, (unsigned long)n);
+        mm.logged += (w > 0 ? w : 0) + 3 * (long)n + 1;
         for (i = 0; i < n; ++i) fprintf(mm.log, " %02X", p[i]);
         fputc('\n', mm.log);
+        if (mm.logged >= MM_LOG_CAP) fprintf(mm.log, "log full (%ld bytes): later messages are not logged\n", mm.logged);
         fflush(mm.log);
     }
     if (op == 0xC)
@@ -130,6 +136,7 @@ int mm_record(unsigned seconds, FILE *log, mm_line_fn out, void *u, const volati
     if (!mm.inited) { pthread_mutex_init(&mm.mu, NULL); mm.inited = 1; }
     mm.have_client = mm.have_registry = mm.exited = mm.found = 0;
     mm.t0 = bd_mono_ms();
+    mm.logged = 0;
     mm.log = log;
     mm.out = out;
     mm.u = u;
@@ -141,10 +148,12 @@ int mm_record(unsigned seconds, FILE *log, mm_line_fn out, void *u, const volati
     dsi_client_set_name("mmemory");
     if (pthread_create(&thr, NULL, mm_thread, NULL) != 0) { say("E could not start"); return -1; }
     if (!wait_flag(&mm.have_client, 5000, stop)) {
-        note("%s", "no MOST client id within 5 s");
-        say("E no answer from MOST");
+        if (stopped(stop)) note("%s", "stopped before MOST gave a client id");
+        else { note("%s", "no MOST client id within 5 s"); say("E no answer from MOST"); }
+    } else if (!wait_flag(&mm.have_registry, 2000, stop)) {
+        if (stopped(stop)) note("%s", "stopped before MOST gave its device list");
+        else { note("%s", "no MOST device list within 2 s"); say("E no device list from MOST"); }
     } else {
-        wait_flag(&mm.have_registry, 2000, stop);
         pthread_mutex_lock(&mm.mu);
         const int found = mm.found;
         const uint16_t device = mm.device, vehicle = mm.vehicle;

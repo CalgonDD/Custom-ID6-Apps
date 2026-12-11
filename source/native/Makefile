@@ -46,7 +46,7 @@ build/test-most-vehicle: tests/test_most_vehicle.c src/most_vehicle.c src/most_v
 
 # M Memory's recorder (2026-12-11, docs/superpowers/specs/2026-12-11-mmemory-design.md) against the fake DSI.
 build/test-mm-record: tests/test_mm_record.c src/mm_record.c src/mm_record.h src/most_vehicle.c src/most_vehicle.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
-	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DMM_LOG_CAP=4096 $(filter %.c,$^) -lm -o $@
 
 # M Memory's plugin (src/mmemory.cpp) on the host with a stand-in worker (tests/test_mmemory_page.cpp).
 build/test-mmemory-page: tests/test_mmemory_page.cpp tests/stubs/bmw_list.h src/mmemory.cpp src/mm_record.h src/dash_models_MMemory.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build

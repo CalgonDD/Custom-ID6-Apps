@@ -23,6 +23,7 @@ static int failures;
 static volatile sig_atomic_t g_stop;
 static int stop_after_ms;          /* the hook sets g_stop this long after the client is up; 0 = never */
 static int list_vehicle = 1;
+static int hook_mode;               /* 0 normal, 1 no client id, 2 client id but no device list */
 
 int most_fake_bind(void) { return 0; }
 
@@ -54,6 +55,15 @@ static void run_hook(void *app)
     uint64_t t0;
     (void)app;
     fake_dsi_connect();
+    if (hook_mode) {
+        t0 = bd_mono_ms();
+        if (hook_mode == 2) { put32(b, &n, 0x11); put16(b, &n, 0x0123); fake_dsi_deliver(0, 0x80000000u, b, n); }
+        while (!__atomic_load_n(&fake_stop_calls, __ATOMIC_ACQUIRE)) {
+            if (stop_after_ms && bd_mono_ms() - t0 >= (uint64_t)stop_after_ms) g_stop = 1;
+            poll(0, 0, 20);
+        }
+        return;
+    }
     put32(b, &n, 0x11); put16(b, &n, 0x0123);
     fake_dsi_deliver(0, 0x80000000u, b, n);
     n = 0;
@@ -175,6 +185,11 @@ int main(void)
     CHECK(strstr(log, "05.00.001 op F src 0100 len 4 20 10 0C 72") != NULL);
     CHECK(strstr(log, "05.00.621 op C") != NULL);
     CHECK(strstr(log, "06.F0") == NULL);
+    /* The log is capped during a recording (review 2026-12-11; MM_LOG_CAP is 4096 in this test build): one
+       "log full" line, the A lines and the Clear still go on. */
+    CHECK(strlen(log) < 4096 + 512);
+    CHECK(strstr(log, "log full") != NULL);
+    CHECK(strstr(log, "Notification Clear sent") != NULL);
     free(log);
 
     /* Stopped after 1 s of a 300 s recording: ends at once, still clears. */
@@ -183,6 +198,20 @@ int main(void)
     k = sent(fkt, op, first, 32);
     CHECK(k == 9 && fkt[8] == 0x001 && first[8] == 0x03);
     free(log);
+
+    /* Stop before MOST gave a client id: no error line, nothing sent (review 2026-12-11). */
+    hook_mode = 1;
+    CHECK(run(300, 300, 1, &log, &ms) == 0);
+    CHECK(ms < 1500 && strstr(lines, "E ") == NULL && strstr(lines, "M none") == NULL);
+    CHECK(sent(fkt, op, first, 32) == 0);
+    free(log);
+    /* A client id but no device list in 2 s: an error, not "M none" (a slow start is not a car without M Drive). */
+    hook_mode = 2;
+    CHECK(run(300, 0, 1, &log, &ms) == 0);
+    CHECK(strstr(lines, "E no device list from MOST\n") != NULL && strstr(lines, "M none") == NULL);
+    CHECK(sent(fkt, op, first, 32) == 0);
+    free(log);
+    hook_mode = 0;
 
     /* Vehicle 05.00 not listed: M none, nothing sent. */
     CHECK(run(2, 0, 0, &log, &ms) == 0);
