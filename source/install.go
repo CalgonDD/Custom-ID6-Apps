@@ -972,7 +972,13 @@ func (b *bounded) Write(p []byte) (int, error) {
 }
 
 func (r remote) run(cmd string, input []byte, limit int) ([]byte, error) {
-	return r.runDeadline(cmd, input, limit, 8*time.Second)
+	return r.runDeadline(cmd, input, limit, commandTimeout(len(input), limit))
+}
+
+// commandTimeout: 8 s, plus 1 s per 128 KiB sent or read back. A flat 8 s cut off the 10 MB MTools screen pack on
+// a slower link (2026-12-11), which SSH reports as "remote command exited without exit status or exit signal".
+func commandTimeout(input, limit int) time.Duration {
+	return 8*time.Second + time.Duration((input+limit)/(128*1024))*time.Second
 }
 
 // runLong is for commands that legitimately take longer than the normal
