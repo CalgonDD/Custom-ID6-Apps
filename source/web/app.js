@@ -43,6 +43,34 @@ const state = {
 
 const el = (id) => document.getElementById(id);
 
+// macOS runs the same installer over a loopback HTTP bridge instead of
+// WebView2.  These adapters preserve the existing Go-bound function shape.
+if (!window.goBootstrap) {
+  const api = async (path, body) => {
+    const response = await fetch("/api/" + path, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: body === undefined ? "{}" : JSON.stringify(body),
+    });
+    return response.json();
+  };
+  window.goBootstrap = () => api("bootstrap");
+  window.goSetTheme = (theme) => api("set-theme", {theme}).then((r) => r.value);
+  window.goSetLanguage = (language) => api("set-language", {language}).then((r) => r.value);
+  window.goClearRemembered = () => api("clear-remembered").then((r) => r.value);
+  window.goFindCar = () => api("find-car");
+  window.goConnect = (input) => api("connect", input).then((r) => r.value || r.error || "");
+  window.goDoAction = (action, input) => api("action", {action, input}).then((r) => r.value || r.error || "");
+  window.goPullDiagnostics = (input, sections, crashDump, libraries) =>
+    api("pull-diagnostics", {input, sections, crashDump, libraries}).then((r) => r.value || r.error || "");
+  window.goQuit = () => api("quit");
+  setInterval(async () => {
+    if (typeof window.__ipcEvent !== "function") return;
+    const events = await api("events");
+    for (const event of events) window.__ipcEvent(event.kind, event.payload);
+  }, 100);
+}
+
 // ---------------- i18n ----------------
 
 function t(key, vars) {

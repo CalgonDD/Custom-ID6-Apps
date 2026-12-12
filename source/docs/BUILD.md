@@ -123,6 +123,45 @@ With the ARM outputs staged and checked, run:
 python3 tools/build_release.py
 ```
 
-An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
+An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package.
+
+## macOS release
+
+The desktop installer runs on macOS 11 or later. Its car payload is made of
+QNX ARM binaries, not macOS binaries. Build and stage the complete payload on
+the existing licensed Windows/Linux build host first:
+
+```sh
+python tools/stage_payload.py
+python tools/stage_payload.py --check
+```
+
+Copy the resulting `payload/` directory to the Mac. Alternatively, place the
+repo's release `ID6-App-Installer-payloads.zip` at `source/payload/`; the Mac builder
+recognizes that archive automatically. With Go and Xcode Command Line Tools
+installed, build the desktop app and DMG:
+
+```sh
+./build-macos.sh
+```
+
+The Mac build independently validates the transferred payload's manifests,
+archives, required image IDs, ARM ELF files, and MStrobe car variants; it does
+not require the QNX SDK or private BMW frameworks on the Mac. The SDK and
+authorized framework pair are still required on the Windows/Linux machine
+that produces the payload. An alternate archive path can be supplied with
+`--payload-archive /path/to/ID6-App-Installer-payloads.zip`, or a directory
+with `--payload-dir /path/to/payload`. The installer includes every app in the
+provided archive, including BM3 and MGFlasher.
+
+The builder creates a universal Intel/Apple Silicon `ID6 App Installer.app`,
+`dist/ID6-App-Installer-macOS.dmg`, and `SHA256SUMS-macOS.json`. If the
+payload is already in this checkout's `payload/` directory, `--payload-dir`
+can be omitted.
+
+The macOS UI is served only on loopback and opens in the default browser.
+The app requests macOS Local Network access to connect to the vehicle over
+ENET; allow that prompt when it appears. Saved SSH passwords are stored in
+macOS Keychain. No external network service is used.
 
 Use [the installer guide](../README.md#connect-and-install). The live folders are `/var/opt/hmi/data/ID5/Plugins/MBoost`, `MShift`, `MHDLive`, `MCodes` and `MStrobe`. Recovery must use the reported transaction folder and only the affected apps. Do not confuse a successful local build with an installation or an on-car test.

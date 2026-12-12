@@ -165,25 +165,31 @@ def require_arm(path, elf_type):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="verify the staged payload")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check", action="store_true", help="verify the staged payload against native build outputs")
+    checks.add_argument("--check-payload", action="store_true",
+                        help="verify a complete payload without requiring native build outputs")
+    parser.add_argument("--payload-dir", type=Path, default=ROOT / "payload",
+                        help="payload directory to verify or stage (default: payload/)")
     args = parser.parse_args()
+    check_only = args.check or args.check_payload
     # Owner rule (2026-11-27): the apps in alphabetical order in the iDrive list (native/tools/set_list_order.py).
     order = subprocess.run([sys.executable, "-B", str(ROOT / "native" / "tools" / "set_list_order.py"), "--check"],
                            capture_output=True, text=True)
     if order.returncode != 0:
         raise SystemExit("apps not in alphabetical order; run native/tools/set_list_order.py\n" + order.stdout)
     native = ROOT / "native"
-    payload = ROOT / "payload"
+    payload = args.payload_dir.resolve()
     copies = []
     for app, worker, connector in APPS:
         destination = payload / app
-        plugin = destination if args.check else native / "plugin"
-        binary = destination if args.check else native / "out"
+        plugin = destination if check_only else native / "plugin"
+        binary = destination if check_only else native / "out"
         manifest = plugin / f"{app}.manifest"
         description = plugin / f"{app}.xml"
         # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries the owner's
         # MG Flasher logo (native/private/plugin), the public source a text-only one.
-        images = (plugin if args.check else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
+        images = (plugin if check_only else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
         texts = plugin / f"{app}_ALL_Texts.zip"
         library = binary / f"lib{app}.so"
         executable = binary / worker
@@ -204,21 +210,22 @@ def main():
         require_arm(executable, 2)
         copies.extend((path, destination / path.name) for path in (manifest, description, images, texts, library, executable))
         for folder, name in EXTRAS.get(app, ()):
-            extra = (destination if args.check else source_of(native, folder, name)) / name
+            extra = (destination if check_only else source_of(native, folder, name)) / name
             if name.endswith("-qnx"):
                 require_arm(extra, 2)
             elif name == "accent-apps.map":
-                check_accent_map(extra, native, payload if args.check else None)
+                check_accent_map(extra, native, payload if check_only else None)
             elif extra.read_bytes()[:4] != PACK_MAGIC:
                 raise ValueError(f"{extra}: not a full-screen picture pack")
             copies.append((extra, destination / name))
     for car in CARS:
         for name in CAR_FILES:
-            built = (payload / CARS_DIR if args.check else native / "plugin" / "mstrobe_cars") / car / name
+            built = (payload / CARS_DIR if check_only else native / "plugin" / "mstrobe_cars") / car / name
             if name.endswith(".pak") and built.read_bytes()[:4] != PACK_MAGIC:
                 raise ValueError(f"{built}: not a full-screen picture pack")
             if name.endswith(".zip"):
-                default = source_of(native, "plugin", name) / name
+                default = (payload / "MStrobe" / name if args.check_payload
+                           else source_of(native, "plugin", name) / name)
                 with ZipFile(built) as archive, ZipFile(default) as defaults:
                     if archive.testzip() is not None or sorted(archive.namelist()) != sorted(defaults.namelist()):
                         raise ValueError(f"{built}: invalid archive or not the default's pictures")
@@ -233,11 +240,11 @@ def main():
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
-        executable = helper if args.check else native / "out" / helper.name
+        executable = helper if check_only else native / "out" / helper.name
         require_arm(executable, 2)
         copies.append((executable, helper))
     stale = stale_files(payload, copies)
-    if args.check and stale:
+    if check_only and stale:
         raise ValueError("not part of the payload (stage again): " + ", ".join(str(p) for p in stale))
     if args.check:
         for staged, _ in copies:
@@ -249,7 +256,7 @@ def main():
                 current = source_of(native, "plugin/" + V2_DIR, staged.name) / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
-    if not args.check:
+    if not check_only:
         for path in stale:
             path.unlink()
             print(f"removed {path.relative_to(ROOT)}: not part of the payload")
