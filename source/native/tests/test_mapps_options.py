@@ -27,6 +27,8 @@ MAPPS_TEXTS = [
     "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
     "MTemps: Temperature units (C / F)", "MTemps: Target temperatures",
     "MLaunch: Units mph", "MLaunch: Units km/h",
+    "MStrobe: Button 1, choose its pattern", "MStrobe: Button 2, choose its pattern",
+    "MStrobe: Button 3, choose its pattern", "MStrobe: Button 4, choose its pattern",   # the owner's, 2026-12-12
     "MStrobe pattern: Wig-wag (high beams L/R)", "MStrobe pattern: Side chase (indicators L/R)",
     "MStrobe pattern: Police (L/R)", "MStrobe pattern: UK Covert", "MStrobe pattern: Rear wig-wag (brake lights L/R)",
     "MStrobe: High beam left/right test", "MStrobe: Rear lamp test (brake/indicator/reverse L/R)",
@@ -90,7 +92,7 @@ class OnePageTest(unittest.TestCase):
         for b in comps[6:]:   # the apps' own buttons: hidden and not selectable until their app is shown
             props = {p.get("id"): p.get("value") for p in b.iter("property")}
             self.assertEqual((props.get("2"), props.get("3")), ("false", "false"), b.get("id"))
-        self.assertEqual(len(comps[6:]), 4 + 5)   # MLaunch's four tiles, MStrobe's five buttons
+        self.assertEqual(len(comps[6:]), 4 + 6 + 17)   # MLaunch's four tiles, MStrobe's six + its patterns view
 
     def test_no_app_option_missing(self):
         """Every OPTION entry of the five apps, on any of their pages, is in M Apps' menu (owner 2026-12-09: "make
@@ -107,7 +109,7 @@ class OnePageTest(unittest.TestCase):
             self.assertTrue(any(t.startswith(APPS[k]) for t in texts), text)
 
     def test_every_option_in_strip_order(self):
-        self.assertEqual(len(self.entries), 14)
+        self.assertEqual(len(self.entries), 18)
         oc = list(self.states[self.page].find("optionComponents"))
         self.assertEqual([b.get("text") for b in oc], MAPPS_TEXTS)
         own = {"MShift": ["Shift light setting", "Speed units"], "MBoost": ["MBoost settings"],

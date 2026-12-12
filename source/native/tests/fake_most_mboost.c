@@ -12,7 +12,8 @@
 
 static void counts(void)
 {
-    static const char *const reads[] = {"224201", "225889", "22580F", "22DA12", "2256D7", "224300"};
+    static const char *const reads[] = {"224201", "225889", "22580F", "22DA12", "2256D7", "224300", "224CF0",
+                                        "224841", "224517", "015C"};
     unsigned i;
     for (i = 0; i < sizeof reads / sizeof reads[0]; ++i)
         fprintf(stderr, "FAKE-COUNT %s %d\n", reads[i], fake_dme_count(reads[i]));
@@ -33,10 +34,17 @@ int most_fake_bind(void)
        ethanol at reply[17] (42 %); the reply does not echo the 01. */
     const int eth = mode && !strcmp(mode, "ethanol");
     uint8_t eth_reply[38] = {0x6C, 0x88};
-    if (!mode || (strcmp(mode, "up") && !obd && !eth)) return -1;
+    /* "dde8" (2026-12-12, GitHub issue 26, G30 530d): a diesel DDE8 answering only its own DIDs (d83bx7c0):
+       ambient 1000 hPa, boost 2000 hPa, charge air 40 C, rail, oil 3.5 bar, coolant 90 C, lambda 1.5, oil 100 C. */
+    static const struct { uint16_t did; uint8_t v[2]; } dde8[] = {
+        {0x4CF0, {0x80, 0x00}}, {0x4841, {0x33, 0x33}}, {0x4843, {0x36, 0xB0}}, {0x4748, {0x7F, 0xFF}},
+        {0x4B5E, {0x0D, 0xAC}}, {0x461B, {0x4A, 0x38}}, {0x4AF4, {0x05, 0xDC}}, {0x4517, {0x4E, 0x20}}};
+    const int diesel = mode && !strcmp(mode, "dde8");
+    if (!mode || (strcmp(mode, "up") && !obd && !eth && !diesel)) return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
-    for (i = 0; i < sizeof dids / sizeof dids[0]; ++i) fake_dme_plain((uint16_t)dids[i], two, sizeof two);
+    if (diesel) for (i = 0; i < sizeof dde8 / sizeof dde8[0]; ++i) fake_dme_plain(dde8[i].did, dde8[i].v, 2);
+    else for (i = 0; i < sizeof dids / sizeof dids[0]; ++i) fake_dme_plain((uint16_t)dids[i], two, sizeof two);
     if (obd) {
         fake_dme_refuse("224300", 0x31, 0);
         fake_dme_raw("0105", coolant_obd, sizeof coolant_obd);

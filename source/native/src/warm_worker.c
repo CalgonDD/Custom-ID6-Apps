@@ -24,6 +24,7 @@
 #include "diag_link.h"
 #include "gauge_core.h"
 #include "gearbox_temp.h"
+#include "engine_family.h"
 #include "hmi_trace_sink.h"
 #include "warm_frame.h"
 
@@ -38,6 +39,8 @@ static void sleep_ms(unsigned ms) {
     }
 }
 
+static int family = ENG_UNKNOWN;   /* engine_family.h: a diesel DDE has no OBD oil temperature (issue 26) */
+
 /* 1 decoded, 0 refused or unusable, -1 link lost, -3 failed but the link is kept (MOST). */
 static int temperature(struct diag_link *link, unsigned signal, double *out) {
     static const unsigned char requests[2][2] = {{0x01, 0x5c}, {0x01, 0x05}};
@@ -47,6 +50,16 @@ static int temperature(struct diag_link *link, unsigned signal, double *out) {
     const unsigned length = 2;
     int n;
     if (signal == WARM_TRANS) return gearbox_temperature(link, out);   /* 8HP or DCT, see gearbox_temp.h */
+    if (signal == WARM_OIL && family > ENG_PETROL) {   /* DDE oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9) */
+        unsigned raw = 0;
+        const unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517;
+        unsigned char twobytes[2];
+        int rc = engine_read2(link, did, &raw);
+        if (rc != 1) return rc;
+        twobytes[0] = (unsigned char)(raw >> 8);
+        twobytes[1] = (unsigned char)raw;
+        return bd_decode_did(did, twobytes, 2, out);
+    }
     n = diag_link_request(link, 0x12, requests[signal], length, prefixes[signal], length, reply, sizeof reply,
                           450, &negative);
     if (n == -1 || n == -3) return n;
@@ -95,7 +108,12 @@ int main(int argc, char **argv) {
     parent = getppid();
     while (diag_running && getppid() == parent && !diag_link_lost(&link) && (!cycles || count < cycles)) {
         diag_link_tick(&link);
-        if (diag_link_up(&link)) {
+        if (diag_link_up(&link) && family == ENG_UNKNOWN) {
+            static int tries = 0;
+            family = engine_family(&link);
+            if (family == ENG_UNKNOWN && ++tries >= 3) family = ENG_PETROL;
+        }
+        if (diag_link_up(&link) && family != ENG_UNKNOWN) {
             const int on_most = diag_link_on_most(&link);
             for (i = 0; i < WARM_COUNT && diag_running; ++i) {
                 const uint64_t now = bd_mono_ms();

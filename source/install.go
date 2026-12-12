@@ -1400,8 +1400,20 @@ func pruneBackups(r remoteRunner, tx string, selected []plugin) {
 // picture depending on what car they have, but the current M240i picture will stay as the default"). The default is
 // MStrobe as built; each other car has its own three files in payload/mstrobe-cars/<car>/
 // (native/tools/make_mstrobe_cars.py), swapped in for MStrobe's and M Apps' own.
-var mstrobeCars = []string{"M240i", "M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition",
-	"7_Series_750i"}
+var mstrobeCars = []string{"M240i", "M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition",
+	"M6_Competition", "7_Series_750i"}
+
+// mstrobeBadge is what MStrobe's Morse Badge pattern spells for the chosen car (plan 2026-12-12-mstrobe-patterns):
+// written as MStrobe-badge next to MStrobe's and M Apps' mstrobe-qnx, like gateway-ip.txt.
+func mstrobeBadge(car string) string {
+	switch car {
+	case "", "M240i":
+		return "M240I"
+	case "7_Series_750i":
+		return "750I"
+	}
+	return strings.ToUpper(strings.TrimSuffix(car, "_Competition"))
+}
 
 const mstrobeCarsDir = "payload/mstrobe-cars"
 
@@ -1580,6 +1592,9 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 		}
 		if err := mstrobeCarFiles(app.name, car, filesData); err != nil {
 			return tx, err
+		}
+		if app.name == "MStrobe" || app.name == "MApps" {
+			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name

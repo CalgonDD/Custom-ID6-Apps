@@ -9,7 +9,7 @@ static const unsigned kMAppsStripSelect0 = 5900u, kMAppsStripPress0 = 5510u;   /
 static const unsigned kMAppsPlainModel = 5991u;   // the page's picture: the active app's
 static const unsigned kMAppsPlainImage[kMAppsCount] = {50002, 50004, 50006, 50007, 50009};
 // The OPTION menu's act-at-once entries: {raAction, the entry's own action, app}
-static const unsigned kMAppsOptionAlias[][3] = {{5585, 8045, 3}, {5586, 8046, 3}, {5587, 9027, 4}, {5588, 9028, 4}, {5589, 9029, 4}, {5590, 9030, 4}, {5591, 9032, 4}, {5592, 9026, 4}, {5593, 9031, 4}};
+static const unsigned kMAppsOptionAlias[][3] = {{5585, 8045, 3}, {5586, 8046, 3}, {5587, 9060, 4}, {5588, 9061, 4}, {5589, 9062, 4}, {5590, 9063, 4}, {5591, 9027, 4}, {5592, 9028, 4}, {5593, 9029, 4}, {5594, 9030, 4}, {5595, 9032, 4}, {5596, 9026, 4}, {5597, 9031, 4}};
 // Its settings entries' raActions (run just before iDrive opens the settings page)
 static const unsigned kMAppsSettingsAlias[] = {5580, 5581, 5582, 5583, 5584};
 #define MAPPS_RING_MODEL0 7990u   // version-2 packs (src/dash_ctl.h); MShift's pack: 250
@@ -23,29 +23,34 @@ static const unsigned kMAppsMShiftImages[][2] = {{55950, 50003}};
 static const unsigned kMAppsMShiftSelects[] = {0};
 static const unsigned kMAppsMShiftButtons[] = {0};   // its own buttons on the page (shown only while it is active; 0 = none)
 static const unsigned kMAppsMShiftPresses[] = {0};   // their actions
+static const unsigned char kMAppsMShiftButtonShown[] = {0};   // 1: shown when the app is; 0: the app shows it itself
 // MBoost: the models the merged pages have (writes to any other are dropped), its picture ids (old -> new) and the selectActions of its own main-page buttons (the strip ring goes off).
 static const unsigned kMAppsMBoostModels[] = {110, 118, 119, 120, 121, 122, 123, 124, 125, 126, 126, 127, 300, 301, 302, 303, 304, 305, 306, 307, 308, 340, 341, 342, 343, 344, 345, 346, 347, 348, 360, 370, 371, 372, 373, 374, 375, 376, 377, 378, 700, 701, 702, 720, 721, 740, 741, 760, 761, 780, 781, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 840, 841, 842, 843, 844, 845, 5000, 5001, 5002, 5020, 5021, 5040, 5041, 5060, 5061, 5080, 5081, 5100, 5101, 5102, 5103, 5104, 5105, 5106, 5107, 5108, 5109, 5120, 5121, 5122, 5123, 5124, 5125, 5126, 5127, 5128, 5129, 5140, 5141, 5142, 5143, 5144, 5145, 5200, 5201, 5202, 5203, 5204, 5205, 5206, 5207, 5208, 5209, 5210, 5211, 5300, 5301, 5302, 5303, 5304, 5305, 5306, 5307, 5308, 5309, 5310, 5311, 5312, 5313, 5314, 5315, 5316, 5317, 5318, 5319, 5320, 5321, 5322, 5323, 5324, 5325, 5326, 5327, 5328, 5329, 5330};
 static const unsigned kMAppsMBoostImages[][2] = {{55998, 50005}};
 static const unsigned kMAppsMBoostSelects[] = {0};
 static const unsigned kMAppsMBoostButtons[] = {0};   // its own buttons on the page (shown only while it is active; 0 = none)
 static const unsigned kMAppsMBoostPresses[] = {0};   // their actions
+static const unsigned char kMAppsMBoostButtonShown[] = {0};   // 1: shown when the app is; 0: the app shows it itself
 // MTemps: the models the merged pages have (writes to any other are dropped), its picture ids (old -> new) and the selectActions of its own main-page buttons (the strip ring goes off).
 static const unsigned kMAppsMTempsModels[] = {7053, 7055, 7056};
 static const unsigned kMAppsMTempsImages[][2] = {{0, 0}};
 static const unsigned kMAppsMTempsSelects[] = {0};
 static const unsigned kMAppsMTempsButtons[] = {0};   // its own buttons on the page (shown only while it is active; 0 = none)
 static const unsigned kMAppsMTempsPresses[] = {0};   // their actions
+static const unsigned char kMAppsMTempsButtonShown[] = {0};   // 1: shown when the app is; 0: the app shows it itself
 // MLaunch: the models the merged pages have (writes to any other are dropped), its picture ids (old -> new) and the selectActions of its own main-page buttons (the strip ring goes off).
 static const unsigned kMAppsMLaunchModels[] = {8017};
 static const unsigned kMAppsMLaunchImages[][2] = {{58261, 50008}};
 static const unsigned kMAppsMLaunchSelects[] = {8560, 8561, 8562, 8563};
 static const unsigned kMAppsMLaunchButtons[] = {8310, 8311, 8312, 8313};   // its own buttons on the page (shown only while it is active; 0 = none)
 static const unsigned kMAppsMLaunchPresses[] = {8051, 8052, 8053, 8054};   // their actions
+static const unsigned char kMAppsMLaunchButtonShown[] = {1, 1, 1, 1};   // 1: shown when the app is; 0: the app shows it itself
 // MStrobe: the models the merged pages have (writes to any other are dropped), its picture ids (old -> new) and the selectActions of its own main-page buttons (the strip ring goes off).
 static const unsigned kMAppsMStrobeModels[] = {9051, 9065};
 static const unsigned kMAppsMStrobeImages[][2] = {{57625, 50010}};
-static const unsigned kMAppsMStrobeSelects[] = {9420, 9421, 9422, 9423, 9424};
-static const unsigned kMAppsMStrobeButtons[] = {9210, 9211, 9212, 9213, 9214};   // its own buttons on the page (shown only while it is active; 0 = none)
-static const unsigned kMAppsMStrobePresses[] = {9020, 9021, 9022, 9023, 9024};   // their actions
+static const unsigned kMAppsMStrobeSelects[] = {9420, 9421, 9422, 9423, 9424, 9425, 9440, 9441, 9442, 9443, 9444, 9445, 9446, 9447, 9448, 9449, 9450, 9451, 9452, 9453, 9454, 9455, 9456};
+static const unsigned kMAppsMStrobeButtons[] = {9210, 9211, 9212, 9213, 9214, 9215, 9266, 9267, 9268, 9269, 9270, 9271, 9272, 9273, 9274, 9275, 9276, 9277, 9278, 9279, 9280, 9281, 9282};   // its own buttons on the page (shown only while it is active; 0 = none)
+static const unsigned kMAppsMStrobePresses[] = {9020, 9021, 9022, 9023, 9033, 9024, 9050, 9051, 9052, 9053, 9054, 9055, 9040, 9041, 9042, 9043, 9044, 9045, 9046, 9047, 9048, 9056, 9057};   // their actions
+static const unsigned char kMAppsMStrobeButtonShown[] = {1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};   // 1: shown when the app is; 0: the app shows it itself
 
 #endif

@@ -147,7 +147,7 @@ let installedSwapApps = null; // from the last compatibility check; null = unkno
 // MStrobe's car picture (owner 2026-12-09; install.go mstrobeCars, native/tools/mstrobe_cars.py CHOICES). The first
 // is the default (MStrobe as built). Shown while MStrobe or M Apps is ticked; the last choice is remembered.
 const MSTROBE_CARS = [
-  ["M240i", "M240i (2 Series)"], ["M140i", "M140i (1 Series)"], ["M3_Competition", "M3 Competition"],
+  ["M240i", "M240i (2 Series)"], ["M140i", "M140i (1 Series)"], ["M2_Competition", "M2 Competition"], ["M3_Competition", "M3 Competition"],
   ["M4_Competition", "M4 Competition"], ["M5_Competition", "M5 Competition"], ["M6_Competition", "M6 Competition"],
   ["7_Series_750i", "7 Series (750i)"],
 ];

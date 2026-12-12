@@ -27,6 +27,7 @@
 #include "dash_models_MService.h"
 #include "dash_ctl.h"
 #include "sh_request.h"
+#include "cbs.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -64,10 +65,12 @@ const char* const kItemName[4] = {"Engine oil", "Microfilter", "Air cleaner elem
 // raAction ids (tools/make_mservice.py PLACES)
 enum { kPrev100 = 21u, kNext100 = 22u, kPrev105 = 23u, kNext105 = 24u, kPrev107 = 25u, kNext107 = 26u,
        kItem0 = 31u, kToday = 40u, kDateFormat = 47u, kUnits = 48u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
-       kWrite = 70u, kDelete = 71u, kRestore = 72u, kPressIds = 80u };
+       kWrite = 70u, kDelete = 71u, kRestore = 72u, kCbsPrev = 73u, kCbsNext = 74u, kCbsRead = 75u, kCbsReset = 76u,
+       kPressIds = 80u };
 const unsigned kListPages[3] = {100u, 105u, 107u};
 
-enum Job { kNone, kList, kKm, kWriteJob, kDeleteJob, kRestoreJob };
+enum Job { kNone, kList, kKm, kWriteJob, kDeleteJob, kRestoreJob, kCbsListJob, kCbsResetJob };
+const unsigned kMaxCbs = 32u, kNoCbs = 0x100u;
 enum FileState { kUnknown, kOk, kMissing, kBad, kUnreadable };
 
 struct Entry { char hex[kHexMax]; bool mine, ok; sh_entry e; };
@@ -159,6 +162,17 @@ class MService : public bmw::PluginApp {
     char jobArg1_[kHexMax], jobArg2_[kHexMax];
     int delPick_, resPick_;          // the row picked on 105 / 107 (entry / copy index), -1 = none
 
+    // Service status (pages 109 / 110, spec 2026-12-12-mservice-service-reset-design.md): the cluster's items as the
+    // worker's --cbs-list reported them, the three modules, and one reset at a time.
+    struct CbsRow { unsigned id, value, status, month, year, owner; char unit[8]; bool resettable; char hex[40]; };
+    struct CbsModule { unsigned ecu; char index[8]; char version; };
+    CbsRow cbsRows_[kMaxCbs];
+    unsigned cbsCount_, cbsListPage_;
+    CbsModule cbsMod_[3];
+    char cbsBar_[kTextSize], cbsResult_[kTextSize];
+    bool cbsLoaded_, cbsWanted_, cbsLocked_, cbsResetWanted_;
+    unsigned cbsPick_, cbsResultId_;  // item ids; kNoCbs = none
+
     // Presses, noted by the handlers (nothing else happens in a handler).
     unsigned presses_[kPressIds];
     unsigned lastTurn_[3];           // per list page: the last Previous/Next press (last wins), 0 = none
@@ -173,7 +187,7 @@ class MService : public bmw::PluginApp {
     unsigned lastPage_;
     uint64_t noPageSince_, noFocusSince_;
     unsigned knob_;
-    unsigned pageKnob_[9];
+    unsigned pageKnob_[11];
     char text_[kLastText-kFirstText+1][kTextSize];   // what the program draws for lastPage_ (kept for the tests)
 
     static uint64_t nowMs() {
@@ -187,6 +201,8 @@ class MService : public bmw::PluginApp {
         case 102u: case 103u: return 101u;
         case 106u: return 105u;
         case 108u: return 107u;
+        case 109u: return 100u;
+        case 110u: return 109u;
         }
         return 0u;
     }
@@ -315,8 +331,9 @@ class MService : public bmw::PluginApp {
         tickRunning_=false;
         if (pipe_>=0) { close(pipe_); pipe_=-1; }
         reap();
-        if (child_>0 && (job_==kList || job_==kKm)) kill(child_,SIGTERM);
-        if (child_>0 && job_!=kList && job_!=kKm && job_!=kNone) trace("worker_left_running job=%d pid=%d",job_,child_);
+        const bool readOnly=job_==kList || job_==kKm || job_==kCbsListJob;
+        if (child_>0 && readOnly) kill(child_,SIGTERM);
+        if (child_>0 && !readOnly && job_!=kNone) trace("worker_left_running job=%d pid=%d",job_,child_);
         child_=-1;
         job_=kNone;
     }
@@ -365,8 +382,8 @@ class MService : public bmw::PluginApp {
     }
     // The worker's answer (src/mservice_worker.c "Output lines").
     void finish(Job job) {
-        bool sawDone=false, sawFile=false, sawCopy=false, ok=false, running=false;
-        char error[kTextSize]="", outcome[48]="", recovery[kTextSize]="";
+        bool sawDone=false, sawFile=false, sawCopy=false, ok=false, running=false, sawCbs=false, sawQ=false;
+        char error[kTextSize]="", outcome[48]="", recovery[kTextSize]="", errors[kTextSize]="";
         char* line=out_;
         while (line && *line) {
             char* next=strchr(line,'\n');
@@ -407,7 +424,26 @@ class MService : public bmw::PluginApp {
                 else if (!strncmp(line+2,"restore ",8))
                     snprintf(recovery,sizeof recovery,"The last job was cut off half way. Use Restore... and pick the newest copy.");
             } else if (line[0]=='S' && line[1]==' ') addStep(line+2);
-            else if (line[0]=='E' && line[1]==' ') snprintf(error,sizeof error,"%s",line+2);
+            else if (line[0]=='E' && line[1]==' ') {
+                snprintf(error,sizeof error,"%s",line+2);
+                snprintf(errors+strlen(errors),sizeof errors-strlen(errors),"%s%s",errors[0] ? ";  " : "",line+2);
+            } else if ((line[0]=='V' || line[0]=='I') && line[1]==' ') {
+                if (!sawCbs) { sawCbs=true; cbsCount_=0; memset(cbsMod_,0,sizeof cbsMod_); }
+                cbsLine(line);
+            } else if (line[0]=='T' && line[1]==' ') {
+                unsigned id=0;
+                char hex[40]="";
+                if (sscanf(line+2,"%x %39s",&id,hex)==2)
+                    for (unsigned i=0;i<cbsCount_;++i) if (cbsRows_[i].id==id) snprintf(cbsRows_[i].hex,sizeof cbsRows_[i].hex,"%s",hex);
+            } else if (line[0]=='Q' && line[1]==' ') {
+                char kind[12]="", reason[8]="-";
+                unsigned id=0, nrc=0;
+                sawQ=sscanf(line+2,"%11s %x %x %7s",kind,&id,&nrc,reason)>=2;
+                if (!strcmp(kind,"ok")) snprintf(cbsResult_,sizeof cbsResult_,"%s","Done: the car shows the reset");
+                else if (!strcmp(kind,"unchanged")) snprintf(cbsResult_,sizeof cbsResult_,"%s","Sent, but the car still shows the old value");
+                else if (reason[0]=='-') snprintf(cbsResult_,sizeof cbsResult_,"%s","The car refused the reset (no reason given)");
+                else snprintf(cbsResult_,sizeof cbsResult_,"The car refused the reset: %s",cbs_refusal_text(static_cast<unsigned>(atoi(reason))));
+            }
             else if (line[0]=='X' && line[1]==' ') snprintf(outcome,sizeof outcome,"%s",line+2);
             else if (line[0]=='K' && line[1]==' ') {
                 unsigned long km=0;
@@ -427,7 +463,18 @@ class MService : public bmw::PluginApp {
               entryCount_,copyCount_,outcome,error);
         if (recovery[0]) snprintf(bar_,sizeof bar_,"%s",recovery);
         const uint64_t now=nowMs();
-        if (job==kList) {
+        if (job==kCbsListJob || job==kCbsResetJob) {
+            if (sawCbs) { cbsLoaded_=true; snprintf(cbsBar_,sizeof cbsBar_,"%s",errors); }
+            else if (job==kCbsListJob) {
+                cbsLoaded_=true;
+                snprintf(cbsBar_,sizeof cbsBar_,"%s",errors[0] ? errors : "The service status could not be read. Use Read again.");
+            }
+            if (job==kCbsResetJob) {
+                if (!sawQ) snprintf(cbsResult_,sizeof cbsResult_,"%s",error[0] ? error
+                                    : "MService's worker stopped. Use Read again to see whether it took.");
+                cbsLocked_=false;
+            }
+        } else if (job==kList) {
             if (running) {   // a write is still finishing (the app was closed and opened again): ask again shortly
                 snprintf(bar_,sizeof bar_,"%s","A write is still finishing. The list follows in a moment.");
                 listWanted_=true; listRetryAt_=now+kListRetryMs;
@@ -467,10 +514,56 @@ class MService : public bmw::PluginApp {
         }
     }
 
+    // One V or I line of --cbs-list / --cbs-reset (src/mservice_worker.c).
+    void cbsLine(const char* line) {
+        if (line[0]=='V') {
+            unsigned ecu=0;
+            char index[8]="", version='?';
+            if (sscanf(line+2,"%x %7s %c",&ecu,index,&version)!=3) return;
+            for (unsigned i=0;i<3;++i) if (!cbsMod_[i].ecu || cbsMod_[i].ecu==ecu) {
+                cbsMod_[i].ecu=ecu; cbsMod_[i].version=version;
+                snprintf(cbsMod_[i].index,sizeof cbsMod_[i].index,"%s",strcmp(index,"none") ? index : "");
+                return;
+            }
+            return;
+        }
+        CbsRow r;
+        memset(&r,0,sizeof r);
+        char month[8]="", year[8]="";
+        unsigned count=0;
+        int resettable=0;
+        if (cbsCount_<kMaxCbs && sscanf(line+2,"%x %u %7s %u %7s %7s %u %x %d",&r.id,&r.value,r.unit,&r.status,month,year,
+                                        &count,&r.owner,&resettable)==9) {
+            r.month=static_cast<unsigned>(atoi(month));
+            r.year=static_cast<unsigned>(atoi(year));
+            r.resettable=resettable==1;
+            cbsRows_[cbsCount_++]=r;
+        }
+    }
+    const CbsRow* cbsRow(unsigned id) const {
+        for (unsigned i=0;i<cbsCount_;++i) if (cbsRows_[i].id==id) return &cbsRows_[i];
+        return 0;
+    }
+    const CbsModule* cbsModule(unsigned ecu) const {
+        for (unsigned i=0;i<3;++i) if (cbsMod_[i].ecu==ecu) return &cbsMod_[i];
+        return 0;
+    }
+    static const char* moduleName(unsigned ecu) { return ecu==0x12u ? "engine" : ecu==0x29u ? "DSC" : "cluster"; }
+    // What is left: km (in the units choice), % or days, then the due month per the date choice.
+    void cbsLeft(const CbsRow& r, char* out, size_t room) const {
+        char left[40]="", due[24]="";
+        if (!strcmp(r.unit,"km")) { char grouped[24]; showMileage(r.value,grouped,sizeof grouped); snprintf(left,sizeof left,"%s %s",grouped,unitWord()); }
+        else if (!strcmp(r.unit,"%")) snprintf(left,sizeof left,"%u %%",r.value);
+        else if (!strcmp(r.unit,"days")) snprintf(left,sizeof left,"%u days",r.value);
+        if (r.month && r.year) snprintf(due,sizeof due,"due %02u%c%u",r.month,usDates_ ? '/' : '.',r.year);
+        snprintf(out,room,"%s%s%s",left,left[0] && due[0] ? "  -  " : "",due);
+    }
+
     // ---- events: only note the press ----
     template <unsigned Id> bool onPress(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MService","press",this,Id);
         if ((Id==kWrite || Id==kDelete || Id==kRestore) && actionLocked_) { trace("press=%u ignored job_running",Id); return true; }
+        if (Id==kCbsReset && cbsLocked_) { trace("press=%u ignored reset_running",Id); return true; }
         if (Id==kReadKm && (job_==kKm || presses_[kReadKm] || nowMs()<kmQuietUntil_)) { trace("press=%u ignored km_busy",Id); return true; }
         if (presses_[Id]<1000u) ++presses_[Id];
         if (Id>=kPrev100 && Id<=kNext107) lastTurn_[(Id-kPrev100)/2u]=Id;
@@ -514,7 +607,7 @@ class MService : public bmw::PluginApp {
                 // BACK from a page below this one: iDrive keeps the knob on the button it was on, so the ring (and
                 // the delete / restore pick, which follows it) stays there too. Otherwise the page's first place.
                 if (parentOf(from)!=Page) knob_=kFsFirstPlace[pageIndex(Page)];
-                opened(Page);
+                opened(Page,from);
                 pageKnob_[Page-100u]=knob_;
             }
             trace("page%u_focus_in knob=%u",Page,knob_);
@@ -523,7 +616,15 @@ class MService : public bmw::PluginApp {
         dashPages(nowMs(),focused);
         return true;
     }
-    void opened(unsigned page) {
+    void opened(unsigned page, unsigned from) {
+        if (page==109u && parentOf(from)!=109u) { cbsWanted_=true; cbsListPage_=0; }   // not when BACK from 110
+        if (page==110u) {   // the row the knob was on when the row was pushed
+            const unsigned k=pageKnob_[9], first=kFsFirstPlace[pageIndex(109u)];
+            const unsigned i=k-first+kRows*cbsListPage_;
+            cbsPick_=k>=first && k<first+kRows && i<cbsCount_ ? cbsRows_[i].id : kNoCbs;
+            if (!cbsLocked_) cbsResult_[0]=0;
+            trace("cbs_pick=%X",cbsPick_);
+        }
         if (page==100u) { listWanted_=true; listTries_=0; listRetryAt_=0; }
         if (page==101u && !dateSet_) setToday();
         if ((page==103u || page==106u || page==108u) && !actionLocked_ && actionPage_==page) {
@@ -591,6 +692,17 @@ class MService : public bmw::PluginApp {
             else if (startWorker(kKm,"--km")) snprintf(kmNote_,sizeof kmNote_,"%s","Reading the km over MOST...");
             else { snprintf(kmNote_,sizeof kmNote_,"%s","Could not start. Reinstall?"); kmQuietUntil_=now+kKmWaitMs; }
         }
+        {   // Service status: Previous / Next page (every press counts), Read again, Reset (one at a time).
+            const unsigned prev=take(kCbsPrev), next=take(kCbsNext);
+            const unsigned pages=cbsCount_ ? (cbsCount_+kRows-1u)/kRows : 1u;
+            cbsListPage_=(cbsListPage_+next%pages+pages-prev%pages)%pages;
+            if (take(kCbsRead)) cbsWanted_=true;
+            const CbsRow* row=cbsRow(cbsPick_);
+            if (take(kCbsReset) && !cbsLocked_ && lastPage_==110u && row && row->resettable) {
+                cbsLocked_=true; cbsResetWanted_=true; cbsResultId_=row->id; cbsResult_[0]=0;
+                trace("cbs_reset_queued %02X",row->id);
+            }
+        }
         // One action at a time: the first press is taken, the rest were ignored by the handler or are dropped here.
         const unsigned write=take(kWrite), del=take(kDelete), restore=take(kRestore);
         if (actionLocked_ || !(write || del || restore)) return;
@@ -640,6 +752,21 @@ class MService : public bmw::PluginApp {
                 snprintf(resultText_,sizeof resultText_,"%s","Could not start MService's worker. Nothing changed. Reinstall?");
                 actionDone_=true; actionLocked_=false; actionJob_=kNone;
             }
+            return;
+        }
+        if (cbsResetWanted_) {
+            char id[4];
+            snprintf(id,sizeof id,"%02X",cbsResultId_&0xFFu);
+            cbsResetWanted_=false;
+            if (!startWorker(kCbsResetJob,"--cbs-reset",id)) {
+                snprintf(cbsResult_,sizeof cbsResult_,"%s","Could not start MService's worker. Nothing changed. Reinstall?");
+                cbsLocked_=false;
+            }
+            return;
+        }
+        if (cbsWanted_) {
+            cbsWanted_=false;
+            if (!startWorker(kCbsListJob,"--cbs-list")) snprintf(cbsBar_,sizeof cbsBar_,"%s","MService's worker could not start. Reinstall?");
             return;
         }
         if (listWanted_ && now>=listRetryAt_) {
@@ -845,6 +972,50 @@ class MService : public bmw::PluginApp {
                 if (i<entryCount_) entryRow(r,i,true);
             }
             break;
+        case 109u: {
+            if (cbsBar_[0]) put(kTBar,"%s",cbsBar_);
+            else if (!cbsLoaded_ || job_==kCbsListJob) put(kTBar,"%s","Reading the service status...");
+            else put(kTBar,"%u item%s the cluster reports",cbsCount_,cbsCount_==1u ? "" : "s");
+            const unsigned pages=cbsCount_ ? (cbsCount_+kRows-1u)/kRows : 1u;
+            if (cbsListPage_>=pages) cbsListPage_=pages-1u;
+            put(kTBarRight,"Page %u of %u",cbsListPage_+1u,pages);
+            for (unsigned r=0;r<kRows;++r) {
+                const unsigned i=cbsListPage_*kRows+r;
+                if (i>=cbsCount_) continue;
+                put(kTRow0+3u*r,"%s",cbs_item_name(cbsRows_[i].id));
+                cbsLeft(cbsRows_[i],line,sizeof line);
+                put(kTRow0+3u*r+1u,"%s",line);
+                put(kTRow0+3u*r+2u,"%s",cbsRows_[i].resettable ? cbs_status_text(cbsRows_[i].status) : "reset not offered");
+            }
+            break;
+        }
+        case 110u: {
+            const CbsRow* row=cbsRow(cbsPick_);
+            if (!row) { put(kTTitle,"%s","No item there"); put(kTLine0+1u,"%s","Go back and pick an item from the list."); break; }
+            const CbsModule* m=cbsModule(row->owner);
+            put(kTTitle,"%s",cbs_item_name(row->id));
+            put(kTKey0,"%s","Module");       put(kTValue0,"%s (0x%02X)",moduleName(row->owner),row->owner);
+            put(kTKey0+1u,"%s","CBS version");
+            if (!m || !m->index[0]) put(kTValue0+1u,"No answer from the %s",moduleName(row->owner));
+            else if (m->version=='5' || m->version=='6') put(kTValue0+1u,"CBS %c  (index %s)",m->version,m->index);
+            else put(kTValue0+1u,"%s","not supported on this car yet");
+            put(kTKey0+2u,"%s","Request");
+            if (row->resettable && row->hex[0]) {
+                line[0]=0;
+                for (size_t i=0;row->hex[i] && row->hex[i+1];i+=2)
+                    snprintf(line+strlen(line),sizeof line-strlen(line),"%s%c%c",i ? " " : "",row->hex[i],row->hex[i+1]);
+                put(kTValue0+2u,"%s",line);
+            } else put(kTValue0+2u,"%s","Reset not offered for this item");
+            put(kTKey0+3u,"%s","Now");
+            cbsLeft(*row,line,sizeof line);
+            put(kTValue0+3u,"%s",line);
+            if (row->id==0x02u || row->id==0x06u)
+                put(kTLine0+4u,"%s","Only reset after fitting new pads and wear sensors. A worn sensor sets the warning again.");
+            put(kTLine0+5u,"%s","Ignition on, car stopped. The car refuses a reset while moving.");
+            if (cbsLocked_) put(kTStatus,"%s","Resetting... Keep the ignition on and the car stopped.");
+            else if (cbsResultId_==row->id) put(kTStatus,"%s",cbsResult_);
+            break;
+        }
         case 107u:
             put(kTBar,"%s",copyCount_ ? "Copies MService saved of the history, newest first" : "No copies saved yet");
             listBar(2u,copyCount_);
@@ -868,22 +1039,24 @@ class MService : public bmw::PluginApp {
         if ((page==105u || page==107u) && k<first+kRows) {
             const unsigned l=page==105u ? 1u : 2u;
             const unsigned i=listPage_[l]*kRows+(k-first);
-            return i<(page==105u ? entryCount_ : copyCount_) ? kFsTileImage0+k : kFsBlank;
+            return i<(page==105u ? entryCount_ : copyCount_) ? kFsTileImage[k] : kFsBlank;
         }
         if ((page==103u || page==106u || page==108u) && k==first && actionLocked_ && actionPage_==page) return kFsBlank;
+        if (page==109u && k<first+kRows) return cbsListPage_*kRows+(k-first)<cbsCount_ ? kFsTileImage[k] : kFsBlank;
+        if (k==kFsResetPlace) { const CbsRow* row=cbsRow(cbsPick_); return row && row->resettable && !cbsLocked_ ? kFsTileImage[k] : kFsBlank; }
         if (page==101u && k>=first && k<first+4u && (items_&(1u<<(k-first)))) return kFsBadgeImage0+(k-first);
         if (k==kFsDatePlace && usDates_) return kFsDateUsImage;
         if (k==kFsUnitsPlace && miles_) return kFsUnitsMilesImage;
         if (k==kFsReadPlace && miles_) return kFsReadMilesImage;
-        return kFsTileImage0+k;
+        return kFsTileImage[k];
     }
     void dashValues() {
         const unsigned page=lastPage_;
         for (unsigned i=0;i<kFsPages;++i) dash_.image(kFsBgModel0+i,kFsPage[i]==page ? kFsBgImage0+i : kFsBlank);
         for (unsigned k=0;k<kFsPlaces;++k) {
             const bool here=kFsPlacePage[k]==page;
-            dash_.image(kFsTileModel0+k,here ? tilePicture(k) : kFsBlank);
-            dash_.image(kFsRingModel0+k,here && k==knob_ ? kFsRingImage[k] : kFsBlank);
+            dash_.image(kFsTileModel[k],here ? tilePicture(k) : kFsBlank);
+            dash_.image(kFsRingModel[k],here && k==knob_ ? kFsRingImage[k] : kFsBlank);
         }
         fillTexts(page);
         for (unsigned i=0;i<kTextModelCount;++i) dash_.text(kTextModels[i],text_[kTextModels[i]-kFirstText]);
@@ -954,13 +1127,13 @@ class MService : public bmw::PluginApp {
         }
         tickRunning_=false;
         if (dashVisible_ || dash_.wantsFastTick()) ensureTick(kDashTickMs);
-        else if (busy() || listWanted_ || actionLocked_ || pressesPending()) ensureTick();
+        else if (busy() || listWanted_ || actionLocked_ || cbsWanted_ || cbsLocked_ || pressesPending()) ensureTick();
     }
 
     typedef bmw::Delegate<bool,const bmw::Parcel&> Action;
     template <unsigned K> void addKnobs(Action& action, Place<K>) {
         action.m_exec=&Action::execImpl<MService,&MService::onKnob<K> >;
-        addHandler(kFsSelect0+K,action);
+        addHandler(kFsSelect[K],action);
         addKnobs(action,Place<K+1u>());
     }
     void addKnobs(Action&, Place<kFsPlaces>) {}
@@ -986,7 +1159,12 @@ public:
         memset(lastTurn_,0,sizeof lastTurn_);
         memset(listPage_,0,sizeof listPage_);
         memset(text_,0,sizeof text_);
-        for (unsigned i=0;i<9;++i) pageKnob_[i]=0;
+        for (unsigned i=0;i<11;++i) pageKnob_[i]=0;
+        cbsCount_=cbsListPage_=0;
+        memset(cbsMod_,0,sizeof cbsMod_);
+        cbsBar_[0]=cbsResult_[0]=0;
+        cbsLoaded_=cbsWanted_=cbsLocked_=cbsResetWanted_=false;
+        cbsPick_=cbsResultId_=kNoCbs;
         for (unsigned i=0;i<kFsPages;++i) pageKnob_[kFsPage[i]-100u]=kFsFirstPlace[i];
     }
     virtual ~MService() {
@@ -1030,11 +1208,12 @@ public:
         addPress<kNoDigit0>(action); addPress<kNoDigit0+1u>(action); addPress<kNoDigit0+2u>(action);
         addPress<kNoDigit0+3u>(action); addPress<kNoDigit0+4u>(action);
         addPress<kWrite>(action); addPress<kDelete>(action); addPress<kRestore>(action);
+        addPress<kCbsPrev>(action); addPress<kCbsNext>(action); addPress<kCbsRead>(action); addPress<kCbsReset>(action);
         // Event 11 = page shown/hidden, event 1 = focus (lost while iDrive's OPTION pop-up is open).
 #define MS_PAGE(id) \
         action.m_exec=&Action::execImpl<MService,&MService::pageVisibility<id> >; addHandler(id,11u,action); \
         action.m_exec=&Action::execImpl<MService,&MService::pageFocus<id> >; addHandler(id,1u,action);
-        MS_PAGE(100u) MS_PAGE(101u) MS_PAGE(102u) MS_PAGE(103u) MS_PAGE(105u) MS_PAGE(106u) MS_PAGE(107u) MS_PAGE(108u)
+        MS_PAGE(100u) MS_PAGE(101u) MS_PAGE(102u) MS_PAGE(103u) MS_PAGE(105u) MS_PAGE(106u) MS_PAGE(107u) MS_PAGE(108u) MS_PAGE(109u) MS_PAGE(110u)
 #undef MS_PAGE
         addKnobs(action,Place<0u>());
         const bool fullscreen=dash_.init(this,kDash);

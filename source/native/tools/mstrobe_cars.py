@@ -32,6 +32,7 @@ GLOW_WHITE, GLOW_AMBER, GLOW_RED = (190, 230, 255), (255, 130, 0), (228, 0, 43)
 
 # The installer's choices (web/app.js MSTROBE_CARS mirrors this): id, label. "M240i" is the default: MStrobe as built.
 CHOICES = [("M240i", "M240i (2 Series) - default"), ("M140i", "M140i (1 Series)"),
+           ("M2_Competition", "M2 Competition"),
            ("M3_Competition", "M3 Competition"), ("M4_Competition", "M4 Competition"),
            ("M5_Competition", "M5 Competition"), ("M6_Competition", "M6 Competition"),
            ("7_Series_750i", "7 Series (750i)")]
@@ -99,6 +100,18 @@ CARS = {
         r_brake=(765, 363, 800, 380),
         r_ind=[(827, 361), (850, 361)],
         r_rev=(817, 370, 870, 375),
+    ),
+    "M2_Competition": dict(           # owner drawing 2026-12-12; the drawing shows the angel eyes lit: dimmed
+        f_angel=[(157, 415, 14), (195, 417, 14)],
+        f_high=(195, 417, 6),
+        f_ind=[(113, 393), (150, 395), (200, 400)],
+        f_mirror=[(75, 312), (103, 318), (130, 323)],
+        f_fog=None,                   # no front fog lamps
+        r_tail=[[(760, 352), (800, 353), (845, 362)], [(758, 388), (800, 391), (850, 390)]],
+        r_brake=(763, 353, 807, 383),
+        r_ind=[(775, 371), (840, 373)],
+        r_rev=(795, 389, 843, 395),
+        dim=[(110, 387, 237, 437), (793, 388, 845, 397)],
     ),
     "7_Series_750i": dict(
         f_angel=[[(94, 386), (92, 398), (99, 410), (107, 415), (135, 415), (140, 410)],
@@ -264,3 +277,10 @@ def images_zip(name, default_zip, out_zip):
         for info in old.infolist():
             data = new.get(info.filename, old.read(info.filename))
             out.writestr(zipfile.ZipInfo(info.filename, info.date_time), data, zipfile.ZIP_DEFLATED)
+
+
+if __name__ == "__main__":   # self-check: every installer choice but the default has its lamps and its drawing
+    for car, _ in CHOICES[1:]:
+        assert car in CARS, f"{car}: no lamp geometry"
+        assert (ART / f"{car}.webp").exists(), f"{car}: no drawing"
+    print(f"mstrobe_cars: {len(CHOICES) - 1} cars ok")

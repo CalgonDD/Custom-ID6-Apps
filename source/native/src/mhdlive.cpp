@@ -99,6 +99,7 @@ class MHDLive : public bmw::PluginApp {
     unsigned jobValue_;  // map 1-4, exhaust 1-3, or cooling 1 off / 2 on, as requested
     // Current state: 0 = not known. cooling_: 1 = off, 2 = on.
     unsigned map_, exhaust_, cooling_;
+    unsigned untrusted_; // 1 map, 2 exhaust, 4 cooling: switched fine but MHD's read-back did not follow (issue 28)
     bool readFailed_;    // the last page-open read could not read the DME (showing remembered values)
     bool v2_;            // the V2 pack is installed
     int volt_mv_, coolant_c_, oil_c_;   // the last LIVE readings (kUnread = not known)
@@ -684,10 +685,22 @@ class MHDLive : public bmw::PluginApp {
             }
         }
         const bool confirmed=!strncmp(message,"Confirmed: ",11);
+        // GitHub issue 28 (G30, another MHD flash): the switch worked (map and flap changed) but the read-back
+        // addresses kept the old value. Once a confirmed switch is not followed, that read is not believed again.
+        {
+            const unsigned bit=job_==kMap ? 1u : job_==kExhaust ? 2u : job_==kCooling ? 4u : 0u;
+            const unsigned read=job_==kMap ? liveMap : job_==kExhaust ? liveExhaust : liveCooling;
+            if (bit && confirmed && read && read!=jobValue_) untrusted_|=bit;
+            if (untrusted_&1u) liveMap=0;
+            if (untrusted_&2u) liveExhaust=0;
+            if (untrusted_&4u) liveCooling=0;
+        }
         // Each group stands on its own: one slow read never flags the others,
         // and a switch the DME confirmed is trusted even if its read-back is slow.
-        if (job_==kStatus) readFailed_=!(liveMap && liveExhaust && liveCooling);
-        else if (liveMap && liveExhaust && liveCooling) readFailed_=false;
+        const unsigned needed=(untrusted_&1u ? 0u : liveMap ? 0u : 1u)|(untrusted_&2u ? 0u : liveExhaust ? 0u : 2u)|
+                              (untrusted_&4u ? 0u : liveCooling ? 0u : 4u);
+        if (job_==kStatus) readFailed_=needed!=0;
+        else if (!needed) readFailed_=false;
         if (liveMap) map_=liveMap;
         else if (job_==kMap && confirmed) map_=jobValue_;
         if (liveExhaust) exhaust_=liveExhaust;
@@ -700,17 +713,14 @@ class MHDLive : public bmw::PluginApp {
 
         if (v2_ && page_==100u) statusReadAt_=nowMs()+kV2RefreshMs;   // keep the readings fresh, after any job
         if (job_==kStatus) { showState(); return; }
-        const unsigned now=job_==kMap ? liveMap : job_==kExhaust ? liveExhaust : liveCooling;
-        const bool mismatch=confirmed && now && now!=jobValue_;
-        if (confirmed && !mismatch) {   // the Active tile says it; full-screen also says it for kNoteMs
+        if (confirmed) {   // the Active tile says it; full-screen also says it for kNoteMs
             snprintf(note_,sizeof note_,"Accepted by DME: %s",message+11);
             note_until_=nowMs()+kNoteMs;
             showState();
             return;
         }
         char text[128];
-        if (mismatch) snprintf(text,sizeof text,"Sent, but the DME still reports the previous setting");
-        else snprintf(text,sizeof text,"%s",*message ? message : "Result unknown. Check MHD.");
+        snprintf(text,sizeof text,"%s",*message ? message : "Result unknown. Check MHD.");
         status(text);
         clearAt_=nowMs()+6000u;
     }
@@ -721,7 +731,7 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),
           generation_(0),used_(0),job_(kNone),jobValue_(0),map_(0),exhaust_(0),cooling_(0),
           // What the page XML shows before anything is written: "none active" tiles.
-          readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),pendingJob_(kNone),
+          untrusted_(0),readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),pendingJob_(kNone),
           pendingOption_(0),pendingArg_(0),pendingValue_(0),shownMap_(kMapTiles),shownExhaust_(kExhaustTiles),
           shownCooling_(kCoolingNone),page_(0u),focused_(true),
           tickRunning_(false),quietUntil_(0),statusReadAt_(0),clearAt_(0),

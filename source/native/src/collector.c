@@ -4,6 +4,7 @@
 #include "diag_link.h"
 #include "gateway_selection.h"
 #include "gearbox_temp.h"
+#include "engine_family.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -588,7 +589,10 @@ static int clear_dme(int *fd, unsigned char *list) {
     ok = n >= 0;
     if (!ok) {
         if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
-            printf("E Clear refused (NRC %02X). Park with the ignition on and the engine off.\n", nrc);
+            /* Issue 9: a DME that answers reads but refuses clears is often not at full ignition (radio
+               only); over MOST some DMEs may refuse a clear through the head unit, so suggest a cable. */
+            printf("E Clear refused (NRC %02X). %s\n", nrc,
+                   use_most ? "Ignition fully on, or try a cable." : "Ignition fully on, engine off, in P.");
         else if (n == -2 && nrc == 0x33)
             puts("E Clear refused (NRC 33): the DME wants authorised diagnostics.");
         else if (n == -2)
@@ -1275,7 +1279,12 @@ int main(int argc, char **argv) {
     const unsigned minimum_idle_ms = 10;
     /* Each slow signal has its own deadline. Stagger temperature reads
      * after the first scan so they do not delay the fast gauges together. */
-    const unsigned dids[] = {0x4201,0x4205,0x5889,0x4a49,0x580f,0xda12,0x56d7,0x586f,0x4300};
+    unsigned dids[] = {0x4201,0x4205,0x5889,0x4a49,0x580f,0xda12,0x56d7,0x586f,0x4300};
+    /* Diesel (engine_family.h): ambient, boost, lambda, no timing DID (0), charge air, gearbox, rail, oil, coolant. */
+    static const unsigned dde_a[] = {0x4cf0,0x4841,0x4af4,0,0x4843,0xda12,0x4748,0x4b5e,0x461b};
+    static const unsigned dde_b[] = {0x42af,0x4210,0x436d,0,0x4213,0xda12,0x4412,0xec03,0x4256};
+    typedef char diesel_tables_fit[(sizeof dde_a==sizeof dids && sizeof dde_b==sizeof dids) ? 1 : -1];
+    int family = ENG_UNKNOWN, family_tries = 0;
     const unsigned periods[] = {1000,0,0,0,2000,2000,0,0,2000};
     const unsigned first_delay[] = {900,0,0,0,500,1150,0,0,1700};
     /* dids/periods/first_delay are indexed together throughout this loop;
@@ -1371,7 +1380,17 @@ int main(int argc, char **argv) {
                plugin restarts the worker and the fresh process can choose MOST. */
             if (!up && diag_link_lost(&link)) { most_lost=1; running=0; diag_running=0; }
             int stopped = 0;   /* the DID scan ended early on a lost link: no OBD reads this cycle */
-            for (i=0; up && i < sizeof dids / sizeof dids[0] && running; ++i) {
+            (void)sizeof(diesel_tables_fit);
+            /* Petrol DME or diesel DDE, once (issue 26): no DME read goes out before it is known. A tunnel that never
+               answers either check is taken as petrol after 3 cycles, as before this existed. */
+            if (up && family == ENG_UNKNOWN) {
+                family = engine_family(&link);
+                if (family == ENG_UNKNOWN && ++family_tries >= 3) family = ENG_PETROL;
+                if (family == ENG_DDE_A || family == ENG_DDE_A_N57) memcpy(dids, dde_a, sizeof dids);
+                else if (family == ENG_DDE_B) memcpy(dids, dde_b, sizeof dids);
+                if (family != ENG_UNKNOWN) fprintf(stderr, "engine: %s\n", engine_name(family));
+            }
+            for (i=0; up && family != ENG_UNKNOWN && i < sizeof dids / sizeof dids[0] && running; ++i) {
                 double v = 0;
                 int rc;
                 int on_most = diag_link_on_most(&link);
@@ -1389,6 +1408,7 @@ int main(int argc, char **argv) {
                    bit here showed "--" until the fallback refilled it, every 2 s (owner 2026-12-09, coolant). */
                 const unsigned bit = i ? 1u << (i-1) : 0;
                 const int has_fallback = i && (i-1 == BD_COOLANT || i-1 == BD_RAIL);
+                if (!dids[i]) { f.valid &= ~bit; continue; }   /* no such reading on this engine (diesel timing) */
                 if (i != 0 && !(has_fallback && !(did_values & bit))) f.valid &= ~bit;
                 rc = dids[i] == 0xda12 ? gearbox_temperature(&link, &v) : read_did(&link, 0x12, dids[i], &v);
                 if (dids[i] == 0xda12 && trace_reads && rc >= 0)   /* gearbox: 0 8HP, 1 M DCT, 2 7DCT, 3 old M DCT */
@@ -1428,6 +1448,7 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (i == 1) {
+                    if (family == ENG_DDE_A_N57) v *= 0.091554 / 0.15259022;   /* d73n57e0's boost scale */
                     if (!have_ambient || bd_mono_ms()-ambient_time > 1800) continue;
                     v = (v-ambient) * .145037738; /* kPa absolute - measured ambient -> gauge psi */
                 }
@@ -1442,7 +1463,8 @@ int main(int argc, char **argv) {
                the dids[] staggering above, since it is a different UDS
                service (2C, not 22). Over MOST too (owner 2026-12-11, GitHub
                issue 19); the tunnel's echo check takes only the 88 for it. */
-            if (up && (link.fd>=0 || diag_link_on_most(&link)) && (selected & (1u<<BD_ETHANOL)) && start>=next_ethanol) {
+            if (up && family == ENG_PETROL && (link.fd>=0 || diag_link_on_most(&link)) && (selected & (1u<<BD_ETHANOL)) &&
+                start>=next_ethanol) {
                 const unsigned char query[]={0x2c,0x88,0x01}, prefix[]={0x6c,0x88};
                 unsigned char reply[38];
                 unsigned negative;
@@ -1459,7 +1481,7 @@ int main(int argc, char **argv) {
                 }
             }
             /* The OBD channels: each selected one at most every 2 s, staggered after the first scan. */
-            for (i=0; up && !stopped && running && i < OBD_PIDS; ++i) {
+            for (i=0; up && family != ENG_UNKNOWN && !stopped && running && i < OBD_PIDS; ++i) {
                 const unsigned k = obd_pids[i].slot;
                 const int fallback = k == BD_COOLANT || k == BD_RAIL;
                 double v = 0;
@@ -1470,8 +1492,11 @@ int main(int argc, char **argv) {
                 if (start < obd_due[i] || start < obd_failed_until[i]) continue;
                 if (full_scan && i && !obd_due[i] && !fallback) { obd_due[i]=start+100+i*65; continue; }
                 obd_due[i]=start+OBD_PERIOD_MS;
+                /* A diesel DDE has no OBD oil temperature (the 530d refused 01 5C): its own DID instead. */
                 rc = k == BD_FUEL_RATE ? read_fuel_rate(&link,&check_fuel_support,&fuel_supported,&v)
-                                       : read_pid(&link,obd_pids[i].pid,&v);
+                   : k == BD_OIL_TEMP && family > ENG_PETROL
+                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4a07 : 0x4517,&v)
+                        : read_pid(&link,obd_pids[i].pid,&v);
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);

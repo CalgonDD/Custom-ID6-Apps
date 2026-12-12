@@ -38,7 +38,7 @@ z = zipfile.ZipFile(NATIVE / "plugin" / "MStrobe_ALL_Images.zip")
 m240 = Image.new("RGBA", (W, H), BG + (255,))
 m240.alpha_composite(Image.open(io.BytesIO(z.read("57600.png"))).convert("RGBA"))
 rows = [("M240i (current, default)", m240.convert("RGB"))]
-for name in ["M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i"]:
+for name in ["M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i"]:
     page, s = fit(CARS / f"{name}.webp")
     rows.append((name.replace("_", " "), page))
     print(name, "scale", round(s, 3))

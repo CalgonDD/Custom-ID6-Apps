@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -128,4 +129,32 @@ func TestUnknownMStrobeCarIsRefusedBeforeAnything(t *testing.T) {
 	if err := mstrobeCarFiles("MBoost", "M3_Competition", files); err != nil || string(files["MBoost_screen.pak"]) != "x" {
 		t.Fatal("another app's files were changed", err)
 	}
+}
+
+// The M2 Competition picture (plan 2026-12-12-mstrobe-patterns Task 7) and Morse Badge's badge file: written into
+// MStrobe's and M Apps' plugin folders (next to their mstrobe-qnx, like gateway-ip.txt), one line for the chosen car.
+func TestMStrobeBadgeFileFollowsTheCar(t *testing.T) {
+	if !slices.Contains(mstrobeCars, "M2_Competition") {
+		t.Fatal("M2_Competition is not an MStrobe car choice")
+	}
+	for car, want := range map[string]string{"": "M240I\n", "M240i": "M240I\n", "M2_Competition": "M2\n",
+		"M140i": "M140I\n", "M4_Competition": "M4\n", "7_Series_750i": "750I\n"} {
+		for _, app := range []string{"MStrobe", "MApps"} { // one or the other: the installer refuses both
+			dir := t.TempDir()
+			selected, err := selectedApps([]string{app, "MHDLive"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := installWithCar(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, selected, car); err != nil {
+				t.Fatal(car, err)
+			}
+			if got := string(installedFile(t, dir, app, "MStrobe-badge")); got != want {
+				t.Fatalf("car %q: %s/MStrobe-badge = %q, want %q", car, app, got, want)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "Plugins", "MHDLive", "MStrobe-badge")); err == nil {
+				t.Fatalf("car %q: MHDLive got a badge file", car)
+			}
+		}
+	}
+	embedded(t, mstrobeCarsDir+"/M2_Competition/MStrobe_screen.pak") // staged (fails if missing)
 }

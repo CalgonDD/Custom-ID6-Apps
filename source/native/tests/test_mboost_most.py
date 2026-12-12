@@ -35,6 +35,22 @@ class MBoostMostTest(unittest.TestCase):
         self.assertGreaterEqual(counts["22580F"], 2, counts)
 
 
+    def test_diesel_over_most(self):
+        """GitHub issue 26 (G30 530d) over the MOST tunnel: the diesel engine computer is recognised once and only its
+        own DIDs are asked; no petrol DID (4201 is battery voltage on a DDE) and no OBD oil 5C (the DDE's 4517)."""
+        env = dict(os.environ, ID6_FAKE_MOST="dde8")
+        (BUILD / "state").mkdir(parents=True, exist_ok=True)
+        mask = (1 << 8) - 1 | (1 << 9)
+        result = subprocess.run(
+            [str(BUILD / "mboost-most"), "--host", "127.0.0.1", "--port", str(closed_port()), "--cycles", "60",
+             "--signals", str(mask)],
+            capture_output=True, text=True, timeout=120, env=env)
+        counts = {k: int(v) for k, v in re.findall(r"FAKE-COUNT (\w+) (\d+)", result.stderr)}
+        self.assertTrue(counts, result.stderr[-2000:])
+        for petrol in ("224201", "225889", "22580F", "2256D7", "224300", "015C"):
+            self.assertEqual(counts[petrol], 0, counts)
+        self.assertEqual(counts["224CF0"] >= 2 and counts["224841"] >= 2 and counts["224517"] >= 1, True, counts)
+
     def test_coolant_from_obd_never_blinks(self):
         """Owner 2026-12-09 (a friend's car): MBoost's coolant flashed. On MOST every new value goes to the page at
         once; the coolant DID's valid bit was cleared before its read, so when the car refuses that DID the page got

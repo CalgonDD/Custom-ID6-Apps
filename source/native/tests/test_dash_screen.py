@@ -297,6 +297,30 @@ class DashScreenTest(unittest.TestCase):
                     self.tearDown()
         self.start("MLaunch")   # for the class tearDown
 
+    def test_wide_screen_is_smooth(self):
+        """GitHub issue 28 (G30 10.25" 1440x540, "text and graphics kinda blurry"): the 1280x480 picture was
+        stretched by repeating every 8th pixel. It is blended like a bilinear resize instead (2026-12-12)."""
+        self.start("MLaunch")
+        try:
+            self.show(0.6, 1, {})
+            plain = self.frame()
+        finally:
+            self.tearDown()
+        self.start("MLaunch", layer="1440x540")
+        try:
+            self.show(0.6, 1, {})
+            got = self.frame()
+        finally:
+            self.tearDown()
+        want = plain.resize((1440, 540), Image.BILINEAR)
+        mean = sum(sum(i * k for i, k in enumerate(ImageChops.difference(got, want).getchannel(c).histogram()))
+                   for c in range(3)) / (1440 * 540 * 3)
+        nearest = plain.resize((1440, 540), Image.NEAREST)
+        floor = sum(sum(i * k for i, k in enumerate(ImageChops.difference(nearest, want).getchannel(c).histogram()))
+                    for c in range(3)) / (1440 * 540 * 3)
+        self.assertLess(mean, floor / 3, f"1440x540 picture is not a smooth stretch (mean {mean:.3f}, nearest {floor:.3f})")
+        self.start("MLaunch")   # for the class tearDown
+
     def test_hide_leaves_render_order(self):
         """Hidden but still running: our surface is out of iDrive's layer, so upstream iDriveDeck's full-screen apps
         (which wait for the order to be exactly 0x100) can show (2026-12-09). Shown again: back in front."""

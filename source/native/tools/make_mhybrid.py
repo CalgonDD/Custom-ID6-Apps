@@ -53,7 +53,7 @@ DETAIL_LABELS = ["REAL CHARGE", "CELL TEMP LOWEST", "CELL TEMP HIGHEST", "CELL T
                  "HV INTERLOCK", "INSULATION", "BATTERY UNIT", "CHARGE LIMIT", "DISCHARGE LIMIT"]
 
 # Image models over the backgrounds (tools/tune_app.py EXTRA) and their pictures.
-M_DETAIL_BG, M_BAR0, M_DIAL = 735, 740, 750
+M_DETAIL_BG, M_BAR0, M_DIAL = 760, 740, 750   # 760: 735 was the Celsius tile (issue 13)
 I_DETAIL_BG, I_BAR_GREEN0, I_BAR_BLUE0, I_DIAL0, I_DIAL_EMPTY = 57300, 57310, 57330, 57350, 57391
 BAR_STEPS, BAR_W, BAR_H = 16, TILE_W - 40, 12
 DIAL_STEPS, DIAL_MIN, DIAL_STEP = 41, -20.0, 1.5   # segment i stands for DIAL_MIN + i * DIAL_STEP kW

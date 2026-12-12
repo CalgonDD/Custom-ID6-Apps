@@ -61,6 +61,20 @@ int main(void) {
     char packet[BD_MAX_PACKET];
     int n;
     check(0x4201,baro,2,99.7890625); check(0x4205,pressure,2,99.7890625);
+    /* Diesel DDE7/8 (family A, unsigned) and DDE9 (family B, signed): BMW's SGBDs d83bx7c0 / d94bx7a0 (GitHub
+       issue 26, DIESEL_DIDS_2026-12-12.md). kPa, degC, bar, lambda as the petrol DIDs give them. */
+    { const unsigned char amb[]={0x80,0}, boost[]={0x33,0x33}, air[]={0x36,0xb0}, rail[]={0x7f,0xff},
+          oilp[]={0x0d,0xac}, cool[]={0x4a,0x38}, lam[]={0x05,0xdc}, oilt[]={0x4e,0x20};
+      check(0x4cf0,amb,2,32768*0.03051804/10); check(0x4841,boost,2,0x3333*0.15259022/10);
+      check(0x4843,air,2,40); check(0x4748,rail,2,0x7fff*0.04577707); check(0x4b5e,oilp,2,3.5);
+      check(0x461b,cool,2,90); check(0x4af4,lam,2,1.5); check(0x4517,oilt,2,100);
+      assert(!bd_decode_did(0x4cf0,lam,2,&x));   /* 45.8 hPa: not an ambient pressure */ }
+    { const unsigned char amb[]={0x03,0xe8}, boost[]={0x07,0xd0}, air[]={0x0c,0x3b}, rail[]={0x3a,0x98},
+          oilp[]={0x0d,0xac}, cool[]={0x0e,0x2f}, lam[]={0x05,0xdc}, oilt[]={0x0e,0x93}, minus[]={0xff,0xff};
+      check(0x42af,amb,2,100); check(0x4210,boost,2,200); check(0x4213,air,2,313.1-273.14);
+      check(0x4412,rail,2,1500); check(0xec03,oilp,2,3.5); check(0x4256,cool,2,363.1-273.14);
+      check(0x436d,lam,2,1.5); check(0x4a07,oilt,2,373.1-273.14);
+      assert(!bd_decode_did(0x4210,minus,2,&x));   /* signed -1 hPa */ }
     check(0x4a49,timing,2,7.8); check(0x4a49,negative_timing,2,-5);
     { const unsigned char near_zero[]={0xff,0xfe}, signed_min[]={0x80,0};
       check(0x4a49,near_zero,2,-.2);

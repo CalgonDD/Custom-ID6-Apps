@@ -73,6 +73,13 @@ class MCodesMostTest(unittest.TestCase):
         self.assertEqual([line for line in out if line.startswith(("M ", "X "))], ["M 12 1 -1"])
         self.assertEqual(out[-1], "DONE")
 
+    def test_clear_refused_over_most_suggests_full_ignition_or_a_cable(self):
+        # Issue 9 (Mini): reads work over MOST, but the DME answers 7F 14 22 to every clear.
+        out, _ = self.run_job(["--clear"], fake="refuse")
+        self.assertIn("E Clear refused (NRC 22). Ignition fully on, or try a cable.", out)
+        self.assertIn("C 0 0", out)
+        self.assertEqual(out[-1], "DONE")
+
     def test_transport_events_are_logged_for_the_diagnostics_pull(self):
         log = STATE / "MOST-events.txt"
         log.unlink(missing_ok=True)

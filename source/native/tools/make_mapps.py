@@ -410,7 +410,7 @@ def build_xml():
                 old_targets[int(a.get("id"))] = a.get("target")
             actions.append(a)
         t = Transform(app)
-        selects, buttons, presses = [], [], []
+        selects, buttons, presses, shown = [], [], [], []
         for s in kept_states:
             s = ET.fromstring(ET.tostring(s))
             for e in s.iter():
@@ -425,10 +425,15 @@ def build_xml():
                     props["21"].set("value", str(t.y(y)))
                     props["9"].set("value", str(t.size(w)))
                     props["10"].set("value", str(t.size(h)))
-                    # Hidden and not selectable until this app is the one shown (the plugin's setProperty).
+                    # Hidden and not selectable until this app is the one shown (the plugin's setProperty). A button
+                    # the app's own page starts hidden (MStrobe's patterns view) stays the app's own to show.
                     pe = c.find("properties")
-                    ET.SubElement(pe, "property", id="2", value="false")
-                    ET.SubElement(pe, "property", id="3", value="false")
+                    shown.append(0 if "3" in props and props["3"].get("value") == "false" else 1)
+                    for pid in ("2", "3"):
+                        if pid in props:
+                            props[pid].set("value", "false")
+                        else:
+                            ET.SubElement(pe, "property", id=pid, value="false")
                     if c.get("selectAction"):
                         selects.append(int(c.get("selectAction")))
                     buttons.append(int(c.get("id")))
@@ -439,7 +444,7 @@ def build_xml():
                 s.set("parentId", str(MAPPS_STATE))
             states.append(s)
         tables[app] = dict(models=kept_models, images={o: n for o, n in image_map.items()}, selects=selects,
-                           plain=plain_new, buttons=buttons, presses=presses)
+                           plain=plain_new, buttons=buttons, presses=presses, shown=shown)
     # The one page: the plain picture, the strip, then the apps' own buttons (only the active app's are shown).
     img = ET.SubElement(comps, "image", id=str(PLAIN_COMPONENT), model=str(PLAIN_MODEL))
     props = ET.SubElement(img, "properties")
@@ -497,6 +502,10 @@ OPTION_LABEL = {
     ("MTemps", "Target temperatures"): "MTemps: Target temperatures",
     ("MLaunch", "Units: mph"): "MLaunch: Units mph",
     ("MLaunch", "Units: km/h"): "MLaunch: Units km/h",
+    ("MStrobe", "Button 1: choose pattern"): "MStrobe: Button 1, choose its pattern",
+    ("MStrobe", "Button 2: choose pattern"): "MStrobe: Button 2, choose its pattern",
+    ("MStrobe", "Button 3: choose pattern"): "MStrobe: Button 3, choose its pattern",
+    ("MStrobe", "Button 4: choose pattern"): "MStrobe: Button 4, choose its pattern",
 }
 
 
@@ -579,6 +588,8 @@ def write_header(tables):
                      "   // its own buttons on the page (shown only while it is active; 0 = none)")
         lines.append(f"static const unsigned kMApps{app}Presses[] = {{{', '.join(str(b) for b in t['presses']) or '0'}}};"
                      "   // their actions")
+        lines.append(f"static const unsigned char kMApps{app}ButtonShown[] = {{{', '.join(str(b) for b in t['shown']) or '0'}}};"
+                     "   // 1: shown when the app is; 0: the app shows it itself")
     lines += ["", "#endif", ""]
     (NATIVE / "src" / "mapps_ids.h").write_text("\n".join(lines), newline="\n")
 

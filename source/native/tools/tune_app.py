@@ -60,6 +60,8 @@ def pack(spec):
     # EXTRA (optional): [(model, x, y, w, h, {image id: picture})] image models the plugin switches, drawn over the
     # backgrounds and under the tiles (MHybrid's detail view, bars and dial). Their default is BLANK.
     for model, x, y, w, h, pictures in getattr(spec, "EXTRA", []):
+        taken = [(BG_MODEL0, len(pages)), (TILE_MODEL0, len(places)), (RING_MODEL0, len(places))]
+        assert not any(lo <= model < lo + n for lo, n in taken), f"EXTRA model {model} is already a page/tile/ring model"
         comps.append((model, x, y, w, h))
         defaults[model] = BLANK
         images.update(pictures)

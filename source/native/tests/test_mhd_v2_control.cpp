@@ -36,6 +36,7 @@ static const char* status_reply="STATE 3 2 1\nLIVE 14200 88 92\n\n";
 static bool slow=false;
 static int held=-1;
 static unsigned status_runs=0,map_runs=0;
+static const char* map_readback=0;   // what the read after a switch reports (0: the new map)
 static int test_kill(pid_t,int){return 0;}
 #define kill test_kill
 #define DIAGNOSTIC_WORKER_H
@@ -49,7 +50,7 @@ static inline pid_t launch(const char* const* args,int output,bool=false){
         ssize_t n=write(output,status_reply,strlen(status_reply));(void)n;
     } else if (!strcmp(args[3],"--map")) {
         ++map_runs;
-        char out[64];snprintf(out,sizeof out,"STATE %s 2 1\nConfirmed: Map %s\n",args[4],args[4]);
+        char out[64];snprintf(out,sizeof out,"STATE %s 2 1\nConfirmed: Map %s\n",map_readback ? map_readback : args[4],args[4]);
         ssize_t n=write(output,out,strlen(out));(void)n;
     }
     return 5000;
@@ -145,6 +146,17 @@ int main(){
     slow=false;
     const unsigned runs=status_runs;
     run(app,10500);assert(status_runs==runs+1);
+
+    // GitHub issue 28 (G30, another MHD flash): the switch works but MHD's read-back keeps the old value. The DME's
+    // echo is trusted, and later reads of that setting are not believed, so the page shows what the car is doing.
+    map_readback="4";
+    app->event(0,22,false);                                          // Map 2
+    run(app,800);
+    assert(map_runs==2);
+    assert(last_show_is(2,2,1,"Accepted by DME: Map 2\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+    status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";
+    run(app,10500);
+    assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
     app->event(100,11,false);
     assert(app->onFinalize());pluginAppInfo.destroy(app);

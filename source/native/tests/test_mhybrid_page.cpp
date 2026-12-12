@@ -92,6 +92,9 @@ static hybrid_frame frame(uint32_t cycle){
 
 int main(){
     signal(SIGPIPE,SIG_IGN);
+    // issue 13: the detail background shared model 735 with the Celsius tile, which blanked it on every draw.
+    assert(kDetailBgModel<kFsTileModel0||kDetailBgModel>=kFsTileModel0+kFsPlaces);
+    assert(kDetailBgModel<kFsRingModel0||kDetailBgModel>=kFsRingModel0+kFsPlaces);
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     mkdir("build/test-mhybrid-data",0755);
     unlink(kTilesPath);unlink(kPoll);unlink(kUnits);

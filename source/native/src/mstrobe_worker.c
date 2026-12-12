@@ -58,7 +58,15 @@
 #include <signal.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "hmi_trace_sink.h"
+#include "mstrobe_roles.h"
+#include "mstrobe_patterns.h"
+
+/* Host tests: every wait divided by this (build/mstrobe-fast, build/mstrobe-most); request bytes are unchanged. */
+#ifndef MSTROBE_TIME_DIV
+#define MSTROBE_TIME_DIV 1
+#endif
 
 enum { FOG = 1, HIGH = 2, POSITION = 4, REVERSE = 8, QUICK = 16,
        PULSE_MS = 160, PERIOD_MS = 500, QUICK_MS = 250,
@@ -99,16 +107,18 @@ static const char family_file[] = ID6_DATA_ROOT "/MStrobe-light-family";
 
 static unsigned lamp_ecu(void) { return family == FAM_FRM ? 0x72u : 0x40u; }
 
-/* 0 for a dipped-beam request (never sent), 1 otherwise. d542: a D542 function code, else a 0x4501 output id. */
+/* 0 for a dipped-beam request (never sent), 1 otherwise. d542: a D542 function code, else a 0x4501 output id, or
+ * ROLE_FRM | an FRM3 2F 01 id (dipped beam is 04/05 in BMW's ID column there). */
 static int lamp_allowed(int d542, unsigned code, unsigned on) {
     if (d542) return code != (family == FAM_FRM ? 0x01u : 0x03u);
+    if ((code & (ROLE_FRM | ROLE_LED)) == ROLE_FRM) return !on || ((code & 0xFFu) != 0x04 && (code & 0xFFu) != 0x05 && (code & 0xFFu) != 0xFE);
     return !on || (code != 0x01 && code != 0x02 && code != 0xFE);
 }
 
 static const char *family_name(int f) {
     return f == FAM_FEM ? "A FEM 0x40 + REM 0x72 (car-proven on the owner's F22)"
          : f == FAM_BDC ? "B BDC 0x40, front and rear in one module (not car-tested)"
-         : f == FAM_FRM ? "D FRM3 0x72, timed patterns only (not car-tested)"
+         : f == FAM_FRM ? "D FRM3 0x72 (not car-tested)"
          : "none (no supported lighting module answered)";
 }
 
@@ -551,15 +561,63 @@ static int high_beam_swapped;   /* an LED car: high beam on FL 07/08 instead of 
 /* A rear output goes to the REM (family A, 2E) or, on a BDC, through the one module like the front ones.
  * A BDC high beam (GitHub issue 20, G11 2026-12-11): its flaps read as present, yet its LED lights only answer the
  * FL outputs, so the flap and FL go on and off together; either accepting counts. */
+/* Every output switched on in this run, in the order first used: switched off and handed back at the end. */
+static unsigned short used_out[64];
+static unsigned used_n;
+static void note_used(unsigned code) {
+    unsigned i;
+    for (i = 0; i < used_n; ++i) if (used_out[i] == code) return;
+    if (used_n < sizeof used_out / sizeof used_out[0]) used_out[used_n++] = (unsigned short)code;
+}
+static unsigned step_on_ms;   /* the step being lit: a timed D542 function lasts this long */
+static int frm_set(struct diag_link *link, unsigned id, unsigned on);
+static int d542_timed(struct diag_link *link, unsigned fn, unsigned ms);
+static int led_set(struct diag_link *link, unsigned code, unsigned on);
 static int side_set(struct diag_link *link, unsigned code, unsigned on) {
+    int rc;
+    if (code & ROLE_LED) return led_set(link, code, on);
+    if (code & ROLE_FRM) return frm_set(link, code & 0xFFu, on);
+    if (code & ROLE_D542) return on ? d542_timed(link, code & 0xFFu, step_on_ms) : 0;   /* the module ends it */
     if (family == FAM_BDC && (code == 0x12 || code == 0x13) && fitted(code == 0x12 ? 0x07u : 0x08u)) {
         int flap = output_set(link, code, on), led = output_set(link, code == 0x12 ? 0x07u : 0x08u, on);
         high_beam_swapped = 1;   /* side_off_all switches FL off too */
+        if (on && flap == 0) note_used(code);
+        if (on && led == 0) note_used(code == 0x12 ? 0x07u : 0x08u);
         return flap == 0 || led == 0 ? 0 : flap;
     }
-    if (!(code & REAR_BIT)) return output_set(link, code, on);
-    return family == FAM_BDC ? output_set(link, code & ~(unsigned)REAR_BIT, on)
-                             : rear_set(link, 0x2e, code & ~(unsigned)REAR_BIT, on);
+    if (!(code & REAR_BIT)) rc = output_set(link, code, on);
+    else rc = family == FAM_BDC ? output_set(link, code & ~(unsigned)REAR_BIT, on)
+                                : rear_set(link, 0x2e, code & ~(unsigned)REAR_BIT, on);
+    if (on && rc == 0) note_used(code);
+    return rc;
+}
+
+/* FRM3 (family D): 2F 01 <id> 03 64 on, 2F 01 <id> 03 00 off; 0 accepted, an NRC, or -1. */
+static int frm_set(struct diag_link *link, unsigned id, unsigned on) {
+    const unsigned char req[] = {0x2f, 0x01, (unsigned char)id, 0x03, (unsigned char)(on ? 0x64 : 0)};
+    const unsigned char positive[] = {0x6f, 0x01};
+    unsigned char reply[64];
+    unsigned negative = 0;
+    int n;
+    if (!lamp_allowed(0, ROLE_FRM | id, on)) return -1;   /* dipped beam: never sent */
+    n = diag_link_request(link, 0x72, req, sizeof req, positive, sizeof positive, reply, sizeof reply,
+                          REQUEST_TIMEOUT_MS, &negative);
+    if (n >= (int)sizeof positive) { if (on) note_used(ROLE_FRM | id); return 0; }
+    return n == -2 && negative ? (int)negative : -1;
+}
+
+/* A timed D542 function (cornering, 09/0A) for ms, in the module's 10 ms steps. */
+static int d542_timed(struct diag_link *link, unsigned fn, unsigned ms) {
+    const unsigned char req[] = {0x2e, 0xd5, 0x42, 0, (unsigned char)fn, 0, (unsigned char)(ms / 10 > 255 ? 255 : ms / 10)};
+    const unsigned char positive[] = {0x6e, 0xd5, 0x42};
+    unsigned char reply[64];
+    unsigned negative = 0;
+    int n;
+    if (!lamp_allowed(1, fn, 1)) return -1;
+    n = diag_link_request(link, lamp_ecu(), req, sizeof req, positive, sizeof positive, reply, sizeof reply,
+                          REQUEST_TIMEOUT_MS, &negative);
+    if (n >= (int)sizeof positive) return 0;
+    return n == -2 && negative ? (int)negative : -1;
 }
 
 /* Which lamps this car has (22 4500: FF = not fitted or faulty), read once before a side pattern. Front (and BDC
@@ -573,7 +631,7 @@ static void read_fitted(struct diag_link *link, int rear) {
     unsigned char reply[64];
     unsigned negative = 0;
     int n;
-    front_count = read_outputs(link, front_states);
+    front_count = family == FAM_FRM ? 0 : read_outputs(link, front_states);   /* the FRM3 has no 22 4500 here */
     rear_count = 0;
     high_beam_swapped = 0;
     if (!rear || family != FAM_FEM) return;
@@ -584,8 +642,18 @@ static void read_fitted(struct diag_link *link, int rear) {
     }
 }
 
+/* Outputs refused with NRC 31/12 this run: not fitted (spec: a refused optional lamp falls back). */
+static unsigned char refused_out[0x800 / 8];
+static int is_refused(unsigned code) { return code < 0x800 && (refused_out[code >> 3] >> (code & 7)) & 1; }
+static void mark_refused(unsigned code) { if (code < 0x800) refused_out[code >> 3] |= (unsigned char)(1u << (code & 7)); }
+
 static int fitted(unsigned code) {
     unsigned id = code & ~(unsigned)REAR_BIT;
+    if (is_refused(code)) return 0;
+    if (code & (ROLE_FRM | ROLE_D542 | ROLE_LED)) return 1;
+    /* BDC: the G11's 22 4500 order differs from 0x10 up, so try those - except the high-beam flaps 12/13, whose byte
+     * the issue 20 LED handling reads */
+    if (family == FAM_BDC && id >= 0x10 && id != 0x12 && id != 0x13) return 1;
     if ((code & REAR_BIT) && family == FAM_FEM)
         return !(id >= 0x14 && id - 0x14 < rear_count && rear_states[id - 0x14] == 0xFF);
     return !(id < front_count && front_states[id] == 0xFF);
@@ -594,6 +662,7 @@ static int fitted(unsigned code) {
 /* The output to switch for a pattern's lamp on this car, or 0 to skip it. High beam: the bi-xenon flap (as on the
  * owner's F22), or FL_L/FL_R where the car has no flap (LED headlights). */
 static unsigned usable(unsigned code) {
+    if (!code) return 0;
     if ((code == O_HB_L || code == O_HB_R) && !fitted(code)) {
         unsigned led = code == O_HB_L ? 0x07u : 0x08u;
         if (!fitted(led)) return 0;
@@ -602,18 +671,115 @@ static unsigned usable(unsigned code) {
     }
     return fitted(code) ? code : 0;
 }
-struct side_step { unsigned char on[2]; unsigned char count; unsigned short on_ms, gap_ms; };
-static const struct side_step wigwag[] = {{{O_HB_L}, 1, 250, 80}, {{O_HB_R}, 1, 250, 80}};
-static const struct side_step chase[] = {{{O_IND_FL, O_MIR_L}, 2, 400, 150}, {{O_IND_FR, O_MIR_R}, 2, 400, 150}};
-static const struct side_step police[] = {{{O_HB_L, O_IND_FR}, 2, 150, 60}, {{O_HB_R, O_IND_FL}, 2, 150, 60}};
+/* LED modules: found by one read each, the first time a role needs one (so a car with every lamp of a pattern never
+ * sees a request to 0x41-0x44); 10 03 before its first switch, 10 01 at the end. */
+static struct diag_link *led_link;
+static unsigned char led_state[4], led_ext[4];   /* led_state: 0 not asked, 1 there, 2 not there */
+static int led_there(unsigned m) {
+    static const unsigned char flm[] = {0x22, 0xd7, 0xa7}, flm_ok[] = {0x62, 0xd7, 0xa7};
+    static const unsigned char tms[] = {0x22, 0xdf, 0x0b}, tms_ok[] = {0x62, 0xdf, 0x0b};
+    unsigned char reply[64];
+    if (!led_state[m] && led_link)
+        led_state[m] = request(led_link, 0x41 + m, m >= LED_FLM_L ? flm : tms, 3, m >= LED_FLM_L ? flm_ok : tms_ok, 3,
+                               reply) >= 3 ? 1 : 2;
+    return led_state[m] == 1;
+}
+static unsigned led_code(unsigned role) {
+    unsigned i;
+    for (i = 0; i < sizeof role_led / sizeof role_led[0]; ++i) {
+        unsigned code = ROLE_LED | (unsigned)role_led[i].module << 8 | role_led[i].fn;
+        if (role_led[i].role == role && !is_refused(code) && led_there(role_led[i].module)) return code;
+    }
+    return 0;
+}
+static int led_set(struct diag_link *link, unsigned code, unsigned on) {
+    const unsigned m = (code >> 8) & 3u, fn = code & 0xFFu;
+    const unsigned char flm[] = {0x2e, 0xd6, 0xdc, 0x00, (unsigned char)fn, (unsigned char)(on ? 1 : 0)};
+    const unsigned char tms[] = {0x2e, 0xdf, 0x0b, (unsigned char)fn, (unsigned char)(on ? 1 : 0)};
+    const unsigned char flm_ok[] = {0x6e, 0xd6, 0xdc}, tms_ok[] = {0x6e, 0xdf, 0x0b};
+    const unsigned char ext[] = {0x10, 0x03}, ext_ok[] = {0x50, 0x03};
+    unsigned char reply[64];
+    unsigned negative = 0;
+    int n;
+    if (m >= LED_FLM_L && fn == 0x05 && on) return -1;   /* FLM02 05 is low beam: never */
+    if (!led_ext[m]) {
+        if (!on) return 0;
+        if (request(link, 0x41 + m, ext, sizeof ext, ext_ok, sizeof ext_ok, reply) < 2) {
+            led_state[m] = 2;
+            return 0x31;   /* no session: as not fitted, so the role moves on */
+        }
+        led_ext[m] = 1;
+    }
+    n = diag_link_request(link, 0x41 + m, m >= LED_FLM_L ? flm : tms, m >= LED_FLM_L ? sizeof flm : sizeof tms,
+                          m >= LED_FLM_L ? flm_ok : tms_ok, 3, reply, sizeof reply, REQUEST_TIMEOUT_MS, &negative);
+    if (n >= 3) { if (on) note_used(code); return 0; }
+    return n == -2 && negative ? (int)negative : -1;
+}
+static void led_close(struct diag_link *link) {
+    const unsigned char normal[] = {0x10, 0x01}, normal_ok[] = {0x50, 0x01};
+    unsigned char reply[64];
+    unsigned m, i;
+    for (i = 0; i < used_n; ++i)   /* Stop can land in an on-time: every LED output used goes off first */
+        if (used_out[i] & ROLE_LED) (void)led_set(link, used_out[i], 0);
+    for (m = 0; m < 4; ++m)
+        if (led_ext[m]) { (void)request(link, 0x41 + m, normal, sizeof normal, normal_ok, sizeof normal_ok, reply); led_ext[m] = 0; }
+}
+
+/* The role this car uses for a pattern's role: its own output, else an LED module, else its fallbacks in order (one
+ * level), else 0. */
+static unsigned role_code(unsigned role) {
+    const unsigned char *fb;
+    unsigned c = usable(role_output(family, role));
+    if (c) return c;
+    if ((c = led_code(role)) != 0) return c;
+    for (fb = role_fallbacks(role); *fb != ROLE_NONE; ++fb)
+        if ((c = usable(role_output(family, *fb))) != 0) return c;
+    return 0;
+}
+
+static int role_is_rear(unsigned role) { return (role_output(FAM_FEM, role) & REAR_BIT) != 0; }
+
+enum { STEP_MAX = 16 };
+/* A step's outputs on this car, in role order, each once. Third brake light without its own: both brake lights. */
+static unsigned step_codes(uint64_t on, unsigned *codes, unsigned char *roles) {
+    unsigned r, n = 0, k;
+    for (r = 0; r < R_COUNT && n < STEP_MAX; ++r) {
+        unsigned c, extra[2], ne = 0;
+        if (!(on & RB(r))) continue;
+        if ((c = usable(role_output(family, r))) != 0) extra[ne++] = c;
+        else if (r == R_CHMSL) {
+            if ((c = usable(role_output(family, R_BRAKE_L))) != 0) extra[ne++] = c;
+            if ((c = usable(role_output(family, R_BRAKE_R))) != 0) extra[ne++] = c;
+        } else if ((c = role_code(r)) != 0) extra[ne++] = c;
+        while (ne--) {
+            for (k = 0; k < n && codes[k] != extra[ne]; ++k) {}
+            if (k == n && n < STEP_MAX) { codes[n] = extra[ne]; roles[n++] = (unsigned char)r; }
+        }
+    }
+    return n;
+}
+
+/* FRM3: tester present (3E 00) at most every 2 s through a pattern, to keep its extended session. */
+static uint64_t tp_due;
+static void keep_session(struct diag_link *link) {
+    const unsigned char tp[] = {0x3e, 0x00}, tp_ok[] = {0x7e, 0x00};
+    unsigned char reply[64];
+    if (family != FAM_FRM || bd_mono_ms() < tp_due) return;
+    (void)request(link, 0x72, tp, sizeof tp, tp_ok, sizeof tp_ok, reply);
+    tp_due = bd_mono_ms() + 2000;
+}
+
+static const struct role_step wigwag[] = {{RB(R_HB_L), 250, 80}, {RB(R_HB_R), 250, 80}};
+static const struct role_step chase[] = {{RB(R_IND_FL) | RB(R_MIR_L), 400, 150}, {RB(R_IND_FR) | RB(R_MIR_R), 400, 150}};
+static const struct role_step police[] = {{RB(R_HB_L) | RB(R_IND_FR), 150, 60}, {RB(R_HB_R) | RB(R_IND_FL), 150, 60}};
 /* UK Covert X: the owner's own pattern (2026-11-18), from docs/MSTROBE_CUSTOM_PATTERNS.md's template. */
-static const struct side_step covert[] = {
-    {{O_HB_L}, 1, 120, 50}, {{O_HB_L}, 1, 120, 50}, {{O_IND_FL, O_MIR_R}, 2, 120, 60},
-    {{O_HB_R}, 1, 120, 50}, {{O_HB_R}, 1, 120, 50}, {{O_IND_FR, O_MIR_L}, 2, 120, 60}};
-static const struct side_step rear_wigwag[] = {{{O_BL_L}, 1, 250, 80}, {{O_BL_R}, 1, 250, 80}};
+static const struct role_step covert[] = {
+    {RB(R_HB_L), 120, 50}, {RB(R_HB_L), 120, 50}, {RB(R_IND_FL) | RB(R_MIR_R), 120, 60},
+    {RB(R_HB_R), 120, 50}, {RB(R_HB_R), 120, 50}, {RB(R_IND_FR) | RB(R_MIR_L), 120, 60}};
+static const struct role_step rear_wigwag[] = {{RB(R_BRAKE_L), 250, 80}, {RB(R_BRAKE_R), 250, 80}};
 /* Rear chase: Side chase's timing on the rear indicators (only used inside Custom, under the front Side chase). */
-static const struct side_step rear_chase[] = {{{O_IND_RL}, 1, 400, 150}, {{O_IND_RR}, 1, 400, 150}};
-struct side_pattern { const struct side_step *steps; unsigned count, repeats; };
+static const struct role_step rear_chase[] = {{RB(R_IND_RL), 400, 150}, {RB(R_IND_RR), 400, 150}};
+struct side_pattern { const struct role_step *steps; unsigned count, repeats; };
 static const struct side_pattern side_patterns[] = {
     {wigwag, 2, 8},   /* 4: Wig-wag - left and right high beam alternating */
     {chase, 2, 6},    /* 5: Side chase - the left side's indicators, then the right side's */
@@ -626,24 +792,55 @@ static const struct side_pattern side_patterns[] = {
 static const struct side_pattern custom_parts[] = {{wigwag, 2, 8}, {chase, 2, 6}, {rear_wigwag, 2, 8}, {rear_chase, 2, 6}};
 enum { CUSTOM = 5 };
 
-/* Every front output off and control handed back to the FEM; with rear, every rear output off too (2E has no
- * "hand back": switching off is the end of it). */
+/* Everything this run switched on goes off and control is handed back, the family's way:
+ *  A/B: today's offs (every side output, FL when swapped, a BDC's rear outputs), then any other output used; a BDC
+ *       also gets 2F 45 01 00 <id> 00 per output used (the G11's form; a module that does not use it refuses it as
+ *       a wrong length), then 2F 45 01 00; family A's REM rear outputs go off after it (2E has no hand back).
+ *  D:   2F 01 <id> 00 for each FRM3 output used (each step already switched its own off). */
 static void side_off_all(struct diag_link *link, int rear) {
     static const unsigned char give_back[] = {0x2f, 0x45, 0x01, 0x00};
-    unsigned i;
+    unsigned i, k;
+    if (family == FAM_FRM) {
+        for (i = 0; i < used_n; ++i) {
+            const unsigned char back[] = {0x2f, 0x01, (unsigned char)(used_out[i] & 0xFFu), 0x00};
+            const unsigned char ok[] = {0x6f, 0x01};
+            unsigned char reply[64];
+            if ((used_out[i] & (ROLE_FRM | ROLE_LED)) == ROLE_FRM) (void)request(link, 0x72, back, sizeof back, ok, sizeof ok, reply);
+        }
+        led_close(link);
+        return;
+    }
     for (i = 0; i < sizeof side_outputs; ++i) (void)output_set(link, side_outputs[i], 0);
     if (high_beam_swapped) { (void)output_set(link, 0x07, 0); (void)output_set(link, 0x08, 0); }
     /* BDC: the rear lamps are in the same module, so off before control is handed back */
     for (i = 0; rear && family == FAM_BDC && i < sizeof rear_outputs; ++i) (void)side_set(link, rear_outputs[i], 0);
+    for (i = 0; i < used_n; ++i) {   /* outputs the patterns above don't use (the new roles) */
+        unsigned c = used_out[i];
+        int listed = c == 0x07 || c == 0x08 || (c & (ROLE_D542 | ROLE_LED)) || (c & REAR_BIT && family == FAM_FEM);
+        for (k = 0; k < sizeof side_outputs; ++k) listed |= c == side_outputs[k];
+        for (k = 0; rear && k < sizeof rear_outputs; ++k) listed |= c == rear_outputs[k];
+        if (!listed) (void)side_set(link, c, 0);
+    }
+    for (i = 0; family == FAM_BDC && i < used_n; ++i) {
+        const unsigned char back[] = {0x2f, 0x45, 0x01, 0x00, (unsigned char)(used_out[i] & 0x7Fu), 0x00};
+        if (!(used_out[i] & (ROLE_D542 | ROLE_LED))) (void)io_control(link, back, sizeof back);
+    }
     (void)io_control(link, give_back, sizeof give_back);
     for (i = 0; rear && family == FAM_FEM && i < sizeof rear_outputs; ++i) (void)side_set(link, rear_outputs[i], 0);
+    for (i = 0; family == FAM_FEM && i < used_n; ++i) {   /* REM outputs beyond the six above */
+        unsigned c = used_out[i];
+        int listed = !(c & REAR_BIT) || (c & ROLE_LED);
+        for (k = 0; k < sizeof rear_outputs; ++k) listed |= c == rear_outputs[k];
+        if (!listed) (void)side_set(link, c, 0);
+    }
+    led_close(link);
 }
 
 static int pattern_uses_rear(const struct side_pattern *pat) {
-    unsigned i, k;
+    unsigned i, r;
     for (i = 0; i < pat->count; ++i)
-        for (k = 0; k < pat->steps[i].count; ++k)
-            if (pat->steps[i].on[k] & REAR_BIT) return 1;
+        for (r = 0; r < R_COUNT; ++r)
+            if ((pat->steps[i].on & RB(r)) && role_is_rear(r)) return 1;
     return 0;
 }
 
@@ -655,40 +852,74 @@ static int uses_rear(unsigned which) {
     return 0;
 }
 
-static unsigned char side_run(struct diag_link *link, unsigned which, int rear) {
+/* Any role of the pattern still has an output on this car. */
+static int pattern_usable(const struct side_pattern *pat) {
+    unsigned i;
+    unsigned codes[STEP_MAX];
+    unsigned char roles[STEP_MAX];
+    for (i = 0; i < pat->count; ++i) if (step_codes(pat->steps[i].on, codes, roles)) return 1;
+    return 0;
+}
+
+/* NRC 31/12 on a lamp: not fitted, use the role's next choice. Not on family A's REM: there a 31 means its 2E service
+ * is refused as a whole, which ends the pattern as before (car-proven F22 behaviour, golden logs). */
+static int optional_refusal(int rc, unsigned code) {
+    return (rc == 0x31 || rc == 0x12) && !(family == FAM_FEM && (code & REAR_BIT));
+}
+
+static unsigned char role_show(struct diag_link *link, const struct role_step *steps, unsigned count, unsigned repeats,
+                               int rear, unsigned number) {
+    const struct side_pattern pat = {steps, count, repeats};
     unsigned r, i, k, any = 0;
     if (cancelled || !emit('S')) return 0;
-    for (r = 0; r < side_patterns[which].repeats && !cancelled; ++r) {
-        for (i = 0; i < side_patterns[which].count && !cancelled; ++i) {
-            const struct side_step *st = &side_patterns[which].steps[i];
-            unsigned codes[2], n = 0, lit = 0;
+    if (!pattern_usable(&pat)) return 'L';   /* nothing on this car for any step */
+    for (r = 0; r < repeats && !cancelled; ++r) {
+        if (!pattern_usable(&pat)) break;   /* nothing left to light: do not play the pattern dark */
+        for (i = 0; i < count && !cancelled; ++i) {
+            const struct role_step *st = &steps[i];
+            unsigned codes[STEP_MAX], n, lit = 0;
+            unsigned char roles[STEP_MAX];
             int failed = 0;
-            for (k = 0; k < st->count; ++k)   /* the lamps this car has */
-                if ((codes[n] = usable(st->on[k])) != 0) ++n;
-            any += n;
-            for (k = 0; k < n; ++k) {
+            n = step_codes(st->on, codes, roles);
+            if (!n) {   /* a step with no lamp on this car is skipped; a pattern left with none ends */
+                if (!pattern_usable(&pat)) break;
+                continue;
+            }
+            step_on_ms = st->on_ms;
+            for (k = 0; k < n;) {
                 int rc = side_set(link, codes[k], 1);
-                if (rc == 0) { ++lit; continue; }
+                if (rc == 0) { ++lit; ++any; ++k; continue; }
+                if (optional_refusal(rc, codes[k])) {   /* not fitted: the role's next choice, or none */
+                    unsigned again, j;
+                    mark_refused(codes[k]);
+                    again = role_code(roles[k]);
+                    for (j = 0; j < n && codes[j] != again; ++j) {}
+                    if (again && j == n) { codes[k] = again; continue; }
+                    for (j = k; j + 1 < n; ++j) { codes[j] = codes[j + 1]; roles[j] = roles[j + 1]; }
+                    --n;
+                    continue;
+                }
                 failed = rc;
                 break;
             }
             if (lit) {
                 unsigned bits = 0;
-                for (k = 0; k < lit; ++k) bits |= layer_bit(codes[k]);
+                for (k = 0; k < lit; ++k) bits |= role_layer(roles[k]);
                 emit_layers(bits);
             }
-            if (!failed) wait_until(bd_mono_ms() + st->on_ms);
+            if (!failed) { keep_session(link); wait_until(bd_mono_ms() + st->on_ms / MSTROBE_TIME_DIV); }
             for (k = 0; k < n; ++k) (void)side_set(link, codes[k], 0);   /* always, even after SIGTERM */
             (void)emit(0);
             if (failed) {
                 side_off_all(link, rear);
-                diag_link_event(link, "mstrobe side pattern %u: 45 01 ... -> %s %02X", which + 4,
+                diag_link_event(link, "mstrobe side pattern %u: lamp on -> %s %02X", number,
                                 failed > 0 ? "NRC" : "no answer", failed > 0 ? (unsigned)failed : 0u);
                 if (failed > 0) { (void)emit('!'); (void)emit((unsigned char)failed); return 0; }
                 return 'N';
             }
-            wait_until(bd_mono_ms() + st->gap_ms);
+            wait_until(bd_mono_ms() + st->gap_ms / MSTROBE_TIME_DIV);
         }
+        if (i < count && !cancelled) break;   /* stopped early: nothing left to light */
     }
     side_off_all(link, rear);   /* belt and braces, and control handed back */
     return cancelled ? 0 : any ? 'D' : 'L';
@@ -696,18 +927,20 @@ static unsigned char side_run(struct diag_link *link, unsigned which, int rear) 
 
 /* Several side patterns at the same time, each on its own timing (owner's "Custom", 2026-11-19: Wig-wag and Side
  * chase merged, front and rear). Every on/off of all of them is laid on one timeline (ms from the start) and run in
- * time order against the start time, so request delays do not add up. They must not share an output. Same rules as side_run: every on gets its off, a refusal or a stop switches everything off. */
-struct overlay_event { unsigned t; unsigned char code, on; };
+ * time order against the start time, so request delays do not add up. They must not share an output. Same rules as
+ * role_show: every on gets its off, a refusal or a stop switches everything off; NRC 31/12 moves that role on. */
+struct overlay_event { unsigned t; unsigned short code; unsigned char role, on; };
 enum { OVERLAY_MAX = 256 };
 
 static unsigned overlay_events(const struct side_pattern *pat, struct overlay_event *ev, unsigned n) {
     unsigned r, i, k, t = 0;
     for (r = 0; r < pat->repeats; ++r)
         for (i = 0; i < pat->count; ++i) {
-            const struct side_step *st = &pat->steps[i];
-            for (k = 0; k < st->count && n + 2 <= OVERLAY_MAX; ++k) {
-                ev[n].t = t; ev[n].code = st->on[k]; ev[n].on = 1; ++n;
-                ev[n].t = t + st->on_ms; ev[n].code = st->on[k]; ev[n].on = 0; ++n;
+            const struct role_step *st = &pat->steps[i];
+            for (k = 0; k < R_COUNT && n + 2 <= OVERLAY_MAX; ++k) {
+                if (!(st->on & RB(k))) continue;
+                ev[n].t = t; ev[n].role = (unsigned char)k; ev[n].on = 1; ++n;
+                ev[n].t = t + st->on_ms; ev[n].role = (unsigned char)k; ev[n].on = 0; ++n;
             }
             t += st->on_ms + st->gap_ms;
         }
@@ -720,10 +953,10 @@ static unsigned char side_overlay(struct diag_link *link, const struct side_patt
     uint64_t start;
     for (i = 0; i < count; ++i) n = overlay_events(&parts[i], ev, n);
     for (i = j = 0; i < n; ++i) {   /* only the lamps this car has */
-        unsigned code = usable(ev[i].code);
+        unsigned code = role_code(ev[i].role);
         if (!code) continue;
         ev[j] = ev[i];
-        ev[j++].code = (unsigned char)code;
+        ev[j++].code = (unsigned short)code;
     }
     n = j;
     if (!n) { if (cancelled || !emit('S')) return 0; return 'L'; }
@@ -736,19 +969,34 @@ static unsigned char side_overlay(struct diag_link *link, const struct side_patt
     start = bd_mono_ms();
     for (i = 0; i < n && !cancelled;) {
         unsigned t = ev[i].t;
-        wait_until(start + t);
+        keep_session(link);
+        wait_until(start + t / MSTROBE_TIME_DIV);
         if (cancelled) break;
         for (; i < n && ev[i].t == t; ++i) {
-            int rc = side_set(link, ev[i].code, ev[i].on);
+            int rc;
+            if (!ev[i].code) continue;   /* a role with nothing left */
+            step_on_ms = 0;
+            if (ev[i].on && (ev[i].code & ROLE_D542))   /* timed: as long as this event's off is away */
+                for (j = i + 1; j < n; ++j)
+                    if (!ev[j].on && ev[j].role == ev[i].role) { step_on_ms = ev[j].t - t; break; }
+            rc = side_set(link, ev[i].code, ev[i].on);
+            if (rc != 0 && ev[i].on && optional_refusal(rc, ev[i].code)) {   /* that role's next choice from here on */
+                unsigned old = ev[i].code, again;
+                mark_refused(old);
+                again = role_code(ev[i].role);
+                for (j = i; j < n; ++j) if (ev[j].code == old && ev[j].role == ev[i].role) ev[j].code = (unsigned short)again;
+                --i;   /* this event again, with the new output (or skipped) */
+                continue;
+            }
             if (rc != 0 && ev[i].on) {
                 side_off_all(link, rear);
                 (void)emit(0);
-                diag_link_event(link, "mstrobe custom: 45 01 %02X on -> %s %02X", ev[i].code,
+                diag_link_event(link, "mstrobe custom: lamp %03X on -> %s %02X", ev[i].code,
                                 rc > 0 ? "NRC" : "no answer", rc > 0 ? (unsigned)rc : 0u);
                 if (rc > 0) { (void)emit('!'); (void)emit((unsigned char)rc); return 0; }
                 return 'N';
             }
-            if (ev[i].on) bits |= layer_bit(ev[i].code); else bits &= ~layer_bit(ev[i].code);
+            if (ev[i].on) bits |= role_layer(ev[i].role); else bits &= ~role_layer(ev[i].role);
         }
         if (bits) emit_layers(bits); else (void)emit(0);
     }
@@ -767,12 +1015,50 @@ static unsigned char side_show(struct diag_link *link, unsigned which) {
     if ((which >= sizeof side_patterns / sizeof side_patterns[0] && which != CUSTOM) || cancelled) return 0;
     rear = uses_rear(which);
     read_fitted(link, rear);
+    used_n = 0;
+    led_link = link;
+    tp_due = bd_mono_ms() + 2000;
     /* Family A: the rear lamps are in the REM, which needs its own session. A BDC has them in the one module. */
     if (rear && family == FAM_FEM &&
         request(link, REM_ADDR, extended, sizeof extended, extended_ok, sizeof extended_ok, reply) < 2)
         return 'E';
     result = which == CUSTOM ? side_overlay(link, custom_parts, sizeof custom_parts / sizeof custom_parts[0], rear)
-                             : side_run(link, which, rear);
+                             : role_show(link, side_patterns[which].steps, side_patterns[which].count,
+                                         side_patterns[which].repeats, rear, which + 4);
+    if (rear && family == FAM_FEM) (void)request(link, REM_ADDR, normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
+    return result;
+}
+
+/* Patterns 10-39 (src/mstrobe_patterns.h), played once through role_show. Morse Badge reads the installer's car
+ * choice (MStrobe-badge, one line); random ones are seeded from MSTROBE_SEED (host tests) or the time and pid. */
+static char badge_file[256] = "";   /* next to this program (main); started without a path: no file, so "M" */
+static unsigned char new_show(struct diag_link *link, unsigned id) {
+    static struct role_step steps[PATTERN_MAX_STEPS];
+    const unsigned char extended[] = {0x10, 0x03}, extended_ok[] = {0x50, 0x03};
+    const unsigned char normal[] = {0x10, 0x01}, normal_ok[] = {0x50, 0x01};
+    unsigned char reply[64], result;
+    char line[32] = "", badge[7];
+    const char *seed = getenv("MSTROBE_SEED");
+    uint32_t rng = seed ? (uint32_t)strtoul(seed, 0, 10) : (uint32_t)time(0) ^ ((uint32_t)getpid() << 16);
+    unsigned n = 0, i, r;
+    int rear = 0;
+    FILE *f = fopen(badge_file, "r");
+    if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+    badge_clean(line, badge);
+    while (n < PATTERN_MAX_STEPS && pattern_step(id, n, &rng, badge, &steps[n])) ++n;
+    for (i = 0; i < n; ++i)
+        for (r = 0; r < R_COUNT; ++r) if ((steps[i].on & RB(r)) && role_is_rear(r)) rear = 1;
+    if (cancelled) return 0;
+    read_fitted(link, rear);
+    used_n = 0;
+    led_link = link;
+    tp_due = bd_mono_ms() + 2000;
+    if (rear && family == FAM_FEM &&
+        request(link, REM_ADDR, extended, sizeof extended, extended_ok, sizeof extended_ok, reply) < 2)
+        return 'E';
+    diag_link_event(link, "mstrobe pattern %u %s (family %c%s)", id, pattern_name(id), family,
+                    family == FAM_FEM ? "" : ", not car-tested");
+    result = role_show(link, steps, n, 1, rear, id);
     if (rear && family == FAM_FEM) (void)request(link, REM_ADDR, normal, sizeof normal, normal_ok, sizeof normal_ok, reply);
     return result;
 }
@@ -911,6 +1197,10 @@ int main(int argc, char **argv) {
     unsigned port = 6801;
     int i;
     unsigned char result;
+    {
+        const char *slash = strrchr(argv[0], '/');
+        if (slash) snprintf(badge_file, sizeof badge_file, "%.*s/MStrobe-badge", (int)(slash - argv[0]), argv[0]);
+    }
     struct diag_link_cfg config;
     struct diag_link link;
     struct sigaction action;
@@ -965,7 +1255,10 @@ int main(int argc, char **argv) {
     if ((!host && !over_most) || !port || port > 65535 ||
         identify_only + stopped_only + high_beam + rear + (pattern != 0) != 1 ||
         (track && !pattern)) return 2;
-    if (pattern && (strlen(pattern) != 1 || pattern[0] < '0' || pattern[0] > '9')) return 2;
+    /* 0-9, or 10-39 as two digits (no leading zero) */
+    if (pattern && !((strlen(pattern) == 1 && pattern[0] >= '0' && pattern[0] <= '9') ||
+                     (strlen(pattern) == 2 && pattern[0] >= '1' && pattern[0] <= '3' && pattern[1] >= '0' && pattern[1] <= '9')))
+        return 2;
 
     memset(&config, 0, sizeof config);
     config.host = host;
@@ -998,7 +1291,7 @@ int main(int argc, char **argv) {
     }
     else if (stopped_only) result = standstill(&link);
     else if (!detect(&link)) result = 'U';
-    else if (family == FAM_FRM && (high_beam || rear || pattern[0] >= '4')) result = 'X';   /* per-side: unconfirmed */
+    else if (family == FAM_FRM && (high_beam || rear)) result = 'X';   /* the FEM / REM tests only */
     else if (MSTROBE_GATES && !track && (result = parking_status(&link)) != 0) {
         /* Neither the diagnostic session nor the lamps have been changed. */
     } else if (cancelled) {
@@ -1011,6 +1304,7 @@ int main(int argc, char **argv) {
         const unsigned char normal[] = {0x10, 0x01}, normal_ok[] = {0x50, 0x01};
         int session = request(&link, lamp_ecu(), extended, sizeof extended, extended_ok, sizeof extended_ok, reply);
         result = session < 2 ? 'E' : high_beam ? high_beam_test(&link)
+               : pattern[1] ? new_show(&link, (unsigned)atoi(pattern))
                : pattern[0] >= '4' ? side_show(&link, (unsigned)(pattern[0] - '4'))
                : show(&link, (unsigned)(pattern[0] - '0'));
         /* Even a timed-out session request may have reached the FEM. */

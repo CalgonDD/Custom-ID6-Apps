@@ -16,21 +16,21 @@
 #define HOLD_US     1000       /* default: how long a request stays in the mailbox before its reply */
 #define REQ_MAX     16
 #define REPLY_MAX   1024
-#define HEX_MAX     (2 * REQ_MAX + 1)
+#define HEX_MAX     (2 * REQ_MAX + 4)   /* "EE/" + hex: a request qualified by its target ECU */
 #define DATA_MAX    64
 #define MAX_PLAIN   16
 #define MAX_REFUSE  4
-#define MAX_RAW     16
+#define MAX_RAW     32
 
 static struct {
     struct { uint16_t did; uint8_t data[DATA_MAX]; size_t n; } plain[MAX_PLAIN];
     int n_plain;
     struct { char prefix[HEX_MAX]; uint8_t nrc; int left; } refuse[MAX_REFUSE];
     int n_refuse;
-    struct { char prefix[HEX_MAX]; uint8_t reply[REPLY_MAX]; size_t n; } raw[MAX_RAW];
+    struct { char prefix[HEX_MAX], after[HEX_MAX]; uint8_t reply[REPLY_MAX]; size_t n; } raw[MAX_RAW];
     int n_raw;
     int silent_from, silent_n, tunnel_refused, drop_at, pending, hold_ms;
-    uint8_t slot[REQ_MAX];
+    uint8_t slot[REQ_MAX], slot_ecu;
     size_t slot_n;
     int slot_seq, slot_full, seq, overlaps;
     char seen[FAKE_MAX_REQS][HEX_MAX];
@@ -110,12 +110,17 @@ void fake_dme_deliver_payload(uint16_t fkt, const uint8_t *payload, size_t n)
 
 void fake_dme_deliver_tunnel_reply(uint16_t fkt, const uint8_t *inner, size_t ilen)
 {
+    fake_dme_deliver_tunnel_reply_from(0x12, fkt, inner, ilen);
+}
+
+void fake_dme_deliver_tunnel_reply_from(uint8_t ecu, uint16_t fkt, const uint8_t *inner, size_t ilen)
+{
     uint8_t data[TUNNEL_HDR + REPLY_MAX];
     size_t dn = 0;
     data[dn++] = 0xF0; data[dn++] = 0x63;
     data[dn++] = 0x71; data[dn++] = 0x01;
     data[dn++] = 0x0F; data[dn++] = 0x0B;
-    data[dn++] = 0x12;
+    data[dn++] = ecu;
     data[dn++] = (uint8_t)(ilen >> 8); data[dn++] = (uint8_t)ilen;
     memcpy(data + dn, inner, ilen);
     fake_dme_deliver_payload(fkt, data, dn + ilen);
@@ -167,6 +172,32 @@ static void to_hex(char *out, const uint8_t *b, size_t n)
 
 static int starts_with(const char *hex, const char *prefix) { return !strncmp(hex, prefix, strlen(prefix)); }
 
+/* A prefix "EE/hex" matches only requests to ECU EE; a plain one only requests to the DME 0x12 (before replies were
+ * stamped with the asked ECU, only the DME's ever reached a worker). qhex is "EE/" + the request's hex. */
+static int matches(const char *qhex, const char *prefix)
+{
+    if (strchr(prefix, '/')) return starts_with(qhex, prefix);
+    return !strncmp(qhex, "12/", 3) && starts_with(qhex + 3, prefix);
+}
+
+void fake_dme_dump(const char *path)
+{
+    FILE *out = fopen(path, "w");
+    int i;
+    if (!out) return;
+    pthread_mutex_lock(&g_mu);
+    for (i = 0; i < g.n_seen; i++) fprintf(out, "%s\n", g.seen[i]);
+    pthread_mutex_unlock(&g_mu);
+    fclose(out);
+}
+
+static int seen_before(const char *prefix)
+{
+    int i;
+    for (i = 0; i < g.n_seen - 1; i++) if (matches(g.seen[i], prefix)) return 1;
+    return 0;
+}
+
 static size_t negative(uint8_t *out, uint8_t sid, uint8_t nrc)
 {
     out[0] = 0x7F; out[1] = sid; out[2] = nrc;
@@ -190,14 +221,15 @@ static size_t dme_reply(const uint8_t *rq, size_t n, uint8_t *out)
     return negative(out, 0x22, 0x31);
 }
 
-static void answer(const uint8_t *rq, size_t n, int seq)
+static void answer(const uint8_t *rq, size_t n, int seq, uint8_t ecu)
 {
     static const uint8_t pending[] = { 0x7F, 0x22, 0x78 };
     uint8_t out[REPLY_MAX];
     size_t on = 0;
     char hex[HEX_MAX];
-    int drop, silent, refused, pend, hold, i;
-    to_hex(hex, rq, n);
+    int drop, silent, refused, pend, hold, i, pass;
+    snprintf(hex, 4, "%02X/", ecu);
+    to_hex(hex + 3, rq, n);
     pthread_mutex_lock(&g_mu);
     drop = g.drop_at && seq >= g.drop_at;
     if (drop) g.drop_at = 0;
@@ -207,13 +239,18 @@ static void answer(const uint8_t *rq, size_t n, int seq)
     hold = g.hold_ms;
     if (!drop && !silent && !refused) {
         for (i = 0; i < g.n_refuse && !on; i++)
-            if (g.refuse[i].left != 0 && starts_with(hex, g.refuse[i].prefix)) {
+            if (g.refuse[i].left != 0 && matches(hex, g.refuse[i].prefix)) {
                 if (g.refuse[i].left > 0) g.refuse[i].left--;
                 on = negative(out, rq[0], g.refuse[i].nrc);
             }
-        for (i = 0; i < g.n_raw && !on; i++)
-            if (starts_with(hex, g.raw[i].prefix)) { memcpy(out, g.raw[i].reply, g.raw[i].n); on = g.raw[i].n; }
-        if (!on) on = dme_reply(rq, n, out);
+        for (pass = 0; pass < 2 && !on; pass++)   /* replies that wait for an earlier request win */
+            for (i = 0; i < g.n_raw && !on; i++)
+                if ((pass == 0 ? g.raw[i].after[0] && seen_before(g.raw[i].after) : !g.raw[i].after[0]) &&
+                    matches(hex, g.raw[i].prefix)) {
+                    if (g.raw[i].n) { memcpy(out, g.raw[i].reply, g.raw[i].n); on = g.raw[i].n; }
+                    else if (n <= REPLY_MAX) { memcpy(out, rq, n); out[0] = (uint8_t)(rq[0] + 0x40); on = n; }   /* echo */
+                }
+        if (!on && ecu == 0x12) on = dme_reply(rq, n, out);
     }
     pthread_mutex_unlock(&g_mu);
     sleep_us(hold ? hold * 1000L : HOLD_US);   /* a send while the slot is full counts as an overlap */
@@ -226,8 +263,8 @@ static void answer(const uint8_t *rq, size_t n, int seq)
         static const uint8_t outer[] = { 0xF0, 0x63, 0x7F, 0x31, 0x31 };
         fake_dme_deliver_payload(0x050, outer, sizeof outer);
     } else if (on) {
-        for (i = 0; i < pend; i++) fake_dme_deliver_tunnel_reply(0x050, pending, sizeof pending);
-        fake_dme_deliver_tunnel_reply(0x050, out, on);
+        for (i = 0; i < pend; i++) fake_dme_deliver_tunnel_reply_from(ecu, 0x050, pending, sizeof pending);
+        fake_dme_deliver_tunnel_reply_from(ecu, 0x050, out, on);
     }
 }
 
@@ -237,12 +274,12 @@ static void *responder(void *arg)
     pthread_mutex_lock(&g_mu);
     while (!g.stop) {
         if (g.slot_full) {
-            uint8_t rq[REQ_MAX];
+            uint8_t rq[REQ_MAX], ecu = g.slot_ecu;
             size_t n = g.slot_n;
             int seq = g.slot_seq;
             memcpy(rq, g.slot, n);
             pthread_mutex_unlock(&g_mu);
-            answer(rq, n, seq);
+            answer(rq, n, seq, ecu);
             pthread_mutex_lock(&g_mu);
         } else {
             struct timespec dl;
@@ -268,10 +305,14 @@ static void on_send(const fake_req_t *r)
     pthread_mutex_lock(&g_mu);
     if (g.slot_full) g.overlaps++;
     memcpy(g.slot, w->bytes + TUNNEL_HDR, n);
+    g.slot_ecu = w->bytes[6];
     g.slot_n = n;
     g.slot_seq = ++g.seq;
     g.slot_full = 1;
-    if (g.n_seen < FAKE_MAX_REQS) to_hex(g.seen[g.n_seen++], g.slot, n);
+    if (g.n_seen < FAKE_MAX_REQS) {
+        snprintf(g.seen[g.n_seen], 4, "%02X/", g.slot_ecu);
+        to_hex(g.seen[g.n_seen++] + 3, g.slot, n);
+    }
     pthread_cond_signal(&g_cv);
     pthread_mutex_unlock(&g_mu);
 }
@@ -311,10 +352,21 @@ void fake_dme_plain(uint16_t did, const uint8_t *data, size_t n)
     pthread_mutex_unlock(&g_mu);
 }
 
+void fake_dme_positive(const char *hex_request_prefix)
+{
+    fake_dme_raw_after("", hex_request_prefix, (const uint8_t *)"", 0);
+}
+
 void fake_dme_raw(const char *hex_request_prefix, const uint8_t *reply, size_t n)
+{
+    fake_dme_raw_after("", hex_request_prefix, reply, n);
+}
+
+void fake_dme_raw_after(const char *after_prefix, const char *hex_request_prefix, const uint8_t *reply, size_t n)
 {
     pthread_mutex_lock(&g_mu);
     if (g.n_raw < MAX_RAW && n <= REPLY_MAX) {
+        snprintf(g.raw[g.n_raw].after, HEX_MAX, "%s", after_prefix);
         snprintf(g.raw[g.n_raw].prefix, HEX_MAX, "%s", hex_request_prefix);
         memcpy(g.raw[g.n_raw].reply, reply, n);
         g.raw[g.n_raw].n = n;
@@ -354,7 +406,9 @@ int fake_dme_count(const char *hex_prefix)
 {
     int i, n = 0;
     pthread_mutex_lock(&g_mu);
-    for (i = 0; i < g.n_seen; i++) n += starts_with(g.seen[i], hex_prefix);
+    /* counting, unlike answering: a plain prefix counts requests to any ECU (as before replies were stamped) */
+    for (i = 0; i < g.n_seen; i++)
+        n += strchr(hex_prefix, '/') ? matches(g.seen[i], hex_prefix) : starts_with(g.seen[i] + 3, hex_prefix);
     pthread_mutex_unlock(&g_mu);
     return n;
 }

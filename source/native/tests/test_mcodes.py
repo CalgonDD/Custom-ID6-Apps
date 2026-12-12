@@ -164,7 +164,7 @@ class MCodesTest(unittest.TestCase):
         out, requests = self.run_scan([0x12], reply, ["--clear"])
         self.assertEqual(sum(1 for _, r in requests if r[0] == 0x14), 2)      # default + extended, no more
         self.assertNotIn(bytes.fromhex("31010f06"), [r for _, r in requests])  # no info erase after a refusal
-        self.assertIn("E Clear refused (NRC 22). Park with the ignition on and the engine off.\n", out)
+        self.assertIn("E Clear refused (NRC 22). Ignition fully on, engine off, in P.\n", out)
         self.assertIn("C 0 0\n", out)
         self.assertIn("M 12 0 -1\n", out)
 

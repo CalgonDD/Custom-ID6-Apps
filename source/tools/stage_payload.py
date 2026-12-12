@@ -106,7 +106,7 @@ PACK_MAGIC = b"MSP1"
 # three files the installer swaps in when another car than the default M240i is chosen (install.go mstrobeCarFiles).
 CARS_DIR = "mstrobe-cars"
 CAR_FILES = ("MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak")
-CARS = ("M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
+CARS = ("M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
 # MHDLive's V2 look (owner 2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
 # installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
 V2_DIR = "mhdlive-v2"

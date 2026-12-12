@@ -71,7 +71,7 @@ typedef struct {
     int lw, lh;           /* window and buffer size = iDrive's layer (0 before sl_open) */
     int fx, fy, fw, fh;   /* where the 1280x480 picture goes in it */
     uint32_t *frame;      /* the 1280x480 drawing when the layer is another size (else 0: drawn straight in) */
-    int *xmap, *ymap;     /* source column / row of each fitted column / row */
+    int *xmap, *ymap;     /* source column / row of each fitted column / row, x 256 (low byte: weight of the next) */
 } sl_layer;
 
 static void sl_logf(const sl_layer *l, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -205,6 +205,21 @@ static void sl_fit_region(sl_layer *l) {
     sl_logf(l, "layer %ux%u picture %d,%d %dx%d", lw, lh, l->fx, l->fy, l->fw, l->fh);
 }
 
+/* Pixel centre i of n mapped onto a source of size src, in 1/256 pixels, clamped so i and i+1 are both inside. */
+static int sl_source(int i, int n, int src) {
+    long long s = ((long long)(2 * i + 1) * src * 256) / (2LL * n) - 128;
+    if (s < 0) s = 0;
+    if (s > (long long)(src - 1) * 256) s = (long long)(src - 1) * 256;
+    return (int)s;
+}
+
+/* a to b by w/256, all four 8-bit channels at once (two per 32-bit lane pair; 255 * 256 still fits 16 bits). */
+static uint32_t sl_mix(uint32_t a, uint32_t b, unsigned w) {
+    uint32_t rb = (((a & 0xff00ffu) * (256u - w) + (b & 0xff00ffu) * w) >> 8) & 0xff00ffu;
+    uint32_t ag = ((((a >> 8) & 0xff00ffu) * (256u - w) + ((b >> 8) & 0xff00ffu) * w) >> 8) & 0xff00ffu;
+    return rb | ag << 8;
+}
+
 /* Context, window and two buffers, the size of iDrive's layer (2026-12-10, GitHub issue 6: on the 750Li's
  * 1440x540 layer a 1280x480 window given a 1440x540 destination region stayed 1280x480 in the top-left corner;
  * MTools' snow, whose window is the layer's size, filled that screen). Nothing is on screen yet. 0 = ok. */
@@ -223,8 +238,8 @@ static int sl_open(sl_layer *l) {
             sl_logf(l, "fail step=scale_memory");
             return -1;
         }
-        for (i = 0; i < l->fw; ++i) l->xmap[i] = (int)(((long long)(2 * i + 1) * SL_W) / (2LL * l->fw));
-        for (i = 0; i < l->fh; ++i) l->ymap[i] = (int)(((long long)(2 * i + 1) * SL_H) / (2LL * l->fh));
+        for (i = 0; i < l->fw; ++i) l->xmap[i] = sl_source(i, l->fw, SL_W);
+        for (i = 0; i < l->fh; ++i) l->ymap[i] = sl_source(i, l->fh, SL_H);
         sl_logf(l, "scaled window %dx%d", l->lw, l->lh);
     }
     if (l->api->create_context(&l->ctx, SL_APPLICATION_CONTEXT) != 0 || !l->ctx) {
@@ -267,15 +282,17 @@ static uint32_t *sl_back(sl_layer *l) { return l->frame ? l->frame : l->px[l->ba
 
 static int sl_post(sl_layer *l) {
     int rect[4] = {0, 0, l->lw, l->lh}, rc, x, y;
-    if (l->frame) {   /* nearest pixel into the fitted place; a row like the one above is copied */
+    if (l->frame) {   /* blended (bilinear) into the fitted place: nearest pixel doubled every 8th line on 1440x540
+                         and made text look rough (GitHub issue 28, 2026-12-12) */
         uint32_t *dst = l->px[l->back];
         for (y = 0; y < l->fh; ++y) {
             uint32_t *row = dst + (size_t)(l->fy + y) * l->lw + l->fx;
-            if (y && l->ymap[y] == l->ymap[y - 1]) {
-                memcpy(row, row - l->lw, (size_t)l->fw * 4u);
-            } else {
-                const uint32_t *src = l->frame + (size_t)l->ymap[y] * SL_W;
-                for (x = 0; x < l->fw; ++x) row[x] = src[l->xmap[x]];
+            const int sy = l->ymap[y] >> 8, wy = l->ymap[y] & 255;
+            const uint32_t *top = l->frame + (size_t)sy * SL_W, *bottom = wy ? top + SL_W : top;
+            for (x = 0; x < l->fw; ++x) {
+                const int sx = l->xmap[x] >> 8, wx = l->xmap[x] & 255, nx = wx ? sx + 1 : sx;
+                row[x] = sl_mix(sl_mix(top[sx], top[nx], (unsigned)wx), sl_mix(bottom[sx], bottom[nx], (unsigned)wx),
+                                (unsigned)wy);
             }
         }
     }

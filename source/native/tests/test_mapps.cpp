@@ -49,7 +49,7 @@ static int test_kill(pid_t,int){return 0;}
 static inline bool installed_gateway(const char*,char (&host)[16]){snprintf(host,sizeof host,"192.0.2.1");return true;}
 // The full-screen program "starts" (a pid that stays alive); data workers do not. v2: only mapps-screen-qnx, once,
 // with the M Apps folder; the old per-app programs (mshift-screen-qnx, dash-screen-qnx) never.
-static unsigned mapps_starts=0,old_programs=0,high_beam_runs=0;
+static unsigned mapps_starts=0,old_programs=0,high_beam_runs=0,strobe_sos_runs=0;
 static inline pid_t launch(const char* const* args,int,bool=false){
     if(getenv("MAPPS_TEST_LAUNCHES")){for(unsigned i=0;args[i];++i)fprintf(stderr,"%s ",args[i]);fprintf(stderr,"\n");}
     const size_t n=strlen(args[0]);
@@ -57,6 +57,7 @@ static inline pid_t launch(const char* const* args,int,bool=false){
     for(unsigned i=0;args[i];++i){
         if(!strcmp(args[i],"--restore"))restore=true;
         if(!strcmp(args[i],"--high-beam-test"))++high_beam_runs;
+        if(!strcmp(args[i],"11") && strstr(args[0],"mstrobe"))++strobe_sos_runs;   // MStrobe's SOS from the grid
     }
     if(n>=16 && !strcmp(args[0]+n-16,"mapps-screen-qnx")){
         if(restore)return -1;
@@ -197,13 +198,40 @@ int main(){
         unsigned image=0;
         for(unsigned i=0;i<hmi_test_write_count;++i)if(hmi_test_writes[i].model==kMAppsPlainModel)image=hmi_test_writes[i].image;
         assert(image==kMAppsPlainImage[4]);
-        for(unsigned i=0;i<5;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==1 && app->property(kMAppsMStrobeButtons[i],2)==1);
+        // main_tiles: Button 1-4, PATTERNS, STOP shown; the patterns view's 17 hidden until MStrobe shows them
+        const unsigned nStrobe=sizeof kMAppsMStrobeButtons/sizeof kMAppsMStrobeButtons[0];
+        assert(nStrobe==23);
+        for(unsigned i=0;i<nStrobe;++i){
+            const int want=i<6?1:0;
+            assert(app->property(kMAppsMStrobeButtons[i],3)==want && app->property(kMAppsMStrobeButtons[i],2)==want);
+        }
         for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==0 && app->property(kMAppsMLaunchButtons[i],2)==0);
+        // PATTERNS (33 + 9000): MStrobe's own tick shows the patterns view on the one page - CLASSIC: 5 grid tiles
+        assert(app->deliver(0,9033,bmw::Parcel(true))==1);
+        app->advance(hmi_test_now+3000);
+        for(unsigned i=0;i<6;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0);
+        unsigned grid=0;
+        for(unsigned i=6;i<nStrobe;++i){
+            const unsigned place=i-6;
+            if(place>=6 && place<15){grid+=app->property(kMAppsMStrobeButtons[i],3)==1;continue;}
+            assert(app->property(kMAppsMStrobeButtons[i],3)==1 && app->property(kMAppsMStrobeButtons[i],2)==1);
+        }
+        assert(grid==5);
+        // tabs_switch_grid: QUICK (52 + 9000) has 8; slot 1 (41 + 9000) is SOS: it starts and the main view returns
+        assert(app->deliver(0,9052,bmw::Parcel(true))==1);
+        app->advance(hmi_test_now+3000);
+        grid=0;
+        for(unsigned i=12;i<21;++i)grid+=app->property(kMAppsMStrobeButtons[i],3)==1;
+        assert(grid==8);
+        assert(app->deliver(0,9041,bmw::Parcel(true))==1);
+        app->advance(hmi_test_now+3000);
+        assert(strobe_sos_runs==1);
+        for(unsigned i=0;i<nStrobe;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==(i<6?1:0));
         // MLaunch: its tiles in, MStrobe's out
         assert(app->deliver(0,kMAppsStripPress0+3,bmw::Parcel(true))==1);
         app->advance(hmi_test_now+100);
         for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==1);
-        for(unsigned i=0;i<5;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0 && app->property(kMAppsMStrobeButtons[i],2)==0);
+        for(unsigned i=0;i<23;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0 && app->property(kMAppsMStrobeButtons[i],2)==0);
         // the same app again: nothing changes
         const unsigned calls=app->propertyCalls();
         assert(app->deliver(0,kMAppsStripPress0+3,bmw::Parcel(true))==1);
@@ -297,8 +325,8 @@ int main(){
         assert(count(w,kMAppsPlainModel)==1 && hmi_test_writes[hmi_test_write_count-1].at>=back+1500);
         assert(hmi_test_writes[hmi_test_write_count-1].image==kMAppsPlainImage[0]);
         for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==0 && app->property(kMAppsMLaunchButtons[i],2)==0);
-        if(hmi_rescue.write_seq-seq!=1u+9u)fprintf(stderr,"rescue-watched writes %u\n",hmi_rescue.write_seq-seq);
-        assert(hmi_rescue.write_seq-seq==1u+9u);
+        if(hmi_rescue.write_seq-seq!=1u+4u+23u)fprintf(stderr,"rescue-watched writes %u\n",hmi_rescue.write_seq-seq);
+        assert(hmi_rescue.write_seq-seq==1u+4u+23u);   // the picture, then MLaunch's 4 and MStrobe's 23 buttons hidden
     }
     // An iDrive screen change while the page stays focused also restarts the settle time.
     assert(app->deliver(0,kMAppsStripPress0+1,bmw::Parcel(true))==1);   // MBoost: written at once (calm)
@@ -354,6 +382,29 @@ int main(){
         app->advance(hmi_test_now+1500);
         if(high_beam_runs!=runs+1)fprintf(stderr,"high beam test runs %u (was %u)\n",high_beam_runs,runs);
         assert(high_beam_runs==runs+1);
+    }
+
+    // OPTION "Button 2: choose pattern" (60 + 1 + 9000) while on MTemps (review 2026-12-12): M Apps switches to MStrobe
+    // and sets its page after the settle time; MStrobe's patterns view must still be the one shown and reachable.
+    {
+        assert(app->deliver(0,kMAppsStripPress0+2,bmw::Parcel(true))==1);
+        app->advance(hmi_test_now+3000);
+        assert(g_mapps_active==2);
+        unsigned alias=0;
+        for(unsigned i=0;i<sizeof kMAppsOptionAlias/sizeof kMAppsOptionAlias[0];++i)
+            if(kMAppsOptionAlias[i][1]==9061u)alias=kMAppsOptionAlias[i][0];
+        assert(alias);
+        app->deliver(P,1,bmw::Parcel(false));                               // OPTION open over the page
+        assert(app->deliver(0,alias,bmw::Parcel(true))==1);
+        assert(g_mapps_active==4);
+        app->deliver(P,1,bmw::Parcel(true));
+        app->advance(hmi_test_now+5000);
+        for(unsigned i=0;i<6;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0 && app->property(kMAppsMStrobeButtons[i],2)==0);
+        for(unsigned i=6;i<12;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==1 && app->property(kMAppsMStrobeButtons[i],2)==1);
+        assert(app->property(kMAppsMStrobeButtons[21],2)==1);               // Back
+        assert(app->deliver(0,9056,bmw::Parcel(true))==1);                 // Back: the main view again
+        app->advance(hmi_test_now+3000);
+        for(unsigned i=0;i<23;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==(i<6?1:0));
     }
 
     // MTemps' target page: the label is written at its moved model (56 + 7000), nothing at 56 itself.
