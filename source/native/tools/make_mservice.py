@@ -32,39 +32,46 @@ WEIGHT = 214             # tools/set_list_order.py keeps every app's weight in a
 BG = 0x08090B
 W, H = 1280, 480
 TEXT, DIM = fs_tiles.TEXT, fs_tiles.DIM
-PAGES = (100, 101, 102, 103, 105, 106, 107, 108)
-PARENT = {101: 100, 102: 101, 103: 101, 105: 100, 106: 105, 107: 100, 108: 107}
+PAGES = (100, 101, 102, 103, 105, 106, 107, 108, 109, 110)
+PARENT = {101: 100, 102: 101, 103: 101, 105: 100, 106: 105, 107: 100, 108: 107, 109: 100, 110: 109}
 TITLE = {100: "MService", 101: "New entry", 102: "Date, mileage, service no.", 103: "Check and write",
-         105: "Delete an entry", 106: "Delete an entry", 107: "Restore a copy", 108: "Restore a copy"}
+         105: "Delete an entry", 106: "Delete an entry", 107: "Restore a copy", 108: "Restore a copy",
+         109: "Service status", 110: "Check and reset"}
 CORNER = {100: "SERVICE HISTORY", 101: "NEW ENTRY", 102: "DATE, MILEAGE, SERVICE NO.", 103: "CHECK AND WRITE",
-          105: "DELETE AN ENTRY", 106: "DELETE AN ENTRY", 107: "RESTORE A COPY", 108: "RESTORE A COPY"}
+          105: "DELETE AN ENTRY", 106: "DELETE AN ENTRY", 107: "RESTORE A COPY", 108: "RESTORE A COPY",
+          109: "SERVICE STATUS", 110: "CHECK AND RESET"}
 BG_MODEL0, TILE_MODEL0, RING_MODEL0 = 700, 710, 770
 BG_IMAGE0, BLANK, TILE_IMAGE0, BADGE_IMAGE0, RING_IMAGE0 = 56900, 56899, 56910, 56970, 56980
 DATE_US_IMAGE = 56975   # after the four badges, before the rings
 UNITS_MI_IMAGE, READ_MI_IMAGE = 56976, 56977   # the units tile and Read current in miles
 SELECT0 = 640
+# Places 55 and up (service status, 2026-12-12) use a second id block, so every car-tested id of places 0-54 stays.
+FIRST_BLOCK = 55
+TILE_MODEL1, RING_MODEL1, SELECT1, TILE_IMAGE1 = 830, 850, 600, 57020
 BUTTON_IMAGE, BUTTON_MODEL = 57002, 81
-GOTO = {100: 10, 101: 11, 105: 12, 107: 13, 102: 14, 103: 15, 106: 16, 108: 17}   # page -> forward hmiAction id
-BACK = {100: 18, 101: 19}   # page -> the "back to" hmiAction id (MTools: a second action to a page already open)
+GOTO = {100: 10, 101: 11, 105: 12, 107: 13, 102: 14, 103: 15, 106: 16, 108: 17, 109: 27, 110: 28}   # page -> forward hmiAction id
+BACK = {100: 18, 101: 19, 109: 29}   # page -> the "back to" hmiAction id (MTools: a second action to a page already open)
 
 ITEMS = ["Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"]   # codes 1, 4, 11, 16
 ROW_Y = [104 + 44 * i for i in range(6)]
 
 
 def row_places(page):
-    return [((40, y, W - 80, 40), page, ("goto", 106 if page == 105 else 108), "") for y in ROW_Y]
+    return [((40, y, W - 80, 40), page, ("goto", {105: 106, 107: 108, 109: 110}[page]), "") for y in ROW_Y]
 
 
 def bottom(texts, page, actions, y=380, h=68):
-    bw, gap = (270, 24) if len(texts) < 5 else (226, 16)
+    bw, gap = (270, 24) if len(texts) < 5 else (226, 16) if len(texts) == 5 else (196, 12)
     x0 = (W - len(texts) * bw - (len(texts) - 1) * gap) // 2
     return [((x0 + i * (bw + gap), y, bw, h), page, a, t) for i, (t, a) in enumerate(zip(texts, actions))]
 
 
 # (x, y, w, h), page, action ("ra", id) or ("goto", page), title
+# Page 100's bottom row has six tiles since 2026-12-12: places 0-4 keep their numbers, "Service status" is place 55.
+ROW100 = bottom(["Add entry...", "Delete entry...", "Restore...", "Previous page", "Next page", "Service status"], 100,
+                [("goto", 101), ("goto", 105), ("goto", 107), ("ra", 21), ("ra", 22), ("goto", 109)])
 PLACES = (
-    bottom(["Add entry...", "Delete entry...", "Restore...", "Previous page", "Next page"], 100,
-           [("goto", 101), ("goto", 105), ("goto", 107), ("ra", 21), ("ra", 22)]) +                          # 0-4
+    ROW100[:5] +                                                                                               # 0-4
     [((64 + i * 294, 120, 270, 120), 101, ("ra", 31 + i), ITEMS[i]) for i in range(4)] +                     # 5-8
     [((220, 330, 400, 90), 101, ("goto", 102), "Date, km, service no..."),                                    # 9
      ((660, 330, 400, 90), 101, ("goto", 103), "Check and write...")] +                                       # 10
@@ -80,20 +87,50 @@ PLACES = (
     row_places(105) + bottom(["Previous page", "Next page"], 105, [("ra", 23), ("ra", 24)]) +              # 35-42
     [((330, 372, 300, 68), 106, ("ra", 71), "Delete entry"), ((650, 372, 300, 68), 106, ("back", 100), "Back to the list")] +  # 43-44
     row_places(107) + bottom(["Previous page", "Next page"], 107, [("ra", 25), ("ra", 26)]) +              # 45-52
-    [((330, 372, 300, 68), 108, ("ra", 72), "Restore copy"), ((650, 372, 300, 68), 108, ("back", 100), "Back to the list")])  # 53-54
+    [((330, 372, 300, 68), 108, ("ra", 72), "Restore copy"), ((650, 372, 300, 68), 108, ("back", 100), "Back to the list")] +  # 53-54
+    ROW100[5:] +                                                                                               # 55
+    row_places(109) + bottom(["Previous page", "Next page", "Read again", "Back to the list"], 109,           # 56-65
+                             [("ra", 73), ("ra", 74), ("ra", 75), ("back", 100)]) +
+    [((330, 372, 300, 68), 110, ("ra", 76), "Reset"), ((650, 372, 300, 68), 110, ("back", 109), "Back to the list")])  # 66-67
 # The date-format tile (owner-approved 2026-12-09, previews in Previews/MService_date_format_2026-12-09): one push
 # switches every date MService shows between UK (day.month.year) and US (month/day/year). Its UK picture is the usual
 # tile picture; the US one is DATE_US_IMAGE.
 DATE_PLACE = 32
 DATE_SUB = {"Date: UK": "day.month.year", "Date: US": "month/day/year"}
-assert PLACES[DATE_PLACE][3] == "Date: UK" and TILE_IMAGE0 + len(PLACES) <= BADGE_IMAGE0
+assert PLACES[DATE_PLACE][3] == "Date: UK" and TILE_IMAGE0 + FIRST_BLOCK <= BADGE_IMAGE0
 # The units tile (owner-approved 2026-12-09, previews in Previews/MService_units_2026-12-09): one push switches the
 # mileage MService shows and takes between km and miles. The car is always written km. Its km picture is the usual
 # tile picture; the miles one is UNITS_MI_IMAGE (and Read current's is READ_MI_IMAGE).
 UNITS_PLACE, READ_PLACE = 30, 24
 UNITS_SUB = {"Units: km": "kilometres", "Units: miles": "miles"}
 assert PLACES[UNITS_PLACE][3] == "Units: km" and PLACES[READ_PLACE][3] == "Read current"
-assert TILE_MODEL0 + len(PLACES) <= RING_MODEL0 and SELECT0 + len(PLACES) <= BG_MODEL0
+STATUS_PLACE, RESET_PLACE = 55, 66
+assert PLACES[STATUS_PLACE][3] == "Service status" and PLACES[RESET_PLACE][3] == "Reset"
+
+
+def tile_model(k):
+    return TILE_MODEL0 + k if k < FIRST_BLOCK else TILE_MODEL1 + k - FIRST_BLOCK
+
+
+def ring_model(k):
+    return RING_MODEL0 + k if k < FIRST_BLOCK else RING_MODEL1 + k - FIRST_BLOCK
+
+
+def select(k):
+    return SELECT0 + k if k < FIRST_BLOCK else SELECT1 + k - FIRST_BLOCK
+
+
+def tile_image(k):
+    return TILE_IMAGE0 + k if k < FIRST_BLOCK else TILE_IMAGE1 + k - FIRST_BLOCK
+
+
+_models = [BG_MODEL0 + i for i in range(len(PAGES))] + [f(k) for k in range(len(PLACES)) for f in (tile_model, ring_model)]
+assert len(set(_models)) == len(_models), "two screen items share a model"
+_actions = [select(k) for k in range(len(PLACES))] + sorted({p[2][1] for p in PLACES if p[2][0] == "ra"}) + \
+    list(GOTO.values()) + list(BACK.values())
+assert len(set(_actions)) == len(_actions) and max(_actions) < BG_MODEL0, "an action id is used twice"
+_images = [tile_image(k) for k in range(len(PLACES))]
+assert len(set(_images)) == len(_images) and TILE_IMAGE1 > BUTTON_IMAGE
 FIRST_PLACE = {page: min(k for k, p in enumerate(PLACES) if p[1] == page) for page in PAGES}
 
 # Text models (ids) and where they are drawn.
@@ -131,9 +168,9 @@ def background(page):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.text((W - 24, 22), CORNER[page], font=fs_tiles.font(18), fill=DIM, anchor="rm")
-    if page in (100, 101, 102, 105, 107):
+    if page in (100, 101, 102, 105, 107, 109):
         d.rounded_rectangle([40, 56, W - 40, 92], 8, fill=(26, 30, 38))
-    if page == 100:
+    if page in (100, 109):
         for i, y in enumerate(ROW_Y):
             d.rounded_rectangle([40, y, W - 40, y + 40], 6, fill=(20, 23, 29) if i % 2 == 0 else (16, 18, 23))
     elif page == 101:
@@ -144,7 +181,7 @@ def background(page):
             d.text((60, y), name, font=fs_tiles.font(16), fill=DIM)
         d.text((x_after_digits(5) + 14, 316), "shows on iDrive as the number, then BMW", font=fs_tiles.font(16),
                fill=DIM, anchor="lm")
-    elif page in (103, 106, 108):
+    elif page in (103, 106, 108, 110):
         d.text((W - 40, 455), "BACK returns without changing anything", font=fs_tiles.font(16), fill=DIM, anchor="rb")
     return im
 
@@ -178,9 +215,9 @@ def pack():
         images[BG_IMAGE0 + i] = background(page)
     rings = {}
     for k, ((x, y, w, h), _, _, _) in enumerate(PLACES):
-        comps.append((TILE_MODEL0 + k, x, y, w, h))
-        defaults[TILE_MODEL0 + k] = BLANK
-        images[TILE_IMAGE0 + k] = tile_picture(k)
+        comps.append((tile_model(k), x, y, w, h))
+        defaults[tile_model(k)] = BLANK
+        images[tile_image(k)] = tile_picture(k)
     for j, name in enumerate(ITEMS):   # an item tile with the orange "Added" badge
         (_, _, w, h), _, _, _ = PLACES[5 + j]
         images[BADGE_IMAGE0 + j] = fs_tiles.tile(w, h, name, None, "Added", 22)
@@ -192,8 +229,8 @@ def pack():
     images[READ_MI_IMAGE] = fs_tiles.tile(w, h, "Read current", "miles from the car", None, 20)
     for k, ((x, y, w, h), _, _, _) in enumerate(PLACES):
         p = fs_tiles.RING_PAD
-        comps.append((RING_MODEL0 + k, x - p, y - p, w + 2 * p, h + 2 * p))
-        defaults[RING_MODEL0 + k] = BLANK
+        comps.append((ring_model(k), x - p, y - p, w + 2 * p, h + 2 * p))
+        defaults[ring_model(k)] = BLANK
         rings.setdefault((w, h), RING_IMAGE0 + len(rings))
     for (w, h), image_id in rings.items():
         images[image_id] = fs_tiles.ring(w, h)
@@ -224,6 +261,11 @@ def pack():
         f"static const unsigned kFsPlaces = {len(PLACES)}u, kFsSelect0 = {SELECT0}u;\n"
         f"static const unsigned kFsPlacePage[{len(PLACES)}] = {{{', '.join(str(p[1]) for p in PLACES)}}};\n"
         f"static const unsigned kFsPlacePageIndex[{len(PLACES)}] = {{{', '.join(str(page_index[p[1]]) for p in PLACES)}}};\n"
+        f"static const unsigned kFsTileModel[{len(PLACES)}] = {{{', '.join(str(tile_model(k)) for k in range(len(PLACES)))}}};\n"
+        f"static const unsigned kFsRingModel[{len(PLACES)}] = {{{', '.join(str(ring_model(k)) for k in range(len(PLACES)))}}};\n"
+        f"static const unsigned kFsSelect[{len(PLACES)}] = {{{', '.join(str(select(k)) for k in range(len(PLACES)))}}};\n"
+        f"static const unsigned kFsTileImage[{len(PLACES)}] = {{{', '.join(str(tile_image(k)) for k in range(len(PLACES)))}}};\n"
+        f"static const unsigned kFsStatusPlace = {STATUS_PLACE}u, kFsResetPlace = {RESET_PLACE}u;\n"
         f"static const unsigned kFsRingImage[{len(PLACES)}] = {{{', '.join(str(r) for r in ring_of)}}};\n"
         f"static const unsigned kFsFirstPlace[{len(PAGES)}] = {{{', '.join(str(FIRST_PLACE[p]) for p in PAGES)}}};\n"
         "/* text models */\n"
@@ -239,7 +281,7 @@ def pack():
 def button(ind, k):
     (x, y, w, h), page, (kind, value), title = PLACES[k]
     action = value if kind == "ra" else GOTO[value] if kind == "goto" else BACK[value]
-    return (f'{ind}<button id="{500 + k}" action="{action}" selectAction="{SELECT0 + k}" imageModel="{BUTTON_MODEL}">\n'
+    return (f'{ind}<button id="{500 + k}" action="{action}" selectAction="{select(k)}" imageModel="{BUTTON_MODEL}">\n'
             f'{ind}  <properties>\n{ind}    <property id="20" value="{x}" />\n{ind}    <property id="21" value="{y}" />\n'
             f'{ind}    <property id="9" value="{w}" />\n{ind}    <property id="10" value="{h}" />\n'
             f'{ind}  </properties>\n{ind}</button>\n')
@@ -255,7 +297,7 @@ def xml():
     for page, action in sorted(list(GOTO.items()) + list(BACK.items()), key=lambda kv: kv[1]):
         out.append(f'      <hmiAction id="{action}" target="{page}" />\n')
     out += [f'      <raAction id="{a}" />\n' for a in ra]
-    out += [f'      <raAction id="{SELECT0 + k}" />\n' for k in range(len(PLACES))]
+    out += [f'      <raAction id="{select(k)}" />\n' for k in range(len(PLACES))]
     out.append("    </actions>\n    <models>\n")
     out.append(f'      <imageIdModel id="{BUTTON_MODEL}" imageId="{BUTTON_IMAGE}" />\n')
     out.append(f'      <imageIdModel id="{plain_page.MODEL}" imageId="{plain_page.IMAGE_ID}" />\n')

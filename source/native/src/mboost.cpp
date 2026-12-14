@@ -247,8 +247,6 @@ class MBoost : public bmw::PluginApp {
         if (!complete || length != sizeof data || data[0] != 'B' || data[1] != 3) return;
         for (unsigned i = 0; i < kGauges; ++i) if (data[3 + i] >= BD_COUNT) return;
         memcpy(signals_, data + 3, kGauges);
-        // Active ethanol is no longer offered (owner, 2026-11-23); a slot saved with it gets its default back.
-        for (unsigned i = 0; i < kGauges; ++i) if (signals_[i] == BD_ETHANOL) signals_[i] = kDefaultSignals[i];
     }
     bool saveAssignments() const {
         unsigned char data[3 + kGauges] = {'B', 3, 0};   // version 3: petrol only, one set of nine
@@ -345,7 +343,7 @@ class MBoost : public bmw::PluginApp {
     }
     template <unsigned Signal> bool chooseSignal(const bmw::Parcel&) {
         HmiTraceCall scope("MBoost", "signal", this, Signal);
-        if (editing_ < kGauges && Signal != BD_ETHANOL) { pendingSlot_ = static_cast<int>(editing_); pendingSignal_ = Signal; }
+        if (editing_ < kGauges) { pendingSlot_ = static_cast<int>(editing_); pendingSignal_ = Signal; }
         pressed();
         return true;
     }
@@ -593,8 +591,7 @@ class MBoost : public bmw::PluginApp {
         }
         if (editing_ < kGauges)   // the open gauge's list: only the two radio states that change
             for (unsigned signal = 0; signal < BD_COUNT; ++signal)
-                if (signal != BD_ETHANOL &&   // not in the lists any more
-                    !flag(5300u + signal, signalOn_[signal], signals_[editing_] == signal, budget)) return;
+                if (!flag(5300u + signal, signalOn_[signal], signals_[editing_] == signal, budget)) return;
     }
 
     // Car data for full-screen's step-aside rules (as MShift; registered from a tick, not onInit()).

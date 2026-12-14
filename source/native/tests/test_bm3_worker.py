@@ -149,6 +149,13 @@ class Bm3WorkerTest(unittest.TestCase):
         self.assertEqual(reqs[i + 1], bytes.fromhex("22F301"))
         self.assertEqual(reqs[i + 2], bytes.fromhex("2C03F301"))
 
+    def test_plain_read_refused_with_72_tries_the_define_path(self):
+        # GitHub issue 41 (2026-12-13, FEM car): the DME answered the first plain read with NRC 72 and the app stopped
+        # with "Marker read refused"; 72 now moves on like 31 does (reads only).
+        line, reqs = self.run_worker(Dme(plain=0x72), "--identify")
+        self.assertEqual(line, "OK rom=R4C9H5V02 map=2 burbles=0")
+        self.no_writes(reqs)
+
     def test_all_addresses_refused_clears_f301(self):
         line, reqs = self.run_worker(Dme(plain=0x31, f301_nrc=0x31), "--identify")
         self.assertEqual(line, "NOMARKER")

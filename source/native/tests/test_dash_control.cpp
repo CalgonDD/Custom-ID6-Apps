@@ -1,6 +1,6 @@
 // Full-screen MTemps / MBoost / MLaunch control in the real plugin classes (2026-11-27, src/dash_ctl.h): with the
 // program and pack "installed", opening the main page starts the program at once and "show" (carrying the page's
-// values) follows 300 ms later; it steps aside AT ONCE for reverse, PDC switching on, another iDrive screen, focus
+// values) follows 100 ms later; it steps aside AT ONCE for reverse, PDC switching on, another iDrive screen, focus
 // loss, the app's settings page and a hidden page; PDC still reported on but back on the page shows again; a program
 // that stops while up gets "--restore"; the main page is never written. Build with -DDASH_APP=1 (MTemps), 2 (MBoost)
 // or 3 (MLaunch), 5 (MStrobe), 6 (MCodes). Control packets are read from the real loopback port; the program itself is a stand-in.
@@ -162,12 +162,13 @@ int main(){
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
     assert(launches==0 && count(1)==0);
 
-    // Page opens: the program starts at once, "show" (with the page's values) from 300 ms on.
+    // Page opens: the program starts at once, "show" (with the page's values) from 100 ms on (2026-12-13, was 300:
+    // owner "it needs to be almost instant").
     app->event(kMainPage,11,true);app->event(kMainPage,1,true);
-    run(app,250);
-    assert(launches==1 && strstr(last_args,"--pack") && count(1)==0);
-    run(app,300);
-    assert(count(1)>=1 && last_show_has(kProbeModel));
+    run(app,50);
+    assert(count(1)==0);
+    run(app,150);
+    assert(launches==1 && strstr(last_args,"--pack") && count(1)>=1 && last_show_has(kProbeModel));
     run(app,1000);assert(count(1)>=8);
     status(SCREEN_UP);run(app,200);
 #ifdef DASH_KNOB_RING
@@ -251,6 +252,17 @@ int main(){
         run(app,600);assert(count(1)>=1);
         status(SCREEN_UP);
     }
+    // OPTION or another iDrive screen over the app for 6 s (issue 20): the hidden program keeps hearing from the
+    // plugin (an empty packet about once a second), so it never stops by itself and the picture is back at once.
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");
+    assert(count(2)==1);
+    status(SCREEN_DOWN);
+    run(app,6000);
+    assert(count(0)>=5);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55}}");
+    app->event(kMainPage,1,false);app->event(kMainPage,1,true);
+    run(app,600);assert(count(1)>=1);
+    status(SCREEN_UP);
     // The program stops while up: "--restore", then a 5 s pause before the next start.
     run(app,200);
     program_dead=true;
@@ -272,7 +284,7 @@ int main(){
     // The main page was never written (its values went to the program only).
     assert(!wrote_main_page(0));
     assert(app->onFinalize());pluginAppInfo.destroy(app);
-    printf("%s full-screen control: program started with the page, shown 300 ms later with the page's values, hidden at "
+    printf("%s full-screen control: program started with the page, shown 100 ms later with the page's values, hidden at "
            "once for reverse, PDC, another iDrive screen, focus loss and the settings page; back on the page with PDC "
            "still on; restored after a crash; the main page never written.\n",pluginAppInfo.name);
     close(control);close(sender);

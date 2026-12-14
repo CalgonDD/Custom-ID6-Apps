@@ -65,7 +65,12 @@ static int test_kill(pid_t, int) { return 0; }
 #define MTOOLS_RESCUE_H
 static unsigned trace_count = 0;
 static char last_trace[200];
-static void trace_event(const char*, const char* text) { ++trace_count; snprintf(last_trace, sizeof last_trace, "%s", text); }
+static char all_traces[8000];
+static void trace_event(const char*, const char* text) {
+    ++trace_count;
+    snprintf(last_trace, sizeof last_trace, "%s", text);
+    if (strlen(all_traces) + strlen(text) + 2 < sizeof all_traces) { strcat(all_traces, text); strcat(all_traces, "\n"); }
+}
 static void rescue_start() {}
 static void rescue_stop() {}
 static void rescue_write_begin() {}
@@ -348,6 +353,7 @@ int main() {
     CHECK(jobs("mtools-picture-qnx") == pictures + 1 && jobs("appreset") == 3);
     finish(job("mtools-picture-qnx"), 0);
     run(app, 600);
+    CHECK(strstr(all_traces, "picture install exit 0\n") != 0);   // a pull shows the picture tool's result (issue 29)
     CHECK(jobs("appreset") == 4);   // ... and then runs
     finish(job("appreset"), 0);
     run(app, 300);   // (a real restart ends everything; here the plugin keeps running)

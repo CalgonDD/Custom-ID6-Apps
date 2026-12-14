@@ -156,6 +156,29 @@ for id in $(lml get surfaces | sed -n 's/^- Surface \([0-9]*\) .*/\1/p'); do
 done
 echo
 `},
+	// Issue 29 (2026-12-14): what MTools' picture tool decides from (native/mtools/src/hero_path.h): the model,
+	// iDrive's brand, the car-picture entries of iDrive's picture lists (file and car codes only, not the rest of
+	// BMW's list) and whether each picture is there, plus MTools' own backups. Read-only.
+	{"carpic", "MTools car picture: model, iDrive's car picture list and backups", `echo '=== MTools car picture (read-only: model, brand, iDrive car picture list entries, MTools backups) ==='
+echo '-- car model (carplay.ini) --'
+grep '^Model=' /var/opt/conn/carplay/carplay.ini 2>/dev/null || echo '(no Model= line in /var/opt/conn/carplay/carplay.ini)'
+echo '-- HMI_BRAND of the running iDrive (00 = BMW) --'
+brand=$(pidin -p HmiMain3D env 2>/dev/null | grep 'HMI_BRAND=')
+echo "${brand:-(not found)}"
+for list in /fs/sda0/opt/hmi/ID5/data/ro/*/id6l/assetDB/resources.ptr; do
+    test -f "$list" || continue
+    echo "-- car pictures in $list (file and car codes only) --"
+    sed -n -e '/hero_myvehicle_[^"]*\/widget/,/^resourcebundle {/{' -e '/file:/p' -e '/value:/p' -e '/ariantFlag {/p' -e '}' "$list"
+    echo '-- are those pictures there? --'
+    for picture in $(sed -n 's/.*file: "\([^"]*hero_myvehicle_[^"]*\.png\)".*/\1/p' "$list"); do
+        if test -f "/fs/sda0/opt/hmi/ID5/data/ro/$picture"; then echo "present: $picture"; else echo "missing: $picture"; fi
+    done
+done
+echo '-- MTools picture backups and probation --'
+ls -l /var/opt/hmi/data/ID5/MTools-picture 2>&1
+cat /var/opt/hmi/data/ID5/MTools-picture/probation 2>/dev/null
+echo
+`},
 	{"system", "System, display and install state", `echo '=== uname ==='
 uname -a
 echo
@@ -366,6 +389,38 @@ echo '=== Workers running? ==='
 pidin 2>&1 | grep -i -E 'bm3-qnx|mgflasher-qnx'
 echo
 `},
+	// MHybrid (2026-12-10): read-only probe of every reading through its own worker, over OBD and over MOST, and its
+	// log. Plug-in hybrids only; untested on a car, so this is what testers send back.
+	{"mhybrid", "MHybrid: hybrid battery (read-only)", `echo '=== MHybrid: hybrid battery (read-only reads, no writes) ==='
+dir="` + root + `/Plugins/MHybrid"
+worker="$dir/mhybrid-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MHybrid is not installed, or its worker is missing - install MHybrid, then pull this section again)"
+elif test -z "$gateway"; then
+    echo "(MHybrid has no gateway-ip.txt: OBD probe skipped)"
+else
+    echo "gateway: $gateway"
+    "$worker" --host "$gateway" --probe 2>&1
+    echo "(OBD probe exit status $?)"
+fi
+if test -x "$worker"; then
+    echo '--- the same through the MOST tunnel (no OBD needed; reads only) ---'
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --probe 2>&1
+    echo "(MOST probe exit status $?)"
+fi
+for f in ` + root + `/MHybrid-log.txt.previous ` + root + `/MHybrid-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+for name in MHybrid-tiles MHybrid-units MHybrid-poll; do
+    f="` + root + `/"$name
+    if test -f "$f"; then v=; read -r v < "$f"; echo "$name: $v"; else echo "$name: (not present)"; fi
+done
+pidin 2>&1 | grep -i mhybrid-qnx
+echo
+`},
 	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
 for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
     f="` + root + `/"$name
@@ -434,10 +489,10 @@ fi
 echo
 `},
 	// The Vehicle data the V850 copies from CAN onto MOST (05.00.621 speed, 05.00.CD0 probably engine speed, ...;
-	// owner's findings 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening (nothing sent on MOST), then
-	// 8 Gets + a Notification Set, 15 s, and the Notification cleared. Engine speed is read over OBD once a
+	// owner's findings 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening only (nothing sent on MOST).
+	// Never --subscribe: its Notification Set rebooted an M car (issue 24). Engine speed is read over OBD once a
 	// second for comparison. The DSI client's guard keeps every other request and message from being sent.
-	{"vehicle", "MOST vehicle data probe (engine running, rev it gently; about 40 s)", `echo '=== MOST vehicle data probe (FBlock 05.00 from the V850; listen, then Get + Notification, then clear) ==='
+	{"vehicle", "MOST vehicle data probe (engine running, rev it gently; about 20 s)", `echo '=== MOST vehicle data probe (FBlock 05.00 from the V850; listen only) ==='
 dir="` + root + `/Plugins/MStrobe"
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
@@ -447,7 +502,7 @@ else
     echo "gateway: ${gateway:-none (the probe runs without the OBD comparison)}"
     if test -n "$gateway"; then set -- --host "$gateway"; else set --; fi
     # The DSI library's dependencies live in /opt/sys/lib, which the SSH shell lacks (see the lighting section).
-    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" "$@" --vehicle-probe --subscribe 2>&1
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" "$@" --vehicle-probe 2>&1
     echo "(probe exit status $?)"
 fi
 echo
@@ -495,6 +550,12 @@ echo '--- receiver and CarPlay processes now ---'
 pidin 2>&1 | grep -iE 'airplay|mdns|Connectivity'
 echo '--- random devices (OpenSSL needs one) ---'
 ls -la /dev/random /dev/urandom 2>&1
+echo
+`},
+	// Save Diagnostics (2026-12-12): the snapshots saved on the car with its button. Only the list here; the finished
+	// files are copied whole into SaveDiag-snapshots\ (fetchSaveDiagSnapshots). Nothing on the car is deleted.
+	{"savediag", "Saved snapshots from Save Diagnostics", `echo '=== Save Diagnostics: snapshots saved on the car (copied whole into SaveDiag-snapshots) ==='
+ls -la ` + root + `/SaveDiag/snapshots 2>&1
 echo
 `},
 	{"hashes", "Framework hashes", ""}, // computed in Go, see pullDiagnostics
@@ -775,6 +836,7 @@ type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
 	MStrobeCar                                                              string // mstrobeCars; "" = default
+	MHDLiveLook                                                             string // mhdliveLooks; "" = Classic
 	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
 }
 
@@ -854,12 +916,22 @@ func sshConnect(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 			return client, socket, fingerprint, err
 		}
 		if attempt == sshAttempts {
-			return client, socket, fingerprint, fmt.Errorf("%w (%d tries over %d s: the head unit accepted the connection but answered too slowly; wait until iDrive has settled, with no app open, and try again)",
-				err, sshAttempts, int(time.Since(started).Seconds()))
+			return client, socket, fingerprint, fmt.Errorf("%w (%d tries over %d s: %s)",
+				err, sshAttempts, int(time.Since(started).Seconds()), sshRetryHint(err, in.Head))
 		}
 		time.Sleep(time.Duration(attempt) * time.Second)
 	}
 	return client, socket, fingerprint, err
+}
+
+// sshRetryHint: what to do after the last try. Issue 15: when nothing answered on port 22 at all (a dial failure), the
+// usual cause is a wrong head-unit IP, not a slow head unit.
+func sshRetryHint(err error, head string) string {
+	if strings.Contains(err.Error(), "could not reach head unit SSH") {
+		return "nothing answered on SSH port 22 at " + head + "; check the head-unit IP (the main iDrive processor is " +
+			"usually 169.254.199.119) and that your SSH tool shows SSH as enabled"
+	}
+	return "the head unit accepted the connection but answered too slowly; wait until iDrive has settled, with no app open, and try again"
 }
 
 // transientDialError reports whether err looks like a network hiccup worth
@@ -939,7 +1011,13 @@ func (b *bounded) Write(p []byte) (int, error) {
 }
 
 func (r remote) run(cmd string, input []byte, limit int) ([]byte, error) {
-	return r.runDeadline(cmd, input, limit, 8*time.Second)
+	return r.runDeadline(cmd, input, limit, commandTimeout(len(input), limit))
+}
+
+// commandTimeout: 8 s, plus 1 s per 128 KiB sent or read back. A flat 8 s cut off the 10 MB MTools screen pack on
+// a slower link (2026-12-11), which SSH reports as "remote command exited without exit status or exit signal".
+func commandTimeout(input, limit int) time.Duration {
+	return 8*time.Second + time.Duration((input+limit)/(128*1024))*time.Second
 }
 
 // runLong is for commands that legitimately take longer than the normal
@@ -1062,6 +1140,12 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if err == nil {
 		result.screen = readPanel(display)
 	}
+	if result.screen == (panel{}) {
+		// GitHub issue 6 (2017 F13 M6): screen 0 gave no properties, but iDrive's layer has the size it draws at.
+		if layer, err := r.run("/opt/sys/bin/LayerManagerControl get layer 0x80000000", nil, 8192); err == nil {
+			result.screen = readLayerPanel(layer)
+		}
+	}
 	result.Display = result.screen.String()
 	if in.DisplayResolution != "" {
 		selected := manualPanel(in.DisplayResolution)
@@ -1128,7 +1212,7 @@ var apps = []plugin{
 	// Full-screen (2026-11-27): the shared program and its pack (five pages, exhaust valve tiles).
 	{"MCodes", "mcodes-qnx", "105", []string{"dash-screen-qnx", "MCodes_screen.pak"}},
 	// Full-screen (2026-11-27, approved Previews/Fullscreen_four_2026-11-27): the shared program and its pack.
-	{"MStrobe", "mstrobe-qnx", "230", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
+	{"MStrobe", "mstrobe-qnx", "243", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
 	// MTemps' worker is named mtemp-qnx.
 	{"MTemps", "mtemp-qnx", "227", []string{"dash-screen-qnx", "MTemps_screen.pak"}},
 	{"MLaunch", "mlaunch-qnx", "228", []string{"dash-screen-qnx", "MLaunch_screen.pak"}},
@@ -1149,6 +1233,11 @@ var apps = []plugin{
 	// installed with the tune confirmation ticked, and never both on one car (tuneApps).
 	{"BM3", "bm3-qnx", "251", []string{"dash-screen-qnx", "BM3_screen.pak"}},
 	{"MGFlasher", "mgflasher-qnx", "252", []string{"dash-screen-qnx", "MGFlasher_screen.pak"}},
+	// MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): plug-in hybrids' HV battery, read-only.
+	{"MHybrid", "mhybrid-qnx", "244", []string{"dash-screen-qnx", "MHybrid_screen.pak"}},
+	// Save Diagnostics (2026-12-12, docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): one button saves a
+	// diagnostics snapshot on the car; its worker is the shell script savediag.go builds from diagSections.
+	{"SaveDiag", "savediag-snapshot.sh", "246", []string{"dash-screen-qnx", "SaveDiag_screen.pak"}},
 	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
 	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
 	// instead of mshift-screen-qnx and dash-screen-qnx; one pack per app. Never installed next to any of the five
@@ -1353,8 +1442,20 @@ func pruneBackups(r remoteRunner, tx string, selected []plugin) {
 // picture depending on what car they have, but the current M240i picture will stay as the default"). The default is
 // MStrobe as built; each other car has its own three files in payload/mstrobe-cars/<car>/
 // (native/tools/make_mstrobe_cars.py), swapped in for MStrobe's and M Apps' own.
-var mstrobeCars = []string{"M240i", "M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition",
-	"7_Series_750i"}
+var mstrobeCars = []string{"M240i", "M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition",
+	"M6_Competition", "7_Series_750i"}
+
+// mstrobeBadge is what MStrobe's Morse Badge pattern spells for the chosen car (plan 2026-12-12-mstrobe-patterns):
+// written as MStrobe-badge next to MStrobe's and M Apps' mstrobe-qnx, like gateway-ip.txt.
+func mstrobeBadge(car string) string {
+	switch car {
+	case "", "M240i":
+		return "M240I"
+	case "7_Series_750i":
+		return "750I"
+	}
+	return strings.ToUpper(strings.TrimSuffix(car, "_Competition"))
+}
 
 const mstrobeCarsDir = "payload/mstrobe-cars"
 
@@ -1389,15 +1490,39 @@ func mstrobeCarFiles(app, car string, files map[string][]byte) error {
 	return nil
 }
 
+// mhdliveLooks are MHDLive's full-screen looks (owner 2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md):
+// Classic is MHDLive as built; V2 swaps in its page and picture pack from payload/mhdlive-v2/
+// (native/tools/make_mhd_v2.py) before the page is scaled.
+var mhdliveLooks = []string{"Classic", "V2"}
+
+const mhdliveV2Dir = "payload/mhdlive-v2"
+
+// payloadPath is where an app's file comes from: its payload folder, or the V2 look's folder for MHDLive's page and pack.
+func payloadPath(app, name, look string) string {
+	if app == "MHDLive" && look == "V2" && (name == "MHDLive.xml" || name == "MHDLive_screen.pak") {
+		return mhdliveV2Dir + "/" + name
+	}
+	return "payload/" + app + "/" + name
+}
+
 func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin) (string, error) {
-	return installWithCar(r, gateway, screen, recoverLock, selected, "")
+	return installWithChoices(r, gateway, screen, recoverLock, selected, "", "")
 }
 
 // installWithCar is install with MStrobe's car picture chosen in the installer (mstrobeCars; "" = the default).
 func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car string) (string, error) {
+	return installWithChoices(r, gateway, screen, recoverLock, selected, car, "")
+}
+
+// installWithChoices is install with MStrobe's car picture and MHDLive's look (mhdliveLooks; "" = Classic).
+func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	car, look string) (string, error) {
 	if car != "" && !slices.Contains(mstrobeCars, car) {
 		return "", errors.New("unknown MStrobe car picture: " + car)
+	}
+	if look != "" && !slices.Contains(mhdliveLooks, look) {
+		return "", errors.New("unknown MHDLive look: " + look)
 	}
 	if _, err := usableIP(gateway); err != nil {
 		return "", err
@@ -1495,7 +1620,7 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 					return tx, errors.New("unexpected file in embedded payload")
 				}
 			}
-			data, err := fs.ReadFile(bundled, "payload/"+app.name+"/"+name)
+			data, err := fs.ReadFile(bundled, payloadPath(app.name, name, look))
 			if err != nil {
 				return tx, err
 			}
@@ -1509,6 +1634,9 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 		}
 		if err := mstrobeCarFiles(app.name, car, filesData); err != nil {
 			return tx, err
+		}
+		if app.name == "MStrobe" || app.name == "MApps" {
+			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
@@ -1546,6 +1674,10 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 			return tx, fmt.Errorf("published file differs from staged data: %s", path)
 		}
 	}
+	// Released before the best-effort steps below: one that loses the SSH connection must not strand the lock
+	// (GitHub issue 19: the accent colour tool outran its 8 s limit, and Restart iDrive then refused).
+	releaseOwned = false
+	releaseLock(r)
 	// Every successful install/upgrade leaves its previous version behind as
 	// old-<App> inside this transaction's own folder, for manual recovery.
 	// Without this, repeated installs accumulate one of these per run
@@ -1578,12 +1710,18 @@ fi
 
 // reapplyAccent runs after the read-back check (the published files are exactly the staged ones by then). Best
 // effort: a failure leaves the buttons factory orange, never fails the install.
+// Issue 20 (2026-12-12): MTools keeps each app's uncoloured files in MTools-accent/apps/<app>/; after an install those
+// copies are of the OLD version, and an MTools from before v1.8.7 wrote them back over the new files (a 750Li got the
+// old MStrobe screen, blank buttons). They are removed first: the freshly installed files are the new originals.
 func reapplyAccent(r remoteRunner, selected []plugin) {
+	forget := ""
 	for _, app := range selected {
 		if slices.Contains(accentApps, app.name) {
-			_, _ = r.run(reapplyAccentScript, nil, 4096)
-			return
+			forget += "rm -rf '" + root + "/MTools-accent/apps/" + app.name + "'\n"
 		}
+	}
+	if forget != "" {
+		_, _ = runMutation(r, forget+reapplyAccentScript, nil, 4096) // recolouring every app can take longer than 8 s
 	}
 }
 
@@ -1940,6 +2078,11 @@ var appExtraFiles = map[string][]string{
 		"BM3-log.txt.previous"},
 	"MGFlasher": {"MGFlasher-profile", "MGFlasher-last", "MGFlasher-profile.tmp", "MGFlasher-last.tmp",
 		"MGFlasher-log.txt", "MGFlasher-log.txt.previous"},
+	// MHybrid: the tile choice, the units, what the worker reads and its log.
+	"MHybrid": {"MHybrid-tiles", "MHybrid-units", "MHybrid-poll", "MHybrid-tiles.tmp", "MHybrid-units.tmp",
+		"MHybrid-poll.tmp", "MHybrid-log.txt", "MHybrid-log.txt.previous"},
+	// Save Diagnostics: the folder with its snapshots.
+	"SaveDiag": {"SaveDiag"},
 }
 
 // M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
@@ -1975,7 +2118,7 @@ cleanup() {
             fi
             if test -d "$tx/settings-$app"; then
                 for file in "$tx/settings-$app"/*; do
-                    test -f "$file" || continue
+                    test -e "$file" || continue
                     "$ops" move "$file" "$root/${file##*/}" || failed=1
                 done
             fi
@@ -2104,6 +2247,10 @@ func displayName(name string) string {
 		return "BM3 (live settings, works with bootmod3 CustomROMs)"
 	case "MGFlasher":
 		return "MGFlasher (live settings, works with MG Flasher Custom Code 7.3)"
+	case "SaveDiag":
+		return "Save Diagnostics: save diagnostics on the car right after a problem; the next diagnostic pull collects them."
+	case "MHybrid":
+		return "MHybrid (plug-in hybrid battery, live)"
 	}
 	return name
 }

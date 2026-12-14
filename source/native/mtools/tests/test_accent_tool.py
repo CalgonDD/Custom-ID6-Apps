@@ -1,7 +1,10 @@
 """PC test of mtools-accent-qnx (src/accent_tool.c built with -DACCENT_HOST_TEST): the real program against a
-fake iDrive tree. usage: python -I test_accent_tool.py TOOL_EXE FACTORY_DIR TEST_G_DIR WORK_DIR"""
+fake iDrive tree. usage: python -I test_accent_tool.py TOOL_EXE FACTORY_DIR TEST_G_DIR WORK_DIR [STOCK_RO_DIR]
+STOCK_RO_DIR (.../data/ro of a stock head unit): also the optional files (CarPlay pad, M theme)."""
 import os, shutil, subprocess, sys
 exe, fac, gdir, work = sys.argv[1:5]
+stock = sys.argv[5] if len(sys.argv) > 5 else None
+W = "bmw/id6l/widgetasset/"
 FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx"),
  ("cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx"), ("pad/scene.pbx", "pad__scene.pbx"),
  ("progressbar_pad_asset/scene.pbx", "progressbar_pad_asset__scene.pbx"),
@@ -13,6 +16,7 @@ FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scen
  ("controller_arrow/bitmaps/" + p, "controller_arrow_bitmaps__" + p) for p in (
   "49ad320bdddb5156tex_arrow_bitmap.png", "a9092c249d29cbc5tex_arrow_pressed_bitmap.png",
   "b95f00181d8a861ctex_arrow_speller_bitmap.png", "30e145c5717b81a9tex_arrow_speller1_bitmap.png")]
+FILES = [(W + rel, flat) for rel, flat in FILES]
 FACT = {rel: open(os.path.join(fac, flat), "rb").read() for rel, flat in FILES}
 fails = passes = 0
 def check(cond, what):
@@ -33,7 +37,7 @@ def all_factory(): return all(live(rel) == FACT[rel] for rel, _ in FILES)
 def var(name):
     p = os.path.join(work, "var", name)
     return open(p).read().strip() if os.path.exists(p) else None
-def is_g(): return all(live(rel) == open(os.path.join(gdir, rel), "rb").read() for rel, _ in FILES if not rel.endswith(".png"))
+def is_g(): return all(live(rel) == open(os.path.join(gdir, rel[len(W):]), "rb").read() for rel, _ in FILES if not rel.endswith(".png"))
 
 fresh()
 check(run("--check") == 0, "--check on factory files")
@@ -81,5 +85,37 @@ fresh(); run("--apply", "0066FF")
 for _ in range(3): run("--started"); run("--healthy")
 check(var("probation") is None and is_g(), "3 healthy starts end the probation")
 check(run("--started") == 0 and is_g(), "after probation: starts do nothing")
+# Optional files (2026-12-14): the CarPlay pad's glow and the M theme's copies. Changed with the rest when they are
+# BMW's; a missing or unknown one is left alone and never stops the colour.
+if stock:
+    M = "bmwm/id6l/widgetasset/"
+    OPT = [W + "AppleCarPlay_Pad/resources/carplay_selected.png", W + "AppleCarPlay_Pad/resources/carplay_touch.png"] + [
+        M + r for r in ("controller/scene.pbx", "cursor/Cursor/scene.pbx", "cursor/CursorBG/scene.pbx", "pad/scene.pbx",
+                        "progressbar_player_asset/scene.pbx", "progressbar_timeshift_bar/scene.pbx",
+                        "progressbar_volume_asset/scene.pbx", "AppleCarPlay_Pad/resources/carplay_selected.png",
+                        "AppleCarPlay_Pad/resources/carplay_touch.png")] + [
+        M + "controller_arrow/bitmaps/" + p for p in ("49ad320bdddb5156tex_arrow_bitmap.png",
+        "a9092c249d29cbc5tex_arrow_pressed_bitmap.png", "b95f00181d8a861ctex_arrow_speller_bitmap.png",
+        "30e145c5717b81a9tex_arrow_speller1_bitmap.png")]
+    STOCK = {rel: open(os.path.join(stock, rel), "rb").read() for rel in OPT}
+    def fresh_opt(skip=()):
+        fresh()
+        for rel in OPT:
+            if rel in skip: continue
+            p = os.path.join(work, "live", rel); os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "wb").write(STOCK[rel])
+    fresh_opt()
+    check(run("--apply", "0066FF") == 0 and is_g(), "apply with the optional files")
+    changed = [rel for rel in OPT if live(rel) != STOCK[rel]]
+    check(set(changed) >= set(OPT) - {M + "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
+                                      M + "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png"},
+          "CarPlay pad and M theme recoloured (%d of %d changed)" % (len(changed), len(OPT)))
+    check(run("--restore") == 0 and all_factory() and all(live(rel) == STOCK[rel] for rel in OPT), "optional files restored")
+    fresh_opt(); p = os.path.join(work, "live", OPT[0]); open(p, "ab").write(b"x"); odd = live(OPT[0])
+    check(run("--apply", "0066FF") == 0 and is_g() and live(OPT[0]) == odd and live(OPT[1]) != STOCK[OPT[1]],
+          "an unknown optional file is left alone, the rest still change")
+    fresh_opt(skip=OPT)
+    check(run("--apply", "0066FF") == 0 and is_g(), "no optional files at all: the colour still works")
+    check(run("--restore") == 0 and all_factory(), "and restores")
 print("%d passed, %d failed" % (passes, fails))
 sys.exit(1 if fails else 0)

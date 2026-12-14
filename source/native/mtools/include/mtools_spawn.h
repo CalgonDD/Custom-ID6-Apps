@@ -49,6 +49,9 @@ static inline int mtools_reap(pid_t child, int* exit_code) {
     if (child <= 0) { *exit_code = -1; return 1; }
     do { r = waitpid(child, &status, WNOHANG); } while (r < 0 && errno == EINTR);
     if (r == 0) return 0;
+    /* Issue #4: something else in the iDrive process can collect our children, so waitpid says "not yours" while
+     * the program still runs; then only its disappearance ends it (as diagnostic_worker.h does for the other apps). */
+    if (r < 0 && errno == ECHILD && !(kill(child, 0) < 0 && errno == ESRCH)) return 0;
     *exit_code = (r == child && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
     return 1;
 }

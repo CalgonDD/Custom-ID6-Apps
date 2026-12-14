@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="229" text="MLaunch">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="230" text="MLaunch">
     <entryButton id="1" action="10" previewModel="950">
       <properties>
         <property id="23" value="2" />

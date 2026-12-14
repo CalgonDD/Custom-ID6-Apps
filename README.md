@@ -8,13 +8,16 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 > installer, tick every box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue on
 > this repository's [Issues](https://github.com/CalgonDD/Custom-ID6-Apps/issues) page, and I will try to resolve it.
 
+> **Works alongside NBT-AAD:** users have confirmed that these apps and NBT-AAD (Android Auto for NBT Evo) run side by
+> side on the same head unit ([#35](https://github.com/CalgonDD/Custom-ID6-Apps/issues/35)).
+
 ## The apps
 
 | App | What it does |
 | --- | --- |
 | **MBoost** | Nine live engine gauges (boost, temperatures, ethanol and more), bar or dial style, metric or imperial units and alerts. |
 | **MShift** | Rev bar with a shift light, speed, the current gear and a selectable shift point. |
-| **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. |
+| **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. Classic or V2 look. |
 | **MCodes** | Engine fault codes (read and clear), battery voltage and exhaust-flap control. |
 | **MService** | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy. See [MService](#mservice). |
 | **MStrobe** | Exterior light patterns (front, side, rear, police, UK covert) and lamp tests, on a picture of your car (seven to pick from in the installer). No Park or speed check: off-road use only. |
@@ -25,6 +28,8 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
+| **MHybrid** | Plug-in hybrids only: the high-voltage battery live (charge, health, pack voltage and current, power, temperatures, 12 V), eight tiles you choose and a Battery detail view. Reads only. **Untested on a car.** See [MHybrid](#mhybrid). |
+| **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Pull diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
 
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
@@ -44,7 +49,19 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
   </tr>
   <tr>
     <td><img src="docs/screenshots/mhdlive.jpg" alt="MHDLive: MHD maps, exhaust and cooling" width="400"><br><sub>MHDLive: MHD maps, exhaust and cooling</sub></td>
-    <td></td>
+    <td><img src="docs/screenshots/bm3.jpg" alt="BM3: bootmod3 maps, burbles, exhaust flap and Active Sound (preview)" width="400"><br><sub>BM3: bootmod3 maps, burbles, exhaust flap and Active Sound (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/bm3-tune-question.jpg" alt="BM3: the tune question, asked before anything is sent (preview)" width="400"><br><sub>BM3: the tune question, asked before anything is sent (preview)</sub></td>
+    <td><img src="docs/screenshots/mgflasher.jpg" alt="MGFlasher: map slots, burbles, exhaust flap, Max Cooling and Valet Mode (preview)" width="400"><br><sub>MGFlasher: map slots, burbles, exhaust flap, Max Cooling and Valet Mode (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mgflasher-antilag-ethanol.jpg" alt="MGFlasher: antilag RPM, ethanol override and the radiator flap (preview)" width="400"><br><sub>MGFlasher: antilag RPM, ethanol override and the radiator flap (preview)</sub></td>
+    <td><img src="docs/screenshots/mgflasher-tune-question.jpg" alt="MGFlasher: the tune question, asked before anything is sent (preview)" width="400"><br><sub>MGFlasher: the tune question, asked before anything is sent (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mgflasher-generation.jpg" alt="MGFlasher: choose the DME generation (preview)" width="400"><br><sub>MGFlasher: choose the DME generation (preview)</sub></td>
+    <td><img src="docs/screenshots/mhdlive-v2.jpg" alt="MHDLive: the V2 look, chosen in the installer" width="400"><br><sub>MHDLive: the V2 look, chosen in the installer</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/installer-mstrobe-car.jpg" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
@@ -118,6 +135,10 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/mservice-delete.jpg" alt="MService: Delete entry, only entries MService added" width="400"><br><sub>MService: Delete entry, only entries MService added</sub></td>
     <td></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/mhybrid.jpg" alt="MHybrid: the hybrid battery live (preview)" width="400"><br><sub>MHybrid: the hybrid battery live (preview)</sub></td>
+    <td><img src="docs/screenshots/mhybrid-detail.jpg" alt="MHybrid: Battery detail (preview)" width="400"><br><sub>MHybrid: Battery detail (preview)</sub></td>
+  </tr>
 </table>
 
 
@@ -147,6 +168,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - For cars flashed with **MHD**. One page with all nine controls: exhaust (OEM, Force Open, Force Closed), maps 1-4
   and Max Cooling on or off. Each tile shows what the engine reports back, so you can see the change take effect.
 - Choose a tile and push to switch. Maps and cooling are also under **OPTION → MHD Maps** and **MHD Cooling**.
+- **Two looks**, chosen in the installer when MHDLive is ticked: **Classic** (the tiles, the default) or **V2**: three
+  columns with pictures, **ACTIVE** on the chosen options, and the 12 V battery, oil and coolant temperatures top
+  right, read every 10 seconds (`--` if the car doesn't answer). To change the look, install MHDLive again.
 
 ### MCodes
 
@@ -219,6 +243,31 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   or off. The radiator flap is Gen 2 only.
 - **Untested on a car.** Please send **Pull diagnostics** (MGFlasher section) after trying it, working or not.
 
+### MHybrid
+
+- **Needs:** a plug-in hybrid (for example 330e, 530e, X5 45e, i8). Like the other apps it uses the network (ENET)
+  cable when it is plugged in and the MOST fallback without it. It only reads: nothing is ever written to the car.
+- **What it does:** shows the battery live while the page is open, every second, no Refresh button. Eight tiles and
+  a power gauge (charging green, using amber). **Battery detail** (top right) switches the same page to the detail
+  view: real charge, cell temperatures, contactors, HV interlock, insulation, the battery unit and the charge and
+  discharge limits. **Back** returns.
+- **OPTION:** **Choose tiles** (pick a tile, then the reading it shows), **Temperature units** (°C or °F) and
+  **All back to default**.
+- A reading that stops answering shows **--**. If the battery unit never answers, the page says so.
+- **Untested on a car.** Please send **Pull diagnostics** (MHybrid section) after trying it, working or not.
+
+### Save Diagnostics
+
+- **For when something goes wrong on a drive** and you have no laptop with you. Open Save Diagnostics and press
+  **Save diagnostics** straight away, with the **engine running**. It takes about 2 minutes; you can leave the page.
+- If MBoost, MStrobe or another of our apps is still working, it waits up to 15 seconds for it to stop, so their
+  part is saved too. If one is still running after that, it skips only the car module checks.
+- **Space:** each snapshot is at most 3 MB and it keeps the newest 5 (older ones are removed). It does not start, and
+  it stops early, if the iDrive has less than 100 MB free.
+- **Getting them off the car:** next time you have a laptop, run **Pull diagnostics** with **Saved snapshots from Save
+  Diagnostics** ticked. They land in the `SaveDiag-snapshots` folder; send that folder with the rest.
+- **Untested on a car.** Uninstalling it clears the saved snapshots from the car (the installer keeps a copy in its uninstall backup).
+
 ### MStrobe
 
 - Exterior light patterns on five tiles: **FRONT**, **REAR**, **UK COVERT**, **CUSTOM** (front wig-wag and side
@@ -241,6 +290,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 ### MTemps
 
 - Engine oil, coolant and gearbox oil temperatures while the car warms up, with a time estimate and a rev guide.
+- Gearbox temperature works with the ZF 8-speed automatic and with DCT gearboxes (M DCT, 7-speed DCT); MBoost's gearbox gauge too.
 - **OPTION → Temperature units:** Celsius or Fahrenheit.
 - **OPTION → Target temperatures:** the warmed-up target for each reading, in 5 °C steps: engine oil 60-120 °C,
   coolant 50-100 °C, gearbox 30-105 °C (defaults 85 / 75 / 40, with a button to go back to them). The dials' target
@@ -381,6 +431,9 @@ Any message that says *Nothing changed* left the original picture in place, so i
 
 ## Install
 
+New to this? [Connecting your laptop to the car and installing the apps](docs/CONNECT_AND_INSTALL.md) walks through
+everything, from the cable to buy to seeing the apps under **My Vehicle**.
+
 1. Download `ID6-App-Installer-Windows-x64.zip` from the [Releases](../../releases) page and unzip it.
 2. Park the car, switch on the ignition and let iDrive start. Connect the computer to the OBD port with a wired
    ENET cable.
@@ -434,6 +487,7 @@ Developed by CalgonDD, with help from Claude (Anthropic).
   ported them from cauliflowermossgrape's idrive7-apps (MIT), itself from BM3 Live by ezl0l. See
   [`source/third-party/BM3-MGFlasher-NOTICE.txt`](source/third-party/BM3-MGFlasher-NOTICE.txt).
   bootmod3 and MG Flasher are trademarks of their owners; BM3 and MGFlasher are not made or supported by them.
+* MHybrid's idea and its list of hybrid battery readings come from iDriveDeck's HybridDeck (MIT).
 * UxPlay by FDH2 and contributors provides the AirPlay protocol in Airplay's receiver (GPL-3).
   [UxPlay source and license](https://github.com/FDH2/UxPlay)
 * The Chinese translation of the installer is by 小白151 ([JackieZ123430](https://github.com/JackieZ123430)) (MIT).

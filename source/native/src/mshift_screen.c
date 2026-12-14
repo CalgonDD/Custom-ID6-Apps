@@ -243,7 +243,8 @@ int main(int argc, char **argv) {
     memset(&frame, 0, sizeof frame);
     memset(&view, 0, sizeof view);
     memset(posted, 0, sizeof posted);
-    logf_("begin pack=%s pictures=%u components=%u", pack_path, pack.nimages, pack.ncomp);
+    (void)sl_prepare(&layer, 0, 0);   /* our window, made while the plugin's show delay runs (2026-12-13) */
+    logf_("begin pack=%s pictures=%u components=%u read_kb=%u", pack_path, pack.nimages, pack.ncomp, (unsigned)(pack.read_words / 256u));
 
     while (!g_stop && !ctl.quit) {
         fd_set rd;
@@ -269,6 +270,7 @@ int main(int argc, char **argv) {
             logf_("idle_exit");
             break;
         }
+        sp_prefetch(&pack, 65536u);   /* the pictures not drawn yet, 256 KB a turn (2026-12-13) */
         allowed = ctl.want && now - ctl.last_show < SCREEN_SHOW_TIMEOUT_MS && !failed;
         if (!allowed && layer.shown) {
             sl_hide(&layer);

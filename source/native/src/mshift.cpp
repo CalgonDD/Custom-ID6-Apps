@@ -94,7 +94,7 @@ const unsigned kRampMs=HMI_FAST_DRAW ? 1000u : 5000u;   // lean draw: 1 write pe
 // Full-screen comes up this long after the page opens or gets the focus back (iDrive's page slide-in), instead of
 // after the 1.5 s write settle (car 2026-11-26: ~2 s of the old page first). The program is started at page open,
 // so it loads its pictures meanwhile. Showing the layer is no iDrive write; the settle still holds for those.
-const unsigned kScreenShowMs=300u;
+const unsigned kScreenShowMs=100u;   // 2026-12-13, was 300 (owner: "it needs to be almost instant")
 // The page-open handler only sets state, so the first visible tick is whatever hidden tick comes next: 1 s would
 // delay full-screen by up to 1 s. With full-screen installed the hidden tick runs every 200 ms (it only reaps).
 const unsigned kHiddenScreenPollMs=200u;   // hidden while the full-screen program still runs / is up

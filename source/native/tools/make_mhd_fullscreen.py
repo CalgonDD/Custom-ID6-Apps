@@ -28,6 +28,7 @@ import fs_header  # noqa: E402
 import make_screen_pack  # noqa: E402
 import plain_page  # noqa: E402
 import preview_fs_mhd as design  # noqa: E402
+import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12-13)
 
 NATIVE = Path(__file__).resolve().parents[1]
 APP = "MHDLive"
@@ -139,7 +140,7 @@ def build_pack():
     # tools/stage_payload.py takes it from there; the public pack in the repo has the plain header (ID6_PUBLIC=1).
     path = (NATIVE / "private" / "plugin" if fs_header.has_logo(APP) else NATIVE / "plugin") / f"{APP}_screen.pak"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(struct.pack(f"<{len(out)}I", *out))
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return path, len(images), len(comps)
 
 

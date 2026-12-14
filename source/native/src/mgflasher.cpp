@@ -329,7 +329,7 @@ class MGFlasher : public bmw::PluginApp {
         trace("page%u_%s",Page,visible ? "shown" : "hidden");
         if (visible) { visibleMask_|=1u<<(Page-100u); page_=Page; }
         else { visibleMask_&=~(1u<<(Page-100u)); if (page_==Page) page_=0; }
-        ensureTick();
+        ensureTick(visible ? 0u : kTickMs);   // opened: the full-screen program starts on the next turn, not a poll later (2026-12-13)
         dashPages(nowMs(),visible);
         return true;
     }

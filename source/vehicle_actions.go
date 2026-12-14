@@ -156,6 +156,29 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 			lines = append(lines, line)
 		}
 	}
+	if choice.sections["savediag"] {
+		progress("Copying the snapshots saved with Save Diagnostics…")
+		snaps, failed, snapErr := fetchSaveDiagSnapshots(target)
+		if snapErr != nil {
+			lines = append(lines, "Save Diagnostics snapshots: "+snapErr.Error())
+		} else {
+			if len(snaps) > 0 {
+				if err := os.MkdirAll(filepath.Join(dir, "SaveDiag-snapshots"), 0o755); err != nil {
+					return "", report, err
+				}
+			}
+			for name, data := range snaps {
+				if err := os.WriteFile(filepath.Join(dir, "SaveDiag-snapshots", name), data, 0o644); err != nil {
+					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+				}
+			}
+			line := fmt.Sprintf("Saved %d Save Diagnostics snapshot(s) under SaveDiag-snapshots\\.", len(snaps))
+			if len(failed) > 0 {
+				line += " Not copied: " + strings.Join(failed, ", ") + "."
+			}
+			lines = append(lines, line)
+		}
+	}
 	sectionsOn := false
 	for _, on := range choice.sections {
 		sectionsOn = sectionsOn || on
@@ -334,7 +357,8 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			checked.Ready = false
 			return checked
 		}
-		backup, err := installWithCar(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar)
+		backup, err := installWithChoices(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
+			in.MHDLiveLook)
 		if err != nil {
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
 			var blocked *blockedInstall

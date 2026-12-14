@@ -17,7 +17,7 @@ APPS = (
     ("MHDLive", "mhdlive-qnx", "225"),
     ("MCodes", "mcodes-qnx", "105"),
     ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
-    ("MStrobe", "mstrobe-qnx", "230"),
+    ("MStrobe", "mstrobe-qnx", "243"),
     ("MTemps", "mtemp-qnx", "227"),
     ("MLaunch", "mlaunch-qnx", "228"),
     # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
@@ -30,6 +30,8 @@ APPS = (
     # BM3 and MGFlasher (2026-12-09, docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only.
     ("BM3", "bm3-qnx", "251"),
     ("MGFlasher", "mgflasher-qnx", "252"),
+    ("MHybrid", "mhybrid-qnx", "244"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
+    ("SaveDiag", "savediag-snapshot.sh", "246"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -53,6 +55,8 @@ RUNTIME_IMAGES = {
     "MService": set(),   # everything else is in MService_screen.pak
     "BM3": set(),        # everything is in BM3_screen.pak (tools/tune_app.py)
     "MGFlasher": set(),  # everything is in MGFlasher_screen.pak
+    "MHybrid": set(),    # everything is in MHybrid_screen.pak
+    "SaveDiag": set(),   # everything is in SaveDiag_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -84,6 +88,8 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MService": (("out", "dash-screen-qnx"), ("plugin", "MService_screen.pak")),   # 2026-12-08
           "BM3": (("out", "dash-screen-qnx"), ("plugin", "BM3_screen.pak")),               # 2026-12-09
           "MGFlasher": (("out", "dash-screen-qnx"), ("plugin", "MGFlasher_screen.pak")),   # 2026-12-09
+          "MHybrid": (("out", "dash-screen-qnx"), ("plugin", "MHybrid_screen.pak")),       # 2026-12-10
+          "SaveDiag": (("out", "dash-screen-qnx"), ("plugin", "SaveDiag_screen.pak")),     # 2026-12-12
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
@@ -103,7 +109,11 @@ PACK_MAGIC = b"MSP1"
 # three files the installer swaps in when another car than the default M240i is chosen (install.go mstrobeCarFiles).
 CARS_DIR = "mstrobe-cars"
 CAR_FILES = ("MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak")
-CARS = ("M140i", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
+CARS = ("M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
+# MHDLive's V2 look (owner 2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
+# installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
+V2_DIR = "mhdlive-v2"
+V2_FILES = ("MHDLive.xml", "MHDLive_screen.pak")
 
 
 def source_of(native, folder, name):
@@ -185,7 +195,8 @@ def main():
         images = (plugin if check_only else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
         texts = plugin / f"{app}_ALL_Texts.zip"
         library = binary / f"lib{app}.so"
-        executable = binary / worker
+        # Save Diagnostics' worker is a shell script (savediag.go writes native/plugin/savediag-snapshot.sh).
+        executable = (destination if args.check else native / "plugin") / worker if worker.endswith(".sh") else binary / worker
         config = ElementTree.parse(manifest)
         if config.findtext("name") != app or config.findtext("config/dependencies/pluginAppConnector/id") != connector:
             raise ValueError(f"{manifest}: app name or connector mismatch")
@@ -200,7 +211,12 @@ def main():
             if archive.testzip() is not None or not archive.namelist():
                 raise ValueError(f"{texts}: invalid or empty archive")
         require_arm(library, 3)
-        require_arm(executable, 2)
+        if worker.endswith(".sh"):
+            script = executable.read_bytes()
+            if not script.startswith(b"#!/bin/sh\n") or b"\r" in script:
+                raise ValueError(f"{executable}: not an LF shell script")
+        else:
+            require_arm(executable, 2)
         copies.extend((path, destination / path.name) for path in (manifest, description, images, texts, library, executable))
         for folder, name in EXTRAS.get(app, ()):
             extra = (destination if check_only else source_of(native, folder, name)) / name
@@ -223,6 +239,13 @@ def main():
                     if archive.testzip() is not None or sorted(archive.namelist()) != sorted(defaults.namelist()):
                         raise ValueError(f"{built}: invalid archive or not the default's pictures")
             copies.append((built, payload / CARS_DIR / car / name))
+    for name in V2_FILES:
+        built = payload / V2_DIR / name if args.check else source_of(native, "plugin/" + V2_DIR, name) / name
+        if name.endswith(".pak") and built.read_bytes()[:8] != PACK_MAGIC + struct.pack("<I", 2):
+            raise ValueError(f"{built}: not a version 2 picture pack (the plugin tells V2 by it)")
+        if name.endswith(".xml"):
+            ElementTree.parse(built)
+        copies.append((built, payload / V2_DIR / name))
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
@@ -234,10 +257,12 @@ def main():
         raise ValueError("not part of the payload (stage again): " + ", ".join(str(p) for p in stale))
     if args.check:
         for staged, _ in copies:
-            kind = "plugin" if staged.suffix in (".xml", ".manifest", ".zip", ".pak", ".map") else "out"
+            kind = "plugin" if staged.suffix in (".xml", ".manifest", ".zip", ".pak", ".map", ".sh") else "out"
             current = source_of(native, kind, staged.name) / staged.name
             if staged.parent.parent.name == CARS_DIR:
                 current = native / "plugin" / "mstrobe_cars" / staged.parent.name / staged.name
+            if staged.parent.name == V2_DIR:
+                current = source_of(native, "plugin/" + V2_DIR, staged.name) / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
     if not check_only:

@@ -70,12 +70,12 @@ public:
     void triggerEvent(unsigned event){last_event_=event;++event_count_;}   // the XML <events> fired (M Apps leaving, 2026-12-07)
     unsigned lastEvent() const{return last_event_;}
     // A component property set at runtime (M Apps' one page, 2026-12-08): the last value per (component, property).
-    struct Prop {unsigned component,property;bool value;} props_[64];
+    struct Prop {unsigned component,property;bool value;} props_[256];
     unsigned prop_count_,prop_calls_;
     void setProperty(unsigned component,unsigned property,const Parcel& value){
         bool v=false;assert(value.readBool(v));++prop_calls_;
         for(unsigned i=0;i<prop_count_;++i)if(props_[i].component==component && props_[i].property==property){props_[i].value=v;return;}
-        assert(prop_count_<64);props_[prop_count_].component=component;props_[prop_count_].property=property;props_[prop_count_++].value=v;
+        assert(prop_count_<256);props_[prop_count_].component=component;props_[prop_count_].property=property;props_[prop_count_++].value=v;
     }
     int property(unsigned component,unsigned property) const{   // -1: never set
         for(unsigned i=0;i<prop_count_;++i)if(props_[i].component==component && props_[i].property==property)return props_[i].value?1:0;

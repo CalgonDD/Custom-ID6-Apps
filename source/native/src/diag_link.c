@@ -27,6 +27,9 @@
 #define ID6_DATA_ROOT "/var/opt/hmi/data/ID5"
 #endif
 #define EVENT_LOG ID6_DATA_ROOT "/MOST-events.txt"
+/* Issue 44: this car's OBD gateway was unreachable and MOST worked, so the next worker tries HSFZ once, not 5
+   times (4-9 s), before MOST. Written when MOST opens after failed connects, removed when HSFZ connects. */
+#define HSFZ_MARKER ID6_DATA_ROOT "/HSFZ-unreachable"
 enum { EVENT_LOG_MAX = 64 * 1024 };
 
 volatile sig_atomic_t diag_running = 1;
@@ -235,6 +238,7 @@ int diag_link_up(struct diag_link *l) {
             l->hsfz_fails = l->fd < 0 ? l->hsfz_fails+1 : 0;
             if (l->fd >= 0 && !l->hsfz_seen) {
                 l->hsfz_seen = 1;
+                remove(HSFZ_MARKER);
                 diag_link_event(l, "transport: HSFZ %s", l->cfg.host);
             }
             if (l->fd < 0 && session) {
@@ -256,9 +260,12 @@ int diag_link_up(struct diag_link *l) {
     /* Once HSFZ has connected, this process stays on it until the check above gives it up. */
     if (l->most_usable && !l->hsfz_seen && l->cfg.transport != DIAG_HSFZ && diag_running &&
         now >= l->most_retry_at &&
-        (!l->cfg.host || l->hsfz_fails >= (oneshot ? 1u : (unsigned)LOOP_FAILS_TO_MOST))) {
+        (!l->cfg.host || l->hsfz_fails >= (oneshot || access(HSFZ_MARKER, F_OK) == 0 ? 1u : (unsigned)LOOP_FAILS_TO_MOST))) {
         l->on_most = open_most(l);
-        if (l->on_most) return 1;
+        if (l->on_most) {
+            if (l->cfg.host) { FILE *f = fopen(HSFZ_MARKER, "w"); if (f) fclose(f); }
+            return 1;
+        }
         if (oneshot) l->most_usable = 0;
         l->most_retry_at = bd_mono_ms()+MOST_RETRY_MS;
         l->hsfz_fails = 0;

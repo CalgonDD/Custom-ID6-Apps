@@ -109,12 +109,14 @@ int main(){
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
 
     // Page opens (2026-11-26, owner saw ~2 s of the old page first): the program is started on the first tick, so it
-    // loads its pictures meanwhile, and told to show from kScreenShowMs (300 ms) on - not after the 1.5 s settle.
+    // loads its pictures meanwhile, and told to show from kScreenShowMs (100 ms since 2026-12-13, was 300) on - not
+    // after the 1.5 s settle.
     const unsigned writes_at_open=hmi_test_write_count;
     app->event(100,11,true);app->event(100,1,true);
-    drive(app,250);                                                   // hidden tick every 200 ms, then 100 ms
-    assert(screen_launches==1 && count("show")==0);
-    drive(app,250);
+    drive(app,50);
+    assert(count("show")==0);
+    drive(app,400);                                                   // hidden tick every 200 ms, then 100 ms
+    assert(screen_launches==1);
     unsigned shows=count("show ");
     assert(shows>=1 && !strncmp(last_command,"show 10 0 ",10));      // default 6,500 RPM (index 10), mph
     drive(app,2000);

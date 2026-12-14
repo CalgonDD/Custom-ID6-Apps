@@ -255,8 +255,9 @@ int main(int argc, char **argv) {
     memset(&ctl, 0, sizeof ctl);
     ctl.fd = rc;
     ctl.last_msg = start;
-    logf_("begin pack=%s pictures=%u components=%u labels=%u fonts=%u", pack_path, g_pack.nimages, g_pack.ncomp,
-          g_tables.ntexts, g_tables.nfonts);
+    (void)sl_prepare(&layer, 0, 0);   /* our window, made while the plugin's show delay runs (2026-12-13) */
+    logf_("begin pack=%s pictures=%u components=%u labels=%u fonts=%u read_kb=%u", pack_path, g_pack.nimages, g_pack.ncomp,
+          g_tables.ntexts, g_tables.nfonts, (unsigned)(g_pack.read_words / 256u));
 
     while (!g_stop && !ctl.quit) {
         fd_set rd;
@@ -272,6 +273,7 @@ int main(int argc, char **argv) {
             logf_("idle_exit");
             break;
         }
+        sp_prefetch(&g_pack, 65536u);   /* the pictures not drawn yet, 256 KB a turn (2026-12-13) */
         allowed = ctl.want && now - ctl.last_show < SCREEN_SHOW_TIMEOUT_MS && !failed;
         if (!allowed && layer.shown) {
             sl_hide(&layer);

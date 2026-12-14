@@ -119,7 +119,7 @@ const char* pictureResult(int code, bool restoring) {
                               : "Your picture is installed. It shows after iDrive restarts.";
     case 10: return "No mtools-picture.png in the root of the USB stick.";
     case 11: return "mtools-picture.png must be a 378 x 243 pixel PNG with transparency (8-bit RGBA).";
-    case 12: return "The car picture for this model was not found. Nothing changed.";
+    case 12: return "Could not read the car model. Nothing changed.";
     case 13: return "Could not save the factory picture first. Nothing changed.";
     case 14: return "The system partition could not be opened for writing. Nothing changed.";
     case 15: return "Writing failed. The old picture is still in place.";
@@ -131,6 +131,9 @@ const char* pictureResult(int code, bool restoring) {
     case 21: return "The factory picture was put back after failed iDrive starts. Restart iDrive now.";
     case 22: return "The safety check for the new picture could not be set up. Nothing changed.";
     case 23: return "The picture could not be prepared safely. Nothing changed.";
+    case 24: return "This car model is not recognised. Nothing changed.";
+    case 25: return "iDrive has no car picture for this model. Nothing changed.";
+    case 26: return "Car pictures are not supported for this brand. Nothing changed.";
     default: return "The picture tool stopped unexpectedly. Nothing was confirmed.";
     }
 }
@@ -283,7 +286,12 @@ class MTools : public bmw::PluginApp {
         if (!dash_.available()) return;
         if (anyVisible()) {
             noPageSince_ = 0;
-            if (!dashVisible_) { dash_.pageShown(); dashVisible_ = true; }
+            if (!dashVisible_) {
+                dash_.pageShown();
+                dashVisible_ = true;
+                ++generation_;   // opened: a new tick chain from now, so the full-screen program starts at once (2026-12-13)
+                scheduleTick(0u);
+            }
         } else if (dashVisible_) {
             if (!noPageSince_) noPageSince_ = now;
             if (now - noPageSince_ >= kPageGoneMs) { dash_.pageHidden(); dashVisible_ = false; noPageSince_ = 0; }
@@ -472,11 +480,11 @@ class MTools : public bmw::PluginApp {
         addHandler(id, h);
     }
 
-    void scheduleTick() {
+    void scheduleTick(int delay = -1) {
         bmw::Parcel data;
         data.writeUInt32(kTickKey);
         data.writeUInt32(generation_);
-        post(bmw::Message(kDataUpdateMessage, data), dashVisible_ ? kDashTickMs : kTickMs);
+        post(bmw::Message(kDataUpdateMessage, data), delay >= 0 ? static_cast<unsigned>(delay) : dashVisible_ ? kDashTickMs : kTickMs);
     }
 
     // ---- the tick ----
@@ -514,6 +522,13 @@ class MTools : public bmw::PluginApp {
         if (picture_job_ > 0) {
             if (!mtools_reap(picture_job_, &code)) return;
             picture_job_ = -1;
+            {   // the result in the shared trace, so a pull shows why a picture didn't change (issue 29)
+                char line[48];
+                snprintf(line, sizeof line, "picture %s exit %d",
+                         pictureJobKind_ == kJobStarted ? "started" : pictureJobKind_ == kJobHealthy ? "healthy"
+                         : pictureRestoring_ ? "restore" : "install", code);
+                trace_event("MTools", line);
+            }
             if (pictureJobKind_ == kJobUser) {
                 snprintf(pictureStatus_, sizeof pictureStatus_, "%s", pictureResult(code, pictureRestoring_));
             } else if (pictureJobKind_ == kJobStarted && (code == 20 || code == 21)) {

@@ -39,6 +39,20 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     case 0x56d7: if (r == 65535) return 0; x = r / 50.0; lo = 0; hi = 500; break; /* rail bar */
     case 0x586f: if (r == 65535) return 0; x = r / 1000.0; lo = 0; hi = 20; break; /* oil bar */
     case 0x4300: if (r == 65535) return 0; x = r / 10.0 - 273.15; lo = -48; hi = 150; break;
+    /* Diesel DDE7/DDE8 (unsigned) and DDE9 (signed), BMW's SGBDs d83bx7c0 / d94bx7a0 (GitHub issue 26,
+       engine_family.h): the same units as the petrol DIDs above (kPa, lambda, degC, bar). */
+    case 0x4cf0: x = r * 0.003051804; lo = 70; hi = 110; break;              /* ambient kPa */
+    case 0x4841: x = r * 0.015259022; lo = 20; hi = 450; break;              /* boost kPa absolute */
+    case 0x4af4: x = r / 1000.0; lo = .5; hi = 30; break;                    /* lambda */
+    case 0x4843: case 0x4517: case 0x461b: x = r / 100.0 - 100; lo = -40; hi = 160; break;
+    case 0x4748: x = r * 0.04577707; lo = 0; hi = 3000; break;               /* rail bar */
+    case 0x4b5e: x = r / 1000.0; lo = 0; hi = 20; break;                     /* oil bar (hPa / 1000) */
+    case 0x42af: x = (int16_t)r / 10.0; lo = 70; hi = 110; break;
+    case 0x4210: x = (int16_t)r / 10.0; lo = 20; hi = 450; break;
+    case 0x436d: x = (int16_t)r / 1000.0; lo = .5; hi = 30; break;
+    case 0x4213: case 0x4a07: case 0x4256: x = (int16_t)r / 10.0 - 273.14; lo = -40; hi = 160; break;
+    case 0x4412: x = (int16_t)r / 10.0; lo = 0; hi = 3000; break;
+    case 0xec03: x = (int16_t)r / 1000.0; lo = 0; hi = 20; break;
     default: return 0;
     }
     if (!isfinite(x) || x < lo || x > hi) return 0;

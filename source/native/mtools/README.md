@@ -49,7 +49,7 @@ Nothing outside the app folder is changed by installing it.
   3 healthy starts end the probation. Restore by hand also ends it.
 - **Limit:** the automatic restore works only if iDrive gets as far as loading MTools at each start.
 - PC tests: `tests/test_png_check.c` (pass a real picture path as an argument to check it too) and
-  `tests/test_picture_guard.c`.
+  `tests/test_picture_guard.c`, `tests/test_hero_path.c` (ro/bmw or ro/bmwm, M cars).
 
 The picture is on the head unit's system partition. To change it, the tool makes that partition writable
 only for the moment of the write, writes the new file next to the old one and swaps them in one step, checks

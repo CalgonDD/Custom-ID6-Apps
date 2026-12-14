@@ -1,6 +1,6 @@
 /* mtemp-qnx: MTemps's data worker.
  *
- * Once a second: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12) from the
+ * Once a second: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12, or a DCT read: gearbox_temp.h) from the
  * EGS. Reads only. HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
  * tunnel too - MBoost does the same and the car answers DA12 over MOST, 2026-11-18). Skipping the gearbox
  * on MOST.
@@ -23,6 +23,8 @@
 #include <unistd.h>
 #include "diag_link.h"
 #include "gauge_core.h"
+#include "gearbox_temp.h"
+#include "engine_family.h"
 #include "hmi_trace_sink.h"
 #include "warm_frame.h"
 
@@ -37,18 +39,31 @@ static void sleep_ms(unsigned ms) {
     }
 }
 
+static int family = ENG_UNKNOWN;   /* engine_family.h: a diesel DDE has no OBD oil temperature (issue 26) */
+
 /* 1 decoded, 0 refused or unusable, -1 link lost, -3 failed but the link is kept (MOST). */
 static int temperature(struct diag_link *link, unsigned signal, double *out) {
-    static const unsigned char requests[WARM_COUNT][3] = {{0x01, 0x5c, 0}, {0x01, 0x05, 0}, {0x22, 0xda, 0x12}};
-    static const unsigned char prefixes[WARM_COUNT][3] = {{0x41, 0x5c, 0}, {0x41, 0x05, 0}, {0x62, 0xda, 0x12}};
+    static const unsigned char requests[2][2] = {{0x01, 0x5c}, {0x01, 0x05}};
+    static const unsigned char prefixes[2][2] = {{0x41, 0x5c}, {0x41, 0x05}};
     unsigned char reply[16];
     unsigned negative;
-    const unsigned length = signal == WARM_TRANS ? 3 : 2;
-    const int n = diag_link_request(link, signal == WARM_TRANS ? 0x18 : 0x12, requests[signal], length,
-                                    prefixes[signal], length, reply, sizeof reply, 450, &negative);
+    const unsigned length = 2;
+    int n;
+    if (signal == WARM_TRANS) return gearbox_temperature(link, out);   /* 8HP or DCT, see gearbox_temp.h */
+    if (signal == WARM_OIL && family > ENG_PETROL) {   /* DDE oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9) */
+        unsigned raw = 0;
+        const unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517;
+        unsigned char twobytes[2];
+        int rc = engine_read2(link, did, &raw);
+        if (rc != 1) return rc;
+        twobytes[0] = (unsigned char)(raw >> 8);
+        twobytes[1] = (unsigned char)raw;
+        return bd_decode_did(did, twobytes, 2, out);
+    }
+    n = diag_link_request(link, 0x12, requests[signal], length, prefixes[signal], length, reply, sizeof reply,
+                          450, &negative);
     if (n == -1 || n == -3) return n;
     if (n < 0 || (unsigned)n <= length) return 0;
-    if (signal == WARM_TRANS) return bd_decode_did(0xda12, reply + length, (size_t)n - length, out);
     *out = (double)reply[length] - 40.0;   /* OBD PIDs 05 and 5C: A - 40 degC */
     return *out >= -40.0 && *out <= 215.0;
 }
@@ -93,7 +108,12 @@ int main(int argc, char **argv) {
     parent = getppid();
     while (diag_running && getppid() == parent && !diag_link_lost(&link) && (!cycles || count < cycles)) {
         diag_link_tick(&link);
-        if (diag_link_up(&link)) {
+        if (diag_link_up(&link) && family == ENG_UNKNOWN) {
+            static int tries = 0;
+            family = engine_family(&link);
+            if (family == ENG_UNKNOWN && ++tries >= 3) family = ENG_PETROL;
+        }
+        if (diag_link_up(&link) && family != ENG_UNKNOWN) {
             const int on_most = diag_link_on_most(&link);
             for (i = 0; i < WARM_COUNT && diag_running; ++i) {
                 const uint64_t now = bd_mono_ms();

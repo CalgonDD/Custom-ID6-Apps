@@ -34,7 +34,8 @@ static const char* OLD="0C050" "7E300" "0000C822" "00" "30313233342020" "0104"  
                        "010100000000" "0000" "040100000000" "0000" "0B0100000000" "0000" "100100000000" "0000";
 static char list_reply[4096];
 static const char* km_reply="K 132102\nDONE\n";
-static unsigned n_list=0,n_km=0,n_write=0,n_delete=0,n_restore=0,kills=0,kills_of_job=0;
+static unsigned n_list=0,n_km=0,n_write=0,n_delete=0,n_restore=0,n_cbs_list=0,n_cbs_reset=0,kills=0,kills_of_job=0;
+static char cbs_reply[4096]="DONE\n";
 static char last_args[1024];
 static int held=-1;            // the running job's end of its pipe
 static const pid_t kJob=7100, kQuick=7001;
@@ -49,10 +50,12 @@ static inline pid_t launch(const char* const* args,int output,bool=false){
     for(unsigned i=1;args[i];++i){strcat(last_args,args[i]);strcat(last_args," ");}
     if(!strcmp(args[1],"--list")){++n_list;say(output,list_reply);return kQuick;}
     if(!strcmp(args[1],"--km")){++n_km;say(output,km_reply);return kQuick;}
+    if(!strcmp(args[1],"--cbs-list")){++n_cbs_list;say(output,cbs_reply);return kQuick;}
     assert(!job_running && held<0);   // never two jobs at once
     if(!strcmp(args[1],"--write"))++n_write;
     else if(!strcmp(args[1],"--delete"))++n_delete;
     else if(!strcmp(args[1],"--restore"))++n_restore;
+    else if(!strcmp(args[1],"--cbs-reset"))++n_cbs_reset;
     else assert(!"unknown worker command");
     held=dup(output);job_running=true;
     return kJob;
@@ -89,7 +92,7 @@ static void expect_prefix(MService* app,unsigned page,unsigned model,const char*
 static void open_page(MService* app,unsigned page){app->event(page,11,true);app->event(page,1,true);app->advance(hmi_test_now+600);}
 static void leave_page(MService* app,unsigned page){app->event(page,1,false);app->event(page,11,false);}
 static void press(MService* app,unsigned id,unsigned times=1){for(unsigned i=0;i<times;++i)app->event(0,id,true);}
-static void knob(MService* app,unsigned place){app->event(0,kFsSelect0+place,true);}
+static void knob(MService* app,unsigned place){app->event(0,kFsSelect[place],true);}
 static void tick(MService* app){app->advance(hmi_test_now+600);}
 static const char kDateFileForTest[]="build/test-mservice-data/date-format";
 static const char kUnitsFileForTest[]="build/test-mservice-data/units";
@@ -236,13 +239,13 @@ int main(){
     // Button bash: 200 random presses over every button, knob place and page, with Write entry pressed 20 times in
     // one tick; exactly one job at a time (launch() asserts it) and nothing ever written to iDrive.
     {
-        static const unsigned pages[]={100u,101u,102u,103u,105u,106u,107u,108u};
-        static const unsigned ids[]={21,22,23,24,25,26,31,32,33,34,40,41,42,43,44,45,46,47,48,50,51,52,53,54,55,56,60,61,62,63,64,70,71,72};
+        static const unsigned pages[]={100u,101u,102u,103u,105u,106u,107u,108u,109u,110u};
+        static const unsigned ids[]={21,22,23,24,25,26,31,32,33,34,40,41,42,43,44,45,46,47,48,50,51,52,53,54,55,56,60,61,62,63,64,70,71,72,73,74,75,76};
         unsigned seed=12345u;
         for(unsigned i=0;i<200u;++i){
             seed=seed*1103515245u+12345u;
             const unsigned r=(seed>>8)%100u;
-            if(r<15u){const unsigned p=pages[(seed>>16)%8u];open_page(again,p);}
+            if(r<15u){const unsigned p=pages[(seed>>16)%10u];open_page(again,p);}
             else if(r<35u)knob(again,(seed>>16)%kFsPlaces);
             else press(again,ids[(seed>>16)%(sizeof ids/sizeof ids[0])]);
             if(i==100u){open_page(again,103u);press(again,kItem0);press(again,kKmDigit0,1);press(again,kWrite,20);}
@@ -251,7 +254,7 @@ int main(){
         }
         if(job_running)end_job("E no answer to erase\nX unchanged\nDONE\n");
         tick(again);
-        assert(!again->actionLocked_);
+        assert(!again->actionLocked_ && !again->cbsLocked_);
     }
     // An item code iDrive isn't proven to name shows as "code N" (spec, MSERVICE_APP_HANDOFF.md decision 6), next
     // to a named one: a listed entry with engine oil (1), code 2 and code 99.
@@ -406,6 +409,89 @@ int main(){
         // The tile is on page 102, left of "Use these values", and pushes ra 48.
         assert(kFsPlacePage[kFsUnitsPlace]==102u && kFsUnitsPlace+2u==kFsDatePlace && kFsPlacePage[kFsReadPlace]==102u);
         unlink(kUnitsFileForTest);
+    }
+    // Service status (spec 2026-12-12-mservice-service-reset-design.md). history_pages_unchanged: places 0-54 keep
+    // their page, model and knob action ids (the table is today's, from before the new pages).
+    {
+        static const unsigned oldPage[55]={100, 100, 100, 100, 100, 101, 101, 101, 101, 101, 101, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 103, 103, 105, 105, 105, 105, 105, 105, 105, 105, 106, 106, 107, 107, 107, 107, 107, 107, 107, 107, 108, 108};
+        assert(kFsPlaces==68u && kFsPlacePage[kFsStatusPlace]==100u && kFsPlacePage[kFsResetPlace]==110u);
+        for(unsigned k=0;k<55u;++k)
+            assert(kFsPlacePage[k]==oldPage[k] && kFsSelect[k]==640u+k && kFsTileModel[k]==710u+k && kFsRingModel[k]==770u+k &&
+                   kFsTileImage[k]==56910u+k);
+        // service_status_tile_opens_109: the knob on place 55, the press opens 109, which reads the list once.
+        snprintf(cbs_reply,sizeof cbs_reply,"%s","V 60 0F163A 6\nV 12 0F2428 6\nV 29 0F1860 6\n"
+                 "I 01 1500 km 0 6 2026 3 12 1\nI 20 0 - 0 5 2027 0 60 0\nT 01 2E10010101641F80000FFF0F3FFF00\nDONE\n");
+        const unsigned lists0=n_cbs_list, resets0=n_cbs_reset;   // the button bash above opened 109 too
+        MService* s=make();
+        open_page(s,100u);
+        knob(s,kFsStatusPlace);
+        assert(s->knob_==kFsStatusPlace);
+        open_page(s,109u);tick(s);
+        assert(n_cbs_list==lists0+1u);
+        // rows_show_items_and_offer_only_resettable
+        expect_text(s,109u,kTRow0,"Engine oil");
+        expect_text(s,109u,kTRow0+1u,"1,500 km  -  due 06.2026");
+        expect_text(s,109u,kTRow0+2u,"ok");
+        expect_text(s,109u,kTRow0+3u,"MOT");
+        expect_text(s,109u,kTRow0+4u,"due 05.2027");
+        expect_text(s,109u,kTRow0+5u,"reset not offered");
+        expect_text(s,109u,kTBarRight,"Page 1 of 1");
+        const unsigned row0=kFsFirstPlace[MService::pageIndex(109u)];
+        assert(s->tilePicture(row0+1u)==kFsTileImage[row0+1u] && s->tilePicture(row0+2u)==kFsBlank);
+        knob(s,row0+1u);
+        open_page(s,110u);
+        expect_text(s,110u,kTTitle,"MOT");
+        expect_text(s,110u,kTValue0+2u,"Reset not offered for this item");
+        assert(s->tilePicture(kFsResetPlace)==kFsBlank);
+        press(s,kCbsReset,3);tick(s);
+        assert(n_cbs_reset==resets0 && !job_running);
+        leave_page(s,110u);
+        open_page(s,109u);   // BACK: the list again is not needed, the rows stay
+        knob(s,row0);
+        open_page(s,110u);
+        expect_text(s,110u,kTTitle,"Engine oil");
+        expect_text(s,110u,kTValue0,"engine (0x12)");
+        expect_text(s,110u,kTValue0+1u,"CBS 6  (index 0F2428)");
+        expect_text(s,110u,kTValue0+2u,"2E 10 01 01 01 64 1F 80 00 0F FF 0F 3F FF 00");
+        expect_text(s,110u,kTLine0+5u,"Ignition on, car stopped. The car refuses a reset while moving.");
+        assert(s->tilePicture(kFsResetPlace)==kFsTileImage[kFsResetPlace]);
+        // reset_press_runs_once: two quick presses, one job; more presses while it runs are ignored.
+        press(s,kCbsReset,2);tick(s);
+        assert(n_cbs_reset==resets0+1u && job_running && !strcmp(last_args,"--cbs-reset 01 "));
+        expect_text(s,110u,kTStatus,"Resetting... Keep the ignition on and the car stopped.");
+        assert(s->tilePicture(kFsResetPlace)==kFsBlank);
+        press(s,kCbsReset,4);tick(s);tick(s);
+        assert(n_cbs_reset==resets0+1u);
+        // result_on_110: ok, then a refusal with its reason, then unchanged.
+        end_job("V 60 0F163A 6\nI 01 10000 km 0 6 2028 4 12 1\nT 01 2E10010101641F80000FFF0F3FFF00\nQ ok 01\nDONE\n");
+        tick(s);
+        expect_text(s,110u,kTStatus,"Done: the car shows the reset");
+        expect_text(s,109u,kTRow0+1u,"10,000 km  -  due 06.2028");
+        press(s,kCbsReset);tick(s);
+        assert(n_cbs_reset==resets0+2u);
+        end_job("Q refused 01 22 5\nDONE\n");
+        tick(s);
+        expect_text(s,110u,kTStatus,"The car refused the reset: vehicle moving");
+        press(s,kCbsReset);tick(s);
+        end_job("Q unchanged 01\nDONE\n");
+        tick(s);
+        expect_text(s,110u,kTStatus,"Sent, but the car still shows the old value");
+        press(s,kCbsReset);tick(s);
+        end_job("E Could not confirm the car is stopped\nDONE\n");
+        tick(s);
+        expect_text(s,110u,kTStatus,"Could not confirm the car is stopped");
+        assert(n_cbs_reset==resets0+4u && !s->cbsLocked_);
+        // Pads get the wear-sensor warning; a module that didn't answer is named in the bar.
+        snprintf(cbs_reply,sizeof cbs_reply,"%s","V 60 0F163A 6\nV 12 none ?\nE No answer from the engine (via MOST)\n"
+                 "V 29 0F1860 6\nI 02 40 % 0 - - 1 29 1\nT 02 2E10010102641F80000FFF0F3FFF00\nDONE\n");
+        press(s,kCbsRead);tick(s);
+        assert(n_cbs_list==lists0+2u);
+        expect_text(s,109u,kTBar,"No answer from the engine (via MOST)");
+        expect_text(s,109u,kTRow0+1u,"40 %");
+        knob(s,row0);
+        open_page(s,110u);
+        expect_text(s,110u,kTLine0+4u,"Only reset after fitting new pads and wear sensors. A worn sensor sets the warning again.");
+        expect_text(s,110u,kTValue0,"DSC (0x29)");
     }
     assert(hmi_test_write_count==0);   // MService never writes a model or a property to iDrive
     printf("mservice page: ok (lists %u, km %u, writes %u, deletes %u, restores %u)\n",n_list,n_km,n_write,n_delete,n_restore);

@@ -181,7 +181,12 @@ static uint32_t acc_pak_pixel(uint32_t px, char kind, const acc_target* t) {
 }
 /* Recolours file index fi's listed pictures in the pack buf (n bytes). Returns pictures changed, or -1 the pack is
  * not as expected, -2 a listed picture is missing, -3 out of memory. */
+static long acc_pak_walk(unsigned char* buf, long n, const acc_map* m, int fi, const acc_target* t, unsigned char* mark);
 static long acc_pak_recolour(unsigned char* buf, long n, const acc_map* m, int fi, const acc_target* t) {
+    return acc_pak_walk(buf, n, m, fi, t, 0);
+}
+/* With mark (n / 4 bytes, zeroed): sets mark[w] for every word a recolour of this pack may change, changes nothing. */
+static long acc_pak_walk(unsigned char* buf, long n, const acc_map* m, int fi, const acc_target* t, unsigned char* mark) {
     long words = n / 4, at, i, done = 0, wanted = 0;
     unsigned ncomp, nmod, nimg, k;
     if (n % 4 || words < 6 || acc_le32(buf) != 0x3150534Du) return -1;
@@ -216,13 +221,15 @@ static long acc_pak_recolour(unsigned char* buf, long n, const acc_map* m, int f
                 at += 2;
                 x += skip;
                 if (x + count > cw || at + (long)count > words) { free(mask); return -1; }
-                if (mask)
+                if (mask) {
                     for (c = 0; c < count; ++c)
-                        if (mask[r * cw + x + c]) {
+                        if (mask[r * cw + x + c] && mark) mark[at + (long)c] = 1;
+                        else if (mask[r * cw + x + c]) {
                             unsigned char* q = buf + 4 * (at + (long)c);
                             const uint32_t v = acc_pak_pixel(acc_le32(q), p->kind, t);
                             acc_put_le32(q, v);
                         }
+                }
                 x += count;
                 at += (long)count;
             }
@@ -231,6 +238,22 @@ static long acc_pak_recolour(unsigned char* buf, long n, const acc_map* m, int f
         if (p) ++done;
     }
     return done == wanted ? done : -2;
+}
+
+/* 1 if live is the original pack recoloured by us: same size, and it differs only in words a recolour may change.
+ * Anything else (another version of the app, e.g. MHD Live's V2 look) is not ours to overwrite. */
+static int acc_pak_ours(unsigned char* orig, long on, const unsigned char* live, long ln, const acc_map* m, int fi) {
+    unsigned char* mark;
+    long w, words = on / 4;
+    int ours = 1;
+    if (ln != on || on % 4) return 0;
+    mark = (unsigned char*)calloc((size_t)words, 1);
+    if (!mark) return 0;
+    if (acc_pak_walk(orig, on, m, fi, 0, mark) < 0) ours = 0;
+    for (w = 0; ours && w < words; ++w)
+        if (!mark[w] && memcmp(orig + 4 * w, live + 4 * w, 4) != 0) ours = 0;
+    free(mark);
+    return ours;
 }
 
 /* ---------- iDrive picture zip: rebuilt with the listed PNGs recoloured ---------- */

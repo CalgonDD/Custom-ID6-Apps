@@ -18,6 +18,17 @@ CAR_VALUES = {0x4201: bytes.fromhex("6589"), 0x4205: bytes.fromhex("32dd"),
               0x5889: bytes.fromhex("1015"), 0x4A49: bytes.fromhex("ffff"),
               0x580F: bytes.fromhex("8c"), 0xDA12: bytes.fromhex("005a")}
 CAR_VALUES.update({did: VALUES[did] for did in (0x56D7, 0x586F, 0x4300)})
+# Diesel engine computers (GitHub issue 26; BMW's SGBDs d83bx7c0 / d94bx7a0, DIESEL_DIDS_2026-12-12.md). Each answers
+# only its own DIDs, so a petrol DID sent to it would be refused (and the test fails on the request below).
+# Family A (DDE7/DDE8, G30 530d): ambient 1000 hPa, boost 2000 hPa abs, charge air 40 C, rail ~1500 bar, oil 3.5 bar,
+# coolant 90 C, lambda 1.5, oil temperature 100 C.
+DDE8 = {0x4CF0: bytes.fromhex("8000"), 0x4841: bytes.fromhex("3333"), 0x4843: bytes.fromhex("36b0"),
+        0x4748: bytes.fromhex("7fff"), 0x4B5E: bytes.fromhex("0dac"), 0x461B: bytes.fromhex("4a38"),
+        0x4AF4: bytes.fromhex("05dc"), 0x4517: bytes.fromhex("4e20"), 0xDA12: bytes.fromhex("008e")}
+# Family B (DDE9): the same readings, signed, other DIDs.
+DDE9 = {0x42AF: bytes.fromhex("03e8"), 0x4210: bytes.fromhex("07d0"), 0x4213: bytes.fromhex("0c3b"),
+        0x4412: bytes.fromhex("3a98"), 0xEC03: bytes.fromhex("0dac"), 0x4256: bytes.fromhex("0e2f"),
+        0x436D: bytes.fromhex("05dc"), 0x4A07: bytes.fromhex("0e93"), 0xDA12: bytes.fromhex("008e")}
 
 
 def frame(ctrl, body):
@@ -35,6 +46,11 @@ def exact(conn, n):
 
 
 OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
+# DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
+# mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
+DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
+       "7dct": {0x40A0: bytes.fromhex("0168")},                           # s16 / 4
+       "mdct_old": {0x210A: bytes([90 + 55])}}                           # 21 0A: raw - 55
 
 
 class TransportTest(unittest.TestCase):
@@ -74,6 +90,13 @@ class TransportTest(unittest.TestCase):
                             reply = bytes([0x41, pid]) + data if data else bytes([0x7F, 0x01, 0x31])
                             conn.sendall(frame(1, bytes([0x12, 0xF4]) + reply))
                             continue
+                        if req[2] == 0x21:  # the old M DCT read, 21 0A, to the gearbox only
+                            self.assertEqual((length, req[1], req[3]), (4, 0x18, 0x0A))
+                            data = DCT.get(mode, {}).get(0x210A)
+                            conn.sendall(frame(2, req))
+                            reply = bytes([0x61, 0x0A]) + data if data else bytes([0x7F, 0x21, 0x11])
+                            conn.sendall(frame(1, bytes([0x18, 0xF4]) + reply))
+                            continue
                         self.assertEqual(length, 5)
                         if req[2] == 0x2c:  # the always-on ethanol read, a different UDS service
                             self.assertEqual(req[1], 0x12)
@@ -90,7 +113,7 @@ class TransportTest(unittest.TestCase):
                             continue
                         self.assertEqual(req[2], 0x22)  # read only
                         ecu, did = req[1], int.from_bytes(req[3:], "big")
-                        self.assertEqual(ecu, 0x18 if did == 0xDA12 else 0x12)
+                        self.assertEqual(ecu, 0x18 if did in (0xDA12, 0xDE31, 0x40A0) else 0x12)
                         if mode == "timeout":
                             time.sleep(.8)
                             return
@@ -109,16 +132,21 @@ class TransportTest(unittest.TestCase):
                         # Wrong source with a valid-looking payload must be ignored.
                         conn.sendall(frame(1, bytes([0x99, 0xF4, 0x62]) + req[3:] + b"\0\0"))
                         conn.sendall(frame(1, bytes([ecu, 0xF4, 0x7F, 0x22, 0x78])))
-                        if mode == "no_trans" and did == 0xDA12:
+                        if ecu == 0x18 and (mode == "no_trans" or mode in DCT) and did not in DCT.get(mode, {}):
                             result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
+                        elif ecu == 0x18 and mode in DCT:
+                            result = bytes([ecu, 0xF4, 0x62]) + req[3:] + DCT[mode][did]
                         else:
-                            values = CAR_VALUES if mode == "car_snapshot" else VALUES
-                            payload = values[did]
-                            if mode == "extra_pressure" and did == 0x4205:
-                                payload += b"\xaa"
-                            if mode == "extra_iat" and did == 0x580F:
-                                payload += b"\xaa"
-                            result = bytes([ecu, 0xF4, 0x62]) + req[3:] + payload
+                            values = {"car_snapshot": CAR_VALUES, "dde8": DDE8, "dde9": DDE9}.get(mode, VALUES)
+                            payload = values.get(did)
+                            if payload is None:   # not this engine computer's DID
+                                result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
+                            else:
+                                if mode == "extra_pressure" and did == 0x4205:
+                                    payload += b"\xaa"
+                                if mode == "extra_iat" and did == 0x580F:
+                                    payload += b"\xaa"
+                                result = bytes([ecu, 0xF4, 0x62]) + req[3:] + payload
                         if mode == "paced":
                             time.sleep(.030)
                         raw = frame(1, result)
@@ -150,7 +178,8 @@ class TransportTest(unittest.TestCase):
 
     def test_recorded_values_and_fragmented_transport(self):
         p, requests, _ = self.run_collector()
-        self.assertEqual(len(requests), 10)
+        self.assertEqual(len(requests), 12)   # 10 reads + the two diesel checks (22 4CF0, 22 42AF), refused
+        self.assertEqual([bytes(r[2:]).hex() for r in requests[:2]], ["224cf0", "2242af"])
         self.assertEqual(int(p[2]), 0)  # not demo
         self.assertEqual(int(p[3]), 511)
         values = [float(p[i]) for i in (5, 7, 9, 11, 13)]
@@ -193,20 +222,72 @@ class TransportTest(unittest.TestCase):
         self.assertAlmostEqual(float(packet[5 + 2 * 9]), 100.0)    # oil: 0x8C - 40
         self.assertAlmostEqual(float(packet[5 + 2 * 10]), 14.3, places=3)
 
+    def diesel(self, mode):
+        """GitHub issue 26 (G30 530d): the diesel engine computer answers its own DIDs; the petrol ones are never sent
+        (on a DDE 4201 is battery voltage and 4300 another value). Boost, AFR, charge air, gearbox, rail, oil pressure
+        and coolant come from the DDE; timing has no diesel DID (--); oil temperature (OBD 5C) comes from the DDE."""
+        mask = (1 << 9) - 1 - (1 << 8) | (1 << 9)   # the eight DID gauges + oil temperature, no ethanol
+        p, requests, _ = self.run_collector(mode, ("--signals", str(mask)), cycles=3)
+        asked = {bytes(r[2:]).hex() for r in requests}
+        for petrol in ("224201", "224205", "225889", "224a49", "22580f", "2256d7", "22586f", "224300", "015c", "2c8801"):
+            self.assertNotIn(petrol, asked)
+        valid = int(p[3])
+        self.assertEqual(valid & 0x3FF, 0x3FF & ~(1 << 2) & ~(1 << 8), bin(valid))
+        value = lambda k: float(p[5 + 2 * k])
+        self.assertAlmostEqual(value(0), (200 - 100) * .145037738, places=2)   # boost psi
+        self.assertAlmostEqual(value(1), 1.5 * 14.7, places=3)                 # AFR from lambda
+        self.assertAlmostEqual(value(3), 40, places=0)                         # charge air
+        self.assertAlmostEqual(value(5), 1500, places=0)                       # rail bar
+        self.assertAlmostEqual(value(6), 3.5, places=3)                        # oil bar
+        self.assertAlmostEqual(value(7), 90, places=0)                         # coolant
+        self.assertAlmostEqual(value(9), 100, places=0)                        # oil temperature
+        return asked
+
+    def test_diesel_dde8(self):
+        asked = self.diesel("dde8")
+        self.assertIn("224841", asked)
+
+    def test_diesel_dde9(self):
+        asked = self.diesel("dde9")
+        self.assertIn("224210", asked)
+
     def test_rejected_transmission_is_missing(self):
         p, _, _ = self.run_collector("no_trans")
         self.assertEqual(int(p[3]), 495)
 
+    def gearbox_reads(self, requests):
+        return [r[2:] for r in requests if r[1] == 0x18]
+
+    def test_dct_gearbox_temperatures(self):
+        for mode, last in (("mdct", b"\x22\xde\x31"), ("7dct", b"\x22\x40\xa0"), ("mdct_old", b"\x21\x0a")):
+            p, requests, _ = self.run_collector(mode, cycles=2)
+            self.assertEqual(int(p[3]), 511, mode)                      # the gearbox tile has a value
+            self.assertAlmostEqual(float(p[5 + 2 * 4]), 90.0, msg=mode)  # BD_TRANS
+            reads = self.gearbox_reads(requests)
+            self.assertEqual(reads[0], b"\x22\xda\x12", mode)         # 8HP first
+            self.assertEqual(reads.count(b"\x22\xda\x12"), 1, mode)   # then remembered: never asked again
+            self.assertEqual(reads[-1], last, mode)
+
+    def test_8hp_asks_only_da12(self):
+        _, requests, _ = self.run_collector(cycles=2)
+        self.assertEqual(set(self.gearbox_reads(requests)), {b"\x22\xda\x12"})
+
+    def test_no_gearbox_answer_is_asked_once(self):
+        p, requests, _ = self.run_collector("no_trans", cycles=2)
+        self.assertEqual(int(p[3]), 495)
+        self.assertEqual(self.gearbox_reads(requests),
+                         [b"\x22\xda\x12", b"\x22\xde\x31", b"\x22\x40\xa0", b"\x21\x0a"])
+
     def test_heartbeat_reply_uses_full_ediabaslib_shape(self):
         p, requests, _ = self.run_collector("heartbeat")
-        self.assertEqual(len(requests), 10)
+        self.assertEqual(len(requests), 12)   # + the two diesel checks
         self.assertEqual(int(p[3]), 511)
 
     def test_extra_did_bytes_do_not_become_valid_readings(self):
         for mode, expected_mask in [("extra_pressure", 510), ("extra_iat", 503)]:
             with self.subTest(mode=mode):
                 p, requests, _ = self.run_collector(mode)
-                self.assertEqual(len(requests), 10)
+                self.assertEqual(len(requests), 12)
                 self.assertEqual(int(p[3]), expected_mask)
 
     def test_timeout_is_bounded(self):
@@ -221,7 +302,7 @@ class TransportTest(unittest.TestCase):
 
     def test_this_cars_snapshot_and_ambiguous_timing_trace(self):
         p, requests, trace = self.run_collector("car_snapshot", ("--trace",))
-        self.assertEqual(len(requests), 10)
+        self.assertEqual(len(requests), 12)
         self.assertEqual(int(p[3]), 507)  # timing alone remains unavailable
         self.assertAlmostEqual(float(p[5]), .027761, places=5)
         self.assertAlmostEqual(float(p[7]), 14.775593, places=5)
@@ -233,7 +314,7 @@ class TransportTest(unittest.TestCase):
     def test_no_trans_flag_never_queries_egs(self):
         p, requests, _ = self.run_collector(extra=("--no-trans",))
         self.assertEqual(int(p[3]), 495)
-        self.assertEqual(len(requests), 9)
+        self.assertEqual(len(requests), 11)
         self.assertTrue(all(r[1] == 0x12 for r in requests))
 
     def test_demo_never_uses_vehicle(self):

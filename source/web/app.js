@@ -175,11 +175,15 @@ let installedSwapApps = null; // from the last compatibility check; null = unkno
 // MStrobe's car picture (owner 2026-12-09; install.go mstrobeCars, native/tools/mstrobe_cars.py CHOICES). The first
 // is the default (MStrobe as built). Shown while MStrobe or M Apps is ticked; the last choice is remembered.
 const MSTROBE_CARS = [
-  ["M240i", "M240i (2 Series)"], ["M140i", "M140i (1 Series)"], ["M3_Competition", "M3 Competition"],
+  ["M240i", "M240i (2 Series)"], ["M140i", "M140i (1 Series)"], ["M2_Competition", "M2 Competition"], ["M3_Competition", "M3 Competition"],
   ["M4_Competition", "M4 Competition"], ["M5_Competition", "M5 Competition"], ["M6_Competition", "M6 Competition"],
   ["7_Series_750i", "7 Series (750i)"],
 ];
 const MSTROBE_CAR_KEY = "mstrobeCar";
+// MHDLive's look (owner 2026-12-11; install.go mhdliveLooks): Classic (the default) or V2. Shown while MHDLive is
+// ticked; the last choice is remembered.
+const MHDLIVE_LOOKS = ["Classic", "V2"];
+const MHDLIVE_LOOK_KEY = "mhdliveLook";
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -211,6 +215,7 @@ function renderAppLists() {
     }
   }
   renderMStrobeCars();
+  renderMHDLiveLooks();
   el("field-tune-confirm").onchange = updateButtonStates;
 }
 
@@ -232,6 +237,29 @@ function renderMStrobeCars() {
   select.onchange = () => {
     try { localStorage.setItem(MSTROBE_CAR_KEY, select.value); } catch (e) { /* not remembered */ }
   };
+}
+
+function renderMHDLiveLooks() {
+  const select = el("field-mhdlive-look");
+  let chosen = select.value;
+  if (!chosen) {
+    try { chosen = localStorage.getItem(MHDLIVE_LOOK_KEY) || ""; } catch (e) { chosen = ""; }
+  }
+  select.innerHTML = "";
+  MHDLIVE_LOOKS.forEach((id, i) => {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = i === 0 ? `${id} - ${t("mstrobeCarDefault")}` : id;
+    select.appendChild(option);
+  });
+  select.value = MHDLIVE_LOOKS.includes(chosen) ? chosen : MHDLIVE_LOOKS[0];
+  select.onchange = () => {
+    try { localStorage.setItem(MHDLIVE_LOOK_KEY, select.value); } catch (e) { /* not remembered */ }
+  };
+}
+
+function mhdliveLookWanted() {
+  return checkedApps("install").includes("MHDLive");
 }
 
 // The car picture is only sent (and shown) when MStrobe or M Apps is being installed.
@@ -312,6 +340,7 @@ function setBusy(busy) {
 function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
+  el("panel-mhdlive-look").hidden = !mhdliveLookWanted();
   el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   if (!busy) {
@@ -335,6 +364,7 @@ function buildInput() {
     Apps: checkedApps("install"),
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
+    MHDLiveLook: mhdliveLookWanted() ? el("field-mhdlive-look").value : "",
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,

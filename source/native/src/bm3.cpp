@@ -301,7 +301,7 @@ class BM3 : public bmw::PluginApp {
             if (page_==Page) page_=0;
             if (Page==100u && forcedFlap_) { forcedFlap_=0; releaseWanted_=true; }   // tick sends Auto once
         }
-        ensureTick();
+        ensureTick(visible ? 0u : kTickMs);   // opened: the full-screen program starts on the next turn, not a poll later (2026-12-13)
         dashPages(nowMs(),visible);
         return true;
     }

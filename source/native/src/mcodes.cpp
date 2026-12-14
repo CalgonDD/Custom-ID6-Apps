@@ -731,7 +731,7 @@ class MCodes : public bmw::PluginApp {
             }
             // (the battery is read once the page has the focus: pageFocus())
             if (Page==104u) { text(78u,"MHD cars: use MHDLive instead"); if (!busy()) showFlap(0); }
-            ensureTick();
+            ensureTick(0u);   // opened: the full-screen program starts on the next turn, not a poll later (2026-12-13)
         } else {
             if (page_==Page) page_=0;
             // Only queue an auto-release if something was actually (or

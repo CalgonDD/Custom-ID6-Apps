@@ -190,7 +190,7 @@ check(codes == [0, 0, 0, 20] and all_original(), "automatic restore: apps origin
 # MStrobe with another car picture (2026-12-09, tools/make_mstrobe_cars.py): the map lists every car's pack, so the
 # knob ring is coloured on whichever one the installer put in, and restore gives back that car's own file.
 CARS = sorted(glob.glob(os.path.join(ref.PLUGIN, "mstrobe_cars", "*", "MStrobe_screen.pak")))
-check(len(CARS) == 6, f"six car packs to test ({len(CARS)})")
+check(len(CARS) == 7, f"seven car packs to test ({len(CARS)})")
 
 
 def strobe_as_reference(data, hexstr):
@@ -233,6 +233,30 @@ check(run("--restore") == 0 and live("MStrobe", "MStrobe_screen.pak") == second,
 open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write(ORIG[("MStrobe", "MStrobe_screen.pak")])
 check(run("--apply", "FF0000") == 0 and strobe_as_reference(ORIG[("MStrobe", "MStrobe_screen.pak")], "FF0000"),
       "back to the default car: coloured")
+
+# MHD Live V2 installed over Classic while a colour is saved (owner's car, 2026-12-12: MHD went back to V1). V2's pack
+# is not in the map; the saved Classic original must never be written over it by --apps, --restore or the
+# automatic restore.
+V2 = open(os.path.join(NATIVE, "plugin", "mhdlive-v2", "MHDLive_screen.pak"), "rb").read()
+def put_v2():
+    open(os.path.join(work, "plugins", "MHDLive", "MHDLive_screen.pak"), "wb").write(V2)
+fresh()
+run("--apply", "00C000")
+put_v2()
+check(run("--apps") == 0 and live("MHDLive", "MHDLive_screen.pak") == V2, "MHD V2 over Classic: --apps leaves V2 alone")
+check(run("--apply", "FF0000") == 0 and live("MHDLive", "MHDLive_screen.pak") == V2 and
+      live("MCodes", "MCodes_screen.pak") != ORIG[("MCodes", "MCodes_screen.pak")], "MHD V2: a new colour leaves V2 alone")
+check(run("--restore") == 0 and live("MHDLive", "MHDLive_screen.pak") == V2, "MHD V2: restore leaves V2 alone")
+fresh()
+run("--apply", "0066FF")
+put_v2()
+codes = [run("--started") for _ in range(4)]
+check(codes == [0, 0, 0, 20] and live("MHDLive", "MHDLive_screen.pak") == V2, "MHD V2: automatic restore leaves V2 alone")
+# and a coloured Classic is still recognised as ours: a colour change and restore still work on it
+fresh()
+run("--apply", "00C000")
+check(run("--apply", "FF0000") == 0 and coloured_as_reference("FF0000")[0] and run("--restore") == 0 and all_original(),
+      "coloured Classic still ours: recoloured and restored")
 
 print(f"{passes} passed, {fails} failed")
 sys.exit(1 if fails else 0)

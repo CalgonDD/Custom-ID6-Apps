@@ -32,6 +32,7 @@ static int make_all(const char* fac, const char* outdir, const char* hex) {
     int i;
     if (!acc_parse_target(hex, &t)) return 2;
     for (i = 0; i < ACC_NFILES; ++i) {
+        if (kAccFiles[i].optional) continue;   /* test G has the 14 only (tests/test_accent_tool.py does the rest) */
         char path[1024];
         FILE* f;
         long n = load(fac, kAccFiles[i].flat, g_in, sizeof g_in), m;
@@ -83,11 +84,12 @@ int main(int argc, char** argv) {
     /* the factory files and test G */
     CHECK(acc_parse_target("0066FF", &t), "parse 0066FF");
     for (i = 0; i < ACC_NFILES; ++i) {
+        if (kAccFiles[i].optional) continue;   /* test G has the 14 only (tests/test_accent_tool.py does the rest) */
         long n = load(argv[1], kAccFiles[i].flat, g_in, sizeof g_in), m, r;
         CHECK(n > 0 && acc_is_factory(i, g_in, n), "%s is BMW's factory file", kAccFiles[i].flat);
         m = acc_make(i, g_in, n, &t, g_out, sizeof g_out);
         CHECK(m > 0, "%s made (%ld)", kAccFiles[i].flat, m);
-        r = load(argv[2], kAccFiles[i].rel, g_ref, sizeof g_ref);
+        r = load(argv[2], kAccFiles[i].rel + strlen(ACC_B), g_ref, sizeof g_ref);
         CHECK(r > 0, "test G file %s", kAccFiles[i].rel);
         if (m <= 0 || r <= 0) continue;
         if (kAccFiles[i].kind != ACC_PNG) {

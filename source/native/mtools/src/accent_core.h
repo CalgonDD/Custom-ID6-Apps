@@ -24,49 +24,86 @@
  * 007_001_016, 007_030_001, 007_039_008, 007_047_001; checked 2026-12-07) ---------- */
 enum { ACC_SCENE, ACC_SHADER, ACC_PNG };
 typedef struct {
-    const char* rel;      /* below .../ro/bmw/id6l/widgetasset/ */
+    const char* rel;      /* below .../data/ro/ */
     const char* flat;     /* backup file name */
     int kind;
+    int optional;         /* 1: changed when it is BMW's, else left alone (never stops the colour) */
     const char* sha;      /* BMW factory sha256, hex */
 } acc_file;
 
-#define ACC_NFILES 14
+/* 2026-12-14: + 15 optional files. The CarPlay pad's selected/touched pictures have the glow drawn in (owner's
+ * findings MTOOLS_ACCENT_CARPLAY_ICON_FINDINGS_2026-12-14.md). The M theme (ro/bmwm, shown on M cars) has its own
+ * copies of 7 scenes, the 4 arrows and the CarPlay pad, all checked against the owner's stock 007 files only: on
+ * another version they are skipped. Its cursor shaders are not the bmw ones and are left alone (not understood). */
+#define ACC_B "bmw/id6l/widgetasset/"
+#define ACC_M "bmwm/id6l/widgetasset/"
+#define ACC_NFILES 29
 static const acc_file kAccFiles[ACC_NFILES] = {
-    {"controller/scene.pbx", "controller__scene.pbx", ACC_SCENE,
+    {ACC_B "controller/scene.pbx", "controller__scene.pbx", ACC_SCENE, 0,
      "1c024823f93eb42b750059080341aef4615eb66887047318b60ff8e143d0c9d8"},
-    {"cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx", ACC_SCENE,
+    {ACC_B "cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx", ACC_SCENE, 0,
      "fa7014cafac54d9b59505d752624053211f701c66395450916da037de9c16afe"},
-    {"cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx", ACC_SCENE,
+    {ACC_B "cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx", ACC_SCENE, 0,
      "69f9015bc2d9b8f81cfceb77194e979ebe912d8a6149ff02f44ea33c770a4085"},
-    {"pad/scene.pbx", "pad__scene.pbx", ACC_SCENE,
+    {ACC_B "pad/scene.pbx", "pad__scene.pbx", ACC_SCENE, 0,
      "afd1792f0e91c8321086ef6ae29a3bb5de49c8636070dd5eaafd70d5f81f9cb3"},
-    {"progressbar_pad_asset/scene.pbx", "progressbar_pad_asset__scene.pbx", ACC_SCENE,
+    {ACC_B "progressbar_pad_asset/scene.pbx", "progressbar_pad_asset__scene.pbx", ACC_SCENE, 0,
      "65271f5a8d4112b503cebe32282862fde94ee48cadcc7df79bd613b9e6d90004"},
-    {"progressbar_player_asset/scene.pbx", "progressbar_player_asset__scene.pbx", ACC_SCENE,
+    {ACC_B "progressbar_player_asset/scene.pbx", "progressbar_player_asset__scene.pbx", ACC_SCENE, 0,
      "a928e05691b4e4eb0515dca4ee1c55e8258939077e685323d02a37aff90e7fdb"},
-    {"progressbar_timeshift_bar/scene.pbx", "progressbar_timeshift_bar__scene.pbx", ACC_SCENE,
+    {ACC_B "progressbar_timeshift_bar/scene.pbx", "progressbar_timeshift_bar__scene.pbx", ACC_SCENE, 0,
      "aec2590beee5f0a1dc9dc3ba73cc35ee48a14419edfc8c8579a8d8397c4723ad"},
-    {"progressbar_volume_asset/scene.pbx", "progressbar_volume_asset__scene.pbx", ACC_SCENE,
+    {ACC_B "progressbar_volume_asset/scene.pbx", "progressbar_volume_asset__scene.pbx", ACC_SCENE, 0,
      "482c23628d026a5048ad0688751c0430bf9dd2a94a2c4fe6b9f4ff1d1d5f3590"},
-    {"cursor/Cursor/shaders/mat_frame.vert.shd", "cursor_Cursor_shaders__mat_frame.vert.shd", ACC_SHADER,
+    {ACC_B "cursor/Cursor/shaders/mat_frame.vert.shd", "cursor_Cursor_shaders__mat_frame.vert.shd", ACC_SHADER, 0,
      "6e02005a078d63336a621f4b95fe0b59c65ee17dcd0ec25851635e0231537525"},
-    {"cursor/Cursor/shaders/mat_frame4.vert.shd", "cursor_Cursor_shaders__mat_frame4.vert.shd", ACC_SHADER,
+    {ACC_B "cursor/Cursor/shaders/mat_frame4.vert.shd", "cursor_Cursor_shaders__mat_frame4.vert.shd", ACC_SHADER, 0,
      "37a553bc52c3d989fb65694998ddfc39a058b67e7f31c245968894f0770809f1"},
-    {"controller_arrow/bitmaps/49ad320bdddb5156tex_arrow_bitmap.png",
-     "controller_arrow_bitmaps__49ad320bdddb5156tex_arrow_bitmap.png", ACC_PNG,
+    {ACC_B "controller_arrow/bitmaps/49ad320bdddb5156tex_arrow_bitmap.png",
+     "controller_arrow_bitmaps__49ad320bdddb5156tex_arrow_bitmap.png", ACC_PNG, 0,
      "dd7fbb32a71aca3366855516d9455505aa2af900edd6837e1e20c6a79c8cd665"},
-    {"controller_arrow/bitmaps/a9092c249d29cbc5tex_arrow_pressed_bitmap.png",
-     "controller_arrow_bitmaps__a9092c249d29cbc5tex_arrow_pressed_bitmap.png", ACC_PNG,
+    {ACC_B "controller_arrow/bitmaps/a9092c249d29cbc5tex_arrow_pressed_bitmap.png",
+     "controller_arrow_bitmaps__a9092c249d29cbc5tex_arrow_pressed_bitmap.png", ACC_PNG, 0,
      "661408295a68d3a7cd003062137bc7afa28279621f00519c162cc0c68c912f13"},
-    {"controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
-     "controller_arrow_bitmaps__b95f00181d8a861ctex_arrow_speller_bitmap.png", ACC_PNG,
+    {ACC_B "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
+     "controller_arrow_bitmaps__b95f00181d8a861ctex_arrow_speller_bitmap.png", ACC_PNG, 0,
      "1aa4e68a8eb268053806df56a4ab5d9e02b9109cf56c9a93460095627baceecd"},
-    {"controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png",
-     "controller_arrow_bitmaps__30e145c5717b81a9tex_arrow_speller1_bitmap.png", ACC_PNG,
+    {ACC_B "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png",
+     "controller_arrow_bitmaps__30e145c5717b81a9tex_arrow_speller1_bitmap.png", ACC_PNG, 0,
      "6e25a0b7afe5656d856615f2a8dc1b51157e2c92eeb8f3a0206ee2f88378da61"},
+    {ACC_B "AppleCarPlay_Pad/resources/carplay_selected.png", "AppleCarPlay_Pad_resources__carplay_selected.png", ACC_PNG, 1,
+     "cd5fa9dde131291707522f66e1d75252b2147f4aee6099791591fb59b3d5392f"},
+    {ACC_B "AppleCarPlay_Pad/resources/carplay_touch.png", "AppleCarPlay_Pad_resources__carplay_touch.png", ACC_PNG, 1,
+     "8177f38b3a7ba2037aeab1e58f2d5b03d313bc53a01f901e798be9e319464935"},
+    {ACC_M "controller/scene.pbx", "bmwm__controller__scene.pbx", ACC_SCENE, 1,
+     "03829eec6c20a2c63913dffebb2379cd675717304a2c9befa775cc02263644d2"},
+    {ACC_M "cursor/Cursor/scene.pbx", "bmwm__cursor_Cursor__scene.pbx", ACC_SCENE, 1,
+     "d03af843f4df747cf23ca1427029502aa978515d728225895813ad34ae839bad"},
+    {ACC_M "cursor/CursorBG/scene.pbx", "bmwm__cursor_CursorBG__scene.pbx", ACC_SCENE, 1,
+     "0ffc414cadbfdaf321435e4d8808c8c823c3fca140850215ded3e443083d560e"},
+    {ACC_M "pad/scene.pbx", "bmwm__pad__scene.pbx", ACC_SCENE, 1,
+     "d9d1cd28f9ccfc50b0b72c6edd3ab3692ccea1535f9a67d76806f52e5b8ec233"},
+    {ACC_M "progressbar_player_asset/scene.pbx", "bmwm__progressbar_player_asset__scene.pbx", ACC_SCENE, 1,
+     "dfc0f3b4f25c8552dcee0d96cc6aea8fa27ee9f22bd87d382d0ffb04275aaa85"},
+    {ACC_M "progressbar_timeshift_bar/scene.pbx", "bmwm__progressbar_timeshift_bar__scene.pbx", ACC_SCENE, 1,
+     "3b2f53d73a7c569e1a452f842bf4aac55b56ea816ddf47f8d8a1d0a2ff5e461b"},
+    {ACC_M "progressbar_volume_asset/scene.pbx", "bmwm__progressbar_volume_asset__scene.pbx", ACC_SCENE, 1,
+     "b05f39936e3ab75a81259af587faab9611a91249cfa2b0e754525caf043a6934"},
+    {ACC_M "controller_arrow/bitmaps/49ad320bdddb5156tex_arrow_bitmap.png", "bmwm__controller_arrow_bitmaps__49ad320bdddb5156tex_arrow_bitmap.png", ACC_PNG, 1,
+     "dd449a28a9c5cf7fd112c46d74c74776b96c37f13969bd6dc75ab116c16a779b"},
+    {ACC_M "controller_arrow/bitmaps/a9092c249d29cbc5tex_arrow_pressed_bitmap.png", "bmwm__controller_arrow_bitmaps__a9092c249d29cbc5tex_arrow_pressed_bitmap.png", ACC_PNG, 1,
+     "7ae3f7625de2a34338e1a640003643762660e8dc1cfe3900412779daa88c6435"},
+    {ACC_M "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png", "bmwm__controller_arrow_bitmaps__b95f00181d8a861ctex_arrow_speller_bitmap.png", ACC_PNG, 1,
+     "1aa4e68a8eb268053806df56a4ab5d9e02b9109cf56c9a93460095627baceecd"},
+    {ACC_M "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png", "bmwm__controller_arrow_bitmaps__30e145c5717b81a9tex_arrow_speller1_bitmap.png", ACC_PNG, 1,
+     "6e25a0b7afe5656d856615f2a8dc1b51157e2c92eeb8f3a0206ee2f88378da61"},
+    {ACC_M "AppleCarPlay_Pad/resources/carplay_selected.png", "bmwm__AppleCarPlay_Pad_resources__carplay_selected.png", ACC_PNG, 1,
+     "50d58d82adcb62451822647d436411ff1366623851bd6324d9433c0b531cc9ed"},
+    {ACC_M "AppleCarPlay_Pad/resources/carplay_touch.png", "bmwm__AppleCarPlay_Pad_resources__carplay_touch.png", ACC_PNG, 1,
+     "dd7768dafe43d39a430195f07f5b8f375773dfb5de9f9fd03842dfe4a477aac6"},
 };
 
-enum { ACC_MAX_FILE = 64 * 1024 };   /* the biggest of the 14 is 34321 bytes */
+enum { ACC_MAX_FILE = 64 * 1024 };   /* the biggest of the files is 34321 bytes */
 
 /* ---------- sha256 (FIPS 180-4) ---------- */
 typedef struct { uint32_t h[8]; uint64_t len; unsigned char buf[64]; unsigned n; } acc_sha;

@@ -120,13 +120,14 @@ int main(){
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
     assert(screen_launches==0 && count("show")==0);                   // nothing before the page opens
 
-    // Page 100 opens: the program starts on the first tick, "show" from 300 ms on, with the remembered state and
+    // Page 100 opens: the program starts on the first tick, "show" from 100 ms on, with the remembered state and
     // "what the DME last accepted" (no knob position yet: 9).
     const unsigned writes_at_open=hmi_test_write_count;
     app->event(100,11,true);app->event(100,1,true);
-    run(app,250);
-    assert(screen_launches==1 && count("show")==0);
-    run(app,200);
+    run(app,50);
+    assert(count("show")==0);                                         // show from 100 ms on (2026-12-13, was 300)
+    run(app,400);
+    assert(screen_launches==1);
     assert(count("show ")>=1);
     assert(last_show_is(9,2,1,1,"Last accepted by DME: Map 2  |  Exhaust OEM  |  Max Cooling Off"));
     run(app,2000);
@@ -178,11 +179,11 @@ int main(){
     run(app,2000);assert(count("show")==0);
     app->event(100,1,false);app->event(100,1,true);
     run(app,2500);assert(count("show")>=5);
-    // Focus lost (OPTION): hidden at once; back 300 ms after the focus returns.
+    // Focus lost (OPTION): hidden at once; back 100 ms after the focus returns (2026-12-13, was 300).
     app->event(100,1,false);
     assert(count("hide")==1);
     app->event(100,1,true);
-    run(app,250);assert(count("show")==0);
+    run(app,50);assert(count("show")==0);
     run(app,300);assert(count("show")>=1);
     // OPTION -> the Maps page (iDrive draws it, as before): full-screen hidden, the page's own tiles written.
     status(SCREEN_UP);
@@ -194,7 +195,7 @@ int main(){
     assert(count("show")==0);
     assert(wrote(writes_before_maps,61));                            // map tiles: Map 2 Active
     app->event(105,1,false);app->event(105,11,false);
-    // Back to page 100: started again, shown 300 ms later, no "--restore" (the stop was asked for).
+    // Back to page 100: started again, shown 100 ms later, no "--restore" (the stop was asked for).
     app->event(100,11,true);app->event(100,1,true);
     run(app,600);
     assert(count("show ")>=1 && restore_launches==0);
@@ -216,7 +217,7 @@ int main(){
     app->event(100,11,false);
     assert(kills>kills_before);
     assert(app->onFinalize());pluginAppInfo.destroy(app);
-    printf("MHDLive full-screen control: shown 300 ms after page open with the DME state, the knob ring follows "
+    printf("MHDLive full-screen control: shown 100 ms after page open with the DME state, the knob ring follows "
            "every select event at once, messages on the status line, steps aside at once for reverse, park distance "
            "control, another iDrive screen, focus loss and the Maps page; page 100 never written; restore after a "
            "crash.\n");

@@ -108,7 +108,8 @@ static int wait_until(const struct timespec *dl)
 }
 
 /* Classifies resp as the reply to req. Positive 0x22 must echo the DID, 0x01 the PID and 0x19 the
-   subfunction; 0x2C and 0x2F echo up to three bytes, so MHD's three-byte 2F 01 <slot> echoes two. */
+   subfunction; 0x2C and 0x2F echo up to three bytes, so MHD's three-byte 2F 01 <slot> echoes two.
+   (A three-byte 0x2C echoes one.) */
 static enum uds_result uds_check(const uint8_t *req, size_t req_len, const uint8_t *resp, size_t resp_len)
 {
     size_t echo = 0;
@@ -120,7 +121,8 @@ static enum uds_result uds_check(const uint8_t *req, size_t req_len, const uint8
     if (resp[0] != (uint8_t)(req[0] + 0x40)) return UDS_MISMATCH;
     if (req[0] == 0x22) echo = 2;
     else if (req[0] == 0x01 || req[0] == 0x19) echo = 1;   /* the PID, the subfunction */
-    else if (req[0] == 0x2C || req[0] == 0x2F) echo = req_len > 3 ? 3 : 2;
+    else if (req[0] == 0x2F) echo = req_len > 3 ? 3 : 2;
+    else if (req[0] == 0x2C) echo = req_len > 3 ? 3 : 1;   /* MHD's ethanol read 2C 88 01 echoes only the 88 */
     if (echo && (req_len < 1 + echo || resp_len < 1 + echo || memcmp(req + 1, resp + 1, echo)))
         return UDS_MISMATCH;
     return UDS_POSITIVE;

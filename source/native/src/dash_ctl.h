@@ -7,7 +7,7 @@
 // full-screen program (src/dash_screen.c) with every "show", 10 times a second while showing is allowed. The rules
 // are MShift's and MHDLive's, car-tested: the picture steps aside at once (a UDP datagram from the handler, never an
 // iDrive write) for reverse gear, park distance control switching on, another iDrive screen, focus loss, the app's
-// settings pages and a hidden page; it comes back 300 ms after the page has the focus again (1.5 s after reverse /
+// settings pages and a hidden page; it comes back 100 ms (was 300, 2026-12-13) after the page has the focus again (1.5 s after reverse /
 // PDC end). PDC (owner 2026-11-27): switching on hides it; it does not hold it down while PDC stays reported on. A
 // program that stops while its picture is up gets "--restore". Each held-back reason is traced once (screen_wait).
 #ifndef DASH_CTL_H
@@ -37,7 +37,7 @@ struct DashConfig {
 
 class DashCtl {
 public:
-    enum { kOwnPageMs = 400u, kShowMs = 300u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
+    enum { kOwnPageMs = 400u, kShowMs = 100u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
 
     DashCtl() : app_(0), available_(false), child_(-1), control_(-1), status_(-1), state_(SCREEN_DOWN), seq_(0),
                 asked_(false), quitting_(false), blocked_(false), pdc_held_(false), settings_(false), visible_(false),
@@ -45,7 +45,7 @@ public:
 #ifdef MAPPS_SUB
                 focus_in_at_(0),
 #endif
-                retry_at_(0), own_until_(0), blocked_at_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1) {
+                retry_at_(0), own_until_(0), blocked_at_(0), keep_at_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1) {
         memset(&cfg_, 0, sizeof cfg_);
         memset(kind_, 0, sizeof kind_);
         memset(image_, 0, sizeof image_);
@@ -232,6 +232,12 @@ public:
             asked_ = true;
         } else if (asked_ || state_ == SCREEN_UP) {
             hide(asked_ ? "not_allowed" : "still_up");
+        } else if (visible_ && child_ > 0 && t >= keep_at_) {
+            // Hidden while the app is still open (OPTION, settings, reverse): an empty packet keeps the program from
+            // its 5 s idle exit, which made the picture come back 5 s late (issue 20).
+            const uint32_t w[4] = {DASH_MAGIC, 0u, seq_, 0u};
+            command(w, sizeof w);
+            keep_at_ = t + 1000u;
         }
     }
     // Sends the page's values now if the picture is up or wanted (MStrobe's knob ring, 2026-11-27): a datagram, so
@@ -262,7 +268,7 @@ private:
 #ifdef MAPPS_SUB
         focus_in_at_,   // M Apps: when the page last got the focus
 #endif
-        retry_at_, own_until_, blocked_at_;
+        retry_at_, own_until_, blocked_at_, keep_at_;
     int gear_, pdc_, vc_, vc_shown_;
     char gear_raw_[48], pdc_raw_[48], wait_why_[64];
     unsigned char kind_[sizeof kDashModels / sizeof kDashModels[0]];   // 0 nothing yet, 1 picture, 2 text

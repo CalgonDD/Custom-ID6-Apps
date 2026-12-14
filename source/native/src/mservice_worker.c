@@ -31,6 +31,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "sh_request.h"
 #include "diagnostic_lease.h"
+#include "diag_link.h"
+#include "cbs.h"
 #include "most/dsi_abi.h"
 #include "most/dsi_client.h"
 
@@ -857,6 +859,252 @@ static int do_km(void)
 
 /* ---- main ------------------------------------------------------------------------------------------------ */
 
+/* ---- service status and reset (design 2026-12-12-mservice-service-reset-design.md) ----------------------
+ * The car's own modules (cluster 0x60, engine 0x12, DSC 0x29) through diag_link: OBD (HSFZ) when it is plugged in,
+ * otherwise the MOST UDS tunnel, so it works without OBD. Lines (read by src/mservice.cpp):
+ *   V ECU INDEX|none 5|6|?      a module's 22 F1 50 index and the CBS version it maps to
+ *   I ID VALUE UNIT STATUS MONTH YEAR COUNT OWNER RESETTABLE   one item of the cluster's 22 10 01
+ *   T ID HEX                    the exact default-reset request of a resettable item
+ *   Q ok ID | Q refused ID NRC REASON|- | Q unchanged ID         --cbs-reset's result (R, K, X are taken) */
+#ifndef CBS_POLL_MS
+#define CBS_POLL_MS 1000
+#endif
+#ifndef CBS_POLL_TRIES
+#define CBS_POLL_TRIES 10
+#endif
+enum { CBS_MAX_ITEMS = 48, CBS_REPLY = 3 + CBS_MAX_ITEMS * CBS_ITEM_BYTES, CBS_TIMEOUT_MS = 1000, CBS_MODULES = 3 };
+
+struct cbs_module {
+    unsigned ecu;
+    const char *name;
+    char index[8];                 /* 6 hex digits, "" = no answer */
+    int version;                   /* 5, 6 or 0 (not known) */
+    int listed;                    /* its 22 10 01 answered */
+    unsigned char raw[CBS_REPLY];
+    int raw_n, count;
+    struct cbs_item items[CBS_MAX_ITEMS];
+};
+static struct diag_link g_cbs;
+/* designated: QNX's gcc 4.4 -Wextra calls a partial positional initializer an error; the rest is zero (static) */
+static struct cbs_module g_mod[CBS_MODULES] = {{.ecu = 0x60, .name = "cluster"}, {.ecu = 0x12, .name = "engine"},
+                                                {.ecu = 0x29, .name = "DSC"}};
+
+static struct cbs_module *cbs_module_of(unsigned ecu)
+{
+    int i;
+    for (i = 0; i < CBS_MODULES; ++i) if (g_mod[i].ecu == ecu) return &g_mod[i];
+    return 0;
+}
+
+/* One request to a module: the reply length, or diag_link_request's negative codes (-2: *nrc holds the code). */
+static int cbs_request(unsigned ecu, const unsigned char *req, unsigned n, unsigned char *reply, unsigned cap,
+                       unsigned *nrc)
+{
+    unsigned char prefix[3];
+    unsigned pn = n < 3 ? n : 3, i;
+    int r;
+    char tag[40];
+    for (i = 0; i < pn; ++i) prefix[i] = req[i];
+    prefix[0] = (unsigned char)(req[0] + 0x40);
+    *nrc = 0;
+    snprintf(tag, sizeof tag, "cbs -> %02X", ecu);
+    log_hex(tag, req, n);
+    r = diag_link_request(&g_cbs, ecu, req, n, prefix, pn, reply, cap, CBS_TIMEOUT_MS, nrc);
+    snprintf(tag, sizeof tag, "cbs <- %02X rc %d nrc %02X", ecu, r, *nrc);
+    log_hex(tag, reply, r > 0 ? (size_t)r : 0);
+    return r;
+}
+
+/* The link with the shared lease held: 1, or 0 after an E line. */
+static int cbs_link_open(void)
+{
+    struct diag_link_cfg config;
+    unsigned attempt;
+    memset(&config, 0, sizeof config);
+    config.host = g_host;
+    config.port = g_port;
+    config.transport = DIAG_AUTO;
+    config.kind = DIAG_ONESHOT;
+    config.any_ecu = 1;            /* the cluster and DSC are not the DME */
+    config.dsi_name = "mservice";
+    diag_link_signals();
+    diag_link_init(&g_cbs, &config);
+    if (!diag_link_reserve_oneshot(&g_cbs)) { out("E Diagnostics are busy (another app is using them); try again"); return 0; }
+    for (attempt = 0; attempt < 4 && diag_running; ++attempt) {
+        if (attempt) nap(500);
+        if (diag_link_up(&g_cbs)) { logf_("cbs link up, %s", diag_link_on_most(&g_cbs) ? "MOST" : "HSFZ"); return 1; }
+    }
+    out("E Could not reach the car's modules (no OBD connection and no MOST answer)");
+    return 0;
+}
+
+static int cbs_read_list(struct cbs_module *m)
+{
+    static const unsigned char req[] = {0x22, 0x10, 0x01};
+    unsigned nrc;
+    int n = cbs_request(m->ecu, req, sizeof req, m->raw, sizeof m->raw, &nrc);
+    m->raw_n = n > 0 ? n : 0;
+    m->count = n > 0 ? cbs_parse(m->raw, n, m->items, CBS_MAX_ITEMS) : 0;
+    if (n > 0 && (n - 3) % CBS_ITEM_BYTES) logf_("cbs %02X: %d bytes after the last whole item ignored", m->ecu,
+                                                 (n - 3) % CBS_ITEM_BYTES);
+    return n > 0;
+}
+
+/* Reads every module's index and item list; prints V and E lines. */
+static void cbs_read_modules(void)
+{
+    static const unsigned char f150[] = {0x22, 0xF1, 0x50};
+    const char *via = diag_link_on_most(&g_cbs) ? " (via MOST)" : "";
+    int i;
+    for (i = 0; i < CBS_MODULES; ++i) {
+        struct cbs_module *m = &g_mod[i];
+        unsigned char reply[64];
+        unsigned nrc;
+        int n = cbs_request(m->ecu, f150, sizeof f150, reply, sizeof reply, &nrc);
+        const struct cbs_family *f = n >= 6 ? cbs_family_of(reply, n) : 0;
+        m->index[0] = 0;
+        m->version = f ? f->version : 0;
+        m->listed = 0;
+        if (n >= 6) snprintf(m->index, sizeof m->index, "%02X%02X%02X", reply[3], reply[4], reply[5]);
+        if (n >= 6) m->listed = cbs_read_list(m);
+        out("V %02X %s %c", m->ecu, m->index[0] ? m->index : "none", m->version ? (char)('0' + m->version) : '?');
+        if (!m->listed) out("E No answer from the %s%s", m->name, via);
+        if (m->index[0] && !f) logf_("cbs %02X: index %s is not in the version table: read-only", m->ecu, m->index);
+    }
+}
+
+/* The default reset of item id, when it is offered here: 15 bytes in req, else 0. */
+static int cbs_resettable(unsigned id, unsigned char req[15])
+{
+    const struct cbs_module *owner = cbs_module_of(cbs_owner(id));
+    if (!owner || !owner->listed) return 0;
+    return cbs_reset_request(id, owner->version, req);
+}
+
+static void cbs_print_items(void)
+{
+    static const char *units[] = {"%", "km", "days"};
+    const struct cbs_module *k = cbs_module_of(0x60);
+    int i;
+    for (i = 0; i < k->count; ++i) {
+        const struct cbs_item *it = &k->items[i];
+        unsigned char req[15];
+        char month[12] = "-", year[12] = "-";
+        int ok = cbs_resettable(it->id, req);
+        if (it->month) snprintf(month, sizeof month, "%u", it->month);
+        if (it->year) snprintf(year, sizeof year, "%u", it->year);
+        out("I %02X %u %s %u %s %s %u %02X %d", it->id, it->unit == 1 ? it->value * 10u : it->value,
+            it->unit < 3 ? units[it->unit] : "-", it->status, month, year, it->count, cbs_owner(it->id), ok ? 1 : 0);
+    }
+    for (i = 0; i < k->count; ++i) {
+        unsigned char req[15];
+        char text[40];
+        if (!cbs_resettable(k->items[i].id, req)) continue;
+        hex_text(req, sizeof req, text);
+        out("T %02X %s", k->items[i].id, text);
+    }
+}
+
+static int do_cbs_list(void)
+{
+    if (!cbs_link_open()) { diag_link_close(&g_cbs); return 1; }
+    cbs_read_modules();
+    cbs_print_items();
+    diag_link_close(&g_cbs);
+    return 0;
+}
+
+/* Saves every module's 22 10 01 reply before a reset, so old values can be put back by hand if ever needed. */
+static void cbs_save_before(void)
+{
+    char path[256], text[2 * CBS_REPLY + 1];
+    FILE *f;
+    int i;
+    mkdir(MS_DATA_DIR, 0755);
+    snprintf(path, sizeof path, MS_DATA_DIR "/cbs-before-%ld.txt", (long)time(0));
+    f = fopen(path, "w");
+    if (!f) { logf_("cbs: could not save %s", path); return; }
+    for (i = 0; i < CBS_MODULES; ++i) {
+        hex_text(g_mod[i].raw, (size_t)g_mod[i].raw_n, text);
+        fprintf(f, "%02X %s %s\n", g_mod[i].ecu, g_mod[i].index[0] ? g_mod[i].index : "none", text);
+    }
+    fclose(f);
+    logf_("cbs: saved %s", path);
+}
+
+static const struct cbs_item *cbs_find(const struct cbs_module *m, unsigned id)
+{
+    int i;
+    for (i = 0; i < m->count; ++i) if (m->items[i].id == id) return &m->items[i];
+    return 0;
+}
+
+/* 1 when OBD 01 0D from the engine reads 0 km/h. */
+static int cbs_stopped(void)
+{
+    static const unsigned char req[] = {0x01, 0x0D};
+    unsigned char reply[16];
+    unsigned nrc;
+    int n = cbs_request(0x12, req, sizeof req, reply, sizeof reply, &nrc);
+    return n >= 3 && reply[2] == 0;
+}
+
+static int do_cbs_reset(const char *arg)
+{
+    unsigned char req[15], reply[64];
+    char *end = 0;
+    unsigned long id = strtoul(arg, &end, 16);
+    struct cbs_module *poll_m;
+    struct cbs_item before;
+    const struct cbs_item *seen;
+    unsigned nrc;
+    int n, tries, rc = 1;
+    if (!*arg || *end || strlen(arg) > 2 || id > 0xFF || !cbs_offered((unsigned)id)) {
+        out("E Reset not offered for this item");
+        return 1;
+    }
+    if (!cbs_link_open()) { diag_link_close(&g_cbs); return 1; }
+    cbs_read_modules();
+    cbs_print_items();
+    if (!cbs_resettable((unsigned)id, req)) { out("E Reset not offered for this item"); goto done; }
+    if (!cbs_stopped()) { out("E Could not confirm the car is stopped"); goto done; }
+    poll_m = cbs_module_of(cbs_owner((unsigned)id));
+    if (!cbs_find(poll_m, (unsigned)id)) poll_m = cbs_module_of(0x60);   /* the owner does not list it itself */
+    seen = cbs_find(poll_m, (unsigned)id);
+    if (!seen) { out("E Reset not offered for this item"); goto done; }
+    before = *seen;
+    cbs_save_before();
+    if (cbs_owner((unsigned)id) == 0x29 && cbs_module_of(0x29)->version == 5) {   /* DSC_25: BMW's job reads this first */
+        static const unsigned char f101[] = {0x22, 0xF1, 0x01};
+        (void)cbs_request(0x29, f101, sizeof f101, reply, sizeof reply, &nrc);
+    }
+    n = cbs_request(cbs_owner((unsigned)id), req, sizeof req, reply, sizeof reply, &nrc);
+    if (n == -2) {
+        static const unsigned char why[] = {0x22, 0x10, 0x02};
+        char reason[8] = "-";
+        unsigned nrc2;
+        if (cbs_module_of(0x60)->version == 6 &&
+            cbs_request(0x60, why, sizeof why, reply, sizeof reply, &nrc2) >= 4)
+            snprintf(reason, sizeof reason, "%u", reply[3]);
+        out("Q refused %02lX %02X %s", id, nrc, reason);
+    } else if (n <= 0) {
+        out("E No answer to the reset; read the list again to see whether it took");
+    } else {
+        int took = 0;
+        for (tries = 0; tries < CBS_POLL_TRIES && !took && diag_running; ++tries) {
+            nap(CBS_POLL_MS);
+            if (cbs_read_list(poll_m) && (seen = cbs_find(poll_m, (unsigned)id)) != 0) took = cbs_reset_took(&before, seen);
+        }
+        out(took ? "Q ok %02lX" : "Q unchanged %02lX", id);
+        rc = took ? 0 : 1;
+    }
+    cbs_read_modules();   /* what the cluster shows now */
+    cbs_print_items();
+done:
+    diag_link_close(&g_cbs);
+    return rc;
+}
+
 #ifndef MSERVICE_NO_MAIN
 int main(int argc, char **argv)
 {
@@ -871,6 +1119,16 @@ int main(int argc, char **argv)
         if (!strcmp(a, "--host") || !strcmp(a, "--port")) { ++i; continue; }
         if (!strcmp(a, "--list")) { log_open("list"); return do_list(); }
         if (!strcmp(a, "--km")) { log_open("km"); return do_km(); }
+        if (!strcmp(a, "--cbs-reset")) {
+            int rc2;
+            block_stop_signals();
+            log_open("cbs-reset");
+            if (!take_job_lock()) { out("E another MService job is running; nothing changed"); out("DONE"); return 1; }
+            rc2 = do_cbs_reset(i + 1 < argc ? argv[i + 1] : "");
+            out("DONE");
+            return rc2;
+        }
+        if (!strcmp(a, "--cbs-list")) { int rc2; log_open("cbs-list"); rc2 = do_cbs_list(); out("DONE"); return rc2; }
         if (!strcmp(a, "--write") || !strcmp(a, "--delete") || !strcmp(a, "--restore")) {
             int need = !strcmp(a, "--delete") ? 2 : 1;
             if (i + need >= argc) break;

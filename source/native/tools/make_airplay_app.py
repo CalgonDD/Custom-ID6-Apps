@@ -13,6 +13,7 @@ from PIL import ImageDraw, ImageFont
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plain_page  # noqa: E402
 from system_fonts import FONTS  # noqa: E402  Arial installed on this computer (not shipped)
+import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12-13)
 
 NATIVE = Path(__file__).resolve().parents[1]
 PLUG = NATIVE / "plugin"
@@ -102,7 +103,7 @@ def write_pak():
            plain_page.MODEL, plain_page.IMAGE_ID,
            plain_page.IMAGE_ID, ox, oy, cw, ch] + words
     path = PLUG / "Airplay_screen.pak"
-    path.write_bytes(struct.pack(f"<{len(out)}I", *out))
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return path
 
 

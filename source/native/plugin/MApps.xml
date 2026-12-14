@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="233" text="M Apps">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="235" text="M Apps">
     <entryButton id="1" action="5500" previewModel="6120">
       <properties>
         <property id="23" value="2" />
@@ -807,11 +807,51 @@
       <raAction id="9022" />
       <raAction id="9023" />
       <raAction id="9024" />
+      <raAction id="9033" />
+      <raAction id="9040" />
+      <raAction id="9041" />
+      <raAction id="9042" />
+      <raAction id="9043" />
+      <raAction id="9044" />
+      <raAction id="9045" />
+      <raAction id="9046" />
+      <raAction id="9047" />
+      <raAction id="9048" />
+      <raAction id="9052" />
+      <raAction id="9053" />
+      <raAction id="9054" />
+      <raAction id="9055" />
+      <raAction id="9056" />
+      <raAction id="9057" />
+      <raAction id="9090" />
+      <raAction id="9091" />
+      <raAction id="9092" />
+      <raAction id="9093" />
+      <raAction id="9094" />
+      <raAction id="9095" />
       <raAction id="9420" />
       <raAction id="9421" />
       <raAction id="9422" />
       <raAction id="9423" />
       <raAction id="9424" />
+      <raAction id="9425" />
+      <raAction id="9440" />
+      <raAction id="9441" />
+      <raAction id="9442" />
+      <raAction id="9443" />
+      <raAction id="9444" />
+      <raAction id="9445" />
+      <raAction id="9446" />
+      <raAction id="9447" />
+      <raAction id="9448" />
+      <raAction id="9449" />
+      <raAction id="9450" />
+      <raAction id="9451" />
+      <raAction id="9452" />
+      <raAction id="9453" />
+      <raAction id="9454" />
+      <raAction id="9455" />
+      <raAction id="9456" />
       <raAction id="9026" />
       <raAction id="9027" />
       <raAction id="9028" />
@@ -858,6 +898,10 @@
       <raAction id="5591" />
       <raAction id="5592" />
       <raAction id="5593" />
+      <raAction id="5594" />
+      <raAction id="5595" />
+      <raAction id="5596" />
+      <raAction id="5597" />
     </actions>
     <models>
       <imageIdModel id="5990" imageId="50001" />
@@ -1040,13 +1084,17 @@
           <button id="7031" action="5564" text="MTemps: Target temperatures" />
           <button id="8030" action="5585" text="MLaunch: Units mph" />
           <button id="8031" action="5586" text="MLaunch: Units km/h" />
-          <button id="9232" action="5587" text="MStrobe pattern: Wig-wag (high beams L/R)" />
-          <button id="9233" action="5588" text="MStrobe pattern: Side chase (indicators L/R)" />
-          <button id="9234" action="5589" text="MStrobe pattern: Police (L/R)" />
-          <button id="9235" action="5590" text="MStrobe pattern: UK Covert" />
-          <button id="9237" action="5591" text="MStrobe pattern: Rear wig-wag (brake lights L/R)" />
-          <button id="9231" action="5592" text="MStrobe: High beam left/right test" />
-          <button id="9236" action="5593" text="MStrobe: Rear lamp test (brake/indicator/reverse L/R)" />
+          <button id="9290" action="5587" text="MStrobe: Button 1, choose its pattern" />
+          <button id="9291" action="5588" text="MStrobe: Button 2, choose its pattern" />
+          <button id="9292" action="5589" text="MStrobe: Button 3, choose its pattern" />
+          <button id="9293" action="5590" text="MStrobe: Button 4, choose its pattern" />
+          <button id="9232" action="5591" text="MStrobe pattern: Wig-wag (high beams L/R)" />
+          <button id="9233" action="5592" text="MStrobe pattern: Side chase (indicators L/R)" />
+          <button id="9234" action="5593" text="MStrobe pattern: Police (L/R)" />
+          <button id="9235" action="5594" text="MStrobe pattern: UK Covert" />
+          <button id="9237" action="5595" text="MStrobe pattern: Rear wig-wag (brake lights L/R)" />
+          <button id="9231" action="5596" text="MStrobe: High beam left/right test" />
+          <button id="9236" action="5597" text="MStrobe: Rear lamp test (brake/indicator/reverse L/R)" />
         </optionComponents>
         <components>
           <image id="5610" model="5991">
@@ -1143,7 +1191,7 @@
             <properties>
               <property id="20" value="116" />
               <property id="21" value="360" />
-              <property id="9" value="210" />
+              <property id="9" value="175" />
               <property id="10" value="88" />
               <property id="2" value="false" />
               <property id="3" value="false" />
@@ -1151,9 +1199,9 @@
           </button>
           <button id="9211" action="9021" selectAction="9421" imageModel="9065">
             <properties>
-              <property id="20" value="346" />
+              <property id="20" value="307" />
               <property id="21" value="360" />
-              <property id="9" value="210" />
+              <property id="9" value="175" />
               <property id="10" value="88" />
               <property id="2" value="false" />
               <property id="3" value="false" />
@@ -1161,9 +1209,9 @@
           </button>
           <button id="9212" action="9022" selectAction="9422" imageModel="9065">
             <properties>
-              <property id="20" value="576" />
+              <property id="20" value="498" />
               <property id="21" value="360" />
-              <property id="9" value="210" />
+              <property id="9" value="175" />
               <property id="10" value="88" />
               <property id="2" value="false" />
               <property id="3" value="false" />
@@ -1171,20 +1219,200 @@
           </button>
           <button id="9213" action="9023" selectAction="9423" imageModel="9065">
             <properties>
-              <property id="20" value="806" />
+              <property id="20" value="689" />
               <property id="21" value="360" />
-              <property id="9" value="210" />
+              <property id="9" value="175" />
               <property id="10" value="88" />
               <property id="2" value="false" />
               <property id="3" value="false" />
             </properties>
           </button>
-          <button id="9214" action="9024" selectAction="9424" imageModel="9065">
+          <button id="9214" action="9033" selectAction="9424" imageModel="9065">
             <properties>
-              <property id="20" value="1036" />
+              <property id="20" value="880" />
               <property id="21" value="360" />
-              <property id="9" value="210" />
+              <property id="9" value="175" />
               <property id="10" value="88" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9215" action="9024" selectAction="9425" imageModel="9065">
+            <properties>
+              <property id="20" value="1071" />
+              <property id="21" value="360" />
+              <property id="9" value="175" />
+              <property id="10" value="88" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9266" action="9094" selectAction="9440" imageModel="9065">
+            <properties>
+              <property id="20" value="121" />
+              <property id="21" value="92" />
+              <property id="9" value="200" />
+              <property id="10" value="54" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9267" action="9095" selectAction="9441" imageModel="9065">
+            <properties>
+              <property id="20" value="121" />
+              <property id="21" value="154" />
+              <property id="9" value="200" />
+              <property id="10" value="54" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9268" action="9052" selectAction="9442" imageModel="9065">
+            <properties>
+              <property id="20" value="121" />
+              <property id="21" value="216" />
+              <property id="9" value="200" />
+              <property id="10" value="54" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9269" action="9053" selectAction="9443" imageModel="9065">
+            <properties>
+              <property id="20" value="121" />
+              <property id="21" value="278" />
+              <property id="9" value="200" />
+              <property id="10" value="54" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9270" action="9054" selectAction="9444" imageModel="9065">
+            <properties>
+              <property id="20" value="121" />
+              <property id="21" value="340" />
+              <property id="9" value="200" />
+              <property id="10" value="54" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9271" action="9055" selectAction="9445" imageModel="9065">
+            <properties>
+              <property id="20" value="121" />
+              <property id="21" value="402" />
+              <property id="9" value="200" />
+              <property id="10" value="54" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9272" action="9040" selectAction="9446" imageModel="9065">
+            <properties>
+              <property id="20" value="337" />
+              <property id="21" value="92" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9273" action="9041" selectAction="9447" imageModel="9065">
+            <properties>
+              <property id="20" value="643" />
+              <property id="21" value="92" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9274" action="9042" selectAction="9448" imageModel="9065">
+            <properties>
+              <property id="20" value="949" />
+              <property id="21" value="92" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9275" action="9043" selectAction="9449" imageModel="9065">
+            <properties>
+              <property id="20" value="337" />
+              <property id="21" value="182" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9276" action="9044" selectAction="9450" imageModel="9065">
+            <properties>
+              <property id="20" value="643" />
+              <property id="21" value="182" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9277" action="9045" selectAction="9451" imageModel="9065">
+            <properties>
+              <property id="20" value="949" />
+              <property id="21" value="182" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9278" action="9046" selectAction="9452" imageModel="9065">
+            <properties>
+              <property id="20" value="337" />
+              <property id="21" value="272" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9279" action="9047" selectAction="9453" imageModel="9065">
+            <properties>
+              <property id="20" value="643" />
+              <property id="21" value="272" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9280" action="9048" selectAction="9454" imageModel="9065">
+            <properties>
+              <property id="20" value="949" />
+              <property id="21" value="272" />
+              <property id="9" value="294" />
+              <property id="10" value="74" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9281" action="9056" selectAction="9455" imageModel="9065">
+            <properties>
+              <property id="20" value="337" />
+              <property id="21" value="380" />
+              <property id="9" value="294" />
+              <property id="10" value="68" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="9282" action="9057" selectAction="9456" imageModel="9065">
+            <properties>
+              <property id="20" value="949" />
+              <property id="21" value="380" />
+              <property id="9" value="294" />
+              <property id="10" value="68" />
               <property id="2" value="false" />
               <property id="3" value="false" />
             </properties>
@@ -1357,6 +1585,7 @@
           <radiobutton id="3505" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3506" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3507" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3508" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3509" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3510" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3511" action="3511" model="5311" text="Engine RPM" />
@@ -1391,6 +1620,7 @@
           <radiobutton id="3545" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3546" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3547" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3548" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3549" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3550" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3551" action="3511" model="5311" text="Engine RPM" />
@@ -1425,6 +1655,7 @@
           <radiobutton id="3585" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3586" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3587" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3588" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3589" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3590" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3591" action="3511" model="5311" text="Engine RPM" />
@@ -1459,6 +1690,7 @@
           <radiobutton id="3625" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3626" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3627" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3628" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3629" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3630" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3631" action="3511" model="5311" text="Engine RPM" />
@@ -1493,6 +1725,7 @@
           <radiobutton id="3665" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3666" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3667" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3668" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3669" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3670" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3671" action="3511" model="5311" text="Engine RPM" />
@@ -1527,6 +1760,7 @@
           <radiobutton id="3705" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3706" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3707" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3708" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3709" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3710" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3711" action="3511" model="5311" text="Engine RPM" />
@@ -1561,6 +1795,7 @@
           <radiobutton id="3745" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3746" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3747" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3748" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3749" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3750" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3751" action="3511" model="5311" text="Engine RPM" />
@@ -1595,6 +1830,7 @@
           <radiobutton id="3785" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3786" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3787" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3788" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3789" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3790" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3791" action="3511" model="5311" text="Engine RPM" />
@@ -1629,6 +1865,7 @@
           <radiobutton id="3825" action="3505" model="5305" text="Rail pressure" />
           <radiobutton id="3826" action="3506" model="5306" text="Oil pressure" />
           <radiobutton id="3827" action="3507" model="5307" text="Coolant" />
+          <radiobutton id="3828" action="3508" model="5308" text="Active ethanol" />
           <radiobutton id="3829" action="3509" model="5309" text="Oil temp" />
           <radiobutton id="3830" action="3510" model="5310" text="Voltage" />
           <radiobutton id="3831" action="3511" model="5311" text="Engine RPM" />

@@ -21,6 +21,7 @@ from xml.etree import ElementTree as ET
 from PIL import Image
 
 import plain_page
+import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12-13)
 
 NATIVE = Path(__file__).resolve().parents[1]
 MAGIC = 0x3150534D   # "MSP1"
@@ -120,7 +121,7 @@ def build(app, background, extras=(), pictures=None):
         kept += 1
     out[5] = kept
     path = NATIVE / "plugin" / f"{app}_screen.pak"
-    path.write_bytes(struct.pack(f"<{len(out)}I", *out))
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return path, kept, len(comps)
 
 

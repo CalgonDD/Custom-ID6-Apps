@@ -10,9 +10,12 @@ import (
 type panel struct{ width, height int }
 
 var (
-	resolution  = regexp.MustCompile(`(?im)^[^\r\n]*resolution:\s*x\s*=\s*([0-9]{2,4}),\s*y\s*=\s*([0-9]{2,4})\b`)
-	touchCoding = regexp.MustCompile(`(?im)^#Coded is:[^\r\n]*\btouch_screen\b`)
-	position    = regexp.MustCompile(`<property id="(9|10|20|21)" value="([0-9]+)"`)
+	resolution   = regexp.MustCompile(`(?im)^[^\r\n]*resolution:\s*x\s*=\s*([0-9]{2,4}),\s*y\s*=\s*([0-9]{2,4})\b`)
+	touchCoding  = regexp.MustCompile(`(?im)^#Coded is:[^\r\n]*\btouch_screen\b`)
+	position     = regexp.MustCompile(`<property id="(9|10|20|21)" value="([0-9]+)"`)
+	previewState = regexp.MustCompile(`modelType="StatePreview"[^>]*\bpreviewState="([0-9]+)"`)
+	hmiState     = regexp.MustCompile(`(?s)<hmiState id="([0-9]+)"[^>]*>.*?</hmiState>`)
+	originalSize = regexp.MustCompile(`original size:\s*x=([0-9]{3,4}),\s*y=([0-9]{3,4})\b`)
 )
 
 func readPanel(output []byte) panel {
@@ -26,6 +29,21 @@ func readPanel(output []byte) panel {
 		return panel{}
 	}
 	return panel{width, height}
+}
+
+// readLayerPanel: the size of iDrive's layer ("original size: x=1440, y=540"), used when screen 0 has none; only a
+// size the installer supports counts.
+func readLayerPanel(output []byte) panel {
+	match := originalSize.FindSubmatch(output)
+	if match == nil {
+		return panel{}
+	}
+	width, _ := strconv.Atoi(string(match[1]))
+	height, _ := strconv.Atoi(string(match[2]))
+	if p := (panel{width, height}); p.supported() {
+		return p
+	}
+	return panel{}
 }
 
 func (p panel) String() string {
@@ -57,14 +75,45 @@ func manualPanel(value string) panel {
 // The bundled XML uses a 1280×480 canvas. Scale only explicit geometry,
 // preserving the native menu controls, text sizing, model IDs and actions.
 func scaleLayout(xml []byte, name string, p panel) []byte {
-	if p == (panel{1280, 480}) {
-		return xml
-	}
 	xScale, yScale := p.width, p.height
 	if name == "MShift" || name == "MHDLive" || name == "MCodes" || name == "MStrobe" {
 		// Fit the bitmap canvas inside the panel without stretching it.
 		xScale = min(xScale, p.height*1280/480)
 		yScale = min(yScale, p.width*480/1280)
+	}
+	// The iDrive list's hover preview card (the hmiState a StatePreview model names) is not scaled with the pages.
+	// On every screen it is 0.69 of its size (549x484 -> 379x334): on Josh's 1440x540 750Li about 364 px are left
+	// (GitHub issue 6), on a 440i NBTevo_Y at 1280x480 about 390 px (GitHub issue 19, "STROBE" was cut).
+	keep := map[string]bool{}
+	for _, m := range previewState.FindAllSubmatch(xml, -1) {
+		keep[string(m[1])] = true
+	}
+	var out []byte
+	rest := xml
+	for _, span := range hmiState.FindAllSubmatchIndex(xml, -1) {
+		if !keep[string(xml[span[2]:span[3]])] {
+			continue
+		}
+		done := len(xml) - len(rest)
+		out = append(out, scaleProperties(xml[done:span[0]], p, xScale, yScale)...)
+		out = append(out, previewCard(xml[span[0]:span[1]], p)...)
+		rest = xml[span[1]:]
+	}
+	return append(out, scaleProperties(rest, p, xScale, yScale)...)
+}
+
+// previewCard: the preview card's geometry, 0.69 of its size on every screen.
+func previewCard(xml []byte, p panel) []byte {
+	return position.ReplaceAllFunc(xml, func(property []byte) []byte {
+		match := position.FindSubmatch(property)
+		value, _ := strconv.Atoi(string(match[2]))
+		return fmt.Appendf(nil, `<property id="%s" value="%d"`, match[1], (value*69+50)/100)
+	})
+}
+
+func scaleProperties(xml []byte, p panel, xScale, yScale int) []byte {
+	if p == (panel{1280, 480}) { // the bundled canvas: unchanged
+		return xml
 	}
 	return position.ReplaceAllFunc(xml, func(property []byte) []byte {
 		match := position.FindSubmatch(property)

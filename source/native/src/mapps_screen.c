@@ -632,6 +632,7 @@ int main(int argc, char **argv) {
     memset(&g_view, 0, sizeof g_view);
     memset(g_posted, 0, sizeof g_posted);
     adopt(0);
+    (void)sl_prepare(&layer, 0, 0);   /* our window, made while the plugin's show delay runs (2026-12-13) */
     logf_("begin dir=%s pictures=%u components=%u", g_dir, g_apps[0].pack.nimages, g_apps[0].pack.ncomp);
 
     while (!g_stop && !g_quit) {
@@ -656,6 +657,7 @@ int main(int argc, char **argv) {
             logf_("idle_exit");
             break;
         }
+        if (g_apps[g_front].used) sp_prefetch(&g_apps[g_front].pack, 65536u);   /* 2026-12-13, as dash-screen */
         a = &g_apps[g_front];
         if (pack_state(g_front) == PACK_FAILED && !a->failed_told) {
             a->failed_told = 1;

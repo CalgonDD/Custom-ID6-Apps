@@ -38,7 +38,7 @@ ADDRESS_REPLY = {0x4004ED48: "map_byte", 0x4004EDB6: "exhaust_byte", 0x4004ED92:
 
 
 class MhdTransportTest(unittest.TestCase):
-    def run_status(self, map_byte=2, exhaust_byte=1, cooling_byte=0):
+    def run_status(self, map_byte=2, exhaust_byte=1, cooling_byte=0, obd=None):
         """map_byte/exhaust_byte/cooling_byte are the DME's raw reply bytes
         for the three 0x23 ReadMemoryByAddress reads print_state() makes
         (map slot 0-3, exhaust mode 0-2, cooling 0-1). The gateway answers
@@ -46,6 +46,8 @@ class MhdTransportTest(unittest.TestCase):
         order or count, since read_mhd_byte() retries once on an
         out-of-range reply before giving up on that one field."""
         replies = {"map_byte": map_byte, "exhaust_byte": exhaust_byte, "cooling_byte": cooling_byte}
+        # V2 readings (2026-12-11): OBD 01 <pid> -> its data bytes; a PID not listed gets a negative reply.
+        obd = {0x42: b"\x37\x78", 0x05: bytes([88 + 40]), 0x5C: bytes([92 + 40])} if obd is None else obd
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
         server.listen(1)
@@ -67,6 +69,11 @@ class MhdTransportTest(unittest.TestCase):
                         self.assertEqual(ctrl, 1)
                         req = exact(conn, length)
                         requests.append(req)
+                        if req[2] == 0x01:   # OBD mode 01 (the readings): 41 <pid> <data>, or 7F 01 12
+                            data = obd.get(req[3])
+                            body = bytes([0x41, req[3]]) + data if data else b"\x7f\x01\x12"
+                            conn.sendall(frame(1, bytes([0x12, 0xF4]) + body))
+                            continue
                         # 0xF4 tester, target 0x12 (DME), 0x23 ReadMemoryByAddress,
                         # 0x24 format, 4-byte address, 2-byte size - 8 UDS bytes,
                         # the exact length exchange() used to reject outright.
@@ -101,8 +108,8 @@ class MhdTransportTest(unittest.TestCase):
         # without ever calling transfer() to send it, so `requests` would
         # stay empty and the DME would never even see these reads.
         _, requests = self.run_status()
-        self.assertEqual(len(requests), 3)
-        for req in requests:
+        self.assertEqual(len([r for r in requests if r[2] == 0x23]), 3)
+        for req in (r for r in requests if r[2] == 0x23):
             self.assertEqual(len(req), 10)  # 2-byte HSFZ addressing + 8-byte UDS
 
     def test_readback_values_reach_the_status_line(self):
@@ -118,6 +125,17 @@ class MhdTransportTest(unittest.TestCase):
         # just the length cap that used to block every read outright.
         stdout, _ = self.run_status(map_byte=9, exhaust_byte=1, cooling_byte=0)
         self.assertEqual(stdout.splitlines()[0], "STATE 0 2 1")
+
+    def test_status_also_reads_battery_coolant_and_oil(self):
+        # V2 look: 12 V (01 42, millivolts), coolant (01 05) and oil (01 5C), A - 40 degrees C.
+        stdout, requests = self.run_status()
+        self.assertEqual(stdout.splitlines()[1], "LIVE 14200 88 92")
+        self.assertEqual(sorted(r[3] for r in requests if r[2] == 0x01), [0x05, 0x42, 0x5C])
+        self.assertTrue(all(len(r) == 4 for r in requests if r[2] == 0x01))   # read-only: just 01 <pid>
+
+    def test_unanswered_readings_are_unknown(self):
+        stdout, _ = self.run_status(obd={0x42: b"\x30\xd4"})
+        self.assertEqual(stdout.splitlines()[1], "LIVE 12500 -999 -999")
 
 
 if __name__ == "__main__":

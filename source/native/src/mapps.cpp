@@ -58,6 +58,8 @@ class MApps;
 // The strip button with the knob ring, -1 = none. Read by every app's full-screen "show".
 static int g_mapps_ring = -1;
 static inline int mapps_ring() { return g_mapps_ring; }
+static unsigned g_mapps_props_seq = 0;   // + 1 each applyPage: MStrobe sets its own view's buttons again after it
+static inline unsigned mapps_props_seq() { return g_mapps_props_seq; }
 
 // A page event the plugin hands to an app itself (src/plugin_factory.h PAGE_BOOL): no Parcel is built for it (whether
 // one the plugin writes can be read back is unproven) - the app's read of this one placeholder gives the value.
@@ -83,6 +85,7 @@ public:
     void updateModel(unsigned model, const BasicString<char>& value);
     void updateModel(unsigned model, const ImageID& image);
     void updateModel(unsigned model, bool value);
+    void setProperty(unsigned component, unsigned property, const Parcel& value);   // MStrobe's two views
     void addHandler(unsigned action, const Delegate<bool, const Parcel&>& delegate);
     void addHandler(unsigned state, unsigned event, const Delegate<bool, const Parcel&>& delegate);
     void cdsAddPropertyChangedEventHandler(BasicString<char>& property, unsigned id,
@@ -385,6 +388,9 @@ const unsigned kButtonCount[kMAppsCount] = {
     sizeof kMAppsMShiftButtons / sizeof kMAppsMShiftButtons[0], sizeof kMAppsMBoostButtons / sizeof kMAppsMBoostButtons[0],
     sizeof kMAppsMTempsButtons / sizeof kMAppsMTempsButtons[0], sizeof kMAppsMLaunchButtons / sizeof kMAppsMLaunchButtons[0],
     sizeof kMAppsMStrobeButtons / sizeof kMAppsMStrobeButtons[0]};
+const unsigned char* const kButtonShown[kMAppsCount] = {kMAppsMShiftButtonShown, kMAppsMBoostButtonShown,
+                                                        kMAppsMTempsButtonShown, kMAppsMLaunchButtonShown,
+                                                        kMAppsMStrobeButtonShown};
 const unsigned* const kPresses[kMAppsCount] = {kMAppsMShiftPresses, kMAppsMBoostPresses, kMAppsMTempsPresses,
                                                kMAppsMLaunchPresses, kMAppsMStrobePresses};
 const unsigned kPressCount[kMAppsCount] = {
@@ -467,6 +473,9 @@ public:
     }
 
     // From the stand-in (an app's ids already moved into its range).
+    void subSetProperty(unsigned component, unsigned property, const bmw::Parcel& value) {   // bmw::SubApp
+        setProperty(component, property, value);
+    }
     void subHandler(unsigned app, unsigned action, const Action& delegate) {
         for (unsigned i = 0; i < sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0]; ++i) {
             if (kMAppsOptionAlias[i][1] != action || g_option_count >= sizeof g_option_thunks / sizeof g_option_thunks[0])
@@ -648,7 +657,7 @@ private:
             for (unsigned a = 0; a < kMAppsCount; ++a)
                 for (unsigned i = 0; i < kButtonCount[a]; ++i) {
                     if (!kButtons[a][i]) continue;
-                    const bool on = a == k;
+                    const bool on = a == k && kButtonShown[a][i];   // MStrobe's patterns view: its own to show
                     bmw::Parcel value(on);
                     bmw::Parcel value2(on);
 #ifdef HMI_RESCUE
@@ -663,6 +672,7 @@ private:
                 }
         }
         applied_ = static_cast<int>(k);
+        ++g_mapps_props_seq;
         char text[64];
         snprintf(text, sizeof text, "page_set app=%s buttons_shown=%u hidden=%u", kNames[k], shown, hidden);
         trace_event("MApps", text);
@@ -728,6 +738,13 @@ void SubApp::updateModel(unsigned model, const ImageID& image) {
 void SubApp::updateModel(unsigned model, bool value) {
     model += kMAppsOffset[index_];
     if (hasModel(model)) host_->updateModel(model, value);
+}
+// Only the shown app's own buttons, and never while another app is shown (its buttons are M Apps' to hide).
+void SubApp::setProperty(unsigned component, unsigned property, const Parcel& value) {
+    component += kMAppsOffset[index_];
+    if (static_cast<int>(index_) != g_mapps_active) return;
+    for (unsigned i = 0; i < kButtonCount[index_]; ++i)
+        if (kButtons[index_][i] == component) { host_->subSetProperty(component, property, value); return; }
 }
 void SubApp::addHandler(unsigned action, const Delegate<bool, const Parcel&>& delegate) {
     host_->subHandler(index_, action + kMAppsOffset[index_], delegate);

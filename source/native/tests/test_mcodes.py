@@ -164,7 +164,7 @@ class MCodesTest(unittest.TestCase):
         out, requests = self.run_scan([0x12], reply, ["--clear"])
         self.assertEqual(sum(1 for _, r in requests if r[0] == 0x14), 2)      # default + extended, no more
         self.assertNotIn(bytes.fromhex("31010f06"), [r for _, r in requests])  # no info erase after a refusal
-        self.assertIn("E Clear refused (NRC 22). Park with the ignition on and the engine off.\n", out)
+        self.assertIn("E Clear refused (NRC 22). Ignition fully on, engine off, in P.\n", out)
         self.assertIn("C 0 0\n", out)
         self.assertIn("M 12 0 -1\n", out)
 
@@ -188,6 +188,8 @@ class MCodesTest(unittest.TestCase):
     def test_flap_ownership_is_saved_before_force_and_cleared_after_release(self):
         state = BUILD / "state/MCodes-flap-mode"
         (BUILD / "state/MHDLive-exhaust").write_text("1\n")
+        (BUILD / "state/MCodes-flap-dme2").write_text("2\n")   # single DME (this fake answers at any address)
+        self.addCleanup((BUILD / "state/MCodes-flap-dme2").unlink, missing_ok=True)
         state.write_text("0\n")
         def reply(_, req):
             self.assertEqual(req[:3], bytes.fromhex("2f60fd"))
@@ -213,15 +215,18 @@ class MCodesTest(unittest.TestCase):
             state.write_text("1\n")
 
 
-def flap_dme(family):
+def flap_dme(family, twin=False):
     """A DME's answers to the flap requests (2F <id> 00 release, 2F <id> 03 <data> force), per BMW family.
     b58: 60FD x100 2 bytes (proven on the owner's car); s55: 60FD 3 bytes, a 2-byte value gets NRC 13;
     s58: 60FD force refused (NRC 22), regulated 611E works; s58_only: no 60FD at all; vacuum: 60C1 only;
-    none: no flap identifier at all."""
+    none: no flap identifier at all. twin: a second DME at 0x13 (V8/V12, issue 40) answers the same way; otherwise
+    0x13 is silent, as on a single-DME car."""
     ok = lambda req: [bytes((req[0] + 0x40,)) + req[1:4]]
     nrc = lambda code: [bytes((0x7F, 0x2F, code))]
     def reply(ecu, req):
-        assert ecu == 0x12 and req[0] == 0x2F, req.hex()
+        assert ecu in (0x12, 0x13) and req[0] == 0x2F, req.hex()
+        if ecu == 0x13 and not twin:
+            return None   # no second DME: no answer, so the worker reconnects (as after a real timeout)
         did, data = req[1:3].hex(), req[3:]
         release = data == b"\x00"
         if did == "60fd":
@@ -251,12 +256,36 @@ class FlapEnginesTest(unittest.TestCase):
         (self.STATE / "MHDLive-exhaust").write_text("1\n")
         (self.STATE / "MCodes-flap-mode").write_text("0\n")
         (self.STATE / "MCodes-flap-variant").unlink(missing_ok=True)
+        (self.STATE / "MCodes-flap-dme2").write_text("2\n")   # a single-DME car, already asked once
 
     tearDown = setUp
 
-    def flap(self, family, *args):
-        out, requests = self.run_scan([], flap_dme(family), list(args))
-        return out, [r.hex() for _, r in requests]
+    def flap(self, family, *args, twin=False, ecu=0x12):
+        out, requests = self.run_scan([], flap_dme(family, twin), list(args))
+        return out, [r.hex() for e, r in requests if e == ecu]
+
+    def test_v8_second_dme_gets_every_flap_command_too(self):
+        # Issue 40 (G11 750i): two DMEs, one flap each; only the first one opened.
+        (self.STATE / "MCodes-flap-dme2").unlink()
+        out, sent = self.flap("b58", "--flap", "1", twin=True, ecu=0x13)
+        self.assertEqual(sent, ["2f60fd00", "2f60fd0303e8"])
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(self.saved("MCodes-flap-dme2"), "1")
+        out, sent = self.flap("b58", "--flap", "2", twin=True, ecu=0x13)
+        self.assertEqual(sent, ["2f60fd032328"])
+        out, sent = self.flap("b58", "--flap", "0", twin=True, ecu=0x13)
+        self.assertEqual(sent, ["2f60fd00"])
+
+    def test_single_dme_is_asked_about_a_second_dme_once(self):
+        (self.STATE / "MCodes-flap-dme2").unlink()
+        out, sent = self.flap("b58", "--flap", "1", ecu=0x13)
+        self.assertEqual(sent, ["2f60fd00"])                 # the one probe, unanswered
+        self.assertIn("P E OK\n", out)
+        self.assertEqual(self.saved("MCodes-flap-dme2"), "2")
+        out, sent = self.flap("b58", "--flap", "2", ecu=0x13)
+        self.assertEqual(sent, [])
+        out, sent = self.flap("b58", "--flap", "0", ecu=0x13)
+        self.assertEqual(sent, [])
 
     def saved(self, name):
         return (self.STATE / name).read_text().strip()

@@ -15,6 +15,7 @@ import struct
 import fs_header
 import make_dash_pack
 import make_screen_pack
+import pack_index  # the picture index (tools/pack_index.py, 2026-12-13)
 
 
 def write_pack(path, background, comps, defaults, images, models, texts, styles):
@@ -53,7 +54,7 @@ def write_pack(path, background, comps, defaults, images, models, texts, styles)
         for code, advance, cell, px, py in glyphs:
             ox, oy, cw, ch, words = make_screen_pack.runs(cell)
             out += [code, advance, (ox - px) & 0xFFFFFFFF, (oy - py) & 0xFFFFFFFF, cw, ch] + words
-    path.write_bytes(struct.pack(f"<{len(out)}I", *out))
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return kept
 
 

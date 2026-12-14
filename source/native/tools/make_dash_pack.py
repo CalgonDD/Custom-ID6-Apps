@@ -28,6 +28,7 @@ import plain_page  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 from system_fonts import FONTS  # Arial installed on this computer (not shipped)
+import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12-13)
 BAND = 44
 MAGIC = 0x3150534D
 CODES = list(range(32, 127)) + [0xB0]          # printable ASCII and the degree sign
@@ -207,7 +208,7 @@ def build(app):
             ox, oy, cw, ch, words = make_screen_pack.runs(cell)
             out += [code, advance, (ox - px) & 0xFFFFFFFF, (oy - py) & 0xFFFFFFFF, cw, ch] + words
     path = NATIVE / "plugin" / f"{app}_screen.pak"
-    path.write_bytes(struct.pack(f"<{len(out)}I", *out))
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
 
     models = sorted(slots)
     header_path = NATIVE / "src" / f"dash_models_{app}.h"

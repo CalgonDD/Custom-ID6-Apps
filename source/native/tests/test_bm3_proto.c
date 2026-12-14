@@ -122,8 +122,8 @@ int main(void) {
     SAME(out, n, 0x2C, 0x03, 0xF3, 0x01);
     n = bm3_req_read_f301(out);
     SAME(out, n, 0x22, 0xF3, 0x01);
-    CHECK(bm3_fallthrough_nrc(0x31) == 1 && bm3_fallthrough_nrc(0x11) && bm3_fallthrough_nrc(0x7F));
-    CHECK(bm3_fallthrough_nrc(0x22) == 0 && bm3_fallthrough_nrc(0x33) == 0);
+    CHECK(bm3_fallthrough_nrc(0x31) == 1 && bm3_fallthrough_nrc(0x11) && bm3_fallthrough_nrc(0x7F) && bm3_fallthrough_nrc(0x72) && bm3_fallthrough_nrc(0x33));
+    CHECK(bm3_fallthrough_nrc(0x22) == 0 && bm3_fallthrough_nrc(0x35) == 0);
 
     /* Maps */
     n = bm3_req_map(idx("R4C9H5V02"), 2, out);
