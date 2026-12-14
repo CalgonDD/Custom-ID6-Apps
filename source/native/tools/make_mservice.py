@@ -52,7 +52,10 @@ BUTTON_IMAGE, BUTTON_MODEL = 57002, 81
 GOTO = {100: 10, 101: 11, 105: 12, 107: 13, 102: 14, 103: 15, 106: 16, 108: 17, 109: 27, 110: 28}   # page -> forward hmiAction id
 BACK = {100: 18, 101: 19, 109: 29}   # page -> the "back to" hmiAction id (MTools: a second action to a page already open)
 
-ITEMS = ["Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"]   # codes 1, 4, 11, 16
+# Codes 1, 4, 11, 16 (car-tested), then 2, 6, 3 (brakes, 2026-12-14). Same order as kItemCode in src/mservice.cpp.
+ITEMS = ["Engine oil", "Microfilter", "Air cleaner element", "Spark plugs", "Front brake pads", "Rear brake pads",
+         "Brake fluid"]
+BADGE_IMAGE1 = 57040    # the "Added" pictures of items 4-6, after the second tile block (asserted below)
 ROW_Y = [104 + 44 * i for i in range(6)]
 
 
@@ -72,7 +75,7 @@ ROW100 = bottom(["Add entry...", "Delete entry...", "Restore...", "Previous page
                 [("goto", 101), ("goto", 105), ("goto", 107), ("ra", 21), ("ra", 22), ("goto", 109)])
 PLACES = (
     ROW100[:5] +                                                                                               # 0-4
-    [((64 + i * 294, 120, 270, 120), 101, ("ra", 31 + i), ITEMS[i]) for i in range(4)] +                     # 5-8
+    [((64 + i * 294, 100, 270, 80), 101, ("ra", 31 + i), ITEMS[i]) for i in range(4)] +                      # 5-8
     [((220, 330, 400, 90), 101, ("goto", 102), "Date, km, service no..."),                                    # 9
      ((660, 330, 400, 90), 101, ("goto", 103), "Check and write...")] +                                       # 10
     [((330 + i * 128, 110, 118, 60), 102, ("ra", 40 + i), t)                                                   # 11-17
@@ -91,7 +94,11 @@ PLACES = (
     ROW100[5:] +                                                                                               # 55
     row_places(109) + bottom(["Previous page", "Next page", "Read again", "Back to the list"], 109,           # 56-65
                              [("ra", 73), ("ra", 74), ("ra", 75), ("back", 100)]) +
-    [((330, 372, 300, 68), 110, ("ra", 76), "Reset"), ((650, 372, 300, 68), 110, ("back", 109), "Back to the list")])  # 66-67
+    [((330, 372, 300, 68), 110, ("ra", 76), "Reset"), ((650, 372, 300, 68), 110, ("back", 109), "Back to the list")] +  # 66-67
+    [((211 + i * 294, 192, 270, 80), 101, ("ra", 35 + i), ITEMS[4 + i]) for i in range(3)])                  # 68-70
+# Item j's place (page 101): places 5-8 are the car-tested first four, the brake items came later (68-70).
+ITEM_PLACES = [5, 6, 7, 8, 68, 69, 70]
+assert [PLACES[k][3] for k in ITEM_PLACES] == ITEMS
 # The date-format tile (owner-approved 2026-12-09, previews in Previews/MService_date_format_2026-12-09): one push
 # switches every date MService shows between UK (day.month.year) and US (month/day/year). Its UK picture is the usual
 # tile picture; the US one is DATE_US_IMAGE.
@@ -130,7 +137,11 @@ _actions = [select(k) for k in range(len(PLACES))] + sorted({p[2][1] for p in PL
     list(GOTO.values()) + list(BACK.values())
 assert len(set(_actions)) == len(_actions) and max(_actions) < BG_MODEL0, "an action id is used twice"
 _images = [tile_image(k) for k in range(len(PLACES))]
-assert len(set(_images)) == len(_images) and TILE_IMAGE1 > BUTTON_IMAGE
+assert len(set(_images)) == len(_images) and TILE_IMAGE1 > BUTTON_IMAGE and max(_images) < BADGE_IMAGE1
+
+
+def badge_image(j):
+    return BADGE_IMAGE0 + j if j < 4 else BADGE_IMAGE1 + j - 4
 FIRST_PLACE = {page: min(k for k, p in enumerate(PLACES) if p[1] == page) for page in PAGES}
 
 # Text models (ids) and where they are drawn.
@@ -174,7 +185,7 @@ def background(page):
         for i, y in enumerate(ROW_Y):
             d.rounded_rectangle([40, y, W - 40, y + 40], 6, fill=(20, 23, 29) if i % 2 == 0 else (16, 18, 23))
     elif page == 101:
-        d.text((W // 2, 278), "Push an item to add it, push again to take it off.  Every entry is saved as done on time.",
+        d.text((W // 2, 300), "Push an item to add it, push again to take it off.  Every entry is saved as done on time.",
                font=fs_tiles.font(17), fill=DIM, anchor="mm")
     elif page == 102:
         for y, name in ((106, "DATE"), (282, "SERVICE NO.")):   # the mileage label is the text model T_KM_LABEL
@@ -219,8 +230,8 @@ def pack():
         defaults[tile_model(k)] = BLANK
         images[tile_image(k)] = tile_picture(k)
     for j, name in enumerate(ITEMS):   # an item tile with the orange "Added" badge
-        (_, _, w, h), _, _, _ = PLACES[5 + j]
-        images[BADGE_IMAGE0 + j] = fs_tiles.tile(w, h, name, None, "Added", 22)
+        (_, _, w, h), _, _, _ = PLACES[ITEM_PLACES[j]]
+        images[badge_image(j)] = fs_tiles.tile(w, h, name, None, "Added", 22)
     (_, _, w, h), _, _, _ = PLACES[DATE_PLACE]
     images[DATE_US_IMAGE] = fs_tiles.tile(w, h, "Date: US", DATE_SUB["Date: US"], None, 21)
     (_, _, w, h), _, _, _ = PLACES[UNITS_PLACE]
@@ -232,6 +243,7 @@ def pack():
         comps.append((ring_model(k), x - p, y - p, w + 2 * p, h + 2 * p))
         defaults[ring_model(k)] = BLANK
         rings.setdefault((w, h), RING_IMAGE0 + len(rings))
+    assert RING_IMAGE0 + len(rings) <= BUTTON_IMAGE, "the ring pictures run into the button picture"
     for (w, h), image_id in rings.items():
         images[image_id] = fs_tiles.ring(w, h)
     styles = {s: i + 1 for i, s in enumerate((STYLE_TEXT, STYLE_BOLD, STYLE_DIM, STYLE_BIG, STYLE_TITLE, STYLE_DIGIT,
@@ -265,6 +277,9 @@ def pack():
         f"static const unsigned kFsRingModel[{len(PLACES)}] = {{{', '.join(str(ring_model(k)) for k in range(len(PLACES)))}}};\n"
         f"static const unsigned kFsSelect[{len(PLACES)}] = {{{', '.join(str(select(k)) for k in range(len(PLACES)))}}};\n"
         f"static const unsigned kFsTileImage[{len(PLACES)}] = {{{', '.join(str(tile_image(k)) for k in range(len(PLACES)))}}};\n"
+        f"static const unsigned kFsItems = {len(ITEMS)}u;\n"
+        f"static const unsigned kFsItemPlace[{len(ITEMS)}] = {{{', '.join(str(k) for k in ITEM_PLACES)}}};\n"
+        f"static const unsigned kFsItemBadge[{len(ITEMS)}] = {{{', '.join(str(badge_image(j)) for j in range(len(ITEMS)))}}};\n"
         f"static const unsigned kFsStatusPlace = {STATUS_PLACE}u, kFsResetPlace = {RESET_PLACE}u;\n"
         f"static const unsigned kFsRingImage[{len(PLACES)}] = {{{', '.join(str(r) for r in ring_of)}}};\n"
         f"static const unsigned kFsFirstPlace[{len(PAGES)}] = {{{', '.join(str(FIRST_PLACE[p]) for p in PAGES)}}};\n"
@@ -314,7 +329,9 @@ def xml():
                    f'{ind}    <property id="9" value="{W}" />\n{ind}    <property id="10" value="{H}" />\n'
                    f'{ind}    <property id="2" value="false" />\n{ind}    <property id="3" value="true" />\n'
                    f'{ind}  </properties>\n{ind}</image>\n')
-        out += [button(ind, k) for k in range(len(PLACES)) if PLACES[k][1] == page]
+        # iDrive turns the knob through the buttons in this order: top to bottom, then left to right
+        here = sorted((k for k in range(len(PLACES)) if PLACES[k][1] == page), key=lambda k: (PLACES[k][0][1], PLACES[k][0][0]))
+        out += [button(ind, k) for k in here]
         out.append("        </components>\n      </hmiState>\n")
     out.append(f'      <hmiState id="{add_still_previews.PREVIEW_STATE}" text="{APP}">\n        <components>\n'
                f'{ind}<image id="{add_still_previews.COMPONENT}" model="{add_still_previews.PICTURE_MODEL}">\n'

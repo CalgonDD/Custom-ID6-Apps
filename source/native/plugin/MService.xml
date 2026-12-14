@@ -30,6 +30,9 @@
       <raAction id="32" />
       <raAction id="33" />
       <raAction id="34" />
+      <raAction id="35" />
+      <raAction id="36" />
+      <raAction id="37" />
       <raAction id="40" />
       <raAction id="41" />
       <raAction id="42" />
@@ -126,6 +129,9 @@
       <raAction id="610" />
       <raAction id="611" />
       <raAction id="612" />
+      <raAction id="613" />
+      <raAction id="614" />
+      <raAction id="615" />
     </actions>
     <models>
       <imageIdModel id="81" imageId="57002" />
@@ -211,33 +217,57 @@
           <button id="505" action="31" selectAction="645" imageModel="81">
             <properties>
               <property id="20" value="64" />
-              <property id="21" value="120" />
+              <property id="21" value="100" />
               <property id="9" value="270" />
-              <property id="10" value="120" />
+              <property id="10" value="80" />
             </properties>
           </button>
           <button id="506" action="32" selectAction="646" imageModel="81">
             <properties>
               <property id="20" value="358" />
-              <property id="21" value="120" />
+              <property id="21" value="100" />
               <property id="9" value="270" />
-              <property id="10" value="120" />
+              <property id="10" value="80" />
             </properties>
           </button>
           <button id="507" action="33" selectAction="647" imageModel="81">
             <properties>
               <property id="20" value="652" />
-              <property id="21" value="120" />
+              <property id="21" value="100" />
               <property id="9" value="270" />
-              <property id="10" value="120" />
+              <property id="10" value="80" />
             </properties>
           </button>
           <button id="508" action="34" selectAction="648" imageModel="81">
             <properties>
               <property id="20" value="946" />
-              <property id="21" value="120" />
+              <property id="21" value="100" />
               <property id="9" value="270" />
-              <property id="10" value="120" />
+              <property id="10" value="80" />
+            </properties>
+          </button>
+          <button id="568" action="35" selectAction="613" imageModel="81">
+            <properties>
+              <property id="20" value="211" />
+              <property id="21" value="192" />
+              <property id="9" value="270" />
+              <property id="10" value="80" />
+            </properties>
+          </button>
+          <button id="569" action="36" selectAction="614" imageModel="81">
+            <properties>
+              <property id="20" value="505" />
+              <property id="21" value="192" />
+              <property id="9" value="270" />
+              <property id="10" value="80" />
+            </properties>
+          </button>
+          <button id="570" action="37" selectAction="615" imageModel="81">
+            <properties>
+              <property id="20" value="799" />
+              <property id="21" value="192" />
+              <property id="9" value="270" />
+              <property id="10" value="80" />
             </properties>
           </button>
           <button id="509" action="14" selectAction="649" imageModel="81">

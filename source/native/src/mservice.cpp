@@ -60,8 +60,13 @@ const unsigned kFirstText = 60u, kLastText = 119u, kTextSize = 128u;
 const unsigned kRows = 6u, kMaxEntries = 64u, kMaxCopies = 60u, kSteps = 6u;
 const unsigned kHexMax = 2u*(SH_RECORD_HEAD+SH_MAX_ITEMS*SH_ITEM_LEN)+1u;
 const unsigned kKmWaitMs = 2000u, kListRetryMs = 2000u, kListTries = 5u;
-const unsigned char kItemCode[4] = {1u, 4u, 11u, 16u};   // engine oil, microfilter, air cleaner element, spark plugs
-const char* const kItemName[4] = {"Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"};
+// Item j is tile kFsItemPlace[j] and raAction kItem0+j. Codes 1, 4, 11, 16 car-tested; 2, 6, 3 (brakes) from BMW's
+// ARG_WARTUNGSTEXT table (src/sh_request.c), the same order as ITEMS in tools/make_mservice.py.
+const unsigned kItems = 7u;
+const unsigned char kItemCode[kItems] = {1u, 4u, 11u, 16u, 2u, 6u, 3u};
+const char* const kItemName[kItems] = {"Engine oil", "Microfilter", "Air cleaner element", "Spark plugs",
+                                       "Front brake pads", "Rear brake pads", "Brake fluid"};
+typedef char kItemsMatchThePage[kFsItems==kItems ? 1 : -1];
 // raAction ids (tools/make_mservice.py PLACES)
 enum { kPrev100 = 21u, kNext100 = 22u, kPrev105 = 23u, kNext105 = 24u, kPrev107 = 25u, kNext107 = 26u,
        kItem0 = 31u, kToday = 40u, kDateFormat = 47u, kUnits = 48u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
@@ -287,19 +292,19 @@ class MService : public bmw::PluginApp {
     bool saveUnits() { return saveChoice(kUnitsFile,miles_ ? "mi\n" : "km\n"); }
     unsigned itemCount() const {
         unsigned n=0;
-        for (unsigned j=0;j<4;++j) if (items_&(1u<<j)) ++n;
+        for (unsigned j=0;j<kItems;++j) if (items_&(1u<<j)) ++n;
         return n;
     }
     void itemList(char* out, size_t room) const {
         out[0]=0;
-        for (unsigned j=0;j<4;++j)
+        for (unsigned j=0;j<kItems;++j)
             if (items_&(1u<<j)) snprintf(out+strlen(out),room-strlen(out),"%s%s",out[0] ? ", " : "",kItemName[j]);
     }
     // The UDS request for the new entry (31 01 A0 81 + the record): its length, or 0.
     size_t buildRequest(unsigned char* request) const {
-        sh_item items[4];
+        sh_item items[kItems];
         unsigned n=0;
-        for (unsigned j=0;j<4;++j) {
+        for (unsigned j=0;j<kItems;++j) {
             if (!(items_&(1u<<j))) continue;
             items[n].code=kItemCode[j]; items[n].status=SH_STATUS_DONE; items[n].rest_km=0; items[n].rest_time=0;
             ++n;
@@ -646,7 +651,7 @@ class MService : public bmw::PluginApp {
     // ---- tick: acts on the presses ----
     unsigned take(unsigned id) { const unsigned n=presses_[id]; presses_[id]=0; return n; }
     void applyPresses(uint64_t now) {
-        for (unsigned j=0;j<4;++j) if (take(kItem0+j)%2u) items_^=1u<<j;
+        for (unsigned j=0;j<kItems;++j) if (take(kItem0+j)%2u) items_^=1u<<j;
         if (take(kToday)) setToday();
         if (take(kDateFormat)%2u) {   // every press counts: an even number leaves it as it was
             usDates_=!usDates_;
@@ -1044,7 +1049,7 @@ class MService : public bmw::PluginApp {
         if ((page==103u || page==106u || page==108u) && k==first && actionLocked_ && actionPage_==page) return kFsBlank;
         if (page==109u && k<first+kRows) return cbsListPage_*kRows+(k-first)<cbsCount_ ? kFsTileImage[k] : kFsBlank;
         if (k==kFsResetPlace) { const CbsRow* row=cbsRow(cbsPick_); return row && row->resettable && !cbsLocked_ ? kFsTileImage[k] : kFsBlank; }
-        if (page==101u && k>=first && k<first+4u && (items_&(1u<<(k-first)))) return kFsBadgeImage0+(k-first);
+        if (page==101u) for (unsigned j=0;j<kItems;++j) if (k==kFsItemPlace[j] && (items_&(1u<<j))) return kFsItemBadge[j];
         if (k==kFsDatePlace && usDates_) return kFsDateUsImage;
         if (k==kFsUnitsPlace && miles_) return kFsUnitsMilesImage;
         if (k==kFsReadPlace && miles_) return kFsReadMilesImage;
@@ -1198,6 +1203,7 @@ public:
         addPress<kPrev100>(action); addPress<kNext100>(action); addPress<kPrev105>(action);
         addPress<kNext105>(action); addPress<kPrev107>(action); addPress<kNext107>(action);
         addPress<kItem0>(action); addPress<kItem0+1u>(action); addPress<kItem0+2u>(action); addPress<kItem0+3u>(action);
+        addPress<kItem0+4u>(action); addPress<kItem0+5u>(action); addPress<kItem0+6u>(action);
         addPress<kToday>(action); addPress<kToday+1u>(action); addPress<kToday+2u>(action); addPress<kToday+3u>(action);
         addPress<kToday+4u>(action); addPress<kToday+5u>(action); addPress<kToday+6u>(action);
         addPress<kDateFormat>(action);
