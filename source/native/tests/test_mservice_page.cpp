@@ -258,7 +258,7 @@ int main(){
     }
     // An item code MService has no name for shows as "code N" (spec, MSERVICE_APP_HANDOFF.md decision 6), next
     // to named ones: a listed entry with engine oil (1), front brake pads (2; named since 2026-12-14 from BMW's
-    // ARG_WARTUNGSTEXT table, not yet seen on iDrive's page) and code 99.
+    // ARG_WARTUNGSTEXT table, car-tested) and code 99.
     {
         char saved[sizeof list_reply];
         memcpy(saved,list_reply,sizeof saved);

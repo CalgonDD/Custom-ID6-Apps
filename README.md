@@ -189,8 +189,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Add entry:** push each item to add it (engine oil, microfilter, air cleaner element, spark plugs, front brake pads,
   rear brake pads, brake fluid; push again to take it off), set the date, mileage and service number, then **Check and
   write...** shows the entry and the exact bytes before **Write entry**. The new entry goes to the top of the list.
-  The three brake items are **untested on a car**: their codes come from BMW's job table, not yet from an entry seen
-  on iDrive's page. A brake entry only adds a line to the history; it does not reset the car's brake service.
+  A brake entry only adds a line to the history; it does not reset the car's brake service.
 - **Changing the date, mileage and service number** (**Date, km, service no...** on the New entry page):
   - **Date:** **Today** takes the date from the iDrive clock. **Day -/+**, **Month -/+** and **Year -/+** change it one
     step per push; day and month wrap round (Day + on the last day of the month goes to 1), and the year runs from
