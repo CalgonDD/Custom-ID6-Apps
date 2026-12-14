@@ -113,7 +113,7 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/idrive-service-history-before.jpg" alt="Before: iDrive's own Service history page" width="400"><br><sub>Before: iDrive's own Service history page</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/mservice-new-entry.jpg" alt="MService: New entry, push the items to add them" width="400"><br><sub>MService: New entry, push the items to add them</sub></td>
+    <td><img src="docs/screenshots/mservice-new-entry.jpg" alt="MService: New entry, push the items to add them, brake pads and fluid included (screen render)" width="400"><br><sub>MService: New entry, push the items to add them, brake pads and fluid included (screen render)</sub></td>
     <td><img src="docs/screenshots/mservice-date-mileage.jpg" alt="MService: date, mileage (read from the car) and service number" width="400"><br><sub>MService: date, mileage (read from the car) and service number</sub></td>
   </tr>
   <tr>
