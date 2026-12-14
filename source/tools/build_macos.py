@@ -34,9 +34,9 @@ def parse_args():
 
 
 PAYLOAD_FOLDERS = (
-    "Airplay", "BM3", "MApps", "MBoost", "MCodes", "MHDLive", "MGFlasher",
-    "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools",
-    "mstrobe-cars", "tools",
+    "Airplay", "BM3", "MApps", "MBoost", "MCodes", "MGFlasher", "MHDLive",
+    "MHybrid", "MLaunch", "MService", "MShift", "MStrobe", "MTemps", "MTools",
+    "SaveDiag", "mhdlive-v2", "mstrobe-cars", "tools",
 )
 
 

@@ -152,7 +152,8 @@ authorized framework pair are still required on the Windows/Linux machine
 that produces the payload. An alternate archive path can be supplied with
 `--payload-archive /path/to/ID6-App-Installer-payloads.zip`, or a directory
 with `--payload-dir /path/to/payload`. The installer includes every app in the
-provided archive, including BM3 and MGFlasher.
+provided archive, including BM3, MGFlasher, MHybrid, and SaveDiag. Updated
+payloads must also include `payload/mhdlive-v2/` for the MHDLive V2 look.
 
 The builder creates a universal Intel/Apple Silicon `ID6 App Installer.app`,
 `dist/ID6-App-Installer-macOS.dmg`, and `SHA256SUMS-macOS.json`. If the
