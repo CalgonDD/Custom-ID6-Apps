@@ -211,8 +211,8 @@ int main() {
     expect_view(app, true);
     assert(app->pick_ == 2);
     press(app, kPvAction[kPvBack]);
-    press(app, kPickAction[2]);
-    app->event(100, 1, false); app->event(100, 11, false); tick(app);
+    app->event(0, kPickAction[2], true);
+    app->event(100, 1, false); app->event(100, 11, false);
     open(app);
     expect_view(app, true);
     assert(app->pick_ == 2);

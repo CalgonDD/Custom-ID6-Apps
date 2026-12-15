@@ -252,6 +252,16 @@ int main(){
         run(app,600);assert(count(1)>=1);
         status(SCREEN_UP);
     }
+    // OPTION closed and the focus is back, but iDrive still names OPTION (2) and our page only a second later (750Li log
+    // 2026-12-14, issues 20 and 36: the picture went away for 11 s): that is our own page, the picture stays.
+    app->event(kMainPage,1,false);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":2}}");
+    app->event(kMainPage,1,true);
+    run(app,2500);assert(count(1)>=1);
+    status(SCREEN_UP);count(2);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037}}");
+    assert(count(2)==0);
+    run(app,1000);assert(count(1)>=1);
     // OPTION or another iDrive screen over the app for 6 s (issue 20): the hidden program keeps hearing from the
     // plugin (an empty packet about once a second), so it never stops by itself and the picture is back at once.
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");

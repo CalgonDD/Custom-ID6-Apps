@@ -294,6 +294,9 @@ class MStrobe : public bmw::PluginApp {
     }
     template <unsigned K> bool pvSelect(const bmw::Parcel&) {
         pvKnob_ = K;
+        char event[24];
+        snprintf(event, sizeof event, "pattern_knob=%u", K);   // issue 36: how far the knob gets on this page
+        trace_event("MStrobe", event);
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
     }

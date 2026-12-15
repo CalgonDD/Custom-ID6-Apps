@@ -459,9 +459,11 @@ class MHDLive : public bmw::PluginApp {
         vc_=vc;
         snprintf(event,sizeof event,"cds hmi.graphicalContext visibleContext=%d text='%.140s'",vc,text);
         trace_event("MHDLive",event);
-        if (vc_shown_>=0 && vc!=vc_shown_) {
+        if (screen_context_other(vc_shown_,vc)) {
             screen_blocked_=true;
             screenHide("other_idrive_screen");
+        } else if (vc_shown_>=0) {
+            vc_shown_=vc;
         }
         return true;
     }

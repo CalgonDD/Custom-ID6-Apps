@@ -205,10 +205,12 @@ public:
             vc_shown_ = vc;
             return;
         }
-        if (vc_shown_ >= 0 && vc != vc_shown_) {
+        if (screen_context_other(vc_shown_, vc)) {
             blocked_ = true;
             blocked_at_ = now();
             hide("other_idrive_screen");
+        } else if (vc_shown_ >= 0) {
+            vc_shown_ = vc;
         }
     }
 
