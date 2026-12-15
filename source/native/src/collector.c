@@ -1488,6 +1488,7 @@ int main(int argc, char **argv) {
                     if (have_ambient) { ambient=v; ambient_time=bd_mono_ms(); }
                     continue;
                 }
+                if (!rc && dids[i] == 0x56d7) { dids[i]=0x58f0; continue; }   /* all but the newest petrol DME: its older number */
                 if (!rc) {   /* refused or unavailable: on MOST or in a session, ask again in 2 s, not every cycle */
                     if (session || on_most) failed_until[i]=bd_mono_ms()+2000;
                     if (did_values & bit) f.valid &= ~bit;

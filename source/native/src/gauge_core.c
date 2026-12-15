@@ -37,6 +37,7 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     case 0x580f: if (r == 255) return 0; x = r * .75 - 48; lo = -48; hi = 143.25; break;
     case 0xda12: x = (double)r - 48; lo = -48; hi = 180; break;
     case 0x56d7: if (r == 65535) return 0; x = r / 50.0; lo = 0; hi = 500; break; /* rail bar */
+    case 0x58f0: if (r == 65535) return 0; x = r * .005; lo = 0; hi = 500; break;   /* rail bar, older petrol DMEs */
     case 0x59d4: x = r * 0.0234375 - 273.15; lo = -40; hi = 160; break;      /* air before the throttle, degC */
     case 0x586f: if (r == 65535) return 0; x = r / 1000.0; lo = 0; hi = 20; break; /* oil bar */
     case 0x4300: if (r == 65535) return 0; x = r / 10.0 - 273.15; lo = -48; hi = 150; break;

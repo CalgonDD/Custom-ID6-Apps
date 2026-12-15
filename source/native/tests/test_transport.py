@@ -15,6 +15,7 @@ VALUES = {0x4201: bytes.fromhex("63ca"), 0x4205: bytes.fromhex("31e5"),
           0x580F: bytes.fromhex("82"), 0xDA12: bytes.fromhex("008e")}
 VALUES.update({0x56D7: bytes.fromhex("1169"), 0x586F: bytes.fromhex("09c1"), 0x4300: bytes.fromhex("0bf8")})
 VALUES[0x59D4] = bytes.fromhex("3431")   # charge air before the throttle, 40 C (issue 45)
+RAIL_58F0 = {k: v for k, v in VALUES.items() if k != 0x56D7} | {0x58F0: bytes.fromhex("4e20")}   # 100 bar
 CAR_VALUES = {0x4201: bytes.fromhex("6589"), 0x4205: bytes.fromhex("32dd"),
               0x5889: bytes.fromhex("1015"), 0x4A49: bytes.fromhex("ffff"),
               0x580F: bytes.fromhex("8c"), 0xDA12: bytes.fromhex("005a")}
@@ -173,7 +174,7 @@ class TransportTest(unittest.TestCase):
                         elif ecu == 0x18 and mode in DCT:
                             result = bytes([ecu, 0xF4, 0x62]) + req[3:] + DCT[mode][did]
                         else:
-                            values = {"car_snapshot": CAR_VALUES, "dde8": DDE8, "dde9": DDE9}.get(mode, VALUES)
+                            values = {"car_snapshot": CAR_VALUES, "rail_58f0": RAIL_58F0, "dde8": DDE8, "dde9": DDE9}.get(mode, VALUES)
                             payload = values.get(did)
                             if payload is None:   # not this engine computer's DID
                                 result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
@@ -273,6 +274,15 @@ class TransportTest(unittest.TestCase):
             packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k)), cycles=20)
             self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=0)
             self.assertNotIn("2259d4", {bytes(r[2:]).hex() for r in requests})
+
+    def test_rail_pressure_from_the_older_number(self):
+        # Every petrol engine but the newest refuses 56D7; 58F0 is the same reading (x 0.005 bar) and quick, so the slow
+        # OBD value (01 23) is only for a car that refuses both.
+        packet, requests, _ = self.run_collector("rail_58f0", ("--signals", str(1 << 5)), cycles=6)
+        asked = [bytes(r[2:]).hex() for r in requests]
+        self.assertEqual((asked.count("2256d7"), asked.count("2258f0")), (1, 5))
+        self.assertTrue(int(packet[3]) >> 5 & 1)
+        self.assertAlmostEqual(float(packet[5 + 2 * 5]), 100, places=2)
 
     def test_ethanol_without_the_mhd_monitor_uses_the_obd_reading(self):
         # Issue 41: a bootmod3 car refuses 2C 88 01; the OBD ethanol % (PID 52) is used if the car says it has it.
