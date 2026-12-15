@@ -1234,9 +1234,9 @@ static int read_pid(struct diag_link *link, unsigned char pid, double *value) {
     return n>=2 && bd_decode_obd(pid,reply+2,(size_t)n-2,value);
 }
 
-/* PID 40 advertises 41..60; some DMEs stay silent on an unsupported fuel-rate PID (5E), which also holds up the
-   other HSFZ reads. Asked once per worker. */
-static int read_fuel_rate(struct diag_link *link, int *check_support, int *supported, double *value) {
+/* PID 40 advertises 41..60; some DMEs stay silent on an unsupported PID there (5E fuel rate, 52 ethanol), which
+   also holds up the other HSFZ reads. Asked once per worker. *support: the four bytes, all ones until answered. */
+static int read_upper_pid(struct diag_link *link, int *check_support, uint32_t *support, unsigned char pid, double *value) {
     if (*check_support) {
         const unsigned char query[]={0x01,0x40}, prefix[]={0x41,0x40};
         unsigned char reply[16];
@@ -1245,9 +1245,9 @@ static int read_fuel_rate(struct diag_link *link, int *check_support, int *suppo
         if (n==-1) return -1;
         if (n==-3) return -3;
         *check_support=0;
-        if (n==6) *supported=(reply[5] & 0x04)!=0;
+        if (n==6) *support=(uint32_t)reply[2]<<24 | (uint32_t)reply[3]<<16 | (uint32_t)reply[4]<<8 | reply[5];
     }
-    return *supported ? read_pid(link,0x5e,value) : 0;
+    return *support>>(0x60-pid) & 1 ? read_pid(link,pid,value) : 0;
 }
 
 #ifdef __QNX__
@@ -1280,7 +1280,8 @@ int main(int argc, char **argv) {
     unsigned selected = (1u << 9) - 1;
     unsigned did_values = 0;   /* channels whose current value came from a BMW DID (not the OBD fallback) */
     uint64_t obd_due[OBD_PIDS] = {0}, obd_failed_until[OBD_PIDS] = {0};
-    int check_fuel_support = 1, fuel_supported = 1;
+    int check_fuel_support = 1;
+    uint32_t upper_pids=0xffffffffu;
     int demo = 0, sock, no_trans = 0, session = 0, most_lost = 0;
     struct diag_link link;
     struct diag_link_cfg cfg;
@@ -1484,10 +1485,16 @@ int main(int argc, char **argv) {
                 unsigned char reply[38];
                 unsigned negative;
                 int n=diag_link_request(&link,0x12,query,sizeof query,prefix,sizeof prefix,reply,sizeof reply,180,&negative);
+                double ethanol=n==38 ? reply[17] : 101;
+                /* Only MHD+ has that monitor; a bootmod3 or stock car (issue 41) may know it as the OBD ethanol %. */
+                if (n==-2) {
+                    n=read_upper_pid(&link,&check_fuel_support,&upper_pids,0x52,&ethanol);
+                    if (n!=1) ethanol=101;
+                }
                 f.valid &= ~(1u<<BD_ETHANOL);
-                if (n==38 && reply[17]<=100) {
+                if (ethanol<=100) {
                     observed[BD_ETHANOL]=bd_mono_ms();
-                    f.value[BD_ETHANOL]=reply[17];
+                    f.value[BD_ETHANOL]=ethanol;
                     f.valid |= 1u<<BD_ETHANOL;
                     next_ethanol=observed[BD_ETHANOL]+5000;
                 } else {
@@ -1508,7 +1515,7 @@ int main(int argc, char **argv) {
                 if (full_scan && i && !obd_due[i] && !fallback) { obd_due[i]=start+100+i*65; continue; }
                 obd_due[i]=start+OBD_PERIOD_MS;
                 /* A diesel DDE has no OBD oil temperature (the 530d refused 01 5C): its own DID instead. */
-                rc = k == BD_FUEL_RATE ? read_fuel_rate(&link,&check_fuel_support,&fuel_supported,&v)
+                rc = k == BD_FUEL_RATE ? read_upper_pid(&link,&check_fuel_support,&upper_pids,0x5e,&v)
                    : k == BD_OIL_TEMP && family > ENG_PETROL
                         ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4a07 : 0x4517,&v)
                         : read_pid(&link,obd_pids[i].pid,&v);

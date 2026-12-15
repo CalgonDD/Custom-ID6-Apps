@@ -92,6 +92,10 @@ class TransportTest(unittest.TestCase):
                             self.assertEqual((length, req[1]), (4, 0x12))
                             pid = req[3]
                             data = OBD_VALUES.get(pid)
+                            if pid == 0x40 and mode in ("obd_ethanol", "no_ethanol"):   # 0x52 supported or not
+                                data = bytes([0, 0, 0x40 if mode == "obd_ethanol" else 0, 0])
+                            if pid == 0x52:
+                                data = bytes([0x80])
                             if pid == 0x01:   # monitor status: byte B bit 3 = compression ignition
                                 data = bytes([0, 0x0F if mode in SLOT_MODES else 0x07, 0, 0])
                             conn.sendall(frame(2, req))  # ack
@@ -139,7 +143,8 @@ class TransportTest(unittest.TestCase):
                                 self.assertEqual(alive_length, 2)
                                 self.assertEqual(exact(conn, alive_length), bytes([0, 0xF4]))
                             conn.sendall(frame(2, req))  # ack
-                            conn.sendall(frame(1, bytes([req[1], 0xF4]) + ETHANOL_REPLY))
+                            reply = b"\x7f\x2c\x31" if mode in ("obd_ethanol", "no_ethanol") else ETHANOL_REPLY
+                            conn.sendall(frame(1, bytes([req[1], 0xF4]) + reply))
                             continue
                         self.assertEqual(req[2], 0x22)  # read only
                         ecu, did = req[1], int.from_bytes(req[3:], "big")
@@ -253,6 +258,16 @@ class TransportTest(unittest.TestCase):
         self.assertAlmostEqual(float(packet[5 + 2 * 11]), 750.0)   # RPM: 0x0BB8 / 4
         self.assertAlmostEqual(float(packet[5 + 2 * 9]), 100.0)    # oil: 0x8C - 40
         self.assertAlmostEqual(float(packet[5 + 2 * 10]), 14.3, places=3)
+
+    def test_ethanol_without_the_mhd_monitor_uses_the_obd_reading(self):
+        # Issue 41: a bootmod3 car refuses 2C 88 01; the OBD ethanol % (PID 52) is used if the car says it has it.
+        ethanol = 8
+        packet, requests, _ = self.run_collector("obd_ethanol", ("--signals", str(1 << ethanol)), cycles=3)
+        self.assertTrue(int(packet[3]) & (1 << ethanol))
+        self.assertAlmostEqual(float(packet[5 + 2 * ethanol]), 50.2, places=1)
+        packet, requests, _ = self.run_collector("no_ethanol", ("--signals", str(1 << ethanol)), cycles=3)
+        self.assertFalse(int(packet[3]) & (1 << ethanol))
+        self.assertNotIn(bytes.fromhex("0152"), {bytes(r[2:]) for r in requests})
 
     def diesel(self, mode):
         """GitHub issue 26 (G30 530d): the diesel engine computer answers its own DIDs; the petrol ones are never sent

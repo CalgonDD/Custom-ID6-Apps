@@ -124,6 +124,19 @@ const unsigned kSilver = 3u, kRed = 7u;
 int rawZone(const ZoneLimits& z, double value) {
     return value >= z.hot ? kZoneHot : value >= z.warm ? kZoneWarm : value < z.cold ? kZoneCold : kZoneNormal;
 }
+// iDrive's own fuel reading (sensors.fuel: {"fuel":{"range":..,"reserve":..,"tanklevel":<litres>}}), the one behind
+// the cluster. The engine's OBD fuel level is far off on some cars (issue 41: 77 % on a full tank), so it is only
+// the fallback. 0 = not known.
+unsigned fuelLitres(const char* json) {
+    const char* at = strstr(json, "\"tanklevel\":");
+    const unsigned long litres = at ? strtoul(at + 12, 0, 10) : 0;
+    return litres <= 150 ? static_cast<unsigned>(litres) : 0;
+}
+void fuelText(unsigned litres, bool metric, char* out, size_t size) {
+    snprintf(out, size, metric ? "%.0f L" : "%.1f gal", metric ? litres * 1.0 : litres / 3.785411784);
+}
+// shortcut: iDrive does not say how big the tank is, so the bar is full from 60 L; add a tank setting if people ask.
+double fuelBar(unsigned litres) { return litres >= 60 ? 100.0 : litres / 0.6; }
 const unsigned kAlertSignals[3] = {BD_COOLANT, BD_OIL_TEMP, BD_OIL};
 const char* const kCaptions[][2] = {
 #define SIGNAL(id, name, lo, hi, unit, wide, narrow) {wide, narrow},
@@ -184,7 +197,8 @@ class MBoost : public bmw::PluginApp {
     int step_[kGauges], candidate_[kGauges], zone_[kGauges];
     unsigned candidateTicks_[kGauges], stepScale_;
     DashCtl dash_;            // full-screen (src/dash_ctl.h)
-    bool cdsRegistered_;
+    bool cdsRegistered_, fuelRegistered_;
+    unsigned fuel_;               // litres in the tank as iDrive shows it, 0 = not known
 
     bool pageVisible(unsigned page) const {
         for (unsigned i = 0; i < kPageCount; ++i) if (kPages[i] == page) return (visible_ >> i) & 1u;
@@ -478,6 +492,11 @@ class MBoost : public bmw::PluginApp {
         const unsigned steps = vertical ? kVerticalSteps : kBarSteps;
         barImage = circular ? kTransparent : vertical ? kVerticalFirst : kBarFirst;
         dialImage = circular ? kDialFirst : kTransparent;
+        if (fromIdrive(signal)) {
+            fuelText(fuel_, prefs_.units(signal) != 0, label, size);
+            drawBar(i, steps, barImage, dialImage);
+            return;
+        }
         if (!(received_ && bd_is_fresh(&frame_, signal, elapsed))) { snprintf(label, size, "--"); return; }
         const double value = frame_.value[signal];
         const unsigned units = prefs_.units(signal);
@@ -488,6 +507,11 @@ class MBoost : public bmw::PluginApp {
             signal == BD_RPM || signal == BD_RAIL || signal == BD_ETHANOL ? 0 : 1;
         if (vertical) snprintf(label, size, "%.*f", decimals, reading);   // its unit is a picture (unit_)
         else snprintf(label, size, "%.*f%s%s", decimals, reading, *unit && *unit != '%' ? " " : "", unit);
+        drawBar(i, steps, barImage, dialImage);
+    }
+    bool fromIdrive(unsigned signal) const { return signal == BD_FUEL_LEVEL && fuel_; }
+    void drawBar(unsigned i, unsigned steps, unsigned& barImage, unsigned& dialImage) const {
+        const bool circular = prefs_.choice[BOOST_STYLE] != 0, vertical = i == kVerticalSlot;
         unsigned palette, verticalPalette;
         colorsFor(i, palette, verticalPalette);
         if (step_[i] < 0) return;
@@ -498,7 +522,8 @@ class MBoost : public bmw::PluginApp {
     // The tall tile's arc (bars style; hidden with dials) and unit picture.
     void heroWanted(unsigned& arcImage, unsigned& unitImage) const {
         const unsigned signal = signals_[kVerticalSlot];
-        unitImage = unitPicture(bd_unit_selected(signal, prefs_.units(signal)));
+        unitImage = fromIdrive(signal) ? kTransparent   // its unit is in the number's text
+                                       : unitPicture(bd_unit_selected(signal, prefs_.units(signal)));
         if (prefs_.choice[BOOST_STYLE] != 0) { arcImage = kTransparent; return; }
         arcImage = kArcFirst;
         unsigned palette, verticalPalette;
@@ -527,8 +552,11 @@ class MBoost : public bmw::PluginApp {
         if (scale != stepScale_) { stepScale_ = scale; for (unsigned i = 0; i < kGauges; ++i) step_[i] = -1; }
         for (unsigned i = 0; i < kGauges; ++i) {
             const unsigned signal = signals_[i];
-            if (!(received_ && bd_is_fresh(&frame_, signal, elapsed))) { step_[i] = zone_[i] = -1; continue; }
-            const double value = frame_.value[signal];
+            if (!fromIdrive(signal) && !(received_ && bd_is_fresh(&frame_, signal, elapsed))) {
+                step_[i] = zone_[i] = -1;
+                continue;
+            }
+            const double value = fromIdrive(signal) ? fuelBar(fuel_) : frame_.value[signal];
             const int raw = static_cast<int>((bd_bar(signal, value) * scale + 500) / 1000);
             if (step_[i] < 0 || raw - step_[i] >= 2 || step_[i] - raw >= 2) {
                 step_[i] = raw;
@@ -609,6 +637,27 @@ class MBoost : public bmw::PluginApp {
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
     bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    bool onFuel(const bmw::BasicString<unsigned short>& value) {
+        char t[160];
+        dash_narrow(value, t, sizeof t);
+        const unsigned litres = fuelLitres(t);
+        if (litres != fuel_) {
+            char event[48];
+            snprintf(event, sizeof event, "idrive_fuel litres=%u", litres);
+            trace_event("MBoost", event);
+        }
+        fuel_ = litres;
+        return true;
+    }
+    void registerFuel() {
+        bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> d;
+        d.m_obj = this;
+        d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MBoost, &MBoost::onFuel>;
+        bmw::BasicString<char> fuel("sensors.fuel");
+        cdsAddPropertyChangedEventHandler(fuel, 0, d);
+        fuelRegistered_ = true;
+        trace_event("MBoost", "cds_registered fuel");
+    }
     void registerCarData() {
         typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
         Cds d;
@@ -632,6 +681,7 @@ class MBoost : public bmw::PluginApp {
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         if (!visible_) { dash_.tick(); if (collector_ > 0 || tone_ > 0 || dash_.wantsFastTick()) postPoll(); return; }
         const uint64_t now = bd_mono_ms();
+        if (!fuelRegistered_ && now >= settleUntil_) registerFuel();
         applyPending();
         startCollector(now);
         drain();
@@ -668,7 +718,7 @@ public:
           tone_(-1), retryAt_(0), settleUntil_(0), quietUntil_(0), lastTone_(0), visible_(0), focused_(true),
           restartWanted_(false), workerMask_(0), alertMask_(0), chimeWanted_(false), editing_(kGauges), cursor_(0),
           pendingColor_(-1), pendingRow_(-1), pendingChoice_(0), pendingSignal_(-1), pendingSlot_(-1), stepScale_(0),
-          cdsRegistered_(false) {
+          cdsRegistered_(false), fuelRegistered_(false), fuel_(0) {
         memset(&frame_, 0, sizeof frame_);
         memset(value_, 0, sizeof value_); memset(caption_, 0, sizeof caption_); memset(name_, 0, sizeof name_);
         memset(banner_, 0, sizeof banner_); memset(status_, 0, sizeof status_); memset(colorLabel_, 0, sizeof colorLabel_);

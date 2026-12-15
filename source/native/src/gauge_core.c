@@ -67,7 +67,7 @@ int bd_decode_obd(unsigned pid, const unsigned char *p, size_t n, double *out) {
     double x, lo, hi;
     if (!p || !out) return 0;
     switch (pid) {
-    case 0x04: case 0x11: case 0x2f: case 0x49: case 0x4c:
+    case 0x04: case 0x11: case 0x2f: case 0x49: case 0x4c: case 0x52:
         if (n != 1) return 0;
         x = p[0] * (100.0 / 255); lo = 0; hi = 100; break;
     case 0x06: case 0x07: case 0x08: case 0x09:

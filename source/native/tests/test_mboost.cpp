@@ -157,6 +157,24 @@ int main(){
     frames(app,hmi_test_now+3000);
     assert(count(before,5300+BD_BATTERY)==1 && count(before,5300+BD_ETHANOL)==1);
     assert(count_range(before,5300,5300+BD_COUNT-1)==2 && count(before,340)==1 && count(before,370)==1);
+    // Fuel level (issue 41): the OBD value (30 % here) until iDrive's own litres arrive, then those.
+    press(app,600+BD_FUEL_LEVEL);
+    frames(app,hmi_test_now+6000);
+    assert((last_image(320)-(int)kBarFirst)%16==5);
+    before=hmi_test_write_count;
+    assert(app->cds("sensors.fuel","{\"fuel\":{\"range\":512,\"reserve\":0,\"tanklevel\":45}}"));
+    assert(hmi_test_write_count==before);
+    frames(app,hmi_test_now+6000);
+    assert(count(before,300)==1 && (last_image(320)-(int)kBarFirst)%16==12);
+    app->cds("sensors.fuel","{\"fuel\":{\"range\":0,\"reserve\":0,\"tanklevel\":0}}");   // not known: OBD again
+    frames(app,hmi_test_now+6000);
+    assert((last_image(320)-(int)kBarFirst)%16==5);
+    {
+        char t[24];
+        fuelText(45,true,t,sizeof t);assert(!strcmp(t,"45 L"));
+        fuelText(45,false,t,sizeof t);assert(!strcmp(t,"11.9 gal"));
+        assert(!fuelLitres("{\"fuel\":{\"tanklevel\":65535}}") && !fuelLitres("{}") && fuelBar(68)==100.0);
+    }
     app->event(510,11,false);app->event(520,11,false);
     // 5. Coolant alert (row 5, choice 1 = 220 F = 104.4 C): 110 C for over 1.2 s latches the banner.
     press(app,2400+20*5+1);
