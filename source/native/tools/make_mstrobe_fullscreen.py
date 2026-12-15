@@ -79,6 +79,7 @@ PV_TILE_MODEL0, PV_RING_MODEL0, PV_SELECT0, PV_BUTTON0 = 250, 270, 440, 266
 MAIN_LABEL_MODEL0, PV_LABEL_MODEL0 = 300, 310           # the titles over the tiles (tile models: the backgrounds)
 MAIN_BG, GRID_BG, TAB_BG_OFF, TAB_BG_ON, SMALL_BG = 56050, 56051, 56052, 56053, 56054
 PICK_ACTIONS, PICK_BUTTON0 = [90, 91, 92, 93], 290      # OPTION > "Button N: choose pattern"
+PICK_COMBINED0, PICK_PAGE0 = 700, 704   # each entry = its action + opening page 100 again, which closes the menu (issue 20)
 TITLE_MODEL, TITLE_Y = 52, 66
 GRID_IMAGE0, TAB_OFF0, BACK_IMAGE, SMALL_STOP_IMAGE = 56100, 56200, 56220, 56221   # titles
 GRID_RING, TAB_RING, SMALL_RING = 56230, 56231, 56232
@@ -327,15 +328,20 @@ def plain_xml():
     t = t[:line] + buttons + t[line:]
     # OPTION > "Button N: choose pattern" first (the owner's, 2026-12-12)
     m = re.search(r'\n( *)<optionComponents>', t)
-    opts = "".join(f'\n{m.group(1)}  <button id="{PICK_BUTTON0 + n}" action="{a}" text="Button {n + 1}: choose pattern" />'
-                   for n, a in enumerate(PICK_ACTIONS))
+    opts = "".join(f'\n{m.group(1)}  <button id="{PICK_BUTTON0 + n}" action="{PICK_COMBINED0 + n}" text="Button {n + 1}: choose pattern" />'
+                   for n in range(len(PICK_ACTIONS)))
     t = t[:m.end()] + opts + t[m.end():]
     # the new actions and the select actions must be declared like the button actions
     m = re.search(r'\n( *)<raAction id="24" />', t)
     declared = {int(i) for i in re.findall(r'Action id="(\d+)"', t)}
-    wanted = (MAIN_ACTIONS + PV_ACTIONS + PICK_ACTIONS + [MAIN_SELECT0 + i for i in range(len(MAIN_ACTIONS))]
+    wanted = (MAIN_ACTIONS + PV_ACTIONS + [MAIN_SELECT0 + i for i in range(len(MAIN_ACTIONS))]
               + [PV_SELECT0 + k for k in range(PV_PLACES)])
     decl = "".join(f'\n{m.group(1)}<raAction id="{a}" />' for a in sorted(set(wanted) - declared))
+    ind = m.group(1)
+    assert not declared & set(PICK_ACTIONS + list(range(PICK_COMBINED0, PICK_PAGE0 + len(PICK_ACTIONS))))
+    decl += "".join(f'\n{ind}<combinedAction id="{PICK_COMBINED0 + n}">\n{ind}  <actions>\n{ind}    <raAction id="{a}" />\n'
+                    f'{ind}    <hmiAction id="{PICK_PAGE0 + n}" target="100" />\n{ind}  </actions>\n{ind}</combinedAction>'
+                    for n, a in enumerate(PICK_ACTIONS))
     t = t[:m.end()] + decl + t[m.end():]
     for a in (50, 51, 60, 61, 62, 63):   # the old shared numbers: no button uses them now
         if f'action="{a}"' not in t:

@@ -29,10 +29,6 @@
       <raAction id="55" />
       <raAction id="56" />
       <raAction id="57" />
-      <raAction id="90" />
-      <raAction id="91" />
-      <raAction id="92" />
-      <raAction id="93" />
       <raAction id="94" />
       <raAction id="95" />
       <raAction id="420" />
@@ -58,6 +54,30 @@
       <raAction id="454" />
       <raAction id="455" />
       <raAction id="456" />
+      <combinedAction id="700">
+        <actions>
+          <raAction id="90" />
+          <hmiAction id="704" target="100" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="701">
+        <actions>
+          <raAction id="91" />
+          <hmiAction id="705" target="100" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="702">
+        <actions>
+          <raAction id="92" />
+          <hmiAction id="706" target="100" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="703">
+        <actions>
+          <raAction id="93" />
+          <hmiAction id="707" target="100" />
+        </actions>
+      </combinedAction>
       <raAction id="26" />
       <raAction id="27" />
       <raAction id="28" />
@@ -99,10 +119,10 @@
     <hmiStates>
       <hmiState id="100" text="MStrobe">
         <optionComponents>
-          <button id="290" action="90" text="Button 1: choose pattern" />
-          <button id="291" action="91" text="Button 2: choose pattern" />
-          <button id="292" action="92" text="Button 3: choose pattern" />
-          <button id="293" action="93" text="Button 4: choose pattern" />
+          <button id="290" action="700" text="Button 1: choose pattern" />
+          <button id="291" action="701" text="Button 2: choose pattern" />
+          <button id="292" action="702" text="Button 3: choose pattern" />
+          <button id="293" action="703" text="Button 4: choose pattern" />
           <button id="232" action="27" text="Pattern: Wig-wag (high beams L/R)" />
           <button id="233" action="28" text="Pattern: Side chase (indicators L/R)" />
           <button id="234" action="29" text="Pattern: Police (L/R)" />

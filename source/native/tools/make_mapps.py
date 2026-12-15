@@ -527,10 +527,13 @@ def option_entries():
     for k, app in enumerate(APPS):
         pa = ET.parse(PLUGIN / f"{app}.xml").getroot().find("pluginApp")
         kinds = {a.get("id"): ("hmi" if a.tag == "hmiAction" else "ra") for a in pa.find("actions")}
+        # MStrobe's "choose pattern" (action + its page again): M Apps switches to the app itself, so only the action
+        plain = {a.get("id"): a.find("actions/raAction").get("id") for a in pa.find("actions") if a.tag == "combinedAction"}
         main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
         oc = main.find("optionComponents")
         for b in (oc if oc is not None else []):
-            out.append((k, option_label(app, b.get("text")), int(b.get("action")) + OFFSET[app], kinds[b.get("action")],
+            out.append((k, option_label(app, b.get("text")), int(plain.get(b.get("action"), b.get("action"))) + OFFSET[app],
+                        kinds[b.get("action")],
                         int(b.get("id")) + OFFSET[app]))
     return out
 

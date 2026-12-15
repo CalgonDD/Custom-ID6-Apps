@@ -823,10 +823,6 @@
       <raAction id="9055" />
       <raAction id="9056" />
       <raAction id="9057" />
-      <raAction id="9090" />
-      <raAction id="9091" />
-      <raAction id="9092" />
-      <raAction id="9093" />
       <raAction id="9094" />
       <raAction id="9095" />
       <raAction id="9420" />
@@ -852,6 +848,30 @@
       <raAction id="9454" />
       <raAction id="9455" />
       <raAction id="9456" />
+      <combinedAction id="9700">
+        <actions>
+          <raAction id="9090" />
+          <hmiAction id="9704" target="5450" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="9701">
+        <actions>
+          <raAction id="9091" />
+          <hmiAction id="9705" target="5450" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="9702">
+        <actions>
+          <raAction id="9092" />
+          <hmiAction id="9706" target="5450" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="9703">
+        <actions>
+          <raAction id="9093" />
+          <hmiAction id="9707" target="5450" />
+        </actions>
+      </combinedAction>
       <raAction id="9026" />
       <raAction id="9027" />
       <raAction id="9028" />
