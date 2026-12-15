@@ -15,7 +15,7 @@ static int failures;
     } while (0)
 #define NEAR(a, b) (fabs((a) - (b)) < 1e-6)
 
-static int dec(enum hyb_reading r, const unsigned char *d, unsigned n, double *v) { return hyb_decode(r, d, n, v); }
+static int dec(enum hyb_reading r, const unsigned char *d, unsigned n, double *v) { return hyb_decode(r, "SME_F15", d, n, v); }
 
 int main(void) {
     struct hyb_request q;
@@ -47,6 +47,16 @@ int main(void) {
     { static const unsigned char d[] = {0, 0, 0, 0, 0, 0}; CHECK(!dec(HYB_CHARGE, d, 6, &v)); }
     { static const unsigned char d[] = {0x1E, 0xA2, 1}; CHECK(dec(HYB_REAL_CHARGE, d, 3, &v) && NEAR(v, 78.42)); }
     { static const unsigned char d[] = {0x1E, 0xA2, 0}; CHECK(!dec(HYB_REAL_CHARGE, d, 3, &v)); }
+    {   /* the flag after the real charge: 1 = good on SME_F15 / SME_I1, 0 = good on SME_10 / SME_F18 (BMW's files) */
+        static const unsigned char one[] = {0x1E, 0xA2, 1}, zero[] = {0x1E, 0xA2, 0}, two[] = {0x1E, 0xA2, 2};
+        CHECK(hyb_decode(HYB_REAL_CHARGE, "SME_I1", one, 3, &v) && !hyb_decode(HYB_REAL_CHARGE, "SME_I1", zero, 3, &v));
+        CHECK(hyb_decode(HYB_REAL_CHARGE, "SME_10", zero, 3, &v) && NEAR(v, 78.42));
+        CHECK(hyb_decode(HYB_REAL_CHARGE, "SME_F18", zero, 3, &v) && NEAR(v, 78.42));
+        CHECK(!hyb_decode(HYB_REAL_CHARGE, "SME_10", one, 3, &v) && !hyb_decode(HYB_REAL_CHARGE, "SME_F18", one, 3, &v));
+        CHECK(!hyb_decode(HYB_REAL_CHARGE, "SME_10", two, 3, &v));
+        /* not known which way round: no value */
+        CHECK(!hyb_decode(HYB_REAL_CHARGE, "0F9999", one, 3, &v) && !hyb_decode(HYB_REAL_CHARGE, "", zero, 3, &v));
+    }
     { static const unsigned char d[] = {0, 0, 0, 96}; CHECK(dec(HYB_HEALTH, d, 4, &v) && NEAR(v, 96)); }
     { static const unsigned char d[] = {0, 0, 0, 101}; CHECK(!dec(HYB_HEALTH, d, 4, &v)); }
     { static const unsigned char d[] = {0xFF, 0xFF, 0xFB, 0x31}; CHECK(dec(HYB_CURRENT, d, 4, &v) && NEAR(v, -12.31)); }
@@ -86,7 +96,7 @@ int main(void) {
         static const unsigned char z[16] = {0};
         for (r = 0; r <= HYB_DIS_LIMIT; ++r) {
             static const unsigned need[] = {2, 3, 4, 2, 4, 2, 1, 2, 7, 7, 7, 1, 1, 8, 4, 4};
-            CHECK(!hyb_decode((enum hyb_reading)r, z, need[r] - 1, &v));
+            CHECK(!hyb_decode((enum hyb_reading)r, "SME_F15", z, need[r] - 1, &v));
         }
     }
 

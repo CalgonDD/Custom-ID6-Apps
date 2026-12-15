@@ -45,7 +45,7 @@ static unsigned long u32(const unsigned char *p) {
     return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3];
 }
 
-int hyb_decode(enum hyb_reading r, const unsigned char *d, unsigned n, double *out) {
+int hyb_decode(enum hyb_reading r, const char *sgbd, const unsigned char *d, unsigned n, double *out) {
     double v;
     switch (r) {
     case HYB_CHARGE:
@@ -54,7 +54,9 @@ int hyb_decode(enum hyb_reading r, const unsigned char *d, unsigned n, double *o
         if (v < 0.5 || v > 100.0) return 0;
         break;
     case HYB_REAL_CHARGE:
-        if (n < 3 || d[2] != 1) return 0;
+        /* the flag means "good" as 1 on SME_F15 / SME_I1, as 0 on SME_10 / SME_F18 (BMW's files) */
+        if (n < 3 || strncmp(sgbd, "SME_", 4)) return 0;
+        if (d[2] != (!strcmp(sgbd, "SME_10") || !strcmp(sgbd, "SME_F18") ? 0 : 1)) return 0;
         v = u16(d) / 100.0;
         if (v > 100.0) return 0;
         break;
