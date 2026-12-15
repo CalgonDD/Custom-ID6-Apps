@@ -340,7 +340,7 @@ static unsigned number(const char *s, unsigned lo, unsigned hi) {
 /* MCodes app worker (mcodes-qnx): one job per run. Method from the
    MHD capture on this car and the BMW apps studied in
    Reference\Diagnostic_apps\Analysis (BMW_diagnostic_apps_comparison_2026-11-12.md).
-   Scan and clear cover the engine (DME, 0x12) only - see clear_dme().
+   Scan and clear cover the engine (DME 0x12, and 0x13 on a V8/V12) only - see clear_dme().
    Output lines, read by the iDrive app (addresses hex, counts decimal):
      M <addr> <faults> <info>          module answered
      X <addr>                          module listed by the gateway but silent
@@ -539,24 +539,10 @@ static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int print) {
     return faults+(info>0 ? info : 0);
 }
 
-/* Returns 1 if every module in list was actually read, 0 if the deadline or
-   a stop request cut the pass short - the caller must not treat a short
-   pass as a clean "every module checked" result. */
-static int scan(int *fd, unsigned char *list, int count, int from_gateway) {
-    int i, answered=0;
-    for (i=0;i<count && running;++i) {
-        if (job_deadline && bd_mono_ms()>=job_deadline) break;
-        if (read_module(fd,list[i],from_gateway ? 2500 : 1000,1)>=0) ++answered;
-        fflush(stdout);
-    }
-    printf("R %d %d %d\n",count,answered,from_gateway);
-    return running && i==count && answered==count && !truncated_codes;
-}
-
-/* Engine (DME, 0x12) only - the owner's choice (2026-11-18):
+/* Engine only (DME 0x12, and 0x13 on a V8/V12 with two) - the owner's choice (2026-11-18):
    other modules' stored entries have no descriptions here and read as noise. So clearing erases the
    DME's fault memory (14 FF FF FF) and info memory (31 01 0F 06) only - sent to the DME itself, never
-   to every module at once - and then reads it again. Returns 1 only if the re-read completed. */
+   to every module at once - and engine_job() then reads it again. Returns 1 if the clear was accepted. */
 /* Clear, reworked (2026-11-20):
    - 15 s per clear (was 4 s: a DME that took longer could be reported as failed after it had cleared);
    - NRC 21 (busy) is retried once after 350 ms; a request with no answer is NEVER sent again, because it may
@@ -564,31 +550,35 @@ static int scan(int *fd, unsigned char *list, int count, int from_gateway) {
    - NRC 22 / 31 / 7E / 7F: the DME is put in its extended session (10 03), the clear sent there once, the codes
      read back in that same session, then the default session (10 01) restored;
    - a refusal is reported as an "E" line (shown in the page header) and the codes are still read back. */
-static int clear_dme(int *fd, unsigned char *list) {
+static int clear_dme(int *fd, unsigned ecu, int *extended) {
     enum { CLEAR_MS = 15000 };
     const unsigned char erase[] = {0x14, 0xff, 0xff, 0xff}, erase_info[] = {0x31, 0x01, 0x0f, 0x06};
-    const unsigned char extended_req[] = {0x10, 0x03}, default_req[] = {0x10, 0x01};
+    const unsigned char extended_req[] = {0x10, 0x03};
     unsigned char reply[16];
     unsigned nrc = 0;
-    int n, ok, info = 0, extended = 0, result;
-    n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+    int n, ok, info = 0;
+    n = diag_request(fd, ecu, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
     if (n == -2 && nrc == 0x21 && running) {
         pause_ms(350);
-        n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+        n = diag_request(fd, ecu, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
     }
     if (n == -2 && (nrc == 0x22 || nrc == 0x31 || nrc == 0x7e || nrc == 0x7f) && running) {
         const unsigned first = nrc;
         unsigned session_nrc = 0;
-        if (diag_request(fd, 0x12, extended_req, sizeof extended_req, reply, sizeof reply, 2000, &session_nrc) >= 2) {
-            extended = 1;
-            n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+        if (diag_request(fd, ecu, extended_req, sizeof extended_req, reply, sizeof reply, 2000, &session_nrc) >= 2) {
+            *extended = 1;
+            n = diag_request(fd, ecu, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
         } else {
             nrc = first;
         }
     }
     ok = n >= 0;
     if (!ok) {
-        if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
+        if (ecu != 0x12 && n == -2)
+            printf("E Clear refused by the second DME (NRC %02X).\n", nrc);
+        else if (ecu != 0x12)
+            puts("E Clear of the second DME not confirmed (no answer).");
+        else if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
             /* Issue 9: a DME that answers reads but refuses clears is often not at full ignition (radio
                only); over MOST some DMEs may refuse a clear through the head unit, so suggest a cable. */
             printf("E Clear refused (NRC %02X). %s\n", nrc,
@@ -600,13 +590,48 @@ static int clear_dme(int *fd, unsigned char *list) {
         else
             puts("E Clear not confirmed (no answer). Codes read again below; check them before clearing again.");
     } else if (running) {
-        info = diag_request(fd, 0x12, erase_info, sizeof erase_info, reply, sizeof reply, CLEAR_MS, &nrc) >= 0;
+        info = diag_request(fd, ecu, erase_info, sizeof erase_info, reply, sizeof reply, CLEAR_MS, &nrc) >= 0;
     }
     printf("C %d %d\n", ok, info);
-    pause_ms(500);
-    result = scan(fd, list, 1, 1);    /* read back, in the extended session when the clear needed it */
-    if (extended) (void)diag_request(fd, 0x12, default_req, sizeof default_req, reply, sizeof reply, 2000, &nrc);
-    return result && ok;
+    return ok;
+}
+
+/* A V8/V12 has a second DME at 0x13 (issue 40). Asked every time with a tester present, which changes nothing: an
+   answer is remembered for the flap too, and one seen before that is silent now is still read, so it counts as
+   missing and not as clean. */
+static const char flap_dme2_file[]=ID6_DATA_ROOT "/MCodes-flap-dme2";
+static int dme2_there(int *fd) {
+    const unsigned char present[] = {0x3e, 0x00};
+    unsigned char reply[16];
+    unsigned nrc;
+    if (diag_request(fd, 0x13, present, sizeof present, reply, sizeof reply, 1000, &nrc) != -1) {
+        (void)save_state(flap_dme2_file, 1);
+        return 1;
+    }
+    return state_digit(flap_dme2_file) == 1;
+}
+
+/* Scan or clear + read back. Returns 0 if something was refused, or an engine computer could not be read - the
+   caller must not treat that as a clean result. */
+static int engine_job(int *fd, int clear) {
+    static const unsigned char dmes[] = {0x12, 0x13}, default_req[] = {0x10, 0x01};
+    unsigned char reply[16];
+    unsigned nrc;
+    int i, count = 0, answered = 0, ok = 1;
+    for (i = 0; i < 2 && running; ++i) {
+        int extended = 0;
+        if (i && (!answered || !dme2_there(fd))) break;
+        ++count;
+        if (clear) {
+            ok &= clear_dme(fd, dmes[i], &extended);
+            pause_ms(500);
+        }
+        if (read_module(fd, dmes[i], 2500, 1) >= 0) ++answered;   /* in the extended session when the clear needed it */
+        if (extended) (void)diag_request(fd, dmes[i], default_req, sizeof default_req, reply, sizeof reply, 2000, &nrc);
+        fflush(stdout);
+    }
+    printf("R %d %d 1\n", count, answered);
+    return ok && running && answered == count && !truncated_codes;
 }
 
 /* Battery voltage from the standard OBD reading; the BMW service and battery
@@ -648,7 +673,6 @@ static const char flap_variant_file[]=ID6_DATA_ROOT "/MCodes-flap-variant";
 /* V8/V12 cars have a second DME at 0x13 with the other bank's flap (GitHub issue 40, G11 750i: only one side
    moved). It gets the same command after the first DME answers; the result is the first DME's. Whether there is
    one is asked once (400 ms) and saved: 1 there, 2 not, so single-DME cars wait only on the first probe. */
-static const char flap_dme2_file[]=ID6_DATA_ROOT "/MCodes-flap-dme2";
 static int flap_send(int *fd, unsigned char hi, unsigned char lo, const unsigned char *data, unsigned size, unsigned *nrc) {
     unsigned char request[8]={0x2f,hi,lo}, reply[16];
     unsigned dme2, nrc2;
@@ -743,8 +767,7 @@ int main(int argc, char **argv) {
     const char *host = 0, *job = 0;
     char path[96], fresh[16];
     unsigned port = 6801, flap_mode = 0;
-    unsigned char list[64];
-    int i, lock = -1, fd, count, from_gateway, tries, release_only=0;
+    int i, lock = -1, fd, tries, release_only=0;
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc && !host) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = number(argv[++i], 1, 65535);
@@ -819,17 +842,9 @@ int main(int argc, char **argv) {
     if (!strcmp(job, "battery")) battery(&fd);
     else if (!strcmp(job, "flap")) flap(&fd, flap_mode);
     else {
-        /* Engine (DME) only: see clear_dme(). The list is fixed, so it counts as complete ("R 1 x 1"). */
-        list[0] = 0x12;
-        count = 1;
-        from_gateway = 1;
-        /* T marks a scan/clear that did not finish checking every module in
-           list - the deadline or a stop request cut it short. Without this,
-           the app could only see however many M/X lines happened to arrive
-           and had no way to tell "every module came back clean" apart from
-           "we gave up partway and simply never asked the rest". */
-        if (!(!strcmp(job, "clear") ? clear_dme(&fd, list)
-                                     : scan(&fd, list, count, from_gateway)))
+        /* T marks a scan/clear that did not finish. Without it the app could not tell "came back clean" from
+           "we gave up partway". */
+        if (!engine_job(&fd, !strcmp(job, "clear")))
             puts("T");
     }
     if (!running && !strcmp(job,"flap") && flap_mode) {

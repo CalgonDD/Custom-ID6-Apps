@@ -375,7 +375,12 @@ class MCodes : public bmw::PluginApp {
     }
     // Only the DME has a description table; its titles name the DME themselves.
     static void describe(const Code& c, char (&out)[kTextSize]) {
-        const char* description=c.addr==0x12u ? dmeDescription(c.dtc) : 0;
+        const char* description=dmeDescription(c.dtc);
+        // A V8's second engine computer (issue 40) uses the same titles; say which one it is.
+        if (description && c.addr==0x13u && !strncmp(description,"DME: ",5)) {
+            snprintf(out,sizeof out,"DME 2: %s",description+5);
+            return;
+        }
         if (description) { snprintf(out,sizeof out,"%s",description); return; }
         char name[16];
         nameOf(c.addr,name);
@@ -521,7 +526,7 @@ class MCodes : public bmw::PluginApp {
                 Module& m=modules_[moduleCount_++];
                 m.addr=addr; m.faults=m.info=0; m.answered=false;
             } else if ((line[0]=='F' || line[0]=='I') && codeCount_<kMaxCodes &&
-                       sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 && addr==0x12u) {
+                       sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 && (addr==0x12u || addr==0x13u)) {
                 // Engine (DME) codes only: the owner's choice (2026-11-18).
                 Code& c=codes_[codeCount_++];
                 c.addr=addr; c.status=status; c.km=line[0]=='F' ? km : -1; c.info=line[0]=='I';

@@ -91,11 +91,14 @@ class MCodesTest(unittest.TestCase):
 
     def test_scan_reads_the_engine_only(self):
         # Even with the gateway listing many modules, only the DME is asked - and the list is never fetched.
+        # A car with one DME stays silent at 0x13, which is only asked whether it is there.
         def reply(ecu, req):
+            if (ecu, req) == (0x13, b"\x3e\x00"):
+                return []
             self.assertEqual(ecu, 0x12, "a module other than the DME was addressed")
             return [bytes.fromhex("5902ff1f054927" if req[0] == 0x19 else "622000")]
         out, requests = self.run_scan([0x10, 0x12, 0x18, 0x40, 0x63, 0x78], reply)
-        self.assertEqual({ecu for ecu, _ in requests}, {0x12})
+        self.assertEqual({ecu for ecu, _ in requests}, {0x12, 0x13})
         self.assertNotIn((0x10, bytes.fromhex("223f07")), requests)
         self.assertIn("F 12 1F0549 27 -1\n", out)
         self.assertIn("R 1 1 1\n", out)
@@ -103,6 +106,8 @@ class MCodesTest(unittest.TestCase):
 
     def test_clear_erases_the_engine_only_then_reads_it_again(self):
         def reply(ecu, req):
+            if (ecu, req) == (0x13, b"\x3e\x00"):
+                return []
             self.assertEqual(ecu, 0x12, "clear reached a module other than the DME (or every module at once)")
             if req[0] == 0x14:
                 return [bytes.fromhex("54")]
@@ -114,6 +119,47 @@ class MCodesTest(unittest.TestCase):
         self.assertNotIn(0xDF, {ecu for ecu, _ in requests})
         self.assertIn("C 1 1\n", out)
         self.assertIn("M 12 0 -1\nR 1 1 1\n", out)
+
+    def test_v8_both_engine_computers_are_read_and_cleared(self):
+        # Issue 40: a V8/V12 keeps the other bank's codes in a second DME at 0x13.
+        seen = BUILD / "state/MCodes-flap-dme2"
+        self.addCleanup(seen.unlink, missing_ok=True)
+        codes = {0x12: "1f054927", 0x13: "10021309"}
+        def reply(ecu, req):
+            if req == b"\x3e\x00":
+                return [b"\x7e\x00"]
+            if req[0] == 0x14:
+                codes[ecu] = ""
+                return [b"\x54"]
+            if req[0] == 0x31:
+                return [bytes.fromhex("71010f06")]
+            return [bytes.fromhex("5902ff" + codes[ecu] if req[0] == 0x19 else "622000")]
+        out, _ = self.run_scan([], reply)
+        self.assertIn("F 12 1F0549 27 -1\n", out)
+        self.assertIn("F 13 100213 09 -1\n", out)
+        self.assertIn("R 2 2 1\nDONE", out)
+        out, requests = self.run_scan([], reply, ["--clear"])
+        self.assertEqual([ecu for ecu, r in requests if r[0] == 0x14], [0x12, 0x13])
+        self.assertEqual(out, "C 1 1\nM 12 0 -1\nC 1 1\nM 13 0 -1\nR 2 2 1\nDONE\n")
+        # Seen before but silent now: missing, never "clean".
+        self.assertEqual(seen.read_text().strip(), "1")
+        out, _ = self.run_scan([], lambda ecu, req: reply(ecu, req) if ecu == 0x12 else [])
+        self.assertIn("X 13\nR 2 1 1\nT\n", out)
+
+    def test_v8_second_engine_computer_refusing_the_clear_is_reported(self):
+        self.addCleanup((BUILD / "state/MCodes-flap-dme2").unlink, missing_ok=True)
+        def reply(ecu, req):
+            if req[0] in (0x10, 0x3E):
+                return [bytes((req[0] + 0x40, req[1]))]
+            if req[0] == 0x14:
+                return [b"\x54" if ecu == 0x12 else b"\x7f\x14\x22"]
+            if req[0] == 0x31:
+                return [bytes.fromhex("71010f06")]
+            return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
+        out, requests = self.run_scan([], reply, ["--clear"])
+        self.assertIn("E Clear refused by the second DME (NRC 22).\n", out)
+        self.assertTrue(out.endswith("R 2 2 1\nT\nDONE\n"), out)
+        self.assertEqual(requests[-1], (0x13, bytes.fromhex("1001")))
 
     def test_clear_busy_is_retried_once(self):
         # NRC 21 (busy): one retry; it then succeeds.
@@ -134,6 +180,8 @@ class MCodesTest(unittest.TestCase):
         # NRC 22 in the default session: 10 03, the clear again, the read-back, then 10 01 - in that order.
         state = {"extended": False}
         def reply(ecu, req):
+            if ecu == 0x13:
+                return []
             if req == bytes.fromhex("1003"):
                 state["extended"] = True
                 return [bytes.fromhex("5003")]
@@ -146,7 +194,7 @@ class MCodesTest(unittest.TestCase):
                 return [bytes.fromhex("71010f06")]
             return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
         out, requests = self.run_scan([0x12], reply, ["--clear"])
-        order = [r.hex() for _, r in requests]
+        order = [r.hex() for ecu, r in requests if ecu == 0x12]
         self.assertEqual(order[:4], ["14ffffff", "1003", "14ffffff", "31010f06"])
         self.assertLess(order.index("19020c"), order.index("1001"))   # read back inside the extended session
         self.assertEqual(order[-1], "1001")
