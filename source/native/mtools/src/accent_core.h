@@ -22,7 +22,7 @@
 
 /* ---------- the 14 files: where they live and BMW's factory sha256 (identical in all four BMW versions
  * 007_001_016, 007_030_001, 007_039_008, 007_047_001; checked 2026-12-07) ---------- */
-enum { ACC_SCENE, ACC_SHADER, ACC_PNG };
+enum { ACC_SCENE, ACC_SHADER, ACC_PNG, ACC_SHADER_M };   /* _M: made from mat_frame4, see below */
 typedef struct {
     const char* rel;      /* below .../data/ro/ */
     const char* flat;     /* backup file name */
@@ -34,10 +34,13 @@ typedef struct {
 /* 2026-12-14: + 15 optional files. The CarPlay pad's selected/touched pictures have the glow drawn in (owner's
  * findings MTOOLS_ACCENT_CARPLAY_ICON_FINDINGS_2026-12-14.md). The M theme (ro/bmwm, shown on M cars) has its own
  * copies of 7 scenes, the 4 arrows and the CarPlay pad, all checked against the owner's stock 007 files only: on
- * another version they are skipped. Its cursor shaders are not the bmw ones and are left alone (not understood). */
+ * another version they are skipped. Its thin outline is another shader, which keeps seven reds in shared registers:
+ * most colours cannot be made in it. It gets the recoloured mat_frame4 instead (ACC_SHADER_M, issue 28), which has the
+ * same attributes and the same outputs in the same places; only usr_modality (which red) is missing. Not car-tested. */
 #define ACC_B "bmw/id6l/widgetasset/"
 #define ACC_M "bmwm/id6l/widgetasset/"
-#define ACC_NFILES 29
+#define ACC_NFILES 30
+#define ACC_FRAME4 9   /* mat_frame4.vert.shd in the list */
 static const acc_file kAccFiles[ACC_NFILES] = {
     {ACC_B "controller/scene.pbx", "controller__scene.pbx", ACC_SCENE, 0,
      "1c024823f93eb42b750059080341aef4615eb66887047318b60ff8e143d0c9d8"},
@@ -101,6 +104,8 @@ static const acc_file kAccFiles[ACC_NFILES] = {
      "50d58d82adcb62451822647d436411ff1366623851bd6324d9433c0b531cc9ed"},
     {ACC_M "AppleCarPlay_Pad/resources/carplay_touch.png", "bmwm__AppleCarPlay_Pad_resources__carplay_touch.png", ACC_PNG, 1,
      "dd7768dafe43d39a430195f07f5b8f375773dfb5de9f9fd03842dfe4a477aac6"},
+    {ACC_M "cursor/Cursor/shaders/mat_frame_M_GmbH.vert.shd", "bmwm__cursor_Cursor_shaders__mat_frame_M_GmbH.vert.shd",
+     ACC_SHADER_M, 1, "a1e03c96bf6343501f27b8b4145cb6c629201310a7d3e1530b58ee4253de63c1"},
 };
 
 enum { ACC_MAX_FILE = 64 * 1024 };   /* the biggest of the files is 34321 bytes */

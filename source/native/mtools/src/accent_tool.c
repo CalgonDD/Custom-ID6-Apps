@@ -444,7 +444,8 @@ int main(int argc, char** argv) {
     if (missing) return 30;
     for (i = 0; i < ACC_NFILES; ++i) {
         if (g_factory_n[i] <= 0) { g_new_n[i] = 0; continue; }   /* an optional file left alone */
-        g_new_n[i] = hex ? acc_make(i, g_factory[i], g_factory_n[i], &t, g_new[i], (long)sizeof g_new[i]) : 1;
+        const int from = kAccFiles[i].kind == ACC_SHADER_M ? ACC_FRAME4 : i;
+        g_new_n[i] = hex ? acc_make(from, g_factory[from], g_factory_n[from], &t, g_new[i], (long)sizeof g_new[i]) : 1;
         if (g_new_n[i] <= 0) { fprintf(stderr, "%s: recolour check failed (%ld)\n", kAccFiles[i].rel, g_new_n[i]); return 31; }
     }
     if (hex) fprintf(stderr, "#%s: outline (%.3f, %.3f, %.3f) %s\n", hex, t.out_r, t.out_g, t.out_b,

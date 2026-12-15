@@ -100,6 +100,8 @@ if stock:
         M + "controller_arrow/bitmaps/" + p for p in ("49ad320bdddb5156tex_arrow_bitmap.png",
         "a9092c249d29cbc5tex_arrow_pressed_bitmap.png", "b95f00181d8a861ctex_arrow_speller_bitmap.png",
         "30e145c5717b81a9tex_arrow_speller1_bitmap.png")]
+    M_FRAME = M + "cursor/Cursor/shaders/mat_frame_M_GmbH.vert.shd"
+    OPT.append(M_FRAME)
     STOCK = {rel: open(os.path.join(stock, rel), "rb").read() for rel in OPT}
     def fresh_opt(skip=()):
         fresh()
@@ -113,6 +115,10 @@ if stock:
     check(set(changed) >= set(OPT) - {M + "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
                                       M + "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png"},
           "CarPlay pad and M theme recoloured (%d of %d changed)" % (len(changed), len(OPT)))
+    # issue 28: the M theme's thin outline follows too: it gets the normal theme's outline in the colour
+    check(live(M_FRAME) == live(W + "cursor/Cursor/shaders/mat_frame4.vert.shd"), "M outline = the recoloured normal outline")
+    check(run("--apply", "FF0000") == 0 and live(M_FRAME) == live(W + "cursor/Cursor/shaders/mat_frame4.vert.shd"),
+          "M outline follows a second colour")
     check(run("--restore") == 0 and all_factory() and all(live(rel) == STOCK[rel] for rel in OPT), "optional files restored")
     fresh_opt(); p = os.path.join(work, "live", OPT[0]); open(p, "ab").write(b"x"); odd = live(OPT[0])
     check(run("--apply", "0066FF") == 0 and is_g() and live(OPT[0]) == odd and live(OPT[1]) != STOCK[OPT[1]],
