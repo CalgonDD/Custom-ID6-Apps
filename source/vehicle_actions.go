@@ -139,7 +139,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 					return "", report, fmt.Errorf("could not save crash dump: %w", err)
 				}
 				rememberCore(sum, stamp, name)
-				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s) - a new crash.", name, sum[:16]))
+				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s). This computer had not pulled it before; the crash itself can be old.", name, sum[:16]))
 			}
 		} else {
 			lines = append(lines, "No crash dump on the car.")
