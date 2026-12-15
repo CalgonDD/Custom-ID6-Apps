@@ -31,6 +31,20 @@ static void reset_checks(void) {
         f = cbs_family_of(f150, 6);
         CHECK(f && f->version == 6);
     }
+    {   /* 2026-12-15: BMW's reset job is the same in these files as in the ones above (diesels, N55, S63, N63, DSC_10) */
+        static const struct { unsigned index; int version; } more[] = {
+            {0x0F1910, 5}, {0x0F13F0, 5}, {0x0F1A10, 5}, {0x0F1A20, 5}, {0x0F1BD0, 5}, {0x0F1740, 5}, {0x0F18A0, 5},
+            {0x0F1920, 5}, {0x0F10A0, 5}, {0x0F17B0, 5}, {0x0F17B4, 5}, {0x0F17B8, 5}, {0x0F17BC, 5}, {0x0F1EF0, 5},
+            {0x0F1F70, 5}, {0x0F1F80, 5}, {0x0F1F90, 5}, {0x0F1FA0, 5}, {0x0F1FE8, 6}, {0x0F1FF0, 6}, {0x0F1FF4, 6},
+            {0x0F1FF8, 6}, {0x0F2670, 6}, {0x0F2674, 6}, {0x0F2678, 6}, {0x0F267C, 6}, {0x0F2850, 0}};
+        for (i = 0; i < sizeof more / sizeof more[0]; ++i) {
+            const struct cbs_family *f;
+            f150[3] = (unsigned char)(more[i].index >> 16); f150[4] = (unsigned char)(more[i].index >> 8);
+            f150[5] = (unsigned char)more[i].index;
+            f = cbs_family_of(f150, 6);
+            CHECK(f && f->version == more[i].version);
+        }
+    }
     CHECK(cbs_reset_request(0x01, 6, r) == 15 &&
           !memcmp(r, "\x2E\x10\x01\x01\x01\x64\x1F\x80\x00\x0F\xFF\x0F\x3F\xFF\x00", 15));
     CHECK(cbs_reset_request(0x02, 5, r) == 15 &&
