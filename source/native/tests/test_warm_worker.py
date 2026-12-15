@@ -121,6 +121,21 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual(last[6], 1)           # via MOST
         self.assertIn("FAKE-COUNT 015C 0", proc.stderr)
 
+    def test_slot_only_diesel_over_most_and_its_answers_are_logged(self):
+        """GitHub issue 18: oil through the F303 slot, and the pull's MOST-events.txt shows what the car answered."""
+        env = dict(os.environ, ID6_FAKE_MOST="dde-slot")
+        state = BUILD / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "MOST-events.txt").unlink(missing_ok=True)
+        last, proc = self.receive([str(BUILD / "mtemp-most"), "--host", "127.0.0.1", "--port", str(closed_port())],
+                                  env=env, cycles=10)
+        self.assertAlmostEqual(last[3], 100, msg=proc.stderr[-2000:])
+        events = (state / "MOST-events.txt").read_text()
+        self.assertIn("engine: diesel DDE7/DDE8", events)
+        self.assertIn("12 < 22 4C F0: refused 31", events)
+        self.assertIn("12 < 22 45 17 through F303: 4E 20", events)
+        self.assertEqual(events.count("12 < 22 45 17: refused 31"), 1)   # each answer once, not every cycle
+
 
 if __name__ == "__main__":
     unittest.main()

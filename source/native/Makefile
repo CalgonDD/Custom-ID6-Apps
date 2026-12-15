@@ -69,6 +69,10 @@ FAKE_MOST_BOOST = tests/fake_most_mboost.c tests/fake_dsi.c tests/fake_dme.c tes
 build/mboost-most: src/collector.c $(CORE) $(TRANSPORT) $(FAKE_MOST_BOOST) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
+# The F303 slot: the lease is held for the whole read (tests/test_engine_slot.c).
+build/test-engine-slot: tests/test_engine_slot.c tests/fake_dsi.c tests/fake_dme.c tests/fake_dsi.h tests/fake_dme.h $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+
 # MTemps' worker on the fake MOST tunnel (tests/test_warm_worker.py, diesel over MOST).
 build/mtemp-most: src/warm_worker.c src/warm_frame.h $(CORE) $(TRANSPORT) $(FAKE_MOST_BOOST) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
@@ -318,8 +322,9 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page
+test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot
 	./build/test-core
+	./build/test-engine-slot
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
 	./build/test-bm3-page

@@ -1178,9 +1178,13 @@ static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *
     unsigned char reply[4094];
     unsigned negative, i;
     /* MOST replies are capped well under HSFZ's 4094: see most/most_proto.h. */
-    int n=diag_link_request(link,ecu,request,3,prefix,3,reply,
-                            diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
-    int decoded;
+    int n, decoded;
+    if (ecu==0x12 && engine_diesel) {   /* plain or through the F303 slot: engine_family.h */
+        unsigned raw=0;
+        if ((n=engine_read2(link,did,&raw))!=1) return n;
+        reply[3]=(unsigned char)(raw>>8); reply[4]=(unsigned char)raw; n=5;
+    } else n=diag_link_request(link,ecu,request,3,prefix,3,reply,
+                               diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
     if (n==-2) {
         fprintf(stderr,"ECU %02X DID %04X NRC %02X\n",ecu,did,negative);
         return 0;
@@ -1296,7 +1300,7 @@ int main(int argc, char **argv) {
     static const unsigned dde_a[] = {0x4cf0,0x4841,0x4af4,0,0x4843,0xda12,0x4748,0x4b5e,0x461b};
     static const unsigned dde_b[] = {0x42af,0x4210,0x436d,0,0x4213,0xda12,0x4412,0xec03,0x4256};
     typedef char diesel_tables_fit[(sizeof dde_a==sizeof dids && sizeof dde_b==sizeof dids) ? 1 : -1];
-    int family = ENG_UNKNOWN, family_tries = 0;
+    int family = ENG_UNKNOWN;
     const unsigned periods[] = {1000,0,0,0,2000,2000,0,0,2000};
     const unsigned first_delay[] = {900,0,0,0,500,1150,0,0,1700};
     /* dids/periods/first_delay are indexed together throughout this loop;
@@ -1343,6 +1347,7 @@ int main(int argc, char **argv) {
        transmission gauge also works without OBD. any_ecu lets MOST requests reach it; MBoost only ever asks
        the DME and the EGS. */
     cfg.any_ecu=1;
+    cfg.log_answers=1;
     diag_link_init(&link,&cfg);
     sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock < 0) { perror("UDP socket"); return 1; }
@@ -1397,10 +1402,8 @@ int main(int argc, char **argv) {
                answers either check is taken as petrol after 3 cycles, as before this existed. */
             if (up && family == ENG_UNKNOWN) {
                 family = engine_family(&link);
-                if (family == ENG_UNKNOWN && ++family_tries >= 3) family = ENG_PETROL;
                 if (family == ENG_DDE_A || family == ENG_DDE_A_N57) memcpy(dids, dde_a, sizeof dids);
                 else if (family == ENG_DDE_B) memcpy(dids, dde_b, sizeof dids);
-                if (family != ENG_UNKNOWN) fprintf(stderr, "engine: %s\n", engine_name(family));
             }
             for (i=0; up && family != ENG_UNKNOWN && i < sizeof dids / sizeof dids[0] && running; ++i) {
                 double v = 0;

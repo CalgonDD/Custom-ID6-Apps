@@ -1,33 +1,79 @@
 /* Which engine computer answers at 0x12, for MBoost (collector.c) and MTemps (warm_worker.c), asked once per worker
- * with reads only (GitHub issue 26, 2026-12-12). Every ID5/ID6 diesel has a DDE whose live values use other DIDs
+ * (GitHub issue 26, 2026-12-12). Every ID5/ID6 diesel has a DDE whose live values use other DIDs
  * than the petrol DME, and some petrol DIDs mean something else there (4201 is battery voltage on DDE7/8), so the
  * petrol DIDs are only sent once no DDE answered. From BMW's SGBDs (ISTA 4.49.23; DIESEL_DIDS_2026-12-12.md):
  *   A  DDE7.x / DDE8.x (d70bx7a0, d75bx7a0, d73n57e0, d83bx7c0): N47, N57, B37, B47, B57 in F- and G-series.
  *      Ambient 22 4CF0 (u16 x 0.0305 hPa), boost 22 4841 (u16 x 0.1526 hPa absolute).
  *   A_N57  the same, but d73n57e0 scales 4841 by 0.091554: at rest it then reads about 0.6 x ambient.
  *   B  DDE9.x (d94bx7a0): B37/B47/B57 TU from 2019. Ambient 22 42AF, boost 22 4210 (s16 hPa).
- * A family is only believed when both its ambient and boost reads answer 2 bytes with plausible pressures. */
+ * A family is only believed when both its ambient and boost reads answer 2 bytes with plausible pressures.
+ *
+ * Some DDEs refuse a live value as a plain 22 read (7F 22 31) and give it only through the temporary slot F303, as
+ * ISTA reads it: 2C 03 clears the slot, 2C 01 points it at the DID, 22 F3 03 reads it (GitHub issue 18; seen on an
+ * F11 530d). The slot is the DDE's working memory, no setting. It is used only on a car whose OBD monitor status
+ * (01 01) says diesel, and only for the DIDs refused as a plain read. */
 #ifndef ENGINE_FAMILY_H
 #define ENGINE_FAMILY_H
 
 #include "diag_link.h"
+#include "gauge_core.h"
 
 enum { ENG_UNKNOWN = -1, ENG_PETROL, ENG_DDE_A, ENG_DDE_A_N57, ENG_DDE_B };
 
-/* 1 = two bytes read into *raw, 0 = refused or another size, -1 = link lost, -3 = failed, link kept (MOST). */
-__attribute__((unused)) static int engine_read2(struct diag_link *link, unsigned did, unsigned *raw) {
-    unsigned char request[] = {0x22, (unsigned char)(did >> 8), (unsigned char)did};
-    unsigned char prefix[] = {0x62, request[1], request[2]}, reply[64];
+static int engine_diesel;   /* a diesel for certain: the F303 slot may be used */
+
+/* One 2-byte DID through the F303 slot. Returns as engine_read2; *refused is set when the DDE refuses the DID. */
+__attribute__((unused)) static int engine_slot_read(struct diag_link *link, unsigned did, unsigned *raw, int *refused) {
+    static const unsigned char clear[] = {0x2c, 0x03, 0xf3, 0x03}, cleared[] = {0x6c, 0x03, 0xf3, 0x03},
+                               defined[] = {0x6c, 0x01, 0xf3, 0x03}, get[] = {0x22, 0xf3, 0x03}, got[] = {0x62, 0xf3, 0x03};
+    const unsigned char define[] = {0x2c, 0x01, 0xf3, 0x03, (unsigned char)(did >> 8), (unsigned char)did, 0x01, 0x02};
+    static uint64_t quiet_until;
+    unsigned char reply[64];
     unsigned negative;
-    int n = diag_link_request(link, 0x12, request, 3, prefix, 3, reply, sizeof reply, 500, &negative);
+    int n;
+    if (bd_mono_ms() < quiet_until) return -3;
+    if (!diag_link_hold(link)) return -3;   /* the reply does not name its DID: no other worker in between */
+    n = diag_link_request(link, 0x12, clear, 4, cleared, 4, reply, sizeof reply, 500, &negative);
+    if (n >= 0 || n == -2) {                /* an empty slot may refuse to be cleared */
+        n = diag_link_request(link, 0x12, define, 8, defined, 4, reply, sizeof reply, 500, &negative);
+        if (n == -2 && negative != 0x21 && negative != 0x22) *refused = 1;   /* not just busy */
+        if (n >= 0) n = diag_link_request(link, 0x12, get, 3, got, 3, reply, sizeof reply, 500, &negative);
+    }
+    diag_link_release(link);
+    if (n == -3) quiet_until = bd_mono_ms() + 5000;   /* its late reply would pass for the next DID's value */
     if (n == -1 || n == -3) return n;
     if (n != 5) return 0;
     *raw = (unsigned)reply[3] << 8 | reply[4];
     return 1;
 }
 
-/* ENG_UNKNOWN when the link failed before an answer (ask again next cycle). */
-__attribute__((unused)) static int engine_family(struct diag_link *link) {
+/* 1 = two bytes read into *raw, 0 = refused or another size, -1 = link lost, -3 = failed, link kept (MOST). */
+__attribute__((unused)) static int engine_read2(struct diag_link *link, unsigned did, unsigned *raw) {
+    enum { PLAIN, SLOT, NEITHER };
+    static struct { unsigned did; int way; } ways[16];   /* DIDs refused as a plain read; more than both tables hold */
+    static unsigned used;
+    unsigned char request[] = {0x22, (unsigned char)(did >> 8), (unsigned char)did};
+    unsigned char prefix[] = {0x62, request[1], request[2]}, reply[64];
+    unsigned negative, k;
+    int n, refused = 0;
+    for (k = 0; k < used && ways[k].did != did; ++k) {}
+    if (k == used || ways[k].way != SLOT) {
+        n = diag_link_request(link, 0x12, request, 3, prefix, 3, reply, sizeof reply, 500, &negative);
+        if (n == -1 || n == -3) return n;
+        if (n == 5) { *raw = (unsigned)reply[3] << 8 | reply[4]; return 1; }
+        if (n != -2 || negative != 0x31 || !engine_diesel || k < used || k == sizeof ways / sizeof ways[0]) return 0;
+    }
+    n = engine_slot_read(link, did, raw, &refused);
+    if (k == used && (n == 1 || refused)) {
+        ways[used].did = did;
+        ways[used++].way = n == 1 ? SLOT : NEITHER;
+        if (n == 1) diag_link_event(link, "12 < 22 %02X %02X through F303: %02X %02X", did >> 8, did & 0xff, *raw >> 8, *raw & 0xff);
+    }
+    return n;
+}
+
+/* ENG_UNKNOWN when the link failed before an answer. */
+__attribute__((unused)) static int engine_probe(struct diag_link *link) {
     unsigned amb = 0, boost = 0;
     int rc = engine_read2(link, 0x4cf0, &amb);
     if (rc < 0) return ENG_UNKNOWN;
@@ -54,6 +100,33 @@ __attribute__((unused)) static int engine_family(struct diag_link *link) {
 __attribute__((unused)) static const char *engine_name(int family) {
     return family == ENG_DDE_A ? "diesel DDE7/DDE8" : family == ENG_DDE_A_N57 ? "diesel DDE7 (N57)"
          : family == ENG_DDE_B ? "diesel DDE9" : "petrol DME";
+}
+
+/* Which engine computer this is; ENG_UNKNOWN when the link failed before an answer (ask again next cycle). After 3
+   such cycles it is taken as petrol, or as DDE7/DDE8 when it said diesel. */
+__attribute__((unused)) static int engine_family(struct diag_link *link) {
+    static int tries;
+    int family = engine_probe(link);
+    if (family > ENG_PETROL) engine_diesel = 1;
+    if (family == ENG_PETROL && !engine_diesel) {
+        static const unsigned char monitor[] = {0x01, 0x01}, ok[] = {0x41, 0x01};
+        unsigned char reply[16];
+        unsigned negative;
+        const int n = diag_link_request(link, 0x12, monitor, 2, ok, 2, reply, sizeof reply, 500, &negative);
+        if (n == -1 || n == -3) family = ENG_UNKNOWN;
+        else if (n >= 4 && (reply[3] & 0x08)) {   /* byte B bit 3: compression ignition */
+            engine_diesel = 1;
+            family = engine_probe(link);          /* again, now with the slot */
+        }
+    }
+    if (family == ENG_UNKNOWN) {
+        diag_link_drop(link);                     /* HSFZ: a late reply must not reach the next request */
+        if (++tries >= 3) family = ENG_PETROL;
+    }
+    /* A diesel that answers neither way gets dashes; the petrol DIDs mean other things on it. */
+    if (family == ENG_PETROL && engine_diesel) family = ENG_DDE_A;
+    if (family != ENG_UNKNOWN) diag_link_event(link, "engine: %s", engine_name(family));
+    return family;
 }
 
 #endif

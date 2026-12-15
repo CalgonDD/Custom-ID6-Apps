@@ -1,7 +1,7 @@
 /* mtemp-qnx: MTemps's data worker.
  *
  * Once a second: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12, or a DCT read: gearbox_temp.h) from the
- * EGS. Reads only. HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
+ * EGS. Reads only (some diesels through a temporary slot: engine_family.h). HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
  * tunnel too - MBoost does the same and the car answers DA12 over MOST, 2026-11-18). Skipping the gearbox
  * on MOST.
  *
@@ -102,17 +102,14 @@ int main(int argc, char **argv) {
     config.dsi_name = "mtemp";
     config.session = 1;
     config.any_ecu = 1;   /* the EGS on MOST */
+    config.log_answers = 1;
     memset(&frame, 0, sizeof frame);
     diag_link_signals();
     diag_link_init(&link, &config);
     parent = getppid();
     while (diag_running && getppid() == parent && !diag_link_lost(&link) && (!cycles || count < cycles)) {
         diag_link_tick(&link);
-        if (diag_link_up(&link) && family == ENG_UNKNOWN) {
-            static int tries = 0;
-            family = engine_family(&link);
-            if (family == ENG_UNKNOWN && ++tries >= 3) family = ENG_PETROL;
-        }
+        if (diag_link_up(&link) && family == ENG_UNKNOWN) family = engine_family(&link);
         if (diag_link_up(&link) && family != ENG_UNKNOWN) {
             const int on_most = diag_link_on_most(&link);
             for (i = 0; i < WARM_COUNT && diag_running; ++i) {
