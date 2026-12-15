@@ -4,7 +4,7 @@
  * petrol DIDs are only sent once no DDE answered. From BMW's SGBDs (ISTA 4.49.23; DIESEL_DIDS_2026-12-12.md):
  *   A  DDE7.x / DDE8.x (d70bx7a0, d75bx7a0, d73n57e0, d83bx7c0): N47, N57, B37, B47, B57 in F- and G-series.
  *      Ambient 22 4CF0 (u16 x 0.0305 hPa), boost 22 4841 (u16 x 0.1526 hPa absolute).
- *   A_N57  the same, but d73n57e0 scales 4841 by 0.091554: at rest it then reads about 0.6 x ambient.
+ *   A_N57  the same, but d73n57e0, d73n57a0 and d72n47a0 (also N47: F25, F10) scale 4841 by 0.091554: at rest it then reads about 0.6 x ambient.
  *   B  DDE9.x (d94bx7a0): B37/B47/B57 TU from 2019. Ambient 22 42AF, boost 22 4210 (s16 hPa).
  * A family is only believed when both its ambient and boost reads answer 2 bytes with plausible pressures.
  *
@@ -126,6 +126,12 @@ __attribute__((unused)) static int engine_family(struct diag_link *link) {
     /* A diesel that answers neither way gets dashes; the petrol DIDs mean other things on it. */
     if (family == ENG_PETROL && engine_diesel) family = ENG_DDE_A;
     if (family != ENG_UNKNOWN) diag_link_event(link, "engine: %s", engine_name(family));
+    if (family != ENG_UNKNOWN && engine_diesel) {   /* which DDE (issue 54): only for the log, log_answers writes it */
+        static const unsigned char index[] = {0x22, 0xf1, 0x50}, ok[] = {0x62, 0xf1, 0x50};
+        unsigned char reply[16];
+        unsigned negative;
+        if (diag_link_request(link, 0x12, index, 3, ok, 3, reply, sizeof reply, 500, &negative) == -1) diag_link_drop(link);
+    }
     return family;
 }
 

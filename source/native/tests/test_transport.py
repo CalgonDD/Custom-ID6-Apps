@@ -293,6 +293,7 @@ class TransportTest(unittest.TestCase):
         asked = {bytes(r[2:]).hex() for r in requests}
         for petrol in ("224201", "224205", "225889", "224a49", "22580f", "2256d7", "22586f", "224300", "015c", "2c8801"):
             self.assertNotIn(petrol, asked)
+        self.assertIn("22f150", asked)   # its index, for the log (issue 54)
         valid = int(p[3])
         self.assertEqual(valid & 0x3FF, 0x3FF & ~(1 << 2) & ~(1 << 8), bin(valid))
         value = lambda k: float(p[5 + 2 * k])
