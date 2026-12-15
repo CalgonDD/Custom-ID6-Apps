@@ -1,6 +1,6 @@
 /* Host MCodes worker only: what the fake DSI does when the worker falls back to MOST.
  * ID6_FAKE_MOST unset: no library, as on a unit without DSI. "refuse": as "up" but every clear is
- * refused with NRC 22. "up": a DME answering MCodes' own
+ * refused with NRC 22. "refuse-14": only BMW's own clear (14) is, the OBD one (04) works. "up": a DME answering MCodes' own
  * requests (fault read, info read, clear, info clear, battery voltage, both flap requests). The fake
  * stamps every tunnel reply with ECU 0x12 whatever was asked, so a request to any other module gets
  * a reply naming the wrong ECU - which the worker must ignore and report as silent. */
@@ -21,13 +21,16 @@ int most_fake_bind(void)
     const char *mode = getenv("ID6_FAKE_MOST");
     fprintf(stderr, "FAKE-MOST bind %s\n", mode ? mode : "unset");
     static const uint8_t refused[] = {0x7F,0x14,0x22}, extended[] = {0x50,0x03}, normal[] = {0x50,0x01};
-    const int refuse = mode && !strcmp(mode, "refuse");   /* issue 9: the DME refuses every clear */
+    static const uint8_t refused_obd[] = {0x7F,0x04,0x22}, cleared_obd[] = {0x44};
+    const int only14 = mode && !strcmp(mode, "refuse-14");
+    const int refuse = only14 || (mode && !strcmp(mode, "refuse"));   /* issue 9: the DME refuses every clear */
     if (!mode || (strcmp(mode, "up") && !refuse)) return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
     fake_dme_raw("19020C", codes, sizeof codes);
     if (refuse) {
         fake_dme_raw("14FFFFFF", refused, sizeof refused);
+        fake_dme_raw("04", only14 ? cleared_obd : refused_obd, only14 ? sizeof cleared_obd : sizeof refused_obd);
         fake_dme_raw("1003", extended, sizeof extended);
         fake_dme_raw("1001", normal, sizeof normal);
     } else {

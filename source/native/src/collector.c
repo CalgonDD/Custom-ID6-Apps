@@ -549,11 +549,12 @@ static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int print) {
      have been carried out;
    - NRC 22 / 31 / 7E / 7F: the DME is put in its extended session (10 03), the clear sent there once, the codes
      read back in that same session, then the default session (10 01) restored;
+   - still NRC 22: the standard OBD clear (04) once, in the default session;
    - a refusal is reported as an "E" line (shown in the page header) and the codes are still read back. */
 static int clear_dme(int *fd, unsigned ecu, int *extended) {
     enum { CLEAR_MS = 15000 };
     const unsigned char erase[] = {0x14, 0xff, 0xff, 0xff}, erase_info[] = {0x31, 0x01, 0x0f, 0x06};
-    const unsigned char extended_req[] = {0x10, 0x03};
+    const unsigned char extended_req[] = {0x10, 0x03}, default_req[] = {0x10, 0x01};
     unsigned char reply[16];
     unsigned nrc = 0;
     int n, ok, info = 0;
@@ -571,6 +572,18 @@ static int clear_dme(int *fd, unsigned ecu, int *extended) {
         } else {
             nrc = first;
         }
+    }
+    /* Issue 9: several DMEs (the owner's B58 too) refuse 14 with NRC 22 through the head unit in both sessions. The
+       standard OBD clear (04) goes through another path in the DME; unproven on a car, and the read-back below
+       shows whether it worked. */
+    if (n == -2 && nrc == 0x22 && running) {
+        const unsigned char obd_clear[] = {0x04};
+        unsigned obd_nrc = 0;
+        if (*extended) {
+            (void)diag_request(fd, ecu, default_req, sizeof default_req, reply, sizeof reply, 2000, &obd_nrc);
+            *extended = 0;
+        }
+        if (diag_request(fd, ecu, obd_clear, sizeof obd_clear, reply, sizeof reply, CLEAR_MS, &obd_nrc) >= 0) n = 1;
     }
     ok = n >= 0;
     if (!ok) {

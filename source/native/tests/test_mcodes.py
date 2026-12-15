@@ -151,15 +151,15 @@ class MCodesTest(unittest.TestCase):
         def reply(ecu, req):
             if req[0] in (0x10, 0x3E):
                 return [bytes((req[0] + 0x40, req[1]))]
-            if req[0] == 0x14:
-                return [b"\x54" if ecu == 0x12 else b"\x7f\x14\x22"]
+            if req[0] in (0x04, 0x14):
+                return [b"\x54" if ecu == 0x12 else bytes((0x7F, req[0], 0x22))]
             if req[0] == 0x31:
                 return [bytes.fromhex("71010f06")]
             return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
         out, requests = self.run_scan([], reply, ["--clear"])
         self.assertIn("E Clear refused by the second DME (NRC 22).\n", out)
         self.assertTrue(out.endswith("R 2 2 1\nT\nDONE\n"), out)
-        self.assertEqual(requests[-1], (0x13, bytes.fromhex("1001")))
+        self.assertIn((0x13, bytes.fromhex("1001")), requests)
 
     def test_clear_busy_is_retried_once(self):
         # NRC 21 (busy): one retry; it then succeeds.
@@ -206,11 +206,13 @@ class MCodesTest(unittest.TestCase):
                 return [bytes.fromhex("5003")]
             if req == bytes.fromhex("1001"):
                 return [bytes.fromhex("5001")]
-            if req[0] == 0x14:
-                return [bytes.fromhex("7f1422")]
+            if req[0] in (0x04, 0x14):
+                return [bytes((0x7F, req[0], 0x22))]
             return [bytes.fromhex("5902ff" if req[0] == 0x19 else "622000")]
         out, requests = self.run_scan([0x12], reply, ["--clear"])
         self.assertEqual(sum(1 for _, r in requests if r[0] == 0x14), 2)      # default + extended, no more
+        order = [r.hex() for ecu, r in requests if ecu == 0x12]
+        self.assertEqual(order[:5], ["14ffffff", "1003", "14ffffff", "1001", "04"])   # the OBD clear last, once
         self.assertNotIn(bytes.fromhex("31010f06"), [r for _, r in requests])  # no info erase after a refusal
         self.assertIn("E Clear refused (NRC 22). Ignition fully on, engine off, in P.\n", out)
         self.assertIn("C 0 0\n", out)
