@@ -1,4 +1,4 @@
-/* MBoost signal decoding and frame format (31 signals,
+/* MBoost signal decoding and frame format (32 signals,
    frame NBG7), adopted 2026-11-23 for the MBoost redesign. The first nine signals keep their old order. */
 #define _POSIX_C_SOURCE 200809L
 #include "gauge_core.h"
@@ -37,6 +37,7 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     case 0x580f: if (r == 255) return 0; x = r * .75 - 48; lo = -48; hi = 143.25; break;
     case 0xda12: x = (double)r - 48; lo = -48; hi = 180; break;
     case 0x56d7: if (r == 65535) return 0; x = r / 50.0; lo = 0; hi = 500; break; /* rail bar */
+    case 0x59d4: x = r * 0.0234375 - 273.15; lo = -40; hi = 160; break;      /* air before the throttle, degC */
     case 0x586f: if (r == 65535) return 0; x = r / 1000.0; lo = 0; hi = 20; break; /* oil bar */
     case 0x4300: if (r == 65535) return 0; x = r / 10.0 - 273.15; lo = -48; hi = 150; break;
     /* Diesel DDE7/DDE8 (unsigned) and DDE9 (signed), BMW's SGBDs d83bx7c0 / d94bx7a0 (GitHub issue 26,
@@ -172,7 +173,7 @@ int bd_parse(const char *data, size_t len, bd_frame *out) {
     f.seq=(uint32_t)integer;
     if (!unsigned_field(&cursor,1,&integer)) return 0;
     f.demo=(unsigned)integer;
-    if (!unsigned_field(&cursor,(1u<<fields)-1,&integer)) return 0;
+    if (!unsigned_field(&cursor,0xffffffffu>>(32-fields),&integer)) return 0;
     f.valid=(unsigned)integer;
     if (!unsigned_field(&cursor,UINT64_MAX,&f.sent_ms)) return 0;
     for (i = 0; i < fields; ++i) {

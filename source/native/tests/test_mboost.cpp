@@ -50,7 +50,7 @@ static double coolant=90;
 static void frames(bmw::PluginApp* app,uint64_t until){
     while(hmi_test_now<until){
         bd_frame f;memset(&f,0,sizeof f);
-        f.sent_ms=hmi_test_now;f.valid=(1u<<BD_COUNT)-1;
+        f.sent_ms=hmi_test_now;f.valid=BD_ALL;
         for(unsigned i=0;i<BD_COUNT;++i)f.value[i]=10+i;
         f.value[BD_COOLANT]=coolant;f.value[BD_RPM]=2000;f.value[BD_BATTERY]=14.1;
         char packet[BD_MAX_PACKET];int n=bd_encode(&f,packet,sizeof packet);assert(n>0);

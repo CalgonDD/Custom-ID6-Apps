@@ -1247,7 +1247,8 @@ static const struct { unsigned char pid; unsigned slot; } obd_pids[] = {
     {0x06, BD_STFT_B1}, {0x07, BD_LTFT_B1},
     {0x08, BD_STFT_B2}, {0x09, BD_LTFT_B2},
     {0x44, BD_LAMBDA_TARGET}, {0x3c, BD_CAT_TEMP},
-    {0x4c, BD_THROTTLE_TARGET}
+    {0x4c, BD_THROTTLE_TARGET},
+    {0, BD_CHARGE_AIR}   /* no PID: BMW's own reading, see the loop (issue 45) */
 };
 enum { OBD_PIDS = sizeof obd_pids / sizeof obd_pids[0], OBD_PERIOD_MS = 2000 };
 
@@ -1347,7 +1348,7 @@ int main(int argc, char **argv) {
     for (i = 1; i < (unsigned)argc; ++i) {
         if (!strcmp(argv[i], "--demo")) demo = 1;
         else if (!strcmp(argv[i], "--session")) session = 1;
-        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = number(argv[++i],1,(1u<<BD_COUNT)-1);
+        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = number(argv[++i],1,BD_ALL);
         else if (!strcmp(argv[i], "--trace")) trace_reads = 1;
         else if (!strcmp(argv[i], "--no-trans")) no_trans = 1;
         else if (!strcmp(argv[i], "--host") && i+1 < (unsigned)argc) host = argv[++i];
@@ -1405,7 +1406,8 @@ int main(int argc, char **argv) {
             f.value[BD_STFT_B2]=1.6; f.value[BD_LTFT_B2]=-0.8;
             f.value[BD_LAMBDA_TARGET]=.95; f.value[BD_CAT_TEMP]=580;
             f.value[BD_THROTTLE_TARGET]=46;
-            f.valid=(1u<<BD_COUNT)-1;
+            f.value[BD_CHARGE_AIR]=41;
+            f.valid=BD_ALL;
             for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
         } else {
             /* Captured before this tick's own connect/retry attempt, same as
@@ -1546,7 +1548,9 @@ int main(int argc, char **argv) {
                 rc = k == BD_FUEL_RATE ? read_upper_pid(&link,&check_fuel_support,&upper_pids,0x5e,&v)
                    : k == BD_OIL_TEMP && family > ENG_PETROL
                         ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4a07 : 0x4517,&v)
-                        : read_pid(&link,obd_pids[i].pid,&v);
+                        : k == BD_CHARGE_AIR   /* measured before the throttle; a diesel's own number is the same place */
+                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
+                   : read_pid(&link,obd_pids[i].pid,&v);
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);

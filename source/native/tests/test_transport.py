@@ -14,6 +14,7 @@ VALUES = {0x4201: bytes.fromhex("63ca"), 0x4205: bytes.fromhex("31e5"),
           0x5889: bytes.fromhex("104e"), 0x4A49: bytes.fromhex("004e"),
           0x580F: bytes.fromhex("82"), 0xDA12: bytes.fromhex("008e")}
 VALUES.update({0x56D7: bytes.fromhex("1169"), 0x586F: bytes.fromhex("09c1"), 0x4300: bytes.fromhex("0bf8")})
+VALUES[0x59D4] = bytes.fromhex("3431")   # charge air before the throttle, 40 C (issue 45)
 CAR_VALUES = {0x4201: bytes.fromhex("6589"), 0x4205: bytes.fromhex("32dd"),
               0x5889: bytes.fromhex("1015"), 0x4A49: bytes.fromhex("ffff"),
               0x580F: bytes.fromhex("8c"), 0xDA12: bytes.fromhex("005a")}
@@ -232,7 +233,7 @@ class TransportTest(unittest.TestCase):
     def test_fast_channels_and_staggered_slow_updates(self):
         packet, requests, trace = self.run_collector("paced", ("--trace",), cycles=32)
         self.assertEqual(int(packet[3]), 511)
-        self.assertEqual(len(packet), 5 + 2 * 31)  # NBG7: 31 value/age pairs; only the default nine are read
+        self.assertEqual(len(packet), 5 + 2 * 32)  # NBG7: 32 value/age pairs; only the default nine are read
         self.assertNotIn(bytes.fromhex("f4120152"), requests)
         for did in ("4205", "5889", "4A49", "56D7", "586F"):
             samples = re.findall(rf"RAW mono_ms=(\d+) ecu=12 did={did}", trace)
@@ -258,6 +259,20 @@ class TransportTest(unittest.TestCase):
         self.assertAlmostEqual(float(packet[5 + 2 * 11]), 750.0)   # RPM: 0x0BB8 / 4
         self.assertAlmostEqual(float(packet[5 + 2 * 9]), 100.0)    # oil: 0x8C - 40
         self.assertAlmostEqual(float(packet[5 + 2 * 10]), 14.3, places=3)
+
+    def test_charge_air_before_the_throttle(self):
+        # Issue 45 (B48): BMW's own measured temperature in front of the throttle, 22 59D4; a diesel has its own number.
+        k = 31
+        packet, requests, _ = self.run_collector("normal", ("--signals", str(1 << k)), cycles=20)
+        self.assertTrue(int(packet[3]) >> k & 1)
+        self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=1)
+        self.assertNotIn("22580f", {bytes(r[2:]).hex() for r in requests})
+        packet, requests, _ = self.run_collector("car_snapshot", ("--signals", str(1 << k)), cycles=20)   # refused: "--"
+        self.assertFalse(int(packet[3]) >> k & 1)
+        for mode in ("dde8", "dde9"):
+            packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k)), cycles=20)
+            self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=0)
+            self.assertNotIn("2259d4", {bytes(r[2:]).hex() for r in requests})
 
     def test_ethanol_without_the_mhd_monitor_uses_the_obd_reading(self):
         # Issue 41: a bootmod3 car refuses 2C 88 01; the OBD ethanol % (PID 52) is used if the car says it has it.
@@ -389,7 +404,7 @@ class TransportTest(unittest.TestCase):
             r = subprocess.run([BIN, "--demo", "--cycles", "1", "--udp-port", str(udp.getsockname()[1])],
                                capture_output=True, timeout=2)
             self.assertEqual(r.returncode, 0)
-            self.assertEqual(udp.recv(1024).decode().split()[2:4], ["1", str((1 << 31) - 1)])   # demo: all 31 signals
+            self.assertEqual(udp.recv(1024).decode().split()[2:4], ["1", str((1 << 32) - 1)])   # demo: all 32 signals
         r = subprocess.run([BIN, "--demo", "--host", "127.0.0.1"], capture_output=True)
         self.assertEqual(r.returncode, 2)
 

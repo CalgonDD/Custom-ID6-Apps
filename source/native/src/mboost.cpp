@@ -1,4 +1,4 @@
-// MBoost: nine configurable gauges (bars or round dials) from 31 signals, coolant / oil temperature / oil
+// MBoost: nine configurable gauges (bars or round dials) from 32 signals, coolant / oil temperature / oil
 // pressure alerts with an optional soft chime, and a settings menu. Petrol only (no diesel profile). Data comes from
 // Look: "Option A" (2026-11-23, tools/make_mboost_art.py): charcoal tiles, 16-segment LED bars, round dials, a
 // bottom status strip; the "Range" colour shows each value as blue/silver/orange/red by its operating range.
