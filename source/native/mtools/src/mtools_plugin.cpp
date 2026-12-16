@@ -273,6 +273,7 @@ class MTools : public bmw::PluginApp {
     int themeJobKind_;
     bool themeRestartPending_, themeRestarting_, themeShowWorking_, themePutBack_;
     bool themeStartDone_, themeOpenedDone_, userThemeThisRun_;
+    bool themeProbationAtStart_;       // this start tests a new theme: not counted against the colour or the picture
     char themeTitle_[80];
     char themeMsg_[128];
 
@@ -665,7 +666,7 @@ class MTools : public bmw::PluginApp {
                 snprintf(pictureStatus_, sizeof pictureStatus_, "%s", pictureResult(20, true));
                 unlink(kAutoRestored);
             }
-            if (!fileExists(kProbation)) return;
+            if (!fileExists(kProbation) || themeProbationAtStart_) return;
             probationAtStart_ = true;
             const char* argv[] = {kPictureWorker, "--started", "--brand", brand_, 0};
             pictureJobKind_ = kJobStarted;
@@ -758,7 +759,7 @@ class MTools : public bmw::PluginApp {
         if (!accentGuardStartDone_) {
             accentGuardStartDone_ = true;
             if (fileExists(kAccentAutoRestored)) { accentPutBack_ = true; unlink(kAccentAutoRestored); }
-            if (!fileExists(kAccentProbation)) return;
+            if (!fileExists(kAccentProbation) || themeProbationAtStart_) return;
             accentProbationAtStart_ = true;
             const char* argv[] = {kAccentWorker, "--started", "--brand", brand_, 0};
             accentJobKind_ = kAccJobStarted;
@@ -766,7 +767,9 @@ class MTools : public bmw::PluginApp {
             trace_event("MTools", accent_job_ > 0 ? "accent probation start counted" : "accent probation spawn failed");
             return;
         }
-        if (accentProbationAtStart_ && !accentGuardHealthyDone_ && !userAccentThisRun_ && now - started_ >= GUARD_HEALTHY_MS) {
+        // healthy after a minute, or once MTools is opened: a working screen, not a failed start (quick restarts from MTools)
+        if (accentProbationAtStart_ && !accentGuardHealthyDone_ && !userAccentThisRun_ &&
+            (now - started_ >= GUARD_HEALTHY_MS || anyVisible())) {
             accentGuardHealthyDone_ = true;
             const char* argv[] = {kAccentWorker, "--healthy", "--brand", brand_, 0};
             accentJobKind_ = kAccJobHealthy;
@@ -952,7 +955,7 @@ public:
           accentGuardHealthyDone_(false), accentProbationAtStart_(false), userAccentThisRun_(false), selHue_(0),
           selStrength_(kAccStrengths - 1u), theme_(kThemeUnknown), themeAsked_(-1), themeTarget_(0), theme_job_(-1),
           themeJobKind_(kThemeJobStart), themeRestartPending_(false), themeRestarting_(false), themeShowWorking_(false),
-          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false) {
+          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false), themeProbationAtStart_(false) {
         memset(pageKnob_, 0, sizeof pageKnob_);
         pageKnob_[kViewMain] = 0u;
         pageKnob_[kViewPicture] = 5u;
@@ -1003,18 +1006,14 @@ public:
             h.m_exec = &Handler::execImpl<MTools, &MTools::onPreview>;
             addHandler(196u, kEventVisible, h);
         }
-        // The accent colour in use: the colours page's knob starts on it, the custom page on its hue and strength.
+        themeProbationAtStart_ = fileExists(kThemeProbation);
+        // The accent colour in use: the custom page starts with its hue and strength chosen. The knob starts on each
+        // page's first tile, whatever is chosen (emulator 2026-12-16): the ring must not be drawn anywhere else.
         readAccentColour();
         if (accentCurrent_ >= static_cast<int>(kAccCustom0)) {
             selHue_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) / kAccStrengths;
             selStrength_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) % kAccStrengths;
-            pageKnob_[kViewColours] = kPlaceCustomTile;
-        } else if (accentCurrent_ >= 0) {
-            pageKnob_[kViewColours] = kPlaceColour0 + static_cast<unsigned>(accentCurrent_);
-        } else {
-            pageKnob_[kViewColours] = kPlaceCustomTile;
         }
-        pageKnob_[kViewCustom] = kPlaceHue0 + selHue_;
         action(kActionSnow, &Handler::execImpl<MTools, &MTools::onSnow>);
         action(kActionRain, &Handler::execImpl<MTools, &MTools::onRain>);
         action(kActionMeteor, &Handler::execImpl<MTools, &MTools::onMeteor>);

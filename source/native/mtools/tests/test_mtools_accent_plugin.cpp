@@ -281,8 +281,9 @@ int main() {
     open_page(app, kMainPage, kAccentPage);
     run(app, 300);
     shows();
-    CHECK(image(kAccColourOverlay0 + kBlue) == kAccActive0 + kBlue && image(kAccColourRing0 + kBlue) == kAccColourRing);
-    CHECK(image(kAccColourOverlay0) == kFsBlank);
+    // the tick on Blue, but the ring on the first tile: iDrive's knob starts there (emulator 2026-12-16)
+    CHECK(image(kAccColourOverlay0 + kBlue) == kAccActive0 + kBlue && image(kAccColourRing0 + kBlue) == kFsBlank);
+    CHECK(image(kAccColourOverlay0) == kFsBlank && image(kAccColourRing0) == kAccColourRing);
     app->event(0, 600u + kPlaceColour0 + kBlue, true);
     run(app, 600);
     shows();
@@ -351,11 +352,11 @@ int main() {
     status_up();
     run(app, 300);
     shows();
-    CHECK(image(kAccColourOverlay0 + 23) == kAccActive0 + 23 && image(kAccColourRing0 + 23) == kAccColourRing);   // Custom..., knob on it
+    CHECK(image(kAccColourOverlay0 + 23) == kAccActive0 + 23 && image(kAccColourRing0) == kAccColourRing);   // Custom... ticked, knob on the first tile
     open_page(app, kAccentPage, kCustomPage);
     run(app, 300);
     shows();
-    CHECK(image(kAccHueOverlay0 + 20) == kAccHueBoth && image(kAccStrengthOverlay0 + 3) == kAccStrSel);
+    CHECK(image(kAccHueOverlay0 + 20) == kAccHueSel && image(kAccHueOverlay0) == kAccHueRing && image(kAccStrengthOverlay0 + 3) == kAccStrSel);
     open_page(app, kCustomPage, kAccentPage);
     run(app, 300);
     app->event(0, 600u + kPlaceColour0, true);
@@ -422,6 +423,18 @@ int main() {
     run(app, 300);
     shows();
     CHECK(strcmp(text(kAccTextName), "Factory orange (put back)") == 0);
+    pluginAppInfo.destroy(app);
+    // MTools opened: the screen works, so this start is healthy without the minute (quick restarts from MTools)
+    app = start_app();
+    run(app, 600);
+    finish(job("mtools-accent-qnx --started"), 0);
+    const unsigned healthy = jobs("mtools-accent-qnx --healthy");
+    run(app, 600);
+    CHECK(jobs("mtools-accent-qnx --healthy") == healthy);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    CHECK(jobs("mtools-accent-qnx --healthy") == healthy + 1);
+    finish(job("mtools-accent-qnx --healthy"), 0);
     pluginAppInfo.destroy(app);
     remove_file("MTools-accent/probation");
 
@@ -504,10 +517,19 @@ int main() {
     CHECK(jobs("mtools-theme-qnx --opened") == 1);
     pluginAppInfo.destroy(app);
 
-    app = start_app();   // never opened: the tool put the normal theme back, and iDrive restarts to show it
+    // never opened: the tool put the normal theme back, and iDrive restarts to show it. Starts of a theme on
+    // probation are the theme's: they never count against the colour or the car picture (emulator 2026-12-16)
+    write_file("MTools-accent/probation", "x");
+    write_file("MTools-picture/probation", "x");
+    const unsigned counted = jobs("mtools-accent-qnx --started"), countedPictures = jobs("mtools-picture-qnx --started");
+    app = start_app();
     run(app, 600);
+    remove_file("MTools-theme/probation");   // as the tool does
     finish(job("mtools-theme-qnx"), 20);
     run(app, 600);
+    CHECK(jobs("mtools-accent-qnx --started") == counted && jobs("mtools-picture-qnx --started") == countedPictures);
+    remove_file("MTools-accent/probation");
+    remove_file("MTools-picture/probation");
     CHECK(jobs("appreset") == resets + 2);
     pluginAppInfo.destroy(app);
     remove_file("MTools-theme/probation");
