@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/netip"
 	"os"
 	"regexp"
 	"sort"
@@ -90,7 +91,7 @@ func TestDiscoverUsesLocalAddrs(t *testing.T) {
 		n.IP = net.ParseIP("192.168.1.5")
 		return []net.Addr{n}, nil
 	}
-	if _, err := discover(); err == nil || err.Error() != "no 169.254.x.x network adapter found; check the ENET cable (a Wi-Fi ENET adapter must be set to 169.254.x.x addresses)" {
+	if _, err := discover(); err == nil || err.Error() != "no 169.254.x.x network adapter found, and no car answered on this device's other networks; check the ENET cable or join the Wi-Fi ENET adapter's network" {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -135,7 +136,7 @@ func TestCarSocketsGoThroughSocketControl(t *testing.T) {
 	if _, err := enetDial("", "169.254.1.1", "22", time.Second); err == nil || !strings.Contains(err.Error(), "stop here") {
 		t.Fatalf("enetDial: %v", err)
 	}
-	if gateways, heads := broadcast("169.254.1.2"); len(gateways)+len(heads) != 0 {
+	if gateways, heads := broadcast(enetLink{netip.MustParseAddr("169.254.1.2"), linkLocalNet}); len(gateways)+len(heads) != 0 {
 		t.Fatal("broadcast went ahead")
 	}
 	if calls != 2 {

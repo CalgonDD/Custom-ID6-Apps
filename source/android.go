@@ -58,15 +58,16 @@ func ID6Init(filesDir, keyHex *C.char) {
 	androidApp.useStartupApps() // needs XDG_CONFIG_HOME: the downloaded apps live in <filesDir>/ID6AppInstaller/apps
 }
 
-// ID6SetLocalAddrs takes the car link's IPv4 addresses (USB Ethernet or Wi-Fi adapter), comma-separated (Android
+// ID6SetLocalAddrs takes the car link's IPv4 addresses (USB Ethernet or Wi-Fi adapter) as address/prefix length,
+// comma-separated (Android
 // refuses apps the interface list).
 //
 //export ID6SetLocalAddrs
 func ID6SetLocalAddrs(csv *C.char) {
 	var list []net.Addr
 	for _, text := range strings.Split(C.GoString(csv), ",") {
-		if ip := net.ParseIP(strings.TrimSpace(text)).To4(); ip != nil {
-			list = append(list, &net.IPNet{IP: ip, Mask: net.CIDRMask(16, 32)})
+		if ip, n, err := net.ParseCIDR(strings.TrimSpace(text)); err == nil {
+			list = append(list, &net.IPNet{IP: ip, Mask: n.Mask})
 		}
 	}
 	addrsMu.Lock()
