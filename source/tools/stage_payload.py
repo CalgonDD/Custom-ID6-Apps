@@ -94,7 +94,8 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
           "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak"),
-                     ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map")),
+                     ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map"),
+                     ("out", "mtools-theme-qnx")),   # the iDrive theme (2026-12-16)
           # the full-screen waiting page the receiver shows while no iPhone mirrors
           "Airplay": (("plugin", "Airplay_screen.pak"),),
           # 2026-12-07 M Apps: the five apps' own workers, v2's one full-screen window program, one pack per app.

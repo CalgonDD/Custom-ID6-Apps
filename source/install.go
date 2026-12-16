@@ -226,6 +226,10 @@ echo '=== MTools accent colour (saved colour, probation, last colour tool log) =
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1
 echo
+echo '=== MTools iDrive theme (what is on, probation, last theme tool log) ==='
+cat /var/opt/hmi/data/ID5/MTools-theme/probation /dev/shmem/mtools-theme.log 2>&1
+ls -l /fs/sda0/opt/hmi/ID5/lib/libhmicoding.so /fs/sda0/opt/hmi/ID5/data/ro/bmwm/widget/variantregistry.pbvar 2>&1
+echo
 `},
 	{"network", "Gateway routes, listeners and link state", `echo '=== interfaces ==='
 ifconfig -a 2>&1
@@ -2078,6 +2082,18 @@ case " $apps " in
             case $code in
                 0|17) ;;
                 *) fail "MTools could not put the factory accent colour back (code $code); MTools was kept installed. Choose Accent colour > Factory orange in MTools, then uninstall again." ;;
+            esac
+        fi
+        # And the normal iDrive theme: also the way back from the laptop if the screen stays blank with the M theme.
+        # 0 = done, 4 = already normal, 17 = done, partition stayed writable, 18 = a software update replaced it.
+        theme="$root/Plugins/MTools/mtools-theme-qnx"
+        if test -d "$root/MTools-theme"; then
+            test -x "$theme" || fail 'MTools changed the iDrive theme but its theme tool is missing; MTools was kept installed.'
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}"
+            code=$?
+            case $code in
+                0|4|17|18) ;;
+                *) fail "MTools could not put the normal iDrive theme back (code $code); MTools was kept installed. Choose iDrive theme > BMW in MTools, then uninstall again." ;;
             esac
         fi
         ;;

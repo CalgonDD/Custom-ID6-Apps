@@ -27,7 +27,7 @@ func TestTheAppListFileGivesTodaysApps(t *testing.T) {
 	}
 	mtools := appNamed(t, "MTools")
 	if mtools.worker != "mtools-snow-qnx" || mtools.connector != "247" || !slices.Equal(mtools.extras,
-		[]string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map"}) {
+		[]string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
 		t.Fatalf("MTools = %+v", mtools)
 	}
 	if !slices.Equal(appExtraFiles["MShift"], []string{"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit"}) {

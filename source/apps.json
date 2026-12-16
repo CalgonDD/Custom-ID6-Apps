@@ -145,7 +145,8 @@
       "dash-screen-qnx",
       "MTools_screen.pak",
       "mtools-accent-qnx",
-      "accent-apps.map"
+      "accent-apps.map",
+      "mtools-theme-qnx"
     ],
     "display": {
       "en": "MTools (snow, car picture, restart iDrive)"

@@ -52,7 +52,7 @@ RING = (96, 170, 236)   # tools/fs_tiles.py RING
 PICS = []
 for active, twin in ((55941, 55940), (55943, 55942), (55945, 55944)):
     PICS.append(("MTools", "pak", active, "g", twin))
-for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009):
+for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009, 63024):
     PICS.append(("MTools", "pak", ring, "r", None))
 for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921)):
     PICS.append(("MCodes", "pak", active, "g", twin))
