@@ -43,14 +43,9 @@ def own_entries():
         main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
         for b in main.find("optionComponents"):
             a = acts[b.get("action")]
-            out.append((k, b.get("text"), own_action(a) + OFFSET[app], a.tag,
+            out.append((k, b.get("text"), int(b.get("action")) + OFFSET[app], a.tag,
                         int(a.get("target")) + OFFSET[app] if a.get("target") else None))
     return out
-
-
-def own_action(a):
-    """An entry's own action number (MStrobe's "choose pattern" is a combinedAction: the action, then its page)."""
-    return int(a.find("actions/raAction").get("id") if a.tag == "combinedAction" else a.get("id"))
 
 
 class OnePageTest(unittest.TestCase):
@@ -105,10 +100,9 @@ class OnePageTest(unittest.TestCase):
         theirs = []
         for app in APPS:
             pa = ET.parse(NATIVE / "plugin" / f"{app}.xml").getroot().find("pluginApp")
-            acts = {a.get("id"): a for a in pa.find("actions")}
             for st in pa.find("hmiStates"):
                 oc = st.find("optionComponents")
-                theirs += [(app, own_action(acts[b.get("action")]) + OFFSET[app]) for b in (oc if oc is not None else [])]
+                theirs += [(app, int(b.get("action")) + OFFSET[app]) for b in (oc if oc is not None else [])]
         self.assertEqual(sorted(theirs), sorted((APPS[k], act) for k, text, act, tag, target in self.entries))
         texts = [b.get("text") for b in self.states[self.page].find("optionComponents")]
         for k, text, act, tag, target in self.entries:
@@ -133,35 +127,9 @@ class OnePageTest(unittest.TestCase):
                 self.assertIn(int(inner[0].get("id")), self.settings, text)
                 self.assertEqual(int(inner[1].get("target")), target, text)
                 self.assertIn(str(target), self.states, text)
-            elif tag == "combinedAction":   # "choose its pattern": the alias, then the page again (closes the menu, #58)
-                self.assertEqual(a.tag, "combinedAction", text)
-                inner = list(a.find("actions"))
-                self.assertEqual([i.tag for i in inner], ["raAction", "hmiAction"], text)
-                self.assertEqual(self.alias[int(inner[0].get("id"))], (act, k), text)
-                self.assertEqual(inner[1].get("target"), self.page, text)
             else:                    # act at once: the alias the plugin answers
                 self.assertEqual(a.tag, "raAction", text)
                 self.assertEqual(self.alias[int(a.get("id"))], (act, k), text)
-
-
-class ChoosePatternTest(unittest.TestCase):
-    """GitHub #20: the OPTION menu stayed open over the pattern list. "Button N: choose pattern" also opens the app's
-    page again, as a settings entry opens its page. M Apps does the same with its own page."""
-
-    def test_choose_pattern_opens_the_page_again(self):
-        app = ET.parse(NATIVE / "plugin" / "MStrobe.xml").getroot().find("pluginApp")
-        actions = {a.get("id"): a for a in app.find("actions")}
-        page = next(s for s in app.find("hmiStates") if s.get("id") == "100")
-        picks = [b for b in page.find("optionComponents") if b.get("text").endswith("choose pattern")]
-        self.assertEqual(len(picks), 4)
-        for n, b in enumerate(picks):
-            entry = actions[b.get("action")]
-            self.assertEqual(entry.tag, "combinedAction")
-            ra, hmi = list(entry.find("actions"))
-            self.assertEqual((ra.tag, ra.get("id"), hmi.tag, hmi.get("target")),
-                             ("raAction", str(90 + n), "hmiAction", "100"))
-        ids = re.findall(r'Action id="(\d+)"', (NATIVE / "plugin" / "MStrobe.xml").read_text(encoding="utf-8"))
-        self.assertEqual(len(ids), len(set(ids)))
 
 
 class ActionNumbersTest(unittest.TestCase):

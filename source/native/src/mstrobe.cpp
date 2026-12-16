@@ -44,7 +44,6 @@ const char kWorker[] = MSTROBE_WORKER;
 const unsigned kTickMs = 100u;          // while a pattern runs or something waits to be shown
 const unsigned kSettleMs = 1500u;       // page transition / focus back
 const unsigned kQuietMs = 400u;         // after a button press
-const unsigned kKeepPickMs = 3000u;     // OPTION > choose pattern: the page going away and back in this time is that press
 const unsigned kMaxWritesPerTick = 2u;
 // Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27): src/dash_screen.c draws the cars, the
 // lamp layers, the hint / status line and the five tiles (tools/make_mstrobe_fullscreen.py); the iDrive page is the
@@ -80,7 +79,7 @@ const unsigned kFogLayers = 1u << 6, kHighLayers = 3u, kPositionLayers = (1u << 
 class MStrobe : public bmw::PluginApp {
     unsigned generation_;
     bool visible_, focused_, tickRunning_;
-    uint64_t quietUntil_, keepPickUntil_;
+    uint64_t quietUntil_;
     pid_t child_;
     int pipe_;
     bool finished_;          // the worker sent its result byte
@@ -241,9 +240,7 @@ class MStrobe : public bmw::PluginApp {
     // stops, as when the page is left.
     template <int Pick> bool openPatterns(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MStrobe", "openPatterns", this, static_cast<unsigned>(Pick + 1));
-        // From OPTION the page is opened again by the same press (issue 20: that closes the menu): it may be away now.
-        if (Pick >= 0) keepPickUntil_ = nowMs() + kKeepPickMs;
-        else if (!visible_) return true;
+        if (!visible_) return true;
         if (busy()) { stopWorker(); lights(0); status("Stopped"); }
         view_ = 1u;
         pick_ = Pick;
@@ -464,7 +461,8 @@ class MStrobe : public bmw::PluginApp {
             quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
             resting();
             knob_ = 0;   // iDrive puts the knob on the first button when the page opens
-            if (nowMs() >= keepPickUntil_) { view_ = 0u; pick_ = -1; }
+            view_ = 0u;
+            pick_ = -1;
             propsView_ = -1;   // iDrive (or M Apps) may have reset the buttons: set them again
             reloadWanted_ = true;
             dash_.pageShown();
@@ -472,7 +470,8 @@ class MStrobe : public bmw::PluginApp {
         } else {
             dash_.pageHidden();
             stopWorker();
-            if (nowMs() >= keepPickUntil_) { view_ = 0u; pick_ = -1; }
+            view_ = 0u;
+            pick_ = -1;
         }
         return true;
     }
@@ -649,7 +648,7 @@ public:
     MStrobe(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned major, unsigned minor,
             bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : PluginApp(d, name, major, minor, version, cfg, res), generation_(0), visible_(false),
-          focused_(true), tickRunning_(false), quietUntil_(0), keepPickUntil_(0), child_(-1), pipe_(-1), finished_(false),
+          focused_(true), tickRunning_(false), quietUntil_(0), child_(-1), pipe_(-1), finished_(false),
           job_(kNoJob), expectNrc_(false), viaMost_(false), expectStep_(false), track_(false),
           expectLayers_(0), layerLow_(0), layers_(0), shownLayers_(0), hint_(kHintShown), shownHint_(kHintShown),
           cdsRegistered_(false), knob_(0), view_(0), tab_(0), pick_(-1), pvKnob_(~0u), propsView_(-1), propsTab_(0), propsSeq_(MAPPS_PROPS_SEQ()), stopping_(false), queued_(-1), reloadWanted_(false),

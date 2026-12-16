@@ -203,25 +203,6 @@ int main() {
     assert(app->pick_ < 0 && app->buttons_[3] == 9);
     expect_file("0 25 7 9\n");
 
-    // issue 20: the OPTION entry also opens the page again (that closes the menu), so the page may go and come back
-    // around the press, in either order; the choice stays. Leaving later clears it as ever.
-    app->event(100, 1, false); app->event(100, 11, false);
-    press(app, kPickAction[2]);
-    open(app);
-    expect_view(app, true);
-    assert(app->pick_ == 2);
-    press(app, kPvAction[kPvBack]);
-    app->event(0, kPickAction[2], true);
-    app->event(100, 1, false); app->event(100, 11, false);
-    open(app);
-    expect_view(app, true);
-    assert(app->pick_ == 2);
-    hmi_test_now += 10000;
-    app->event(100, 1, false); app->event(100, 11, false); tick(app);
-    open(app);
-    expect_view(app, false);
-    assert(app->pick_ < 0);
-
     // the other copy (M Apps' MStrobe, or MStrobe from M Apps) chose: seen when the page opens again, no restart
     put_file("3 4 5 6\n");
     app->event(100, 1, false); app->event(100, 11, false); tick(app);

@@ -413,28 +413,6 @@ int main(){
         for(unsigned i=0;i<23;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==(i<6?1:0));
     }
 
-    // "Choose its pattern" also opens the page again, which closes the menu (issue 58): whether iDrive reports that
-    // page as closed and opened or not, M Apps stays on MStrobe's patterns; the next real opening is MShift again.
-    for(int reported=0;reported<2;++reported){
-        assert(app->deliver(0,kMAppsStripPress0+2,bmw::Parcel(true))==1);
-        app->advance(hmi_test_now+3000);
-        unsigned alias=0;
-        for(unsigned i=0;i<sizeof kMAppsOptionAlias/sizeof kMAppsOptionAlias[0];++i)
-            if(kMAppsOptionAlias[i][1]==9091u)alias=kMAppsOptionAlias[i][0];
-        app->deliver(P,1,bmw::Parcel(false));                               // OPTION open over the page
-        assert(app->deliver(0,alias,bmw::Parcel(true))==1);
-        if(reported){app->deliver(P,11,bmw::Parcel(false));app->deliver(P,11,bmw::Parcel(true));}
-        app->deliver(P,1,bmw::Parcel(true));
-        assert(g_mapps_active==4);
-        app->advance(hmi_test_now+5000);
-        assert(g_mapps_active==4 && app->property(kMAppsMStrobeButtons[6],3)==1);
-        app->deliver(P,1,bmw::Parcel(false));app->deliver(P,11,bmw::Parcel(false));
-        app->advance(hmi_test_now+3000);
-        app->deliver(P,11,bmw::Parcel(true));app->deliver(P,1,bmw::Parcel(true));
-        assert(g_mapps_active==0);
-        app->advance(hmi_test_now+3000);
-    }
-
     // MTemps' target page: the label is written at its moved model (56 + 7000), nothing at 56 itself.
     assert(app->deliver(0,kMAppsStripPress0+2,bmw::Parcel(true))==1);
     app->deliver(P,1,bmw::Parcel(false));app->deliver(P,11,bmw::Parcel(false));
