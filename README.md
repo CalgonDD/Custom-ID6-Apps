@@ -297,6 +297,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 - Engine oil, coolant and gearbox oil temperatures while the car warms up, with a time estimate and a rev guide.
 - Gearbox temperature works with the ZF 8-speed automatic and with DCT gearboxes (M DCT, 7-speed DCT); MBoost's gearbox gauge too.
+- On a manual M car, which has no gearbox temperature, the third dial shows the differential oil temperature instead.
+  New and not tried on a car yet; it may need the Ethernet (ENET) connection.
 - **OPTION → Temperature units:** Celsius or Fahrenheit.
 - **OPTION → Target temperatures:** the warmed-up target for each reading, in 5 °C steps: engine oil 60-120 °C,
   coolant 50-100 °C, gearbox 30-105 °C (defaults 85 / 75 / 40, with a button to go back to them). The dials' target

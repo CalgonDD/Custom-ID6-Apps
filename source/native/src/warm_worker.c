@@ -1,7 +1,7 @@
 /* mtemp-qnx: MTemps's data worker.
  *
  * Once a second: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12, or a DCT read: gearbox_temp.h) from the
- * EGS. Reads only (some diesels through a temporary slot: engine_family.h). HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
+ * EGS, or the M differential's oil on a car without one (third_temperature). Reads only (some diesels through a temporary slot: engine_family.h). HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
  * tunnel too - MBoost does the same and the car answers DA12 over MOST, 2026-11-18). Skipping the gearbox
  * on MOST.
  *
@@ -41,6 +41,39 @@ static void sleep_ms(unsigned ms) {
 
 static int family = ENG_UNKNOWN;   /* engine_family.h: a diesel DDE has no OBD oil temperature (issue 26) */
 
+/* The third dial. A manual M car has no gearbox unit, but its M differential (GHAS, 0x0F) has an oil temperature:
+ * 22 DC47, s16 degC (BMW's ghas10.prg TEMP_OEL; not tried on a car yet, issue 52). It is asked only when the gearbox
+ * refuses every read, or has given no answer THIRD_MISSES times while the engine answered; then the two take turns
+ * until one answers, and that one is kept for this process. */
+enum { THIRD_MISSES = 3 };
+static unsigned third_misses;
+static int differential;   /* 1: the differential answered */
+
+static int third_is_gone(void) { return gearbox_kind == GB_NONE || third_misses > THIRD_MISSES; }
+
+static int third_temperature(struct diag_link *link, int engine_answers, double *out) {
+    static const unsigned char request[] = {0x22, 0xdc, 0x47}, prefix[] = {0x62, 0xdc, 0x47};
+    unsigned char reply[16];
+    unsigned negative;
+    int rc;
+    const int turn = third_misses >= THIRD_MISSES && (third_misses - THIRD_MISSES) % 2 == 0;
+    if (!differential && gearbox_kind != GB_NONE && (gearbox_kind >= 0 || !turn)) {
+        rc = gearbox_temperature(link, out);
+        if (gearbox_kind != GB_NONE) {
+            if (rc < 0 && gearbox_kind < 0 && engine_answers) ++third_misses;
+            return rc;
+        }
+    }
+    rc = diag_link_request(link, 0x0f, request, sizeof request, prefix, sizeof prefix, reply, sizeof reply, 500, &negative);
+    if (rc == 5) {
+        *out = (int16_t)(reply[3] << 8 | reply[4]);
+        rc = *out >= -48 && *out <= 180;
+        if (rc) differential = 1;
+    } else if (rc >= 0 || rc == -2) rc = 0;
+    if (!differential && engine_answers) ++third_misses;
+    return rc;
+}
+
 /* 1 decoded, 0 refused or unusable, -1 link lost, -3 failed but the link is kept (MOST). */
 static int temperature(struct diag_link *link, unsigned signal, double *out) {
     static const unsigned char requests[2][2] = {{0x01, 0x5c}, {0x01, 0x05}};
@@ -49,7 +82,6 @@ static int temperature(struct diag_link *link, unsigned signal, double *out) {
     unsigned negative;
     const unsigned length = 2;
     int n;
-    if (signal == WARM_TRANS) return gearbox_temperature(link, out);   /* 8HP or DCT, see gearbox_temp.h */
     if (signal == WARM_OIL && family > ENG_PETROL) {   /* DDE oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9) */
         unsigned raw = 0;
         const unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517;
@@ -112,17 +144,24 @@ int main(int argc, char **argv) {
         if (diag_link_up(&link) && family == ENG_UNKNOWN) family = engine_family(&link);
         if (diag_link_up(&link) && family != ENG_UNKNOWN) {
             const int on_most = diag_link_on_most(&link);
+            int engine_answers = 0;
             for (i = 0; i < WARM_COUNT && diag_running; ++i) {
                 const uint64_t now = bd_mono_ms();
                 double value = 0;
                 int rc;
                 if (now < paused_until[i]) continue;   /* a held value goes stale on the plugin's side */
-                rc = temperature(&link, (unsigned)i, &value);
+                rc = i == WARM_TRANS ? third_temperature(&link, engine_answers, &value)
+                                     : temperature(&link, (unsigned)i, &value);
                 if (rc == 1) {
+                    engine_answers = 1;
                     frame.celsius[i] = value;
                     frame.sample[i] = bd_mono_ms();
+                } else if (i == WARM_TRANS && !differential && third_is_gone()) {   /* neither unit: ask rarely */
+                    paused_until[i] = bd_mono_ms() + TRANS_PAUSE_MS;
+                    if (rc == -1) { diag_link_drop(&link); break; }
                 } else if (rc == -3) {
-                    paused_until[i] = bd_mono_ms() + (i == WARM_TRANS ? TRANS_PAUSE_MS : PAUSE_MS);
+                    paused_until[i] = bd_mono_ms() + (i == WARM_TRANS && (gearbox_kind >= 0 || differential) ?
+                                                      TRANS_PAUSE_MS : PAUSE_MS);
                 } else if (rc == 0) {
                     if (on_most) paused_until[i] = bd_mono_ms() + PAUSE_MS;
                 } else {   /* -1: link lost */
@@ -131,6 +170,7 @@ int main(int argc, char **argv) {
                 }
             }
             frame.via_most = on_most;
+            frame.differential = differential;
             (void)diag_link_should_yield(&link, bd_mono_ms());
         }
         (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);

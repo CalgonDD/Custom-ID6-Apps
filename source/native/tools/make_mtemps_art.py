@@ -19,6 +19,7 @@ The status line (model 53) stays a text label.
 Temperature units (2026-11-26, owner approved FULLSCREEN_DESIGN_2026-11-26.md), OPTIONS > "Temperature units":
   58151            the page for Fahrenheit (model 65 shows 58150 or 58151; since 2026-12-09 the same picture:
                    the unit is in the reading's cells, "°F" = 13)
+  58152            the page with the third dial named DIFFERENTIAL, for a manual M car (issue 52)
   page 101         label (model 55) and two buttons: °C (action 41), °F (action 42)
 Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md), OPTIONS > "Target temperatures":
   58740 + (t-30)/5 the target label "t°" next to each dial's mark, t = 30-120 °C in 5° steps (models 88-90)
@@ -149,7 +150,7 @@ def arc(step):
     return done(big, ARC, ARC)
 
 
-def background(unit="C"):
+def background(unit="C", names=NAMES):
     """The static page: a dark background lit softly from the top centre, the dial rims, names and target marks,
     and the divider line."""
     img = Image.new("RGB", (W, H), (12, 15, 19))
@@ -164,7 +165,7 @@ def background(unit="C"):
 
     d.line([(0, FOOTER_Y * SS), (W * SS, FOOTER_Y * SS)], fill=(58, 64, 72, 255), width=SS)
 
-    for cx, name in zip(DIAL_X, NAMES):
+    for cx, name in zip(DIAL_X, names):
         # Rims: a thin outer ring and a fainter inner one round the segment band.
         for r, colour in ((R_OUT + 8, (70, 78, 88)), (R_IN - 7, (40, 46, 54))):
             pts = arc_points(cx, DIAL_Y, r, -SWEEP / 2 - 1.5, SWEEP / 2 + 1.5, 120)
@@ -174,7 +175,8 @@ def background(unit="C"):
         d.line(scaled([polar(cx, DIAL_Y, R_IN - 6, deg), polar(cx, DIAL_Y, R_OUT + 14, deg)]),
                fill=(206, 232, 214, 255), width=2 * SS)
         # (the target's label is its own picture now, models 88-90: label_at(k), target_label())
-        d.text((cx * SS, (DIAL_Y - 62) * SS), name, font=font(25 * SS), fill=SOFT + (255,), anchor="mm")
+        d.text((cx * SS, (DIAL_Y - 62) * SS), name,
+               font=font((25 if len(name) < 12 else 21) * SS), fill=SOFT + (255,), anchor="mm")
         # Every segment unlit (the live arc pictures draw the lit ones over these).
         for k in range(SEGMENTS):
             d0, d1 = seg_angles(k)
@@ -230,7 +232,8 @@ def png(img):
 
 
 def build_images():
-    images = {58150: background("C"), 58151: background("F")}
+    images = {58150: background("C"), 58151: background("F"),
+              58152: background(names=NAMES[:2] + ("DIFFERENTIAL",))}
     for step in range(21):
         images[58100 + step] = arc(step)
     for g, c in enumerate(list(GLYPHS) + list(UNITS)):

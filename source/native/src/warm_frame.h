@@ -16,6 +16,7 @@ struct warm_frame {
     uint64_t sample[WARM_COUNT];   /* CLOCK_MONOTONIC ms of the reading, 0 = none */
     double celsius[WARM_COUNT];
     int32_t via_most;              /* 1 when this frame came through the MOST tunnel */
+    int32_t differential;          /* 1: the WARM_TRANS reading is the M differential's oil, not a gearbox (issue 52) */
 };
 
 #endif

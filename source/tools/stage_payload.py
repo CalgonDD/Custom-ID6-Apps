@@ -64,7 +64,7 @@ RUNTIME_IMAGES = {
     # src/mtemps.cpp, Option C (native/tools/make_mtemps_art.py, 2026-11-23): 21 dial-arc steps, the page,
     # the rev guide (blank / 2500 / 3500) and the big digit glyphs 0-9, '-', blank (shared by the three readings).
     # 2026-11-26 temperature units: the Fahrenheit page 58151 and the smaller Fahrenheit digits 58720-58731.
-    "MTemps": set(range(58100, 58121)) | {58150, 58151, 58160, 58161, 58162} | set(range(58700, 58712)) |
+    "MTemps": set(range(58100, 58121)) | {58150, 58151, 58152, 58160, 58161, 58162} | set(range(58700, 58712)) |
               set(range(58720, 58732)),
     # Split Stealth (2026-11-30): everything is in MLaunch_screen.pak; the iDrive page only uses the pictures its
     # XML names (the plain picture, the buttons' blank 58261, the hover preview).
