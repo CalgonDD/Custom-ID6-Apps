@@ -60,4 +60,17 @@ window.goCheckApps = () => {};
     assert.equal(node("field-head").value, head);
   }
   console.log("The head unit address is filled in at start.");
+
+  // Issue 66: the filled-in address goes when the car is on a Wi-Fi adapter's own range, and is back on the cable.
+  for (const [gateway, found, before, after] of [["192.168.16.100", "", "169.254.199.119", ""],
+    ["192.168.16.100", "192.168.16.101", "169.254.199.119", "192.168.16.101"],
+    ["192.168.16.100", "", "192.168.16.101", "192.168.16.101"],
+    ["169.254.78.76", "", "192.168.16.101", "169.254.199.119"],
+    ["169.254.78.76", "", "169.254.5.6", "169.254.5.6"],
+    ["169.254.78.76", "", "", ""]]) {
+    node("field-head").value = before;
+    window.item = { Gateway: gateway, Head: found, Local: "x" };
+    vm.runInContext("resetConnectionState = () => {}; state.detected = [window.item]; pickCar(0)", ctx);
+    assert.equal(node("field-head").value, after, gateway + " " + before);
+  }
 })().catch((e) => { console.error(e); process.exit(1); });

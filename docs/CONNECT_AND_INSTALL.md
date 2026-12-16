@@ -63,8 +63,8 @@ To update later, install the new version over the old one the same way. You do n
 
 You can do all of this from an Android phone (Android 10 or later) instead of a laptop.
 
-1. **Parts:** the same ENET cable, plus a **USB-C Ethernet adapter** for the phone. A Wi-Fi ENET adapter set to
-   169.254 addresses should also work, but nobody has tested it on a car yet: see
+1. **Parts:** the same ENET cable, plus a **USB-C Ethernet adapter** for the phone. A Wi-Fi ENET adapter
+   should also work, but nobody has tested it on a car yet: see
    [Using a Wi-Fi adapter](PHONE_GUIDE.md#using-a-wi-fi-adapter).
 2. **Get the app:** download `ID6-App-Installer-Android.apk` from the [Releases](../../../releases) page on the
    phone and open it. Android asks you to allow installs from your browser. Play Protect may warn that it doesn't
