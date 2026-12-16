@@ -248,6 +248,9 @@ typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> CdsHandler;
 // An app's own button on the page with a selectAction (MLaunch's tiles, MStrobe's buttons): the knob is off the strip.
 // The knob landing on another app's (hidden) button means iDrive did not hide it: traced, so the car shows it.
 int g_mapps_active = 0;
+// Room for every app's own buttons (issues 36, 65: 16 was too few, so the ring stayed on the strip on MStrobe's page).
+#define MAPPS_ALL(what) ((sizeof kMAppsMShift##what + sizeof kMAppsMBoost##what + sizeof kMAppsMTemps##what + \
+                          sizeof kMAppsMLaunch##what + sizeof kMAppsMStrobe##what) / sizeof(unsigned))
 struct SelectThunk {
     Action inner;
     unsigned app;
@@ -263,7 +266,7 @@ struct SelectThunk {
         return t->inner.m_exec(t->inner.m_obj, p);
     }
 };
-SelectThunk g_select_thunks[16];
+SelectThunk g_select_thunks[MAPPS_ALL(Selects)];
 unsigned g_select_count = 0;
 // An app's own button pressed: only the shown app's do anything.
 struct PressThunk {
@@ -280,7 +283,7 @@ struct PressThunk {
         return t->inner.m_exec(t->inner.m_obj, p);
     }
 };
-PressThunk g_press_thunks[16];
+PressThunk g_press_thunks[MAPPS_ALL(Presses)];
 unsigned g_press_count = 0;
 
 // Gear / PDC as the apps see them (driving.gear, sensors.PDCStatus): the page closing for reverse or PDC is not
@@ -359,7 +362,7 @@ struct OptionThunk {
     unsigned app, action;
     static bool exec(void* self, const bmw::Parcel&);
 };
-OptionThunk g_option_thunks[16];
+OptionThunk g_option_thunks[sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0]];
 unsigned g_option_count = 0;
 const OptionThunk* g_option_pending = 0;
 uint64_t g_option_deadline = 0;

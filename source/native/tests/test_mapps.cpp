@@ -206,6 +206,12 @@ int main(){
             assert(app->property(kMAppsMStrobeButtons[i],3)==want && app->property(kMAppsMStrobeButtons[i],2)==want);
         }
         for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==0 && app->property(kMAppsMLaunchButtons[i],2)==0);
+        // issues 36, 65: the knob on ANY of MStrobe's own buttons takes the ring off the strip (its own ring is drawn only then)
+        for(unsigned i=0;i<nStrobe;++i){
+            g_mapps_ring=4;
+            assert(app->deliver(0,kMAppsMStrobeSelects[i],bmw::Parcel(true))==1);
+            if(g_mapps_ring!=-1){fprintf(stderr,"strip keeps the ring: select %u\n",kMAppsMStrobeSelects[i]);return 1;}
+        }
         // PATTERNS (33 + 9000): MStrobe's own tick shows the patterns view on the one page - CLASSIC: 5 grid tiles
         assert(app->deliver(0,9033,bmw::Parcel(true))==1);
         app->advance(hmi_test_now+3000);
