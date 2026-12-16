@@ -153,8 +153,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MBoost
 
-- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (32 signals, such as
-  boost, oil, coolant and intake temperatures, ethanol content and AFR).
+- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (33 signals, such as
+  boost, oil, oil pan, coolant and intake temperatures, ethanol content and AFR).
 - **OPTION → MBoost settings:** units for pressure, speed and temperature, gauge style (bars or round dials), alert
   mode (screen and soft chime, or screen only), and the coolant high, oil temperature high and oil pressure low
   alert levels. A gauge turns red and the bottom strip says what is wrong while an alert is active.

@@ -15,6 +15,7 @@ VALUES = {0x4201: bytes.fromhex("63ca"), 0x4205: bytes.fromhex("31e5"),
           0x580F: bytes.fromhex("82"), 0xDA12: bytes.fromhex("008e")}
 VALUES.update({0x56D7: bytes.fromhex("1169"), 0x586F: bytes.fromhex("09c1"), 0x4300: bytes.fromhex("0bf8")})
 VALUES[0x59D4] = bytes.fromhex("3431")   # charge air before the throttle, 40 C (issue 45)
+VALUES[0x4425] = bytes.fromhex("03b6")   # oil in the pan, 95 C
 RAIL_58F0 = {k: v for k, v in VALUES.items() if k != 0x56D7} | {0x58F0: bytes.fromhex("4e20")}   # 100 bar
 CAR_VALUES = {0x4201: bytes.fromhex("6589"), 0x4205: bytes.fromhex("32dd"),
               0x5889: bytes.fromhex("1015"), 0x4A49: bytes.fromhex("ffff"),
@@ -26,7 +27,8 @@ CAR_VALUES.update({did: VALUES[did] for did in (0x56D7, 0x586F, 0x4300)})
 # coolant 90 C, lambda 1.5, oil temperature 100 C.
 DDE8 = {0x4CF0: bytes.fromhex("8000"), 0x4841: bytes.fromhex("3333"), 0x4843: bytes.fromhex("36b0"),
         0x4748: bytes.fromhex("7fff"), 0x4B5E: bytes.fromhex("0dac"), 0x461B: bytes.fromhex("4a38"),
-        0x4AF4: bytes.fromhex("05dc"), 0x4517: bytes.fromhex("4e20"), 0xDA12: bytes.fromhex("008e")}
+        0x4AF4: bytes.fromhex("05dc"), 0x4517: bytes.fromhex("4e20"), 0xDA12: bytes.fromhex("008e"),
+        0x4B60: bytes.fromhex("4c2c")}   # oil in the pan, 95 C
 # Family B (DDE9): the same readings, signed, other DIDs.
 DDE9 = {0x42AF: bytes.fromhex("03e8"), 0x4210: bytes.fromhex("07d0"), 0x4213: bytes.fromhex("0c3b"),
         0x4412: bytes.fromhex("3a98"), 0xEC03: bytes.fromhex("0dac"), 0x4256: bytes.fromhex("0e2f"),
@@ -234,7 +236,7 @@ class TransportTest(unittest.TestCase):
     def test_fast_channels_and_staggered_slow_updates(self):
         packet, requests, trace = self.run_collector("paced", ("--trace",), cycles=32)
         self.assertEqual(int(packet[3]), 511)
-        self.assertEqual(len(packet), 5 + 2 * 32)  # NBG7: 32 value/age pairs; only the default nine are read
+        self.assertEqual(len(packet), 5 + 2 * 33)  # NBG7: 33 value/age pairs; only the default nine are read
         self.assertNotIn(bytes.fromhex("f4120152"), requests)
         for did in ("4205", "5889", "4A49", "56D7", "586F"):
             samples = re.findall(rf"RAW mono_ms=(\d+) ecu=12 did={did}", trace)
@@ -274,6 +276,23 @@ class TransportTest(unittest.TestCase):
             packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k)), cycles=20)
             self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=0)
             self.assertNotIn("2259d4", {bytes(r[2:]).hex() for r in requests})
+
+    def test_oil_pan_temperature(self):
+        # The second oil sensor, in the pan: 22 4425 on petrol, 22 4B60 on DDE7/8; a DDE9 has none and must not be asked.
+        k = 32
+        for mode, did in (("normal", "224425"), ("dde8", "224b60")):
+            packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k)), cycles=20)
+            self.assertEqual(int(packet[3]), 1 << k)
+            self.assertAlmostEqual(float(packet[5 + 2 * k]), 95, places=1)
+            self.assertIn(did, {bytes(r[2:]).hex() for r in requests})
+        packet, requests, _ = self.run_collector("car_snapshot", ("--signals", str(1 << k)), cycles=20)   # refused: "--"
+        self.assertFalse(int(packet[3]) >> k & 1)
+        # With a reading this engine does not have (timing on a diesel): clearing that one must leave this one.
+        packet, _, _ = self.run_collector("dde8", ("--signals", str(1 << k | 1 << 2)), cycles=20)
+        self.assertEqual(int(packet[3]), 1 << k)
+        packet, requests, _ = self.run_collector("dde9", ("--signals", str(1 << k | 1 << 7)), cycles=20)
+        self.assertFalse(int(packet[3]) >> k & 1)
+        self.assertFalse({"224425", "224b60"} & {bytes(r[2:]).hex() for r in requests})
 
     def test_rail_pressure_from_the_older_number(self):
         # Every petrol engine but the newest refuses 56D7; 58F0 is the same reading (x 0.005 bar) and quick, so the slow
@@ -415,7 +434,7 @@ class TransportTest(unittest.TestCase):
             r = subprocess.run([BIN, "--demo", "--cycles", "1", "--udp-port", str(udp.getsockname()[1])],
                                capture_output=True, timeout=2)
             self.assertEqual(r.returncode, 0)
-            self.assertEqual(udp.recv(1024).decode().split()[2:4], ["1", str((1 << 32) - 1)])   # demo: all 32 signals
+            self.assertEqual(udp.recv(1024).decode().split()[2:4], ["1", str((1 << 33) - 1)])   # demo: all 33 signals
         r = subprocess.run([BIN, "--demo", "--host", "127.0.0.1"], capture_output=True)
         self.assertEqual(r.returncode, 2)
 

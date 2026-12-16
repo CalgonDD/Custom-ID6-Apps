@@ -1248,7 +1248,7 @@ static const struct { unsigned char pid; unsigned slot; } obd_pids[] = {
     {0x08, BD_STFT_B2}, {0x09, BD_LTFT_B2},
     {0x44, BD_LAMBDA_TARGET}, {0x3c, BD_CAT_TEMP},
     {0x4c, BD_THROTTLE_TARGET},
-    {0, BD_CHARGE_AIR}   /* no PID: BMW's own reading, see the loop (issue 45) */
+    {0, BD_CHARGE_AIR}, {0, BD_OIL_PAN}   /* no PID: BMW's own readings, see the loop (issue 45) */
 };
 enum { OBD_PIDS = sizeof obd_pids / sizeof obd_pids[0], OBD_PERIOD_MS = 2000 };
 
@@ -1283,6 +1283,11 @@ static int read_upper_pid(struct diag_link *link, int *check_support, uint32_t *
 int boost_alert_tone(void);   /* boost_tone.c: the soft alert chime, in its own short-lived process */
 #endif
 
+static uint64_t signal_mask(const char *s) {
+    char *end; unsigned long long n = strtoull(s, &end, 10);
+    if (!*s || *end || !n || n > BD_ALL) { fprintf(stderr, "Invalid number: %s\n", s); exit(2); }
+    return n;
+}
 static int send_frame(int sock, struct sockaddr_in *dest, bd_frame *f, uint64_t *observed) {
     char packet[BD_MAX_PACKET];
     uint64_t now = bd_mono_ms();
@@ -1306,8 +1311,8 @@ int main(int argc, char **argv) {
     char fresh[16];
     unsigned port = 6801, udp_port = BD_UDP_PORT, cycles = 0, count = 0, i;
     /* Signals to read (bit = BD_ index): what the gauges and alerts show. Default: the original nine. */
-    unsigned selected = (1u << 9) - 1;
-    unsigned did_values = 0;   /* channels whose current value came from a BMW DID (not the OBD fallback) */
+    uint64_t selected = BD_BIT(9) - 1;
+    uint64_t did_values = 0;   /* channels whose current value came from a BMW DID (not the OBD fallback) */
     uint64_t obd_due[OBD_PIDS] = {0}, obd_failed_until[OBD_PIDS] = {0};
     int check_fuel_support = 1;
     uint32_t upper_pids=0xffffffffu;
@@ -1348,7 +1353,7 @@ int main(int argc, char **argv) {
     for (i = 1; i < (unsigned)argc; ++i) {
         if (!strcmp(argv[i], "--demo")) demo = 1;
         else if (!strcmp(argv[i], "--session")) session = 1;
-        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = number(argv[++i],1,BD_ALL);
+        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = signal_mask(argv[++i]);
         else if (!strcmp(argv[i], "--trace")) trace_reads = 1;
         else if (!strcmp(argv[i], "--no-trans")) no_trans = 1;
         else if (!strcmp(argv[i], "--host") && i+1 < (unsigned)argc) host = argv[++i];
@@ -1406,7 +1411,7 @@ int main(int argc, char **argv) {
             f.value[BD_STFT_B2]=1.6; f.value[BD_LTFT_B2]=-0.8;
             f.value[BD_LAMBDA_TARGET]=.95; f.value[BD_CAT_TEMP]=580;
             f.value[BD_THROTTLE_TARGET]=46;
-            f.value[BD_CHARGE_AIR]=41;
+            f.value[BD_CHARGE_AIR]=41; f.value[BD_OIL_PAN]=94;
             f.valid=BD_ALL;
             for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
         } else {
@@ -1440,7 +1445,7 @@ int main(int argc, char **argv) {
                 double v = 0;
                 int rc;
                 int on_most = diag_link_on_most(&link);
-                if (!(selected & (1u << (i ? i-1 : BD_BOOST)))) continue;   /* ambient only serves boost */
+                if (!(selected & BD_BIT(i ? i-1 : BD_BOOST))) continue;   /* ambient only serves boost */
                 if (no_trans && dids[i] == 0xda12) continue;
                 if ((session || on_most) && start < failed_until[i]) continue;
                 if (!full_scan && periods[i] && start < due[i]) continue;
@@ -1452,7 +1457,7 @@ int main(int argc, char **argv) {
                 /* Coolant and rail pressure have an OBD fallback (below). While the value shown came from it, a
                    refused or failed DID read keeps it: on MOST each read sends a frame at once, and clearing the
                    bit here showed "--" until the fallback refilled it, every 2 s (owner 2026-12-09, coolant). */
-                const unsigned bit = i ? 1u << (i-1) : 0;
+                const uint64_t bit = i ? BD_BIT(i-1) : 0;
                 const int has_fallback = i && (i-1 == BD_COOLANT || i-1 == BD_RAIL);
                 if (!dids[i]) { f.valid &= ~bit; continue; }   /* no such reading on this engine (diesel timing) */
                 if (i != 0 && !(has_fallback && !(did_values & bit))) f.valid &= ~bit;
@@ -1465,7 +1470,7 @@ int main(int argc, char **argv) {
                    reads after it instead of ending the tick. */
                 if (rc == -3 && on_most && dids[i] == 0xda12) {
                     failed_until[i]=bd_mono_ms()+30000;
-                    f.valid &= ~(1u << BD_TRANS);
+                    f.valid &= ~BD_BIT(BD_TRANS);
                     continue;
                 }
                 /* (2026-11-21): a tunnel read that failed but kept the link skips just this
@@ -1500,8 +1505,8 @@ int main(int argc, char **argv) {
                     v = (v-ambient) * .145037738; /* kPa absolute - measured ambient -> gauge psi */
                 }
                 if (i == 2) v *= 14.7; /* measured lambda -> gasoline-equivalent AFR */
-                did_values |= 1u << (i-1);
-                f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= 1u << (i-1);
+                did_values |= BD_BIT(i-1);
+                f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= BD_BIT(i-1);
                 /* A tunnel read is slow, so each new value goes out at once. */
                 if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
@@ -1510,7 +1515,7 @@ int main(int argc, char **argv) {
                the dids[] staggering above, since it is a different UDS
                service (2C, not 22). Over MOST too (owner 2026-12-11, GitHub
                issue 19); the tunnel's echo check takes only the 88 for it. */
-            if (up && family == ENG_PETROL && (link.fd>=0 || diag_link_on_most(&link)) && (selected & (1u<<BD_ETHANOL)) &&
+            if (up && family == ENG_PETROL && (link.fd>=0 || diag_link_on_most(&link)) && (selected & BD_BIT(BD_ETHANOL)) &&
                 start>=next_ethanol) {
                 const unsigned char query[]={0x2c,0x88,0x01}, prefix[]={0x6c,0x88};
                 unsigned char reply[38];
@@ -1522,11 +1527,11 @@ int main(int argc, char **argv) {
                     n=read_upper_pid(&link,&check_fuel_support,&upper_pids,0x52,&ethanol);
                     if (n!=1) ethanol=101;
                 }
-                f.valid &= ~(1u<<BD_ETHANOL);
+                f.valid &= ~BD_BIT(BD_ETHANOL);
                 if (ethanol<=100) {
                     observed[BD_ETHANOL]=bd_mono_ms();
                     f.value[BD_ETHANOL]=ethanol;
-                    f.valid |= 1u<<BD_ETHANOL;
+                    f.valid |= BD_BIT(BD_ETHANOL);
                     next_ethanol=observed[BD_ETHANOL]+5000;
                 } else {
                     next_ethanol=bd_mono_ms()+30000;
@@ -1539,8 +1544,8 @@ int main(int argc, char **argv) {
                 const int fallback = k == BD_COOLANT || k == BD_RAIL;
                 double v = 0;
                 int rc;
-                if (!(selected & (1u<<k))) continue;
-                if (fallback && (did_values & f.valid & (1u<<k)) &&
+                if (!(selected & BD_BIT(k))) continue;
+                if (fallback && (did_values & f.valid & BD_BIT(k)) &&
                     bd_mono_ms()-observed[k] < (k == BD_RAIL ? BD_STALE_MS : BD_TEMP_STALE_MS)) continue;
                 if (start < obd_due[i] || start < obd_failed_until[i]) continue;
                 if (full_scan && i && !obd_due[i] && !fallback) { obd_due[i]=start+100+i*65; continue; }
@@ -1551,6 +1556,8 @@ int main(int argc, char **argv) {
                         ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4a07 : 0x4517,&v)
                         : k == BD_CHARGE_AIR   /* measured before the throttle; a diesel's own number is the same place */
                         ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
+                        : k == BD_OIL_PAN   /* the sensor in the pan; no DDE9 has one in BMW's tables */
+                        ? family == ENG_DDE_B ? 0 : read_did(&link,0x12,family > ENG_PETROL ? 0x4b60 : 0x4425,&v)
                    : read_pid(&link,obd_pids[i].pid,&v);
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
@@ -1559,9 +1566,9 @@ int main(int argc, char **argv) {
                     else if (session) obd_failed_until[i]=bd_mono_ms()+2000;
                     break;
                 }
-                if (!rc) { if (!fallback || !(did_values & (1u<<k))) f.valid &= ~(1u<<k); continue; }
-                did_values &= ~(1u<<k);
-                f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= 1u<<k;
+                if (!rc) { if (!fallback || !(did_values & BD_BIT(k))) f.valid &= ~BD_BIT(k); continue; }
+                did_values &= ~BD_BIT(k);
+                f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= BD_BIT(k);
                 if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
             if (diag_link_on_most(&link)) scanned=1;

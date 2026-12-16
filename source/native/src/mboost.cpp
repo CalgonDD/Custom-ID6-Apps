@@ -1,4 +1,4 @@
-// MBoost: nine configurable gauges (bars or round dials) from 32 signals, coolant / oil temperature / oil
+// MBoost: nine configurable gauges (bars or round dials) from 33 signals, coolant / oil temperature / oil
 // pressure alerts with an optional soft chime, and a settings menu. Petrol only (no diesel profile). Data comes from
 // Look: "Option A" (2026-11-23, tools/make_mboost_art.py): charcoal tiles, 16-segment LED bars, round dials, a
 // bottom status strip; the "Range" colour shows each value as blue/silver/orange/red by its operating range.
@@ -176,7 +176,7 @@ class MBoost : public bmw::PluginApp {
     uint64_t retryAt_, settleUntil_, quietUntil_, lastTone_;
     unsigned visible_;            // bit per kPages entry
     bool focused_, restartWanted_;
-    unsigned workerMask_;         // the --signals of the running worker
+    uint64_t workerMask_;         // the --signals of the running worker
     BoostPreferences prefs_;
     BoostAlerts alerts_;
     unsigned alertMask_;
@@ -242,12 +242,12 @@ class MBoost : public bmw::PluginApp {
         return true;
     }
 
-    unsigned wantedMask() const {
-        unsigned mask = 0;
-        for (unsigned i = 0; i < kGauges; ++i) mask |= 1u << signals_[i];
+    uint64_t wantedMask() const {
+        uint64_t mask = 0;
+        for (unsigned i = 0; i < kGauges; ++i) mask |= BD_BIT(signals_[i]);
         for (unsigned i = 0; i < 3; ++i)
-            if (prefs_.choice[BOOST_COOLANT_ALERT + i]) mask |= 1u << kAlertSignals[i];
-        if (prefs_.choice[BOOST_OIL_PRESSURE_ALERT]) mask |= 1u << BD_RPM;   // the oil pressure alert needs RPM
+            if (prefs_.choice[BOOST_COOLANT_ALERT + i]) mask |= BD_BIT(kAlertSignals[i]);
+        if (prefs_.choice[BOOST_OIL_PRESSURE_ALERT]) mask |= BD_BIT(BD_RPM);   // the oil pressure alert needs RPM
         return mask;
     }
     void loadAssignments() {
@@ -425,10 +425,10 @@ class MBoost : public bmw::PluginApp {
         // Full-screen: the collector starts with the page, not after the write settle (nothing goes to iDrive).
         if (!pageVisible(100u) || collector_ > 0 || fd_ < 0 || now < retryAt_ ||
             (!dash_.available() && now < settleUntil_)) return;
-        char host[16], mask[16];
+        char host[16], mask[24];
         if (installed_gateway(kCollector, host)) {
             workerMask_ = wantedMask();
-            snprintf(mask, sizeof mask, "%u", workerMask_);
+            snprintf(mask, sizeof mask, "%llu", static_cast<unsigned long long>(workerMask_));
             const char* args[] = {kCollector, "--host", host, "--session", "--signals", mask, 0};
             collector_ = trace_launch("MBoost", this, args, -1);
             if (collector_ > 0) backoff_.launched(now);
