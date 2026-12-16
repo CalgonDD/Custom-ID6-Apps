@@ -133,6 +133,12 @@ class OnePageTest(unittest.TestCase):
                 self.assertIn(int(inner[0].get("id")), self.settings, text)
                 self.assertEqual(int(inner[1].get("target")), target, text)
                 self.assertIn(str(target), self.states, text)
+            elif tag == "combinedAction":   # "choose its pattern": the alias, then the page again (closes the menu, #58)
+                self.assertEqual(a.tag, "combinedAction", text)
+                inner = list(a.find("actions"))
+                self.assertEqual([i.tag for i in inner], ["raAction", "hmiAction"], text)
+                self.assertEqual(self.alias[int(inner[0].get("id"))], (act, k), text)
+                self.assertEqual(inner[1].get("target"), self.page, text)
             else:                    # act at once: the alias the plugin answers
                 self.assertEqual(a.tag, "raAction", text)
                 self.assertEqual(self.alias[int(a.get("id"))], (act, k), text)
@@ -140,7 +146,7 @@ class OnePageTest(unittest.TestCase):
 
 class ChoosePatternTest(unittest.TestCase):
     """GitHub #20: the OPTION menu stayed open over the pattern list. "Button N: choose pattern" also opens the app's
-    page again, as a settings entry opens its page. M Apps switches by itself and keeps the plain action."""
+    page again, as a settings entry opens its page. M Apps does the same with its own page."""
 
     def test_choose_pattern_opens_the_page_again(self):
         app = ET.parse(NATIVE / "plugin" / "MStrobe.xml").getroot().find("pluginApp")

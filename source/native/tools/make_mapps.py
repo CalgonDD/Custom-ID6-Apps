@@ -464,11 +464,12 @@ def build_xml():
     options = option_entries()
     oc = ET.SubElement(page, "optionComponents")
     for i, (k, text, act, kind, comp) in enumerate(options):
-        if kind == "hmi":
+        if kind != "ra":
             c = ET.SubElement(actions, "combinedAction", id=str(OPT_COMBINED0 + i))
             ca = ET.SubElement(c, "actions")
             ET.SubElement(ca, "raAction", id=str(OPT_RA0 + i))
-            ET.SubElement(ca, "hmiAction", id=str(OPT_HMI0 + i), target=old_targets[act])
+            ET.SubElement(ca, "hmiAction", id=str(OPT_HMI0 + i),
+                          target=old_targets[act] if kind == "hmi" else str(MAPPS_STATE))
             action = OPT_COMBINED0 + i
         else:
             ET.SubElement(actions, "raAction", id=str(OPT_RA0 + i))
@@ -477,7 +478,7 @@ def build_xml():
     page.append(comps)
     states.insert(0, page)
     check_ids(root)
-    tables["options"] = [(OPT_RA0 + i, act, k) for i, (k, text, act, kind, comp) in enumerate(options) if kind == "ra"]
+    tables["options"] = [(OPT_RA0 + i, act, k) for i, (k, text, act, kind, comp) in enumerate(options) if kind != "hmi"]
     tables["settings"] = [OPT_RA0 + i for i, (k, text, act, kind, comp) in enumerate(options) if kind == "hmi"]
     ET.indent(root, space="  ")
     (PLUGIN / "MApps.xml").write_bytes(b"<?xml version='1.0' encoding='utf-8'?>\n" + ET.tostring(root) + b"\n")
@@ -522,12 +523,13 @@ def option_label(app, text):
 
 def option_entries():
     """Every app's OPTION entries on its main page, in strip order: (app index, text, action id in M Apps, kind,
-    component id in M Apps). kind "hmi": the entry opens a page (settings); "ra": it acts at once."""
+    component id in M Apps). kind "hmi": the entry opens a page (settings); "ra": it acts at once;
+    "page": it acts at once and opens the M Apps page again, which closes the menu."""
     out = []
     for k, app in enumerate(APPS):
         pa = ET.parse(PLUGIN / f"{app}.xml").getroot().find("pluginApp")
-        kinds = {a.get("id"): ("hmi" if a.tag == "hmiAction" else "ra") for a in pa.find("actions")}
-        # MStrobe's "choose pattern" (action + its page again): M Apps switches to the app itself, so only the action
+        kinds = {a.get("id"): {"hmiAction": "hmi", "combinedAction": "page"}.get(a.tag, "ra") for a in pa.find("actions")}
+        # MStrobe's "choose pattern" (action + its page again): here the action + M Apps' page again (issue 58)
         plain = {a.get("id"): a.find("actions/raAction").get("id") for a in pa.find("actions") if a.tag == "combinedAction"}
         main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
         oc = main.find("optionComponents")

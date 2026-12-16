@@ -461,6 +461,7 @@ public:
         if (key == kMAppsOptionKey) {   // an OPTION entry of the app now shown
             const OptionThunk* t = g_option_pending;
             g_option_pending = 0;
+            if (g_mapps_page_visible) g_mapps_keep = false;   // the page never closed, or is back already
             if (t && mapps_now() < g_option_deadline && static_cast<int>(t->app) == g_mapps_active) {
                 char event[48];
                 snprintf(event, sizeof event, "option_run app=%u action=%u", t->app, t->action);
@@ -775,6 +776,7 @@ bool OptionThunk::exec(void* self, const bmw::Parcel&) {
     trace_event("MApps", event);
     if (!g_host) return true;
     g_host->switchTo(t->app, "option");
+    g_mapps_keep = true;   // "choose its pattern" opens the page again: it stays on this app (issue 58)
     g_option_pending = t;
     g_option_deadline = mapps_now() + kMAppsOptionWaitMs;
     bmw::Parcel data;   // a posted tick, not work in this handler
