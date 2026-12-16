@@ -6,6 +6,7 @@
     <dependencies><pluginAppConnector><type>Etch</type><id>247</id><asyncCallbacks>yes</asyncCallbacks></pluginAppConnector></dependencies>
     <parameters>
       <DescFile>{pluginDir}/MTools.xml</DescFile>
+      <ImageDBFile>{pluginDir}/MTools_ALL_Images.zip</ImageDBFile>
       <TextDBFile>{pluginDir}/MTools_ALL_Texts.zip</TextDBFile>
     </parameters>
   </config>

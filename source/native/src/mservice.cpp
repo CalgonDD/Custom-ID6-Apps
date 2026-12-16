@@ -601,14 +601,12 @@ class MService : public bmw::PluginApp {
             const unsigned from=lastPage_;
             lastPage_=Page;
             dash_.pageSwitched();
+            // iDrive keeps each page's knob, also when it is opened again, so the ring (and the delete / restore pick,
+            // which follows it) stays there too.
             knob_=pageKnob_[Page-100u];
             if (openedMask_ & (1u<<(Page-100u))) {   // a real open (shown, then focus): what the page starts with
                 openedMask_&=~(1u<<(Page-100u));
-                // BACK from a page below this one: iDrive keeps the knob on the button it was on, so the ring (and
-                // the delete / restore pick, which follows it) stays there too. Otherwise the page's first place.
-                if (parentOf(from)!=Page) knob_=kFsFirstPlace[pageIndex(Page)];
                 opened(Page,from);
-                pageKnob_[Page-100u]=knob_;
             }
             trace("page%u_focus_in knob=%u",Page,knob_);
         } else trace("page%u_focus_out",Page);

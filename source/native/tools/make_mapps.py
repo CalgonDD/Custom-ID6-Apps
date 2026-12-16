@@ -442,6 +442,8 @@ def build_xml():
                     presses.append(int(c.get("action")))
                     content.append(c)
                 continue   # the app's own main page is gone: the one page replaces it
+            if s.get("id") == str(int(preview_state) + off):
+                s.set("text", "M Apps")   # the title over the picture in the iDrive list
             if s.get("parentId") == main_id:
                 s.set("parentId", str(MAPPS_STATE))
             states.append(s)

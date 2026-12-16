@@ -659,7 +659,7 @@ class MHDLive : public bmw::PluginApp {
 
     // The only place that writes to the screen; see tickRunning_.
     void tick() {
-        HmiTraceCall scope("MHDLive","tick",this,generation_);
+        HmiTraceCall scope("MHDLive","tick",this,generation_,!screen_available_);
         // tickRunning_ stays true while this runs, so nothing below posts a tick
         // (status() and startWorker() only ask for one); it is posted at the end.
         tickRunning_=true;

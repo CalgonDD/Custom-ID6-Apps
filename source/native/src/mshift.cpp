@@ -914,7 +914,7 @@ public:
         unsigned generation;
         if (!data.readUInt32(generation)) return false;
         if (generation!=generation_) return true;
-        HmiTraceCall scope("MShift","tick",this,generation_);
+        HmiTraceCall scope("MShift","tick",this,generation_,!screen_available_);
         uint64_t now=bd_mono_ms();
         // Car data subscriptions from the first tick, not onInit() (as NBT-AAD's iDrive app registers them from
         // a task posted after start-up): only needed for full-screen.

@@ -375,7 +375,7 @@
           <button id="362" action="455" text="105 C  /  221 F" />
         </components>
       </hmiState>
-      <hmiState id="196" text="Preview">
+      <hmiState id="196" text="MTemps">
         <components>
           <image id="960" model="951">
             <properties>

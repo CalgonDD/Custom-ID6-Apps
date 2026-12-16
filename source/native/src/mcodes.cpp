@@ -759,11 +759,9 @@ class MCodes : public bmw::PluginApp {
         if (focused) {
             lastPage_=Page;
             dash_.pageSwitched();   // the context change that follows is this page, not another screen
-            knob_=pageKnob_[Page-100u];   // back on a page: the ring where it was on it
-            if (openedMask_ & (1u<<(Page-100u))) {   // a real open: the knob is on the page's first button
+            knob_=pageKnob_[Page-100u];   // iDrive keeps each page's knob, also when it is opened again (car logs)
+            if (openedMask_ & (1u<<(Page-100u))) {   // a real open
                 openedMask_&=~(1u<<(Page-100u));
-                knob_=Page==100u ? 0u : Page==101u ? 3u : Page==102u ? 7u : Page==103u ? 8u : 9u;
-                pageKnob_[Page-100u]=knob_;
                 if (Page==103u && millivolts_==-2) { batteryReadAt_=hmi_defer_until(batteryReadAt_,nowMs(),kSettleMs); ensureTick(); }
             }
             char event[48];

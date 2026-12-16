@@ -209,6 +209,8 @@ int main(){
     leave_page(app,106u);
     open_page(app,105u);   // BACK: the knob stays on the row it was on (iDrive keeps it there)
     assert(app->knob_==kFsFirstPlace[MService::pageIndex(105u)]+1u);
+    open_page(app,102u);open_page(app,105u);   // from another page again: iDrive's knob is still on that row too
+    assert(app->knob_==kFsFirstPlace[MService::pageIndex(105u)]+1u);
     knob(app,kFsFirstPlace[MService::pageIndex(105u)]);
     open_page(app,106u);
     expect_text(app,106u,kTTitle,"Delete this entry from iDrive's service history?");

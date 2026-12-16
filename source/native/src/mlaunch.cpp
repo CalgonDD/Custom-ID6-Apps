@@ -98,7 +98,7 @@ class MLaunch : public bmw::PluginApp {
     uint32_t previousBest_;           // the best time before the last finished run (0 none), for the gap
     lt_mode mode_;
     int pendingMode_;                 // set by a tile or OPTION, applied by the next tick; -1 none
-    unsigned knob_;                   // the tile place the knob is on (0-3)
+    unsigned knob_;                   // the tile place the knob is on (0-3); iDrive keeps it there when the page opens again
     bool live_;                       // speed data is arriving (as last composed)
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
@@ -251,7 +251,6 @@ class MLaunch : public bmw::PluginApp {
             settleUntil_ = hmi_defer_until(settleUntil_, now, kSettleMs);
             retryAt_ = 0;
             backoff_.reset();
-            knob_ = 0;   // iDrive puts the focus on the first button
             dash_.pageShown();
         } else {
             dash_.pageHidden();

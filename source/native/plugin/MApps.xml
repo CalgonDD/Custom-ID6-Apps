@@ -1454,7 +1454,7 @@
           <button id="6322" action="6097" text="km/h" />
         </components>
       </hmiState>
-      <hmiState id="6106" text="MShift">
+      <hmiState id="6106" text="M Apps">
         <components>
           <image id="6260" model="6121">
             <properties>

@@ -166,7 +166,7 @@ def xml():
         attrs = f'id="{sid}" textModel="{text_model}"' + (f' parentId="{parent}"' if parent else "")
         comps = plain(i, 290 + list(pages).index(sid)) + "".join(button(i, *b) for b in buttons)
         states += f'      <hmiState {attrs}>\n        <components>\n{comps}        </components>\n      </hmiState>\n'
-    states += ('      <hmiState id="196" text="Preview">\n        <components>\n'
+    states += ('      <hmiState id="196" text="MTools">\n        <components>\n'
                f'          <image id="960" model="951">\n            <properties>\n'
                f'              <property id="3" value="true" />\n              <property id="9" value="{preview.WIDTH}" />\n'
                f'              <property id="10" value="{preview.HEIGHT}" />\n              <property id="20" value="0" />\n'

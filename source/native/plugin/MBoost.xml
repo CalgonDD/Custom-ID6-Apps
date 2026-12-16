@@ -1157,7 +1157,7 @@
           <radiobutton id="3851" action="3531" model="5331" text="Charge air" />
         </components>
       </hmiState>
-      <hmiState id="196" text="Preview">
+      <hmiState id="196" text="MBoost">
         <components>
           <image id="960" model="951">
             <properties>

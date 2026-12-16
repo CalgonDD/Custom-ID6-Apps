@@ -96,7 +96,7 @@ class MStrobe : public bmw::PluginApp {
     char status_[96], shownStatus_[96];
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
-    unsigned knob_;          // the main tile the knob is on (0-5)
+    unsigned knob_;          // the main tile the knob is on (0-5); iDrive keeps it there when the page opens again
     unsigned view_;          // 0 the main six tiles, 1 the patterns view
     unsigned tab_;           // the patterns view's tab (kept while the app runs)
     int pick_;               // the patterns view was opened to choose Button pick_+1's pattern, else -1
@@ -460,7 +460,6 @@ class MStrobe : public bmw::PluginApp {
         if (visible) {
             quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
             resting();
-            knob_ = 0;   // iDrive puts the knob on the first button when the page opens
             view_ = 0u;
             pick_ = -1;
             propsView_ = -1;   // iDrive (or M Apps) may have reset the buttons: set them again

@@ -179,6 +179,11 @@ int main(){
     app->event(0,KNOB_SELECT0+2,true);
     assert(count(1)==1 && last_show_image(KNOB_RING_MODEL0+2)==KNOB_RING(2) &&
            last_show_image(KNOB_RING_MODEL0)==KNOB_BLANK && last_show_image(KNOB_RING_MODEL0+1)==KNOB_BLANK);
+    // Left and opened again (emulator 2026-12-16, and every car log): iDrive's knob is still on that button.
+    app->event(kMainPage,1,false);app->event(kMainPage,11,false);status(SCREEN_DOWN);run(app,200);
+    app->event(kMainPage,11,true);app->event(kMainPage,1,true);run(app,600);count(1);
+    assert(last_show_image(KNOB_RING_MODEL0+2)==KNOB_RING(2) && last_show_image(KNOB_RING_MODEL0)==KNOB_BLANK);
+    status(SCREEN_UP);run(app,200);
     app->event(0,KNOB_SELECT0,true);count(1);
 #endif
 #if DASH_APP==6

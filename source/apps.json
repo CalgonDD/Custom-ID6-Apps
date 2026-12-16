@@ -280,6 +280,7 @@
     ],
     "display": {
       "en": "M Apps (MShift, MBoost, MTemps, MLaunch, MStrobe in one)"
-    }
+    },
+    "accent": true
   }
 ]

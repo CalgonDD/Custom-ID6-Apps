@@ -940,7 +940,7 @@
           </button>
         </components>
       </hmiState>
-      <hmiState id="196" text="Preview">
+      <hmiState id="196" text="MTools">
         <components>
           <image id="960" model="951">
             <properties>
