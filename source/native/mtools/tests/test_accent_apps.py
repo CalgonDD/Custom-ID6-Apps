@@ -149,7 +149,7 @@ check(all(open(os.path.join(work, "var", "apps", a, f), "rb").read() == ORIG[(a,
       "originals kept in MTools-accent/apps/")
 check(run("--apply", "FF0000") == 0 and coloured_as_reference("FF0000")[0], "switch to FF0000: made from the originals")
 check(run("--restore") == 0 and all_original(), "restore: every app file original again")
-check(run("--apply", "33BBFF") == 0 and run("--apply", "33BBFF") == 0 and coloured_as_reference("33BBFF")[0],
+check(run("--apply", "33BBFF") == 0 and run("--apply", "33BBFF") == 4 and coloured_as_reference("33BBFF")[0],
       "same colour twice")
 
 # the installer puts a fresh (original) file in: --apps puts the saved colour back on it

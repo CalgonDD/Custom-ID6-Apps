@@ -36,7 +36,7 @@ static int acc_ring(double r, double g, double b, const acc_target* t, double* n
 static void acc_rule(unsigned char* rgb, char kind, const acc_target* t) {
     double r, g, b;
     int hit = kind == 'r' ? acc_ring(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, &r, &g, &b)
-                          : acc_remap(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, &r, &g, &b);
+                          : acc_remap(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, 0.3, &r, &g, &b);
     if (!hit) return;
     rgb[0] = acc_to_byte(r); rgb[1] = acc_to_byte(g); rgb[2] = acc_to_byte(b);
 }

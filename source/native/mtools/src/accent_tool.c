@@ -1,5 +1,5 @@
 /* mtools-accent-qnx: the iDrive accent colour (design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12, owner
- * approved 2026-12-07). Recolours BMW's own 14 accent files (+ 15 optional ones) (src/accent_core.h) or puts the factory ones back.
+ * approved 2026-12-07). Recolours BMW's own 14 accent files (+ 22 optional ones) (src/accent_core.h) or puts the factory ones back.
  *
  *   mtools-accent-qnx --apply RRGGBB   the whole accent in that colour (test G's rule)
  *   mtools-accent-qnx --restore        factory orange
@@ -26,7 +26,7 @@
  * The iDrive reads these files only when it starts, so MTools restarts it after a successful --apply/--restore.
  *
  * Exit codes:
- *   0 done (or nothing to change)        2 bad arguments
+ *   0 done        2 bad arguments        4 --apply: every file already has that colour, nothing written
  *   12 unsupported brand / a file is missing
  *   30 the files on this iDrive are not ones MTools knows, nothing changed
  *   31 a recoloured file failed its own check, nothing changed
@@ -471,7 +471,7 @@ int main(int argc, char** argv) {
         path_of(p, sizeof p, kRoot, kAccFiles[i].rel);
         if (!same_contents(p, g_new[i], g_new_n[i])) break;
     }
-    if (i == ACC_NFILES) { write_colour(hex); apps_set(hex); return 0; }
+    if (i == ACC_NFILES) { write_colour(hex); apps_set(hex); return 4; }
 
     /* the probation goes first: the new files are never on the car without the automatic restore behind them */
     guard.pending = guard.healthy = 0;

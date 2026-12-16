@@ -5,7 +5,7 @@
 //   - the main page's Accent colour tile shows the colour the files have; the colours page frames it;
 //   - one press: the working view at once, then mtools-accent-qnx --apply RRGGBB (Factory orange: --restore);
 //   - exit 0 / 17: iDrive restarts by itself (OnOffDSICommander appreset); any other code: its message, no restart;
-//   - the same colour again: nothing runs; the custom page: hue + strength + Set gives the right colour;
+//   - the same colour again: the tool looks, nothing to do (4) = no restart; the custom page: hue + strength + Set gives the right colour;
 //   - never at the same time as the picture tool; Restart iDrive waits for the colour tool;
 //   - the probation: --started at the first tick when a probation file is there, --healthy after a minute,
 //     "put back" shown after an automatic restore.
@@ -260,8 +260,7 @@ int main() {
     finish(r, 0);
     pluginAppInfo.destroy(app);
 
-    // ---- 4. after the restart: Blue on the main tile and framed on the colours page; Blue again: nothing runs ----
-    unsigned before = fake_job_count;
+    // ---- 4. after the restart: Blue on the main tile and framed on the colours page; Blue again: no restart ----
     app = start_app();
     run(app, 1200);
     open_page(app, 0, kMainPage);
@@ -278,7 +277,14 @@ int main() {
     app->event(0, 600u + kPlaceColour0 + kBlue, true);
     run(app, 600);
     shows();
-    CHECK(strcmp(text(kAccTextWorkTitle), "Blue is already set") == 0 && fake_job_count - before == 1);   // the dash program only
+    // issue 42: the tool runs (an update may have added files still in factory colours); 4 = nothing to do, no restart
+    j = job("--apply 0066FF");
+    CHECK(jobs("--apply 0066FF") == 2);
+    finish(j, 4);
+    run(app, 600);
+    shows();
+    CHECK(jobs("appreset") == 1);
+    CHECK(strcmp(text(kAccTextWorkTitle), "Blue is already set") == 0);
 
     // ---- 5. a failure: Red, code 30 -> its message, no restart; the knob brings the page back ----
     app->event(0, 500u + kPlaceColour0 + kRed, true);

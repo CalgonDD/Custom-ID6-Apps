@@ -435,7 +435,8 @@ class MTools : public bmw::PluginApp {
         if (accentBusy() || index < 0 || index >= static_cast<int>(kAccColours)) return;
         accentTarget_ = index;
         accentShowWorking_ = true;
-        if (index == accentCurrent_) {
+        // a colour again (issue 42): the tool looks, as an update may have added files still in factory colours
+        if (index == accentCurrent_ && index == 0) {
             snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[index]);
             snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
             return;
@@ -626,6 +627,9 @@ class MTools : public bmw::PluginApp {
                     accentPutBack_ = false;
                     accentRestartPending_ = true;   // the owner: iDrive restarts by itself after a colour is set
                     snprintf(accentMsg_, sizeof accentMsg_, "%s", "Done. iDrive restarts now.");
+                } else if (code == 4) {
+                    snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[accentTarget_]);
+                    snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
                 } else {
                     snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[accentTarget_]);
                     snprintf(accentMsg_, sizeof accentMsg_, "%s", accentResult(code));
