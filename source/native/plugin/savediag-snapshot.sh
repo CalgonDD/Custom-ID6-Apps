@@ -193,6 +193,10 @@ echo '=== MTools accent colour (saved colour, probation, last colour tool log) =
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1
 echo
+echo '=== MTools iDrive theme (what is on, probation, last theme tool log) ==='
+cat /var/opt/hmi/data/ID5/MTools-theme/probation /dev/shmem/mtools-theme.log 2>&1
+ls -l /fs/sda0/opt/hmi/ID5/lib/libhmicoding.so /fs/sda0/opt/hmi/ID5/data/ro/bmwm/widget/variantregistry.pbvar 2>&1
+echo
 }
 
 section_carplaypic() {
