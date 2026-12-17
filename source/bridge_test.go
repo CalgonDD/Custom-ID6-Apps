@@ -84,8 +84,7 @@ func TestBindingsMatchThePageFunctions(t *testing.T) {
 }
 
 func TestDiscoverUsesLocalAddrs(t *testing.T) {
-	old := localAddrs
-	defer func() { localAddrs = old }()
+	onNetworks(t)
 	localAddrs = func() ([]net.Addr, error) {
 		_, n, _ := net.ParseCIDR("192.168.1.5/24")
 		n.IP = net.ParseIP("192.168.1.5")

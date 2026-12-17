@@ -497,7 +497,7 @@ function onFindCarResult(result) {
   state.detected.forEach((item, i) => {
     const opt = document.createElement("option");
     opt.value = i;
-    opt.textContent = item.Gateway + " via " + item.Local;
+    opt.textContent = (item.Gateway || item.Head) + " via " + item.Local;
     select.appendChild(opt);
   });
   if (state.detected.length === 1) {
@@ -525,7 +525,7 @@ function pickCar(i) {
   // The usual or remembered address is no use when the car is on the other kind of network (a Wi-Fi adapter's own range).
   else if (head && onCable(head) !== onCable(item.Gateway)) el("field-head").value = onCable(item.Gateway) ? "169.254.199.119" : "";
   resetConnectionState();
-  if (item.Head) setStatus(t("statusFoundBoth"));
+  if (item.Head) setStatus(t(item.Gateway ? "statusFoundBoth" : "statusFoundHeadOnly"));
   else if (el("field-head").value.trim()) setStatus(t("statusFoundGatewayHaveHead"));
   else setStatus(t("statusFoundGatewayOnly"));
 }

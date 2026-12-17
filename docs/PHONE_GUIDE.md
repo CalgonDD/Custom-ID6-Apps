@@ -120,6 +120,8 @@ Unplug the cable. Your apps are in iDrive under **My Vehicle**.
 4. Some adapters give the car other addresses than a cable does, such as **192.168.16.x**. Then **Head unit SSH IP**
    isn't 169.254.199.119. If it stays empty after **Find car**, type the address your SSH tool shows. If our app says
    that address is the **J5 co-processor**, use the head unit's other address.
+   An **MHD** adapter's Wi-Fi name should say **MHD ENET**. If it says **MHD CAN** or **MHD KLINE**, it can't reach
+   the head unit.
 5. Do steps 4 to 6 as normal. If the Bavarian app can't find the car over Wi-Fi, use a cable.
 6. Stay next to the car and stay on the adapter's Wi-Fi until the install has finished. Then unplug the adapter.
 
@@ -133,8 +135,8 @@ If a cable and a Wi-Fi adapter are both connected, our app uses the cable.
 | No green dot at **Internet** | Turn on mobile data. |
 | Bavarian can't find the car | With a cable: turn Wi-Fi off, keep mobile data on, and tap **Enable** again. |
 | **No 169.254.x.x network adapter found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi. |
-| Find car finds nothing, but Bavarian unlocked the car | Turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. Check Bavarian still finds the car, then tap **Find car** again. |
-| **The car did not reply**, or **no ENET gateway replied** | Check the cable or Wi-Fi adapter and the ignition, then tap **Find car** again. |
+| Find car finds nothing, but Bavarian unlocked the car | Type the **Head unit** address Bavarian shows and tap **Connect**. If that fails, turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. Check Bavarian still finds the car, then tap **Find car** again. |
+| **The car did not reply**, or **no ENET gateway replied** | Check the cable or Wi-Fi adapter and the ignition, then tap **Find car** again. Still nothing? Type the **Head unit** address the Bavarian app shows and tap **Connect**. The gateway box can stay empty. |
 | **Get the apps first** | You skipped the download. Tap **File**, then **Check for app updates**, then **Download**. |
 | Connection refused or timed out | The car has locked itself again, usually because iDrive restarted. Repeat step 4. |
 | Wrong address, or iDrive's files are not there | Change **Head unit SSH IP** to **169.254.199.119**. |

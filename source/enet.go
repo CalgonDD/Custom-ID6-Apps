@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"regexp"
 	"sort"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -149,7 +151,7 @@ func discover() ([]endpoint, error) {
 		if len(cable) == 0 {
 			return nil, errors.New("no 169.254.x.x network adapter found, and no car answered on this device's other networks; check the ENET cable or join the Wi-Fi ENET adapter's network")
 		}
-		return nil, errors.New("no ENET gateway replied; use manual IPs or check your cable or Wi-Fi adapter, ignition and firewall")
+		return nil, errors.New("no ENET gateway replied; type the head unit address your SSH tool shows, or check your cable or Wi-Fi adapter, ignition and firewall")
 	}
 	return results, nil
 }
@@ -161,9 +163,16 @@ func discoverOn(links []enetLink) []endpoint {
 	for _, link := range links {
 		wg.Go(func() {
 			local := link.ip.String()
-			gateways, heads := broadcast(link)
+			gateways, heads := askCar(link)
+			bySSH := sshHead(link, gateways)
+			if len(gateways) == 0 && bySSH != "" {
+				gateways = []string{""} // the head unit alone is enough to connect and install
+			}
 			for _, gateway := range gateways {
-				head := headIP(local, gateway)
+				head := bySSH
+				if head == "" {
+					head = headIP(local, gateway)
+				}
 				if head == "" && len(gateways) == 1 && len(heads) == 1 {
 					head = heads[0]
 				}
@@ -203,8 +212,14 @@ func broadcast(link enetLink) (gateways, heads []string) {
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(1800 * time.Millisecond))
-	dest := &net.UDPAddr{IP: link.broadcast().AsSlice(), Port: 6811}
-	if _, err := conn.WriteTo([]byte{0, 0, 0, 0, 0, 0x11}, dest); err != nil {
+	// Also to every device on the wire: with a typed-in address and the wrong mask, the car doesn't know the first one.
+	asked := false
+	for _, ip := range []net.IP{link.broadcast().AsSlice(), net.IPv4bcast} {
+		if _, err := conn.WriteTo([]byte{0, 0, 0, 0, 0, 0x11}, &net.UDPAddr{IP: ip, Port: 6811}); err == nil {
+			asked = true
+		}
+	}
+	if !asked {
 		return
 	}
 	seen := map[string]bool{}
@@ -234,6 +249,12 @@ func broadcast(link enetLink) (gateways, heads []string) {
 	}
 	return
 }
+
+// Find car goes through these two; tests replace them.
+var (
+	dialCar = enetDial
+	askCar  = broadcast
+)
 
 func enetDial(local, host, port string, limit time.Duration) (net.Conn, error) {
 	link, err := linkTo(host)
@@ -335,6 +356,80 @@ func headIP(local, gateway string) string {
 		return ip.String()
 	}
 	return ""
+}
+
+// mainHead is the main iDrive processor's own address. The car keeps it on a cable; a phone with Ethernet tethering or
+// a Wi-Fi adapter gives the head unit another one (it runs a DHCP client).
+const mainHead = "169.254.199.119"
+
+// sshHead finds the head unit by its SSH port, which answers once the user's SSH tool has opened it. No car has told
+// Find car this address any other way yet (0 of 166 saved results). It looks at mainHead on a cable, else at every
+// address of a small network.
+func sshHead(link enetLink, gateways []string) string {
+	hosts := []string{mainHead}
+	if link.net != linkLocalNet {
+		if link.net.Bits() < 24 {
+			return ""
+		}
+		hosts = nil
+		for ip := link.net.Masked().Addr(); link.net.Contains(ip); ip = ip.Next() {
+			if link.has(ip) && !slices.Contains(gateways, ip.String()) {
+				hosts = append(hosts, ip.String())
+			}
+		}
+	}
+	carHere := link.net == linkLocalNet || len(gateways) > 0
+	local := link.ip.String()
+	rank := make([]int, len(hosts))
+	slots := make(chan struct{}, 64)
+	var wg sync.WaitGroup
+	for i, host := range hosts {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			if !carSSHAnswers(local, host, carHere) {
+				return
+			}
+			// Both of the head unit's processors answer SSH. The J5 also serves diagnostics on 6801, the main one doesn't.
+			// A wrong guess is stopped by j5Refusal before anything changes.
+			rank[i] = 2
+			if c, err := dialCar(local, host, "6801", time.Second); err == nil {
+				c.Close()
+				rank[i] = 1
+			}
+		})
+	}
+	wg.Wait()
+	for want := 2; want > 0; want-- {
+		if i := slices.Index(rank, want); i >= 0 {
+			return hosts[i]
+		}
+	}
+	return ""
+}
+
+var sshVersion = regexp.MustCompile(`^SSH-[0-9.]+-OpenSSH_([0-9]+)\.`)
+
+// carSSHAnswers: with nothing else from a car on this network (carHere false), it can be a home network. Then only SSH
+// as old as the car's (OpenSSH 5) counts, not a router or a NAS.
+func carSSHAnswers(local, host string, carHere bool) bool {
+	c, err := dialCar(local, host, "22", time.Second)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	if carHere {
+		return true
+	}
+	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	banner := make([]byte, 64)
+	n, _ := io.ReadAtLeast(c, banner, len("SSH-2.0-OpenSSH_5.2"))
+	m := sshVersion.FindSubmatch(banner[:n])
+	if m == nil {
+		return false
+	}
+	major, _ := strconv.Atoi(string(m[1]))
+	return major < 7
 }
 
 func checkGateway(local, gateway string) (string, error) {

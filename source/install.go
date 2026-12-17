@@ -1179,18 +1179,22 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if touchCoding.Match(coding) {
 		result.Touch = "Touch coded for factory CarPlay. Tap behavior in the gauge menus needs a parked check."
 	}
-	if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
-		result.Result = "Enter separate head unit and diagnostic gateway ENET addresses."
-		return result
-	}
-	hu, err := gatewayCheck(in.Local, in.Gateway)
-	if err != nil {
-		result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection."
-		return result
-	}
-	if hu != "" && hu != in.Head {
-		result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
-		return result
+	// Without a gateway address the car's apps find the gateway themselves (gatewayForCar).
+	if in.Gateway != "" {
+		if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
+			result.Result = "Enter separate head unit and diagnostic gateway ENET addresses, or leave the gateway empty."
+			return result
+		}
+		hu, err := gatewayCheck(in.Local, in.Gateway)
+		if err != nil {
+			result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection, or leave the gateway empty."
+			return result
+		}
+		// Outside the car's own 169.254 network this can be the J5's address, and j5Refusal has checked the processor.
+		if _, err := usableIP(in.Head); err == nil && hu != "" && hu != in.Head {
+			result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
+			return result
+		}
 	}
 	if _, err := r.run(writableCheck, nil, 128); err != nil {
 		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
@@ -1500,8 +1504,10 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	if look != "" && !slices.Contains(mhdliveLooks, look) {
 		return "", errors.New("unknown MHDLive look: " + look)
 	}
-	if _, err := carAddr(gateway); err != nil {
-		return "", err
+	if gateway != "" {
+		if _, err := carAddr(gateway); err != nil {
+			return "", err
+		}
 	}
 	displaced, err := displacedApps(selected)
 	if err != nil {

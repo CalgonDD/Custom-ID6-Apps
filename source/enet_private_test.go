@@ -15,8 +15,9 @@ import (
 // it returns how many sockets got that far.
 func onNetworks(t *testing.T, cidrs ...string) *int {
 	t.Helper()
-	oldAddrs, oldControl := localAddrs, socketControl
-	t.Cleanup(func() { localAddrs, socketControl = oldAddrs, oldControl })
+	oldAddrs, oldControl, oldDial := localAddrs, socketControl, dialCar
+	t.Cleanup(func() { localAddrs, socketControl, dialCar = oldAddrs, oldControl, oldDial })
+	dialCar = func(_, _, _ string, _ time.Duration) (net.Conn, error) { return nil, errors.New("no car") }
 	localAddrs = func() ([]net.Addr, error) {
 		var list []net.Addr
 		for _, c := range cidrs {
@@ -98,6 +99,7 @@ func TestInstallNeverSavesAnAdapterAddress(t *testing.T) {
 	}
 	for _, c := range []struct{ gateway, want string }{
 		{"192.168.16.100", "\n"},
+		{"", "\n"}, // Find car found no gateway; the head unit address was typed
 		{"169.254.21.3", "169.254.21.3\n"},
 		{"192.168.16.100", "169.254.21.3\n"}, // an address saved over the cable is kept
 	} {

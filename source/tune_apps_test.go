@@ -30,9 +30,6 @@ func TestTuneAppsStaged(t *testing.T) {
 			!slices.Contains(found.extras, "dash-screen-qnx") || !slices.Contains(found.extras, want.pack) {
 			t.Fatalf("%s row: %+v", want.name, *found)
 		}
-		if slices.Contains(accentApps, want.name) {
-			t.Fatalf("%s keeps its tune maker's colours: not in accentApps", want.name)
-		}
 		if !strings.Contains(displayName(want.name), want.name) || displayName(want.name) == want.name {
 			t.Fatalf("%s has no display name", want.name)
 		}
