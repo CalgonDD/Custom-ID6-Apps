@@ -28,6 +28,7 @@
 #include "dme_descriptions.h"
 #include "dash_models_MCodes.h"
 #include "dash_ctl.h"
+#include "flap_settings.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,9 +55,16 @@ const unsigned kQuietMs = 400u;          // no screen writes this long after a b
 const unsigned kSettleMs = 1500u;        // after a page opens or gets the focus back
 const unsigned kWritesPerTick = 2u;
 const unsigned kReleaseRetryMs = 1000u; // pace between automatic flap-release retries
-// Some DMEs drop a forced flap after about 20 s (DME 8 / S58 owners' reports; the owner's B58 holds it until
-// ignition off), so while the Exhaust flap page holds it forced the same command is sent again this often.
-const unsigned kFlapResendMs = 15000u;
+// The car can drop a forced flap, so the command is re-sent every 15 s by default. The installer can choose a
+// longer interval (MCodes-flap-settings, src/flap_settings.h). A failed re-send is retried after this long,
+// regardless of the chosen interval.
+const unsigned kFlapRetryMs = 15000u;
+#ifndef MCODES_FLAP_SETTINGS   // host tests point these at their own folder
+#define MCODES_FLAP_SETTINGS "/var/opt/hmi/data/ID5/Plugins/MCodes/MCodes-flap-settings"
+#endif
+#ifndef MCODES_DATA_DIR
+#define MCODES_DATA_DIR "/var/opt/hmi/data/ID5"
+#endif
 const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MCodes/mcodes-qnx";
 const unsigned kFirstText = 50u, kLastText = 95u;
 // Room for the longest official DME fault title (181 bytes) - the screen may
@@ -75,14 +83,13 @@ const unsigned kHeader = 50u, kLeftColumn = 84u, kRightColumn = 90u;   // 84-89 
 // Arial 38 (at 46, 23 all-caps message-name lines would overflow), and none needs more than 5 lines.
 const unsigned kWrapChars = 40u;
 const unsigned kMaxModules = 64u, kMaxCodes = 160u;
-// MHDLive's own exhaust mode (1 OEM, 2 Force Open, 3 Force Closed) fights our
-// own flap override on the same physical flap if both apps are used one after
-// the other without going back to neutral (one owner's car kept whining).
+// MHDLive's own exhaust mode (1 OEM, 2 Force Open, 3 Force Closed) conflicts
+// with our flap override if both apps are used without returning to neutral.
 // kFlapModeFile is ours for MHDLive to check the same way: 0 Disabled,
 // 1 Force Open, 2 Force Closed. The worker publishes this while holding the
 // diagnostic lease; startup retains it until a release is confirmed.
-const char kMhdExhaustFile[] = "/var/opt/hmi/data/ID5/MHDLive-exhaust";
-const char kFlapModeFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
+const char kMhdExhaustFile[] = MCODES_DATA_DIR "/MHDLive-exhaust";
+const char kFlapModeFile[] = MCODES_DATA_DIR "/MCodes-flap-mode";
 
 unsigned loadDigit(const char* path, unsigned maximum) {
     int fd=open(path,O_RDONLY);
@@ -92,6 +99,15 @@ unsigned loadDigit(const char* path, unsigned maximum) {
     if (read(fd,&c,1)==1 && c>='1' && c<=static_cast<char>('0'+maximum)) value=static_cast<unsigned>(c-'0');
     close(fd);
     return value;
+}
+
+void loadFlapSettings(flap_settings& settings) {
+    char text[128];
+    ssize_t n=-1;
+    int fd=open(MCODES_FLAP_SETTINGS,O_RDONLY);
+    if (fd>=0) { n=read(fd,text,sizeof text-1); close(fd); }
+    text[n>0 ? n : 0]=0;
+    flap_settings_parse(&settings,text);
 }
 
 enum Job { kNone, kScan, kClear, kBattery, kFlap };
@@ -159,15 +175,15 @@ class MCodes : public bmw::PluginApp {
     unsigned expectedModules_;
     int millivolts_;
     unsigned flapMode_, flapShown_;
-    // A forced flap position stays until the user chooses Disabled (owner 2026-12-14, issue 40): leaving the page or
-    // closing the app keeps it, and iDrive starting puts the saved choice back. One owner's car kept whining the
-    // whole time a flap was left forced; that is now the user's choice. Pending releases are retried each tick.
+    // A forced flap stays while the app is closed or on another page. At iDrive startup, the saved choice is either
+    // restored or released, according to the installer setting (see onInit()). Pending releases are retried.
     // Only cleared once a release is actually *confirmed* (see finish()) -
     // launching the worker is not enough, since the DME can still refuse or
     // the connection can still fail after that.
     bool releaseFlapPending_;
     uint64_t releaseRetryAt_;  // backoff between release attempts once one fails
-    uint64_t resendAt_;        // next re-send of the forced flap (0 = none); only while page 104 is shown
+    uint64_t resendAt_;        // next re-send of the forced flap (0 = none)
+    unsigned flapResendMs_;    // MCodes-flap-settings "resend", read at start
 
     unsigned page_;          // page on screen: 100-104, 0 = none
     bool focused_;
@@ -496,6 +512,7 @@ class MCodes : public bmw::PluginApp {
         static const char* const resting[]={"Car controls the flap","Flap forced open","Flap forced closed"};
         text(77u,status ? status : resting[flapMode_]);
     }
+    unsigned flapRetryMs() const { return flapResendMs_<kFlapRetryMs ? flapResendMs_ : kFlapRetryMs; }
 
     void finish() {
         char* line=out_;
@@ -606,7 +623,7 @@ class MCodes : public bmw::PluginApp {
             }
             else if (sawDone && !resultsOverflow_ && (flapType=='E' || flapType=='P') && !strcmp(flapResult,"OK")) {
                 flapMode_=jobArg_;
-                resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
+                resendAt_=flapMode_ ? nowMs()+flapResendMs_ : 0;
                 showFlap(0);
                 // Confirmed, not just attempted: this is the only place that
                 // may clear releaseFlapPending_. Whatever got it to Disabled -
@@ -618,7 +635,7 @@ class MCodes : public bmw::PluginApp {
                 // keep retrying, paced by releaseRetryAt_ below.
                 if (releaseFlapPending_) releaseRetryAt_=nowMs()+kReleaseRetryMs;
                 // Still forced as before (a failed re-send or switch): keep re-sending.
-                resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
+                resendAt_=flapMode_ ? nowMs()+flapRetryMs() : 0;
                 if (flapType=='-') showFlap("No flap control on this car");
                 else if (!strcmp(flapResult,"NRC")) {
                     snprintf(buf,sizeof buf,"Refused by the DME (%02X)",nrc);
@@ -799,9 +816,8 @@ class MCodes : public bmw::PluginApp {
         }
         // Keep a forced flap forced, on or off its page: the same command again, no text change.
         if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && !busy()) {
-            resendAt_=now+kFlapResendMs;
             jobArg_=flapMode_;
-            (void)startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2");
+            resendAt_=now+(startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2") ? flapResendMs_ : flapRetryMs());
         }
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
@@ -836,6 +852,7 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),
           job_(kNone),jobArg_(0),moduleCount_(0),codeCount_(0),codePage_(0),codesEverRead_(false),scanComplete_(false),resultsOverflow_(false),viaMost_(false),expectedModules_(0),millivolts_(-2),
           flapMode_(0),flapShown_(0),releaseFlapPending_(false),releaseRetryAt_(0),resendAt_(0),
+          flapResendMs_(FLAP_RESEND_DEFAULT_S*1000u),
           page_(0),focused_(true),tickRunning_(false),quietUntil_(0),
           batteryReadAt_(0),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),visibleMask_(0),
           focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
@@ -912,14 +929,20 @@ public:
             trace_event("MCodes",fullscreen ? "build fullscreen=1" : "build fullscreen=0");
             if (fullscreen) ensureTick();   // car data subscriptions from the first tick
         }
-        // iDrive starting (the car started): put the saved choice back, retried every 15 s until the DMEs take it.
-        // Not while MHDLive forces the exhaust (same rule as the buttons); the saved file then waits for the next start.
+        // iDrive starting (the car started): put the saved choice back, retried until the DMEs take it - or, when
+        // the installer chose "restart=release" (MCodes-flap-settings), hand it back to the car instead, retried
+        // until a release is confirmed. Not while MHDLive forces the exhaust (same rule as the buttons); the saved
+        // file then waits for the next start.
+        flap_settings settings;
+        loadFlapSettings(settings);
+        flapResendMs_=settings.resend_s*1000u;
         flapMode_=loadDigit(kFlapModeFile,2u);
         {
             const unsigned mhd=loadDigit(kMhdExhaustFile,3u);
             if (mhd==2u || mhd==3u) flapMode_=0;
         }
-        if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
+        if (flapMode_ && settings.release_on_start) { releaseFlapPending_=true; ensureTick(); }
+        else if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
         // The page XML starts with empty lines and the "Disabled" tile Active,
         // so nothing is written at start-up.
         return true;

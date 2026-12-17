@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-
 )
 
 type app struct {
@@ -164,6 +163,8 @@ type actionInput struct {
 	Remount                                              bool
 	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
 	MHDLiveLook                                          string // MHDLive's look (install.go mhdliveLooks)
+	MCodesFlapResend                                     string // MCodes' flap re-send seconds (install.go mcodesFlapResends)
+	MCodesFlapRestart                                    string // MCodes' flap at iDrive start (install.go mcodesFlapRestarts)
 	TuneConfirmed                                        bool   // the BM3 / MGFlasher warning ticked (install.go tuneApps)
 }
 
@@ -175,17 +176,19 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		return vehicleInput{}, "err_need_ips"
 	}
 	out := vehicleInput{
-		Head:          in.Head,
-		Gateway:       in.Gateway,
-		Local:         in.Local,
-		Version:       in.Version,
-		Fingerprint:   in.Fingerprint,
-		Password:      in.Password,
-		Apps:          in.Apps,
-		UninstallApps: in.UninstallApps,
-		MStrobeCar:    in.MStrobeCar,
-		MHDLiveLook:   in.MHDLiveLook,
-		TuneConfirmed: in.TuneConfirmed,
+		Head:              in.Head,
+		Gateway:           in.Gateway,
+		Local:             in.Local,
+		Version:           in.Version,
+		Fingerprint:       in.Fingerprint,
+		Password:          in.Password,
+		Apps:              in.Apps,
+		UninstallApps:     in.UninstallApps,
+		MStrobeCar:        in.MStrobeCar,
+		MHDLiveLook:       in.MHDLiveLook,
+		MCodesFlapResend:  in.MCodesFlapResend,
+		MCodesFlapRestart: in.MCodesFlapRestart,
+		TuneConfirmed:     in.TuneConfirmed,
 	}
 	out.DisplayResolution = in.Display
 	if in.Display == "custom" {

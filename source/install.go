@@ -833,6 +833,8 @@ type vehicleInput struct {
 	Apps, UninstallApps                                                     []string
 	MStrobeCar                                                              string // mstrobeCars; "" = default
 	MHDLiveLook                                                             string // mhdliveLooks; "" = Classic
+	MCodesFlapResend                                                        string // mcodesFlapResends; "" = 15 s
+	MCodesFlapRestart                                                       string // mcodesFlapRestarts; "" = keep
 	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
 }
 
@@ -1466,11 +1468,54 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 // installWithChoices is install with MStrobe's car picture and MHDLive's look (mhdliveLooks; "" = Classic).
 func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car, look string) (string, error) {
+	return installWithOptions(r, gateway, screen, recoverLock, selected, installChoices{Car: car, Look: look})
+}
+
+// mcodesFlapResends are the seconds MCodes may wait between re-sends of a forced exhaust flap ("" = 15, as built).
+var mcodesFlapResends = []string{"15", "60", "120", "300"}
+
+// mcodesFlapRestarts are what iDrive starting does with a forced flap: keep (put it back, as built) or release it.
+var mcodesFlapRestarts = []string{"keep", "release"}
+
+// installChoices are the installer's per-app options; "" is each one's default.
+type installChoices struct {
+	Car         string // mstrobeCars
+	Look        string // mhdliveLooks
+	FlapResend  string // mcodesFlapResends
+	FlapRestart string // mcodesFlapRestarts
+}
+
+// mcodesFlapSettings is MCodes-flap-settings (native/src/flap_settings.h); nil when every choice is the default,
+// so a default install leaves no file and the plugin behaves as built.
+func mcodesFlapSettings(c installChoices) []byte {
+	text := ""
+	if c.FlapResend != "" && c.FlapResend != mcodesFlapResends[0] {
+		text += "resend=" + c.FlapResend + "\n"
+	}
+	if c.FlapRestart != "" && c.FlapRestart != mcodesFlapRestarts[0] {
+		text += "restart=" + c.FlapRestart + "\n"
+	}
+	if text == "" {
+		return nil
+	}
+	return []byte(text)
+}
+
+// installWithOptions is install with every per-app choice (installChoices).
+func installWithOptions(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	choices installChoices) (string, error) {
+	car, look := choices.Car, choices.Look
 	if car != "" && !slices.Contains(mstrobeCars, car) {
 		return "", errors.New("unknown MStrobe car picture: " + car)
 	}
 	if look != "" && !slices.Contains(mhdliveLooks, look) {
 		return "", errors.New("unknown MHDLive look: " + look)
+	}
+	if choices.FlapResend != "" && !slices.Contains(mcodesFlapResends, choices.FlapResend) {
+		return "", errors.New("unknown MCodes flap re-send interval: " + choices.FlapResend)
+	}
+	if choices.FlapRestart != "" && !slices.Contains(mcodesFlapRestarts, choices.FlapRestart) {
+		return "", errors.New("unknown MCodes flap restart choice: " + choices.FlapRestart)
 	}
 	if _, err := usableIP(gateway); err != nil {
 		return "", err
@@ -1585,6 +1630,9 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 		}
 		if app.name == "MStrobe" || app.name == "MApps" {
 			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
+		}
+		if settings := mcodesFlapSettings(choices); app.name == "MCodes" && settings != nil {
+			filesData["MCodes-flap-settings"] = settings
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
