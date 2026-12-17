@@ -334,8 +334,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
 - **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
   colours, or **Custom...** (36 hues in 5 strengths, then **Set this colour**). iDrive restarts by itself to show it.
-  The button outlines and knob rings of MCodes, MHDLive, MLaunch, MStrobe and MTools follow the colour; gauges and
-  other pictures never change (M Apps keeps its own colours for now).
+  The button outlines and knob rings of our full-screen apps follow the colour, also in M Apps; gauges and other
+  pictures never change.
   - Safety: the factory files are saved first and every write is checked. If iDrive stops within a minute of
     starting 3 times in a row after a new colour, MTools puts factory orange back by itself.
   - Uninstalling MTools puts factory orange back first.
