@@ -41,6 +41,7 @@ func TestDialLeavesOnlyOnANetworkThisDeviceIsOn(t *testing.T) {
 	}{
 		{"adapter's network", "192.168.16.50/24", "", "192.168.16.100", true},
 		{"adapter's network, bound", "192.168.16.50/24", "192.168.16.50", "192.168.16.100", true},
+		{"phone with Ethernet tethering on", "10.202.56.5/24", "10.202.56.5", "10.202.56.116", true},
 		{"link-local as before", "192.168.1.5/24", "", "169.254.199.119", true},
 		{"another private network", "192.168.1.5/24", "", "192.168.16.100", false},
 		{"public address", "192.168.16.50/24", "", "8.8.8.8", false},

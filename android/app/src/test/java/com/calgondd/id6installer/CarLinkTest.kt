@@ -25,5 +25,16 @@ class CarLinkTest {
         assertEquals(waiting, pickCarLink(listOf(home, waiting)))
         assertEquals(adapter, pickCarLink(listOf(waiting, adapter)))
     }
+    @Test fun tetheredCableIsUsed() {
+        val ports = mapOf("wlan0" to listOf("192.168.1.40/24"), "eth0" to listOf("10.202.56.5/24"))
+        val tethered = tetheredCable(ports)!!
+        assertEquals(CarLink(0, true, listOf("10.202.56.5/24")), tethered)
+        assertEquals(tethered, pickCarLink(listOf(home, tethered)))
+        assertEquals(tethered, pickCarLink(listOf(CarLink(4, false, listOf("192.168.16.50/24")), tethered)))
+        assertEquals(cable, pickCarLink(listOf(cable, tethered)))
+    }
+    @Test fun mobileDataHotspotAndVpnAreNeverTheCable() = assertNull(tetheredCable(mapOf(
+        "rmnet_data0" to listOf("10.31.7.8/29"), "ccmni1" to listOf("10.9.8.7/8"), "tun0" to listOf("10.8.0.2/24"),
+        "swlan0" to listOf("192.168.43.1/24"), "lo" to listOf("127.0.0.1/8"), "eth0" to emptyList())))
     @Test fun nothingConnected() = assertNull(pickCarLink(emptyList()))
 }

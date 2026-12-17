@@ -82,6 +82,10 @@ The log in the Bavarian app shows your car's VIN. Cover it before you post a scr
 3. Look at **Head unit SSH IP**. It should say **169.254.199.119**. If it ends in **.99**, change it to
    **169.254.199.119**.
 
+   Is **Ethernet tethering** on in your phone's hotspot settings? Then the phone gives the car an address of its own,
+   such as **10.202.56.116**. Keep the one Find car fills in. If the box stays empty, type the **Head unit** address the
+   Bavarian app shows. **This hasn't been tested on a car yet.**
+
 ![The Find car button](screenshots/phone/app-2-find-car.png)
 
 ### 6. Install the apps
@@ -129,6 +133,7 @@ If a cable and a Wi-Fi adapter are both connected, our app uses the cable.
 | No green dot at **Internet** | Turn on mobile data. |
 | Bavarian can't find the car | With a cable: turn Wi-Fi off, keep mobile data on, and tap **Enable** again. |
 | **No 169.254.x.x network adapter found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi. |
+| Find car finds nothing, but Bavarian unlocked the car | Turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. Check Bavarian still finds the car, then tap **Find car** again. |
 | **The car did not reply**, or **no ENET gateway replied** | Check the cable or Wi-Fi adapter and the ignition, then tap **Find car** again. |
 | **Get the apps first** | You skipped the download. Tap **File**, then **Check for app updates**, then **Download**. |
 | Connection refused or timed out | The car has locked itself again, usually because iDrive restarted. Repeat step 4. |

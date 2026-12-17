@@ -106,9 +106,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private class NativeCalls {
+    private inner class NativeCalls {
         @JavascriptInterface
-        fun call(name: String, argsJson: String): String = Bridge.call(name, argsJson)
+        fun call(name: String, argsJson: String): String {
+            (application as App).enet.refresh()
+            return Bridge.call(name, argsJson)
+        }
     }
 
     companion object {
