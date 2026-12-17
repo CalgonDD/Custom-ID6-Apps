@@ -340,3 +340,16 @@ func TestSaveDiagVehicleHeadingSaysListenOnly(t *testing.T) {
 		t.Fatal("vehicle heading still describes the pull's Get + Notification")
 	}
 }
+
+// The iDrive page shows a raw key for any section or worker missing from its name tables.
+func TestSaveDiagPageNamesEverySectionAndWorker(t *testing.T) {
+	page, err := os.ReadFile("native/src/savediag.cpp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range slices.Concat(saveDiagPass1, saveDiagPass2, saveDiagWorkers()) {
+		if !strings.Contains(string(page), `{"`+key+`", "`) {
+			t.Errorf("native/src/savediag.cpp has no name for %q", key)
+		}
+	}
+}
