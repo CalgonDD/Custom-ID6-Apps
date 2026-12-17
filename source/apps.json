@@ -172,7 +172,8 @@
     "settings": [
       "MService-log.txt",
       "MService-log.txt.previous"
-    ]
+    ],
+    "accent": true
   },
   {
     "name": "Airplay",
@@ -203,7 +204,8 @@
       "BM3-last.tmp",
       "BM3-log.txt",
       "BM3-log.txt.previous"
-    ]
+    ],
+    "accent": true
   },
   {
     "name": "MGFlasher",
@@ -223,7 +225,8 @@
       "MGFlasher-last.tmp",
       "MGFlasher-log.txt",
       "MGFlasher-log.txt.previous"
-    ]
+    ],
+    "accent": true
   },
   {
     "name": "MHybrid",
@@ -245,7 +248,8 @@
       "MHybrid-poll.tmp",
       "MHybrid-log.txt",
       "MHybrid-log.txt.previous"
-    ]
+    ],
+    "accent": true
   },
   {
     "name": "SaveDiag",
@@ -260,7 +264,8 @@
     },
     "settings": [
       "SaveDiag"
-    ]
+    ],
+    "accent": true
   },
   {
     "name": "MApps",

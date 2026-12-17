@@ -19,7 +19,7 @@ func TestTheAppListFileGivesTodaysApps(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Fatalf("apps = %v", names)
 	}
-	if accent := slices.Sorted(slices.Values(accentApps)); !slices.Equal(accent, []string{"MApps", "MCodes", "MHDLive", "MLaunch", "MStrobe", "MTools"}) {
+	if accent := slices.Sorted(slices.Values(accentApps)); !slices.Equal(accent, []string{"BM3", "MApps", "MCodes", "MGFlasher", "MHDLive", "MHybrid", "MLaunch", "MService", "MStrobe", "MTools", "SaveDiag"}) {
 		t.Fatalf("accent apps = %v", accentApps)
 	}
 	if displayName("MTemps") != "MTemps (oil, coolant, gearbox warm-up)" || displayName("Nope") != "Nope" {

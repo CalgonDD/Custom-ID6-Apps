@@ -6,7 +6,8 @@ that is a button outline, which pixels the colour tool changes:
   g  the "Active"/"On" frame and badge: the pixels where the active button differs from its not-active twin and are
      orange (test G's family), recoloured with test G's rule;
   r  the knob ring (our blue 96,170,236): the whole picture, every pixel of the ring's blue family moved so the ring's
-     own blue becomes exactly the accent colour.
+     own blue becomes exactly the accent colour;
+  w  a white knob ring (MGFlasher): the whole picture takes the accent colour, its light and dark kept.
 Gauges, bars, zones, lights, logos and art are never listed. Each file's sha256 is in the map so a different version
 of an app (not this release) is left alone.
 
@@ -80,6 +81,13 @@ for pack in (("MLaunch", "pak"), ("MApps", "MLaunch")):
     for tile in range(4 * 2):
         PICS.append((*pack, 58760 + 2 * tile + 1, "g", 58760 + 2 * tile))
     PICS.append((*pack, 58780, "r", None))
+# MService (tools/make_mservice.py RING_IMAGE0) and the apps in MHybrid's style (tools/tune_app.py RING_IMAGE0): one knob
+# ring per tile size. BM3's is orange (57210.. against the blank picture), MGFlasher's white.
+for app, first, sizes, kind, twin in (("MService", 56980, 11, "r", None), ("MHybrid", 57210, 4, "r", None),
+                                      ("SaveDiag", 57210, 1, "r", None), ("BM3", 57210, 6, "g", 56899),
+                                      ("MGFlasher", 57210, 10, "w", None)):
+    for k in range(sizes):
+        PICS.append((app, "pak", first + k, kind, twin))
 # M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs.
 for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
     PICS.append(("MApps", member, 60001, "r", None))
@@ -194,9 +202,9 @@ def build_map():
     for app, kind, pic, rule, twin in PICS:
         src = cache[(app, kind)]
         get = (lambda i: src[i]) if kind != "zip" else (lambda i: zip_image(src, i))
-        if rule == "r":
+        if rule != "g":
             get(pic)   # must exist
-            lines.append(f"pic {app} {file_name(app, kind)} {pic} r 0")
+            lines.append(f"pic {app} {file_name(app, kind)} {pic} {rule} 0")
             continue
         sp = spans(mask(get(pic), get(twin)))
         if not sp:
@@ -223,6 +231,8 @@ def rule(c, kind, t):
         if not (s >= 0.3 and (h <= 60 / 360 or h >= 340 / 360)):
             return c
         ns, nv = min(1.0, s * t[1]), min(1.0, v * t[2])
+    elif kind == "w":
+        ns, nv = t[1], v * t[2]
     else:
         if not (s >= 0.2 and 180 / 360 <= h <= 240 / 360):
             return c

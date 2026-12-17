@@ -24,7 +24,7 @@ static void (*g_log)(const char *text);
 
 static struct {
     pthread_mutex_t mu;
-    int up, listed, touched, unanswered, refused, logged;
+    int gone, up, listed, touched, unanswered, refused, logged;
     uint16_t device;
     uint8_t last[8];
 } g = {.mu = PTHREAD_MUTEX_INITIALIZER};
@@ -80,17 +80,27 @@ static void on_message(void *u, uint16_t src, uint16_t dst, uint8_t fb, uint8_t 
     if (text[0]) g_log(text);
 }
 
-static void *run(void *gone) {
+static int ended(void) {
+    int gone;
+    pthread_mutex_lock(&g.mu);
+    gone = g.gone;
+    pthread_mutex_unlock(&g.mu);
+    return gone;
+}
+
+static void *run(void *u) {
     const dsi_handlers_t h = {0, on_down, on_client, on_registry, 0, 0, 0, on_message};
+    (void)u;
     dsi_client_run("MOSTSubSystem", &h, 0);
-    __atomic_store_n((int *)gone, 1, __ATOMIC_RELEASE);
+    pthread_mutex_lock(&g.mu);
+    g.gone = 1;
+    pthread_mutex_unlock(&g.mu);
     return 0;
 }
 
 /* The helper: reads '1' / '0' (picture wanted or not), writes 'T' every ASK_MS while a button is touched. Ends when
  * the picture program does. */
 static void helper(int fd) {
-    static int gone;
     pthread_t thread;
     char wanted = 0, c;
     int running = 0, i;
@@ -109,10 +119,10 @@ static void helper(int fd) {
         if (!running) {   /* only once a picture is up: apps the knob merely passes never start it */
             if (most_dsi_bind() != 0) { g_log("memory_buttons no_most"); return; }
             dsi_client_set_name("id6buttons");
-            if (pthread_create(&thread, 0, run, &gone) != 0) return;
+            if (pthread_create(&thread, 0, run, 0) != 0) return;
             running = 1;
         }
-        if (__atomic_load_n(&gone, __ATOMIC_ACQUIRE)) return;
+        if (ended()) return;
         pthread_mutex_lock(&g.mu);
         const int ask = g.up && g.listed && !g.refused && g.unanswered < UNANSWERED, touched = g.touched;
         const uint16_t device = g.device;
@@ -125,7 +135,7 @@ static void helper(int fd) {
     }
     if (!running) return;
     dsi_unregister_client();
-    for (i = 0; i < 40 && !__atomic_load_n(&gone, __ATOMIC_ACQUIRE); ++i) {
+    for (i = 0; i < 40 && !ended(); ++i) {
         dsi_client_stop();
         poll(0, 0, 50);
     }

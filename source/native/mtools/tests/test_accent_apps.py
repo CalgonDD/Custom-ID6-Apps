@@ -146,6 +146,15 @@ fresh()
 check(run("--apply", "0066FF") == 0, "apply 0066FF (system + apps)")
 ok, worst = coloured_as_reference("0066FF")
 check(ok, f"apps = reference recolour, nothing else changed (largest difference {worst})")
+# owner 2026-12-17: these five did not follow the colour. Every knob ring in their packs becomes the colour itself.
+for app, first in (("BM3", 57210), ("MGFlasher", 57210), ("MHybrid", 57210), ("SaveDiag", 57210), ("MService", 56980)):
+    before, after = (pak_words(d) for d in (ORIG.get((app, f"{app}_screen.pak"), open(ref.source(f"{app}_screen.pak"), "rb").read()),
+                                            live(app, f"{app}_screen.pak") if (app, f"{app}_screen.pak") in ORIG else
+                                            open(ref.source(f"{app}_screen.pak"), "rb").read()))
+    rings = [i for i in before if first <= i < first + 20]
+    line = [w for i in rings for q, w in after[i].items() if before[i][q] >> 24 == 255]
+    check(rings and all(max(abs(((w >> s) & 255) - want) for s, want in ((16, 0x00), (8, 0x66), (0, 0xFF))) <= 4 for w in line),
+          f"{app}: its {len(rings)} knob rings take the colour")
 check(all(len(live(a, f)) <= png_small.LIMIT for a, f in APPFILES if f.endswith(".zip")),
       "coloured picture zips small enough for iDrive: " +
       ", ".join(f"{f} {len(live(a, f))}" for a, f in APPFILES if f.endswith(".zip")))
