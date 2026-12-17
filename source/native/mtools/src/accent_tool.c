@@ -47,6 +47,8 @@ static char kRoot[300] = "/fs/sda0/opt/hmi/ID5/data/ro";
 static char kRepo[300] = "/fs/sda0/repository/istep/opt/hmi/ID5/data/ro";
 static char kDir[300] = "/var/opt/hmi/data/ID5/MTools-accent";
 static char kPlugins[300] = "/var/opt/hmi/data/ID5/Plugins";
+/* Picture zips of about 1 MiB or more are dropped by iDrive (991,646 bytes worked, 1,124,984 did not). */
+static const long kZipLimit = 1000000;
 static char kFactoryDir[360], kProbation[360], kAutoRestored[360], kColour[360], kAppsDir[360], kMap[360];
 
 static unsigned char g_factory[ACC_NFILES][ACC_MAX_FILE + 1];
@@ -204,6 +206,10 @@ static int apps_set(const char* hex) {
         } else {
             want = acc_zip_recolour(og, on, &m, f, &t, &wn, &changed);
             if (want && !acc_zip_check(og, on, want, wn, &m, f)) { free(want); want = 0; }
+            if (want && wn > kZipLimit) {       /* iDrive drops the app's pictures: better the original colours */
+                fprintf(stderr, "apps: %s would be %ld bytes, too big for iDrive\n", live, wn);
+                free(want); want = 0;
+            }
             if (!want) fprintf(stderr, "apps: %s recolour failed\n", live);
         }
         if (!want) { free(lv); free(og); ++failed; continue; }

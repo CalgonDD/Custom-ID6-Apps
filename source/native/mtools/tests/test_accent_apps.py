@@ -15,6 +15,7 @@ exe, fac, work = sys.argv[1:4]
 NATIVE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(NATIVE, "tools"))
 import make_accent_maps as ref  # noqa: E402
+import png_small  # noqa: E402
 
 FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx"),
  ("cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx"), ("pad/scene.pbx", "pad__scene.pbx"),
@@ -145,6 +146,9 @@ fresh()
 check(run("--apply", "0066FF") == 0, "apply 0066FF (system + apps)")
 ok, worst = coloured_as_reference("0066FF")
 check(ok, f"apps = reference recolour, nothing else changed (largest difference {worst})")
+check(all(len(live(a, f)) <= png_small.LIMIT for a, f in APPFILES if f.endswith(".zip")),
+      "coloured picture zips small enough for iDrive: " +
+      ", ".join(f"{f} {len(live(a, f))}" for a, f in APPFILES if f.endswith(".zip")))
 check(all(open(os.path.join(work, "var", "apps", a, f), "rb").read() == ORIG[(a, f)] for a, f in APPFILES),
       "originals kept in MTools-accent/apps/")
 check(run("--apply", "FF0000") == 0 and coloured_as_reference("FF0000")[0], "switch to FF0000: made from the originals")

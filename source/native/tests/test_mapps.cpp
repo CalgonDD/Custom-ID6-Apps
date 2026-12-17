@@ -145,6 +145,11 @@ static int last_ring(int fd){
     return ring;
 }
 
+static unsigned late_gear=0;
+static bool late_value(void* to,const bmw::BasicString<unsigned short>& value){
+    *static_cast<unsigned*>(to)=value.raw()[0];return true;
+}
+
 int main(){
     mkdir("build/mapps_test",0755);
     const char* files[]={"build/mapps_test/mapps-screen-qnx",
@@ -192,6 +197,18 @@ int main(){
     for(unsigned i=0;i<g_cds_count;++i)if(!strcmp(g_cds[i].name,"driving.gear"))gear_apps=g_cds[i].count;
     assert(gear_apps==5);
     assert(app->cds("driving.gear","3"));
+    // iDrive gives the current value once, to the first app that asks: an app that joins later gets it from us
+    // (emulator 2026-12-17: MShift showed a dash instead of P).
+    {
+        bmw::BasicString<char> gear("driving.gear"),unknown("host.nothing_yet");
+        CdsHandler probe;probe.m_obj=&late_gear;probe.m_exec=&late_value;
+        static_cast<MApps*>(app)->subCds(gear,0,probe);
+        assert(late_gear=='3');
+        late_gear=0;
+        static_cast<MApps*>(app)->subCds(unknown,0,probe);
+        static_cast<MApps*>(app)->subCds(unknown,0,probe);
+        assert(late_gear==0);                                                // no value yet: nothing made up
+    }
 
     // The page follows the active app (MStrobe now): its picture, only its own buttons shown and selectable.
     {

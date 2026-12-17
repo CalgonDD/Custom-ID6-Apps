@@ -325,8 +325,18 @@ struct CdsFan {
     char name[64];
     CdsHandler handlers[kMAppsCount * 2];
     unsigned count;
+    unsigned short* last;        // the newest value, for an app that joins later (0: none yet)
+    void keep(const unsigned short* text) {
+        size_t n = 0;
+        while (text && text[n]) ++n;
+        unsigned short* copy = text ? static_cast<unsigned short*>(malloc((n + 1u) * sizeof *copy)) : 0;
+        if (copy) memcpy(copy, text, (n + 1u) * sizeof *copy);
+        free(last);
+        last = copy;
+    }
     static bool exec(void* self, const bmw::BasicString<unsigned short>& value) {
         CdsFan* f = static_cast<CdsFan*>(self);
+        f->keep(value.raw());
         if (!strcmp(f->name, "driving.gear")) g_mapps_gear = mapps_first_number(value.raw());
         else if (!strcmp(f->name, "sensors.PDCStatus")) g_mapps_pdc = mapps_first_number(value.raw());
         else if (!strcmp(f->name, "hmi.graphicalContext")) {
@@ -524,8 +534,13 @@ public:
         const char* name = property.raw();
         for (unsigned i = 0; i < g_cds_count; ++i) {
             if (strcmp(g_cds[i].name, name)) continue;
-            if (g_cds[i].count < sizeof g_cds[i].handlers / sizeof g_cds[i].handlers[0])
-                g_cds[i].handlers[g_cds[i].count++] = delegate;
+            if (g_cds[i].count >= sizeof g_cds[i].handlers / sizeof g_cds[i].handlers[0]) return;
+            g_cds[i].handlers[g_cds[i].count++] = delegate;
+            // iDrive gives the current value once, at the first registration (emulator 2026-12-17: only MStrobe got the gear).
+            if (g_cds[i].last) {
+                const bmw::BasicString<unsigned short> value(g_cds[i].last);
+                delegate.m_exec(delegate.m_obj, value);
+            }
             return;
         }
         if (g_cds_count >= sizeof g_cds / sizeof g_cds[0] || strlen(name) >= sizeof g_cds[0].name) return;

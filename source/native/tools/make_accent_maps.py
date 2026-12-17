@@ -63,7 +63,9 @@ for active, twin in ((57010, 57011), (57011, 57012), (57012, 57010)):
 for k in range(9):
     PICS.append(("MHDLive", "pak", 58120 + k, "g", 58100 + k))
 PICS.append(("MHDLive", "pak", 58140, "r", None))
-for strips, twin in (((56003, 56004, 56005, 56006), 56001), ((56008, 56009, 56010), 56007), ((56013, 56014), 56012)):
+# Not the exhaust strips (56008-56010): no iDrive page shows them since MHDLive went full-screen, and a recoloured picture
+# grows (emulator 2026-12-17: the zip passed 1 MiB and iDrive dropped it, so the app list picture was blank).
+for strips, twin in (((56003, 56004, 56005, 56006), 56001), ((56013, 56014), 56012)):
     for s in strips:
         PICS.append(("MHDLive", "zip", s, "g", twin))
 # MStrobe: the main tiles' ring, then the patterns page: the grid / tab / small rings and the chosen tab's frame
