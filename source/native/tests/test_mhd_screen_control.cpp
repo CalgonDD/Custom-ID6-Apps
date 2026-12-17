@@ -211,6 +211,26 @@ int main(){
     assert(count("show ")>=1 && restore_launches==0);
     assert(!wrote(writes_before_maps,50) && !wrote(writes_before_maps,71));   // page 100's old models: never
 
+    // BACK from Maps / Cooling (emulator 2026-12-17: the picture stayed away): iDrive keeps page 100 "shown" underneath,
+    // so it only sends the page's hidden and page 100's focus - in this order, or the other way round.
+    for(unsigned k=0;k<4;++k){
+        const unsigned sub=k&1u ? 107u : 105u;
+        status(SCREEN_UP);run(app,300);
+        app->event(100,1,false);
+        app->event(0,k&1u ? 434 : 422,false);                         // that page's knob, not page 100's (last on tile 8)
+        app->event(sub,11,true);app->event(sub,1,true);
+        commands("");
+        run(app,2500);assert(count("show")==0);
+        status(SCREEN_DOWN);
+        app->event(sub,1,false);
+        if(k<2)app->event(sub,11,false);
+        app->event(100,1,true);
+        if(k>=2)app->event(sub,11,false);
+        run(app,50);assert(count("show")==0);
+        run(app,600);assert(count("show ")>=1);
+        unsigned ring;assert(sscanf(last_command,"show %u",&ring)==1 && ring==8);   // iDrive sends no knob event on BACK
+    }
+
     // The program dies while up: "--restore", then no relaunch for 5 s.
     status(SCREEN_UP);run(app,300);
     screen_dead=true;

@@ -104,6 +104,17 @@ int main(){
     assert(hmi_test_write_count>before);budget_since(before,TEST_BUDGET);
     assert(app->onFinalize());pluginAppInfo.destroy(app);
 #endif
+#if TEST_APP==4
+    // BACK from a page opened over this one: iDrive kept this one "shown", so it only gives it the focus again.
+    app=make_app();
+    app->event(TEST_PAGE,11,true);app->event(TEST_PAGE,1,true);app->advance(hmi_test_now+3000);
+    app->event(TEST_PAGE,1,false);app->event(102,11,true);app->event(102,1,true);app->advance(hmi_test_now+3000);
+    app->event(102,1,false);app->event(102,11,false);app->event(TEST_PAGE,1,true);
+    before=hmi_test_write_count;
+    app->event(0,TEST_BUTTON,false);app->advance(hmi_test_now+3000);
+    assert(hmi_test_write_count>before);
+    assert(app->onFinalize());pluginAppInfo.destroy(app);
+#endif
 #if TEST_APP==3
     // Knob test (2026-11-26): every tile button's selectAction (action + 400) has a handler that only traces -
     // turning the knob across all nine tiles, even mid-settle, never writes to the screen and starts nothing.

@@ -769,6 +769,7 @@ class MCodes : public bmw::PluginApp {
             trace_event("MCodes",event);
         }
         dashPages(nowMs(),focused);
+        if (focused) page_=Page;   // BACK to a page iDrive kept shown underneath sends only this
         if (page_!=Page) return true;
         char trace_name[24];
         snprintf(trace_name,sizeof trace_name,"page%u_%s",Page,focused?"focus_in":"focus_out");
