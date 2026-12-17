@@ -72,6 +72,20 @@ __attribute__((unused)) static int engine_read2(struct diag_link *link, unsigned
     return n;
 }
 
+/* A diesel's engine oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9). A B47D20B (GitHub issue 68) answers 4517 with
+ * exactly 0.0 C for ever, so then, or when it is refused, 22 4B60 is read: the DDE7/8's plain oil temperature.
+ * Returns as engine_read2. */
+__attribute__((unused)) static int engine_oil_temperature(struct diag_link *link, int family, double *out) {
+    unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517, raw = 0;
+    unsigned char data[2];
+    int rc = engine_read2(link, did, &raw);
+    if (family != ENG_DDE_B && (rc == 0 || (rc == 1 && raw == 10000))) rc = engine_read2(link, did = 0x4b60, &raw);
+    if (rc != 1) return rc;
+    data[0] = (unsigned char)(raw >> 8);
+    data[1] = (unsigned char)raw;
+    return bd_decode_did(did, data, 2, out);
+}
+
 /* ENG_UNKNOWN when the link failed before an answer. */
 __attribute__((unused)) static int engine_probe(struct diag_link *link) {
     unsigned amb = 0, boost = 0;

@@ -53,7 +53,7 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertTrue(frames, proc.stderr[-2000:])
         return frames[-1], proc
 
-    def hsfz(self, dids, obd_ok):
+    def hsfz(self, dids, obd_ok, gearbox=True):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
         server.listen(1)
@@ -78,7 +78,7 @@ class WarmWorkerTest(unittest.TestCase):
                             reply = bytes([0x41, uds[1]]) + bytes.fromhex(OBD[uds[1]])
                         elif uds[0] == 0x22 and ecu == 0x12 and int.from_bytes(uds[1:3], "big") in dids:
                             reply = bytes([0x62]) + uds[1:3] + bytes.fromhex(dids[int.from_bytes(uds[1:3], "big")])
-                        elif uds[0] == 0x22 and ecu == 0x18 and uds[1:3] == b"\xda\x12":
+                        elif gearbox and uds[0] == 0x22 and ecu == 0x18 and uds[1:3] == b"\xda\x12":
                             reply = bytes.fromhex("62da12008e")
                         else:
                             reply = bytes([0x7F, uds[0], 0x31])
@@ -94,7 +94,7 @@ class WarmWorkerTest(unittest.TestCase):
             server.close()
         return last, asked
 
-    def third_dial(self, gearbox_silent, differential, cycles, refuses=False):
+    def third_dial(self, gearbox_silent, differential, cycles, refuses=False, dids={}):
         """A petrol car over HSFZ. gearbox_silent: how many gearbox reads get no answer at all (a missing unit);
         differential: the data of 22 DC47 at 0x0F, None = no such unit. Returns the last frame and what was asked."""
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -116,6 +116,8 @@ class WarmWorkerTest(unittest.TestCase):
                         continue
                     if ecu == 0x12 and uds[0] == 0x01 and uds[1] in OBD:
                         reply = bytes([0x41, uds[1]]) + bytes.fromhex(OBD[uds[1]])
+                    elif ecu == 0x12 and uds[0] == 0x22 and int.from_bytes(uds[1:3], "big") in dids:
+                        reply = bytes([0x62]) + uds[1:3] + bytes.fromhex(dids[int.from_bytes(uds[1:3], "big")])
                     elif ecu == 0x18 and uds == b"\x22\xda\x12" and not refuses:
                         reply = bytes.fromhex("62da12008e")
                     elif ecu == 0x0F and uds == b"\x22\xdc\x47":
@@ -187,6 +189,27 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertIn("224517", asked)
         self.assertAlmostEqual(last[3], 100)
         self.assertAlmostEqual(last[5], 94)    # gearbox DA12 0x8E - 48
+
+    def test_dde8_that_never_fills_in_4517_shows_the_other_oil_reading(self):
+        """GitHub issue 68 (B47D20B): 22 4517 answers exactly 0.0 C for ever; 22 4B60 is the plain oil temperature."""
+        last, _ = self.hsfz({**DDE8, 0x4517: "2710", 0x4B60: "4c2c"}, False)
+        self.assertAlmostEqual(last[3], 95)
+
+    def test_dde8_gearbox_from_the_engine_computer_when_the_gearbox_refuses(self):
+        """GitHub issue 68: the DDE has its own copy of the gearbox oil temperature, 22 4F7B (one byte, raw - 40)."""
+        last, asked = self.hsfz({**DDE8, 0x4F7B: "78"}, False, gearbox=False)
+        self.assertEqual((last[5], last[7]), (80, 0))
+        self.assertNotIn("22dc47", asked)      # no diesel has the M differential
+
+    def test_dde8_gearbox_from_the_engine_computer_when_the_gearbox_is_silent(self):
+        last, asked = self.third_dial(99, "0055", 10, dids={**DDE8, 0x4F7B: "78"})
+        self.assertEqual((last[5], last[7]), (80, 0))
+        self.assertEqual([e for e, _ in asked if e != 0x12], [0x18, 0x18])
+
+    def test_dde8_gearbox_copy_that_is_not_filled_in_is_not_shown(self):
+        for raw in ("00", "28", "ff"):         # -40, 0 and 215 C
+            last, _ = self.hsfz({**DDE8, 0x4F7B: raw}, False, gearbox=False)
+            self.assertEqual(last[2], 0, raw)
 
     def test_dde9_oil_from_its_own_did(self):
         last, asked = self.hsfz(DDE9, False)

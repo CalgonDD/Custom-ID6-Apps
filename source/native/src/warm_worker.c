@@ -56,6 +56,7 @@ static int third_temperature(struct diag_link *link, int engine_answers, double 
     unsigned char reply[16];
     unsigned negative;
     int rc;
+    if (gearbox_dde) return gearbox_temperature(link, out);   /* a diesel: never the M differential */
     const int turn = third_misses >= THIRD_MISSES && (third_misses - THIRD_MISSES) % 2 == 0;
     if (!differential && gearbox_kind != GB_NONE && (gearbox_kind >= 0 || !turn)) {
         rc = gearbox_temperature(link, out);
@@ -82,16 +83,7 @@ static int temperature(struct diag_link *link, unsigned signal, double *out) {
     unsigned negative;
     const unsigned length = 2;
     int n;
-    if (signal == WARM_OIL && family > ENG_PETROL) {   /* DDE oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9) */
-        unsigned raw = 0;
-        const unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517;
-        unsigned char twobytes[2];
-        int rc = engine_read2(link, did, &raw);
-        if (rc != 1) return rc;
-        twobytes[0] = (unsigned char)(raw >> 8);
-        twobytes[1] = (unsigned char)raw;
-        return bd_decode_did(did, twobytes, 2, out);
-    }
+    if (signal == WARM_OIL && family > ENG_PETROL) return engine_oil_temperature(link, family, out);
     n = diag_link_request(link, 0x12, requests[signal], length, prefixes[signal], length, reply, sizeof reply,
                           450, &negative);
     if (n == -1 || n == -3) return n;
@@ -141,7 +133,10 @@ int main(int argc, char **argv) {
     parent = getppid();
     while (diag_running && getppid() == parent && !diag_link_lost(&link) && (!cycles || count < cycles)) {
         diag_link_tick(&link);
-        if (diag_link_up(&link) && family == ENG_UNKNOWN) family = engine_family(&link);
+        if (diag_link_up(&link) && family == ENG_UNKNOWN) {
+            family = engine_family(&link);
+            gearbox_dde = family == ENG_DDE_A || family == ENG_DDE_A_N57;
+        }
         if (diag_link_up(&link) && family != ENG_UNKNOWN) {
             const int on_most = diag_link_on_most(&link);
             int engine_answers = 0;

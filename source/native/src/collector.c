@@ -1438,6 +1438,7 @@ int main(int argc, char **argv) {
                answers either check is taken as petrol after 3 cycles, as before this existed. */
             if (up && family == ENG_UNKNOWN) {
                 family = engine_family(&link);
+                gearbox_dde = family == ENG_DDE_A || family == ENG_DDE_A_N57;
                 if (family == ENG_DDE_A || family == ENG_DDE_A_N57) memcpy(dids, dde_a, sizeof dids);
                 else if (family == ENG_DDE_B) memcpy(dids, dde_b, sizeof dids);
             }
@@ -1553,7 +1554,7 @@ int main(int argc, char **argv) {
                 /* A diesel DDE has no OBD oil temperature (the 530d refused 01 5C): its own DID instead. */
                 rc = k == BD_FUEL_RATE ? read_upper_pid(&link,&check_fuel_support,&upper_pids,0x5e,&v)
                    : k == BD_OIL_TEMP && family > ENG_PETROL
-                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4a07 : 0x4517,&v)
+                        ? engine_oil_temperature(&link,family,&v)
                         : k == BD_CHARGE_AIR   /* measured before the throttle; a diesel's own number is the same place */
                         ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
                         : k == BD_OIL_PAN   /* the sensor in the pan; no DDE9 has one in BMW's tables */

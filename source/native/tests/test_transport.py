@@ -29,6 +29,9 @@ DDE8 = {0x4CF0: bytes.fromhex("8000"), 0x4841: bytes.fromhex("3333"), 0x4843: by
         0x4748: bytes.fromhex("7fff"), 0x4B5E: bytes.fromhex("0dac"), 0x461B: bytes.fromhex("4a38"),
         0x4AF4: bytes.fromhex("05dc"), 0x4517: bytes.fromhex("4e20"), 0xDA12: bytes.fromhex("008e"),
         0x4B60: bytes.fromhex("4c2c")}   # oil in the pan, 95 C
+# GitHub issue 68 (B47D20B): 4517 answers exactly 0.0 C for ever and the gearbox refuses every read; the engine computer
+# has the plain oil temperature (4B60, 95 C) and its own copy of the gearbox's (4F7B, one byte, 80 C).
+DDE8_STUCK = {**{k: v for k, v in DDE8.items() if k != 0xDA12}, 0x4517: bytes.fromhex("2710"), 0x4F7B: bytes.fromhex("78")}
 # Family B (DDE9): the same readings, signed, other DIDs.
 DDE9 = {0x42AF: bytes.fromhex("03e8"), 0x4210: bytes.fromhex("07d0"), 0x4213: bytes.fromhex("0c3b"),
         0x4412: bytes.fromhex("3a98"), 0xEC03: bytes.fromhex("0dac"), 0x4256: bytes.fromhex("0e2f"),
@@ -176,7 +179,8 @@ class TransportTest(unittest.TestCase):
                         elif ecu == 0x18 and mode in DCT:
                             result = bytes([ecu, 0xF4, 0x62]) + req[3:] + DCT[mode][did]
                         else:
-                            values = {"car_snapshot": CAR_VALUES, "rail_58f0": RAIL_58F0, "dde8": DDE8, "dde9": DDE9}.get(mode, VALUES)
+                            values = {"car_snapshot": CAR_VALUES, "rail_58f0": RAIL_58F0, "dde8": DDE8, "dde8_stuck": DDE8_STUCK,
+                                      "dde9": DDE9}.get(mode, VALUES)
                             payload = values.get(did)
                             if payload is None:   # not this engine computer's DID
                                 result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
@@ -338,6 +342,12 @@ class TransportTest(unittest.TestCase):
     def test_diesel_dde8(self):
         asked = self.diesel("dde8")
         self.assertIn("224841", asked)
+
+    def test_diesel_whose_oil_and_gearbox_readings_are_elsewhere(self):
+        packet, _, _ = self.run_collector("dde8_stuck", ("--signals", str(1 << 4 | 1 << 9)), cycles=3)
+        self.assertEqual(int(packet[3]), 1 << 4 | 1 << 9)
+        self.assertAlmostEqual(float(packet[5 + 2 * 4]), 80)
+        self.assertAlmostEqual(float(packet[5 + 2 * 9]), 95)
 
     def test_diesel_dde9(self):
         asked = self.diesel("dde9")
