@@ -138,9 +138,9 @@ def check_accent_map(path, native, payload=None):
             listed.setdefault((app, name), set()).add(sha)
     for (app, name), shas in listed.items():
         target = payload / app / name if payload else source_of(native, "plugin", name) / name
-        # MStrobe's pack per car picture (2026-12-09): every car's version must be listed, and nothing else
+        # MStrobe's packs per car picture, the separate app and in M Apps: every car's version must be listed, and nothing else
         cars = payload / CARS_DIR if payload else native / "plugin" / "mstrobe_cars"
-        versions = [target] + (sorted(cars.glob(f"*/{name}")) if app == "MStrobe" else [])
+        versions = [target] + sorted(cars.glob(f"*/{name}"))
         if {hashlib.sha256(v.read_bytes()).hexdigest() for v in versions} != shas:
             raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
                              "(run native/tools/make_accent_maps.py after the packs)")
