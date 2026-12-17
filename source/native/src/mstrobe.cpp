@@ -299,6 +299,7 @@ class MStrobe : public bmw::PluginApp {
             ensureTick(0u);
         } else {
             pickFocused_ = false;
+            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);   // iDrive is changing pages
             pickKnob_ = pvKnob_;
             MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
             view_ = 0u;

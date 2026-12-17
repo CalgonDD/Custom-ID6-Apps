@@ -224,6 +224,23 @@ int main() {
     expect_view(app, false);
     expect_file("0 25 7 9\n");
 
+    // emulator 2026-12-17: M Apps opens the pattern page before MStrobe has ever had the knob (no focus event of page
+    // 100 yet). After BACK iDrive is changing pages: nothing is written for 1.5 s (the car freezes of 2026-11).
+    {
+        MStrobe* fresh = make();
+        fresh->event(100, 11, true);
+        fresh->event(0, kPickAction[1], true);
+        fresh->event(101, 11, true); fresh->event(101, 1, true); tick(fresh);
+        assert(fresh->propsView_ == 1);
+        fresh->event(101, 1, false); fresh->event(101, 11, false);
+        fresh->ensureTick();   // full-screen always ticks
+        const unsigned quiet = fresh->propertyCalls();
+        fresh->advance(hmi_test_now + 1400);
+        assert(fresh->propertyCalls() == quiet);
+        tick(fresh);
+        expect_view(fresh, false);
+    }
+
     // the other copy (M Apps' MStrobe, or MStrobe from M Apps) chose: seen when the page opens again, no restart
     put_file("3 4 5 6\n");
     app->event(100, 1, false); app->event(100, 11, false); tick(app);
