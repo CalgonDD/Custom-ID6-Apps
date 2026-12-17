@@ -222,7 +222,8 @@ int main(int argc, char** argv) {
     if (!strcmp(mode, "--on")) return strcmp(brand, "00") != 0 ? 12 : theme_on(lib, reg);
     if (!strcmp(mode, "--off")) return theme_off(lib, reg);
 
-    status = known(lib, kLibM) ? 41 : !known(lib, kLibStock) ? 43 : !strcmp(brand, "04") ? 42 : strcmp(brand, "00") ? 43 : 40;
+    /* a car coded to the M theme shows it on every iDrive version, also one MTools can't change */
+    status = known(lib, kLibM) ? 41 : !strcmp(brand, "04") ? 42 : !known(lib, kLibStock) || strcmp(brand, "00") ? 43 : 40;
     if (!strcmp(mode, "--started") && guard_read(kProbation, &guard)) {
         if (guard.pending < THEME_STARTS) {
             ++guard.pending;

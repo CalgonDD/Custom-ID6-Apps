@@ -196,6 +196,25 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		sectionsOn = sectionsOn || on
 	}
 	if sectionsOn {
+		progress("Checking the iDrive theme files…")
+		files, missing, supported := fetchThemeFiles(target)
+		if supported {
+			lines = append(lines, "M theme: MTools supports this iDrive version.")
+		} else {
+			if err := os.MkdirAll(filepath.Join(dir, "theme"), 0o755); err != nil {
+				return "", report, err
+			}
+			for name, data := range files {
+				if err := os.WriteFile(filepath.Join(dir, "theme", name), data, 0o644); err != nil {
+					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+				}
+			}
+			line := fmt.Sprintf("M theme: MTools does not support this iDrive version yet. Saved %d file(s) needed to add it under theme\\.", len(files))
+			if len(missing) > 0 {
+				line += " Not downloaded: " + strings.Join(missing, ", ") + "."
+			}
+			lines = append(lines, line)
+		}
 		progress("Collecting the selected diagnostics…")
 		var pullErr error
 		report, pullErr = pullDiagnostics(target, choice.sections)

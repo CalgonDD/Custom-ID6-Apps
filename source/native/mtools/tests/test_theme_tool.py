@@ -54,6 +54,7 @@ for what, kw in (("library", dict(lib=bytes(odd))), ("M list", dict(m=MREG + b"x
     check(run("--on") == 30 and (live(L), live(M)) == before and not has("probation"), "unknown %s: refused, nothing written" % what)
 fresh(lib=bytes(odd))
 check(run("--status") == 43 and run("--off") == 18 and live(L) == bytes(odd), "another iDrive version: not offered, off leaves it alone")
+check(run("--status", "--brand", "04") == 42 and run("--status", "--brand", "01") == 43 and live(L) == bytes(odd), "another iDrive version with its own M theme: BMW M is what is on")
 for rel in (L, M, B):
     fresh(); os.remove(os.path.join(work, rel))
     check(run("--on") == 30 and run("--status") in (40, 43), "missing %s refused" % rel)

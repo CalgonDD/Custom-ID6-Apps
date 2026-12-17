@@ -230,6 +230,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - **Active Sound:** on or off.
 - Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
   work. If no bootmod3 marker is found, nothing can be changed.
+- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one;
+  maps and burbles only on ROM 020000 and 020001.
 - **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
   ROM name.
 
@@ -339,7 +341,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - Uninstalling MTools puts factory orange back first.
 - **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
   The accent colour works in both themes, and your car's coding is not changed. It works on one iDrive version so far
-  (NBTevo_V20153I); on any other, MTools says so and changes nothing.
+  (NBTevo_V20153I); on any other, MTools says so and changes nothing. There, **Pull diagnostics** in the installer
+  also saves the files we need to add your version (folder `theme`).
+  - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
   - After choosing BMW M, **open MTools once to keep it**. If you don't (for example because the screen stays
     blank), the normal theme comes back by itself at the third iDrive start.
   - Uninstalling MTools puts the normal theme back first; restart iDrive afterwards.
