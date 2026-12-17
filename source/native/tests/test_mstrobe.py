@@ -446,6 +446,7 @@ class MStrobeTest(unittest.TestCase):
         out = result.stdout.decode()
         self.assertEqual(result.returncode, 0, out)
         self.assertIn("MOST ID 12 F150 OK 62F1500A1B2C", out)
+        self.assertIn("MOST ID 12 F101 ", out)       # the DME's software list: which tune an S55 can carry (issue 71)
         self.assertIn("MOST ID 40 F150 NONE", out)
         self.assertIn("MOST ID 40 D542 NONE", out)
         self.assertIn("MOST ID 18 DA12 NONE", out)   # the gearbox, for MBoost's transmission gauge

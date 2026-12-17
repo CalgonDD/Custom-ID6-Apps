@@ -401,6 +401,7 @@ static void identify(struct diag_link *link) {
 static void most_identify(struct diag_link *link) {
     static const struct { unsigned ecu, did; const char *what; } reads[] = {
         {0x12, 0xF150, "DME software version: the control - if this answers, the MOST tunnel works"},
+        {0x12, 0xF101, "DME software list (SVK)"},
         {0x40, 0xF150, "FEM software version over MOST: an answer means MStrobe could run without OBD"},
         {0x40, 0xD542, "FEM lamp test function over MOST"},
         {0x18, 0xDA12, "EGS gearbox oil temperature over MOST: an answer means MBoost's transmission gauge could work without OBD"},

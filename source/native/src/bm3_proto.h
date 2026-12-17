@@ -20,6 +20,15 @@ extern const unsigned char bm3_marker_addresses[4][4];
 int bm3_has_marker(const unsigned char *marker);
 /* The ROM row named by the marker: its index, -1 for none, -2 when it names more than one. */
 int bm3_match(const unsigned char *marker);
+/* S55 (MEVD17.2.G, issue 71): the four addresses read FF; the marker comes from 31 01 02 05 + one 8-byte software module
+ * of the DME's own list, in the reply after 71 01 02 05 FF. Found by iDriveDeck's PR 252 on an F83 and an F82 M4. */
+enum { BM3_SOFTWARE_SIZE = 8 };
+/* The software modules (class 08) of a whole 62 F1 01 reply, at most max; how many. */
+int bm3_s55_software(const unsigned char *reply, size_t n, unsigned char out[][BM3_SOFTWARE_SIZE], int max);
+size_t bm3_req_s55_marker(const unsigned char software[BM3_SOFTWARE_SIZE], unsigned char *out);
+int bm3_s55_has_marker(const unsigned char *marker);
+/* The ROM row, -1 for a ROM whose addresses are not known. */
+int bm3_s55_match(const unsigned char *marker, const unsigned char software[BM3_SOFTWARE_SIZE]);
 unsigned bm3_profile_count(void);
 const char *bm3_rom(int profile);
 
@@ -54,8 +63,9 @@ size_t bm3_req_burble_enable_read(int profile, unsigned char *out);
 size_t bm3_req_burble_timing_read(int profile, unsigned char *out);
 
 /* Exhaust flap 0 auto, 1 open, 2 closed (positive reply 6F 60 FD <out[3]>), and Active Sound (6E 5F FD).
- * No S55 fallback form is ever built. */
+ * bm3_req_flap_s55: open or closed as bootmod3's own app sends it to an S55 (iDriveDeck issue 42), after an NRC 13. */
 size_t bm3_req_flap(unsigned mode, unsigned char *out);
+size_t bm3_req_flap_s55(unsigned mode, unsigned char *out);
 size_t bm3_req_sound(int on, unsigned char *out);
 
 #ifdef __cplusplus

@@ -45,7 +45,7 @@ static unsigned state_digit(const char *path) {
     if (!f) return errno==ENOENT ? 0 : 9;
     if (fread(&c,1,1,f)!=1) c=0;
     fclose(f);
-    return c>='0' && c<='3' ? (unsigned)(c-'0') : 9;
+    return c>='0' && c<='4' ? (unsigned)(c-'0') : 9;
 }
 static int save_state(const char *path, unsigned value) {
     char temp[192]; FILE *f;
@@ -674,11 +674,14 @@ static void battery(int *fd) {
      1  2F 60 FD 03 HH LL      duty % x 100     MEVD17.2.3 B38/B48/B58, DME 8.
                                                 PROVEN on the owner's B58 (03E8 open, 2328 closed).
      2  2F 60 FD 03 HH LL TT   duty % x 655.36, TT = hold time in s / 2 (FF = 510 s)
-                                                MEVD17.2.x: S55, N20, N55, N63TU, S63TU. The DME
+                                                MEVD17.2.x: N20, N55, N63TU, S63TU. The DME
                                                 answers format 1 with NRC 13 (wrong length).
      3  2F 61 1E 03 HH LL      set-point % x 81.92   DME 8 regulated flap (G-series S58 reports:
                                                 60FD refused with NRC 22).
-   Formats 2 and 3 are unproven on a car. The format that worked is kept in
+     4  2F 60 FD 03 HH LL 0A FF   as format 2 with one byte more: the S55, which answers 1 and 2 with
+                                                NRC 13. ISTA's own request, heard working on an F87
+                                                (iDriveDeck PR 182).
+   Formats 2 to 4 are unproven with our apps. The format that worked is kept in
    flap_variant_file, so a re-send skips the probe and a release hands back
    the right identifier. */
 static const char flap_variant_file[]=ID6_DATA_ROOT "/MCodes-flap-variant";
@@ -705,13 +708,15 @@ static int flap_release(int *fd, unsigned char hi, unsigned char lo, unsigned *n
 }
 /* -4: the format could not be saved, so nothing was sent. */
 static int flap_force(int *fd, unsigned variant, unsigned mode, unsigned *nrc) {
-    static const unsigned char data[4][2][4]={
+    static const unsigned char data[5][2][5]={
         {{0}},
         {{0x03,0x03,0xe8},      {0x03,0x23,0x28}},
         {{0x03,0x19,0x99,0xff}, {0x03,0xe6,0x66,0xff}},
-        {{0x03,0x03,0x33},      {0x03,0x1c,0xcd}}};
+        {{0x03,0x03,0x33},      {0x03,0x1c,0xcd}},
+        {{0x03,0x19,0x99,0x0a,0xff}, {0x03,0xe6,0x66,0x0a,0xff}}};
+    static const unsigned char size[5]={0,3,4,3,5};
     if (!save_state(flap_variant_file,variant)) return -4;
-    return flap_send(fd,variant==3 ? 0x61 : 0x60,variant==3 ? 0x1e : 0xfd,data[variant][mode-1],variant==2 ? 4u : 3u,nrc);
+    return flap_send(fd,variant==3 ? 0x61 : 0x60,variant==3 ? 0x1e : 0xfd,data[variant][mode-1],size[variant],nrc);
 }
 static void flap_result(char type, int n, unsigned nrc) {
     if (n == -4) puts("E Could not save flap ownership");
@@ -745,7 +750,7 @@ static void flap(int *fd, unsigned mode) {
     if (!running) return;
     /* Already ours (re-sent every 15 s, or open <-> closed): the format is known, so no probe, which would
        briefly hand the flap back. */
-    if ((owner == 1 || owner == 2) && variant >= 1 && variant <= 3) {
+    if ((owner == 1 || owner == 2) && variant >= 1 && variant <= 4) {
         if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
         flap_result('E', flap_force(fd, variant, mode, &nrc), nrc);
         return;
@@ -766,6 +771,7 @@ static void flap(int *fd, unsigned mode) {
     } else {
         n = flap_force(fd, 1, mode, &nrc);
         if (n == -2 && nrc == 0x13 && running) n = flap_force(fd, 2, mode, &nrc);
+        if (n == -2 && nrc == 0x13 && running) n = flap_force(fd, 4, mode, &nrc);
         if (n == -2 && (nrc == 0x22 || nrc == 0x31) && running) {
             refused = nrc;
             n = flap_force(fd, 3, mode, &nrc);
