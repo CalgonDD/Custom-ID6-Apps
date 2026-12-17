@@ -27,7 +27,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
-| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (one iDrive version so far), and Restart iDrive. |
+| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
@@ -340,8 +340,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     starting 3 times in a row after a new colour, MTools puts factory orange back by itself.
   - Uninstalling MTools puts factory orange back first.
 - **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
-  The accent colour works in both themes, and your car's coding is not changed. It works on one iDrive version so far
-  (NBTevo_V20153I); on any other, MTools says so and changes nothing. There, **Pull diagnostics** in the installer
+  The accent colour works in both themes, and your car's coding is not changed. It works on six iDrive versions:
+  NBTevo_S19221I, V20153I, X20511I, Y21432J, Y22292I and Y24073J (untested on a car). On any other, MTools says so and
+  changes nothing. There, **Pull diagnostics** in the installer
   also saves the files we need to add your version (folder `theme`).
   - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
   - After choosing BMW M, **open MTools once to keep it**. If you don't (for example because the screen stays

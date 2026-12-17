@@ -13,8 +13,9 @@
  *     on the way in, and put back after it on the way out;
  *   - lib/libhmicoding.so: iDrive reads the car's coding as before, then takes "BMW M" as the brand (nine words). The
  *     coding in the car is not changed.
- * Each file before and after must be exactly one we know (sha256): one iDrive version (NBTevo_V20153I), every other is
- * refused. The originals are saved first; without those copies they can still be made from the changed files.
+ * Each file before and after must be exactly one we know (sha256), all of the live library's iDrive version (kVersions);
+ * every other is refused. The originals are saved first; without those copies they can still be made from the changed
+ * files. Copies an iDrive update left behind are of another version: never used.
  *
  * Probation: opening MTools after the change ends it. After two iDrive starts without that, the third puts the normal
  * theme back, so a blank screen ends by itself if iDrive still loads MTools. Over SSH --off works without a screen.
@@ -32,16 +33,37 @@
 #include "picture_guard.h"
 
 enum { THEME_STARTS = 2, MREG_STOCK_N = 14160 };
-static const char kLibStock[] = "bb55845bbbbfce1ba5b6cafaf7a626d3a36ac9580b6b553685b409a05caca8d4";
-static const char kLibM[] = "9b07bfdf0b9521ae94cfb59ef5360e3aad18d19cdc592b7d0e8d2e2a7b6aa8b2";
-static const char kRegStock[] = "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f";
-static const char kRegM[] = "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b";
+static const char kRegStock[] = "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f";   /* every version's */
+/* The iDrive versions MTools can change (source/theme_files.go has them too). To add one: theme_version_facts.py of
+ * Handoffs/2026-12-17_MTools_M_theme_versions_ANSWERS on its library and both lists, then start it on the emulator.
+ * at: the nine words' place. was: the one of them that differs per version. */
+typedef struct { const char *lib, *libM, *regM; unsigned at, was; } version;
+static const version kVersions[] = {
+    {"2096b6e9451dc21a1b3a191ef00af6ba617c2ffe0e2200b8b95956b43535a82b",   /* NBTevo_S19221I, swfl_00002720 007_001_016 */
+     "962ce83f88cb63bd87844ccf96032ced65aab2c48d18214f6dd83b8ce291d4a6",
+     "deb916f75b46662016c895c400ef65f87fe7ab93de333b1968a2a3e05682c041", 0x65d08u, 0xebff8196u},
+    {"bb55845bbbbfce1ba5b6cafaf7a626d3a36ac9580b6b553685b409a05caca8d4",   /* NBTevo_V20153I */
+     "9b07bfdf0b9521ae94cfb59ef5360e3aad18d19cdc592b7d0e8d2e2a7b6aa8b2",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65decu, 0xebff816du},
+    {"d1b52567a853d944a2a2ad0a50361c9ab82a0825889d9deed3b9af7739774a4d",   /* NBTevo_X20511I, 007_030_001 */
+     "f20ea40759ca5a119f942291bb3f847d333d74b465de0ebb73ee3e57554edc3d",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65fe8u, 0xebff8124u},
+    {"cc6c11d49192739865f70a310ba40f97e9e7d786a97eab76e317171c1b03f16e",   /* NBTevo_Y21432J, 007_039_008 */
+     "62fe2da2665d7dec2d133661f6e8df322df46b052e0c602d0c612a82e6d933a7",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x663bcu, 0xebff8087u},
+    {"557744b457c20a6d87764ddf7d62e7645f4aad12e94b38fdb0977ec49667c4b9",   /* NBTevo_Y22292I, 007_047_001 */
+     "21ca216fcef7c5fbc4f1d431164798c5d54f8b1ef1c3db714c706eb22015679a",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66480u, 0xebff8086u},
+    {"2bce4ed3f22b87f9eeea9b104d9674d5e13da9ac031a81203215a6254973036b",   /* NBTevo_Y24073J, 007_051_002 */
+     "b2099a40dd49e0bce9f8507777aae4ad9b0a0dd9fcf3a9eadaf3ecd320b8b7a0",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66434u, 0xebff8086u}};
+static const version* V = kVersions;   /* the live library's, set once in main; an unknown library matches none of it */
 /* CDsiBinaryStream::readCodingBlock, block 0x3000: after the read, byte 133 bits 2-5 = 4 (BMW M). The added code sits
- * where CFileBinaryStream::readCodingBlock was (coding from a file: not the reader the car uses). {offset, stock, M} */
+ * where CFileBinaryStream::readCodingBlock was (coding from a file: not the reader the car uses). {from V->at, stock, M} */
 static const unsigned kWords[9][3] = {
-    {0x65decu, 0xe92d4830u, 0xe92d4004u}, {0x65df0u, 0xe2800004u, 0xeb000919u}, {0x65df4u, 0xe28db00cu, 0xe8bd4004u},
-    {0x65df8u, 0xe1a04002u, 0xe5d21085u}, {0x65dfcu, 0xebff816du, 0xe3c1103cu}, {0x65e00u, 0xe1540000u, 0xe3811010u},
-    {0x65e04u, 0x13a00000u, 0xe5c21085u}, {0x65e08u, 0x03a00001u, 0xea00096fu}, {0x682f4u, 0xea000001u, 0xeafff6bcu}};
+    {0x00u, 0xe92d4830u, 0xe92d4004u}, {0x04u, 0xe2800004u, 0xeb000919u}, {0x08u, 0xe28db00cu, 0xe8bd4004u},
+    {0x0cu, 0xe1a04002u, 0xe5d21085u}, {0x10u, 0u /* V->was */, 0xe3c1103cu}, {0x14u, 0xe1540000u, 0xe3811010u},
+    {0x18u, 0x13a00000u, 0xe5c21085u}, {0x1cu, 0x03a00001u, 0xea00096fu}, {0x2508u, 0xea000001u, 0xeafff6bcu}};
 
 typedef struct { unsigned char* p; long n; } blob;
 static char kLib[360], kLibSeen[360], kReg[360], kNormalReg[360], kDir[300], kFactory[340], kLibSaved[400], kRegSaved[400],
@@ -59,8 +81,9 @@ static blob swap_words(blob from, int to_m) {
     if (!b.p) return b;
     memcpy(b.p, from.p, (size_t)from.n);
     for (i = 0; i < 9; ++i) {
-        if ((long)kWords[i][0] + 4 > b.n) { free(b.p); b.p = 0; return b; }
-        for (k = 0; k < 4; ++k) b.p[kWords[i][0] + k] = (unsigned char)(kWords[i][to_m ? 2 : 1] >> (8 * k));
+        const unsigned at = V->at + kWords[i][0], word = to_m ? kWords[i][2] : kWords[i][1] ? kWords[i][1] : V->was;
+        if ((long)at + 4 > b.n) { free(b.p); b.p = 0; return b; }
+        for (k = 0; k < 4; ++k) b.p[at + k] = (unsigned char)(word >> (8 * k));
     }
     return b;
 }
@@ -132,16 +155,16 @@ static blob original(blob live, const char* saved, const char* sha, int library)
 
 static int theme_on(blob lib, blob reg) {
     const blob normal = load(kNormalReg);
-    const blob lib0 = original(lib, kLibSaved, kLibStock, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
+    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
     blob libm, regm;
     guard_state guard;
     int result, was_ro;
-    if (!(known(lib, kLibStock) || known(lib, kLibM)) || !(known(reg, kRegStock) || known(reg, kRegM)) ||
-        !known(lib0, kLibStock) || !known(reg0, kRegStock)) return 30;
-    if (known(lib, kLibM) && known(reg, kRegM)) return 4;
+    if (!(known(lib, V->lib) || known(lib, V->libM)) || !(known(reg, kRegStock) || known(reg, V->regM)) ||
+        !known(lib0, V->lib) || !known(reg0, kRegStock)) return 30;
+    if (known(lib, V->libM) && known(reg, V->regM)) return 4;
     libm = swap_words(lib0, 1);
     regm = long_list(reg0, normal);
-    if (!known(libm, kLibM) || !known(regm, kRegM)) { fprintf(stderr, "the normal theme's car list is another version\n"); return 30; }
+    if (!known(libm, V->libM) || !known(regm, V->regM)) { fprintf(stderr, "the normal theme's car list is another version\n"); return 30; }
     mkdir(kDir, 0755);
     mkdir(kFactory, 0755);
     if (!save(kLibSaved, lib0) || !save(kRegSaved, reg0)) return 13;
@@ -149,7 +172,7 @@ static int theme_on(blob lib, blob reg) {
     if (guard_write(kProbation, &guard) != 0) return 22;
     remove(kAutoRestored);
     was_ro = partition_read_only();
-    if (was_ro && run_mount("-uw") != 0) { if (known(lib, kLibStock)) remove(kProbation); return 14; }
+    if (was_ro && run_mount("-uw") != 0) { if (known(lib, V->lib)) remove(kProbation); return 14; }
     result = put(kReg, regm);
     if (!result) result = put(kLib, libm);
     if (result) {   /* the library first: never the M theme with the short list */
@@ -161,12 +184,12 @@ static int theme_on(blob lib, blob reg) {
 }
 
 static int theme_off(blob lib, blob reg) {
-    const blob lib0 = original(lib, kLibSaved, kLibStock, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
+    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
     const int was_ro = partition_read_only();
     int result;
-    if (known(lib, kLibStock) && !known(reg, kRegM)) { remove(kProbation); return 4; }
-    if (!known(lib, kLibStock) && !known(lib, kLibM)) return 18;   /* a software update put its own file there */
-    if (!known(lib0, kLibStock)) return 30;
+    if (known(lib, V->lib) && !known(reg, V->regM)) { remove(kProbation); return 4; }
+    if (!known(lib, V->lib) && !known(lib, V->libM)) return 18;   /* a software update put its own file there */
+    if (!known(lib0, V->lib)) return 30;
     if (was_ro && run_mount("-uw") != 0) return 14;
     result = put(kLib, lib0);
     if (result) {   /* the M theme stays, whole */
@@ -174,7 +197,7 @@ static int theme_off(blob lib, blob reg) {
     } else {
         remove(kProbation);
         /* the long list does no harm under the normal theme: a failure here is only logged */
-        if (known(reg, kRegM) && known(reg0, kRegStock) && put(kReg, reg0) != 0 && !file_is(kReg, reg.p, reg.n) &&
+        if (known(reg, V->regM) && known(reg0, kRegStock) && put(kReg, reg0) != 0 && !file_is(kReg, reg.p, reg.n) &&
             put(kReg, reg) != 0) result = 19;
     }
     if (was_ro && run_mount("-ur") != 0 && result == 0) result = 17;
@@ -219,11 +242,14 @@ int main(int argc, char** argv) {
     reg = load(kReg);
     /* iDrive loads /opt/hmi/...: if that is not this file, we would change one it never reads */
     if (lib.p && !file_is(kLibSeen, lib.p, lib.n)) { fprintf(stderr, "%s is not %s\n", kLibSeen, kLib); free(lib.p); lib.p = 0; }
+    for (i = 0; i < (int)(sizeof kVersions / sizeof *kVersions); ++i)
+        if (known(lib, kVersions[i].lib) || known(lib, kVersions[i].libM)) V = &kVersions[i];
     if (!strcmp(mode, "--on")) return strcmp(brand, "00") != 0 ? 12 : theme_on(lib, reg);
     if (!strcmp(mode, "--off")) return theme_off(lib, reg);
 
     /* a car coded to the M theme shows it on every iDrive version, also one MTools can't change */
-    status = known(lib, kLibM) ? 41 : !strcmp(brand, "04") ? 42 : !known(lib, kLibStock) || strcmp(brand, "00") ? 43 : 40;
+    status = known(lib, V->libM) ? 41 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
+    if (!strcmp(mode, "--started") && lib.p && status != 41) remove(kProbation);   /* an iDrive update took the M theme away */
     if (!strcmp(mode, "--started") && guard_read(kProbation, &guard)) {
         if (guard.pending < THEME_STARTS) {
             ++guard.pending;

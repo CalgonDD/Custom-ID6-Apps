@@ -64,32 +64,41 @@ func TestThemeFilesSavedWholeWhenMToolsCannotChangeTheTheme(t *testing.T) {
 }
 
 func TestThemeFilesNotSavedOnASupportedCar(t *testing.T) {
-	old := themeFiles
-	defer func() { themeFiles = old }()
-	themeFiles = append(themeFiles[:0:0], old...)
-	for i, f := range themeFiles {
-		themeFiles[i].known = []string{digest([]byte(themeCarFiles()[f.path]))}
-	}
-	if files, missing, supported := fetchThemeFiles(&themeCar{files: themeCarFiles()}); !supported || files != nil || missing != nil {
+	old := themeVersions
+	defer func() { themeVersions = old }()
+	sum := func(text string) string { return digest([]byte(text)) }
+	themeVersions = []themeVersion{{sum("other library"), sum("other M library"), sum("long list"), sum("other list")},
+		{sum("library"), sum("M library"), sum("long list"), sum("normal list")}}
+	oldM := themeMList
+	defer func() { themeMList = oldM }()
+	themeMList = sum("M list")
+	car := themeCarFiles()
+	if files, missing, supported := fetchThemeFiles(&themeCar{files: car}); !supported || files != nil || missing != nil {
 		t.Fatalf("supported %v, %d files, missing %v", supported, len(files), missing)
+	}
+	// One version's library with another version's list: the theme tool refuses it, so the files are needed.
+	car["/fs/sda0/opt/hmi/ID5/data/ro/bmw/widget/variantregistry.pbvar"] = "other list"
+	if files, _, supported := fetchThemeFiles(&themeCar{files: car}); supported || len(files) != 5 {
+		t.Fatalf("mixed versions: supported %v, %d files", supported, len(files))
 	}
 }
 
-// The checksums that decide it are the theme tool's own.
+// The versions are the theme tool's own.
 func TestThemeFilesKnowWhatTheThemeToolKnows(t *testing.T) {
 	src, err := os.ReadFile("native/mtools/src/theme_tool.c")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sums := regexp.MustCompile(`"([0-9a-f]{64})"`).FindAllStringSubmatch(string(src), -1)
-	known := append(append([]string{}, themeFiles[0].known...), themeFiles[1].known...)
-	if len(sums) != len(known) {
-		t.Fatalf("the theme tool knows %d files, the installer %d", len(sums), len(known))
+	var want, got []string
+	for _, s := range regexp.MustCompile(`"([0-9a-f]{64})"`).FindAllStringSubmatch(string(src), -1) {
+		want = append(want, s[1])
 	}
-	for _, s := range sums {
-		if !strings.Contains(strings.Join(known, " "), s[1]) {
-			t.Errorf("the installer does not know %s", s[1])
-		}
+	got = append(got, themeMList)
+	for _, v := range themeVersions {
+		got = append(got, v.library, v.libraryM, v.longList)
+	}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("the theme tool knows\n%s\nthe installer\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
 	}
 }
 
