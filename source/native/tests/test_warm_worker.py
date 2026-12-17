@@ -177,6 +177,12 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual((last[2], last[7]), (0, 0))
         self.assertEqual([e for e, _ in asked if e != 0x12], [0x18, 0x18, 0x18, 0x0F])   # then a 30 s pause
 
+    def test_asks_the_car_every_three_seconds(self):
+        """Owner 2026-12-17 (a B48 logged CDB404): three reads every 3 s, not every second, once the dials have values."""
+        last, asked = self.third_dial(0, "0055", 8)
+        self.assertEqual([u for _, u in asked].count("0105"), 3)     # at 0, 3 and 6 s
+        self.assertEqual((last[5], last[7]), (94, 0))
+
     def test_petrol_keeps_obd_oil(self):
         last, asked = self.hsfz({}, True)
         self.assertIn("015c", asked)

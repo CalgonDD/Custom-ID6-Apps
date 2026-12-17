@@ -7,7 +7,7 @@
 //  - only tick() writes; show/hide and focus events change state only; onInit() writes nothing;
 //  - nothing until kSettleMs after the page appears or focus returns, then one write per tick for kRampMs;
 //  - at most kMaxWritesPerTick writes per tick, values first, then bars, then the status lines; deltas only;
-//  - a 250 ms tick (the data changes once a second; not every 100 ms);
+//  - a 250 ms tick (the data changes every 3 seconds; not every 100 ms);
 //  - the worker runs only while the page is shown, is restarted with back-off (worker_backoff.h) and stopped
 //    on hide and on finalize; the freeze rescue (hmi_rescue.h) times every write via trace_update().
 #ifndef HMI_RESCUE_APP

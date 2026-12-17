@@ -1,14 +1,16 @@
 /* mtemp-qnx: MTemps's data worker.
  *
- * Once a second: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12, or a DCT read: gearbox_temp.h) from the
+ * Every 3 seconds: engine oil (OBD 01 5C) and coolant (OBD 01 05) from the DME, gearbox oil (22 DA12, or a DCT read: gearbox_temp.h) from the
  * EGS, or the M differential's oil on a car without one (third_temperature). Reads only (some diesels through a temporary slot: engine_family.h). HSFZ first, the MOST tunnel when there is no cable (any_ecu, so the EGS is asked through the
  * tunnel too - MBoost does the same and the car answers DA12 over MOST, 2026-11-18). Skipping the gearbox
  * on MOST.
  *
  * Rules:
- *  - a read that fails but keeps the link (-3, MOST only) pauses just that signal (gearbox 30 s, others 2 s), so a
- *    module that does not answer through the tunnel never costs the ~2 s wait every cycle;
- *  - one request per signal per cycle (3 requests a second), the lease is offered back between cycles (session);
+ *  - a read that fails but keeps the link (-3, MOST only) pauses just that signal (gearbox 30 s, others 8 s), so a
+ *    module that does not answer through the tunnel never costs the ~2 s wait every round;
+ *  - one request per signal every READ_MS (owner 2026-12-17: was every second; a B48 logged CDB404, a missed message
+ *    from the car's body gateway), every second only while a dial has no first value yet, at most FIRST_ROUNDS times;
+ *  - the link is looked after and the lease offered back every CYCLE_MS (session);
  *  - the parent going away, SIGTERM or a lost link ends the worker; the plugin restarts it with back-off. */
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
@@ -28,7 +30,7 @@
 #include "hmi_trace_sink.h"
 #include "warm_frame.h"
 
-enum { CYCLE_MS = 1000, PAUSE_MS = 2000, TRANS_PAUSE_MS = 30000 };
+enum { CYCLE_MS = 1000, READ_MS = 3000, FIRST_ROUNDS = 15, PAUSE_MS = 8000, TRANS_PAUSE_MS = 30000 };
 
 static void sleep_ms(unsigned ms) {
     uint64_t end = bd_mono_ms() + ms;
@@ -97,7 +99,8 @@ int main(int argc, char **argv) {
     unsigned port = 6801, cycles = 0, count = 0;
     int i, fd, lost;
     pid_t parent;
-    uint64_t paused_until[WARM_COUNT] = {0, 0, 0};
+    uint64_t paused_until[WARM_COUNT] = {0, 0, 0}, read_at = 0;
+    unsigned rounds = 0;
     struct sockaddr_in address;
     struct diag_link_cfg config;
     struct diag_link link;
@@ -139,8 +142,10 @@ int main(int argc, char **argv) {
         }
         if (diag_link_up(&link) && family != ENG_UNKNOWN) {
             const int on_most = diag_link_on_most(&link);
+            const uint64_t start = bd_mono_ms();
+            const int due = start >= read_at;
             int engine_answers = 0;
-            for (i = 0; i < WARM_COUNT && diag_running; ++i) {
+            for (i = 0; due && i < WARM_COUNT && diag_running; ++i) {
                 const uint64_t now = bd_mono_ms();
                 double value = 0;
                 int rc;
@@ -163,6 +168,11 @@ int main(int argc, char **argv) {
                     diag_link_drop(&link);
                     break;
                 }
+            }
+            if (due) {
+                const int all = frame.sample[WARM_OIL] && frame.sample[WARM_COOLANT] && frame.sample[WARM_TRANS];
+                /* a little early: the loop's own sleeps must not push a read to the next second */
+                read_at = start + (all || ++rounds >= FIRST_ROUNDS ? READ_MS : CYCLE_MS) - CYCLE_MS / 2;
             }
             frame.via_most = on_most;
             frame.differential = differential;
