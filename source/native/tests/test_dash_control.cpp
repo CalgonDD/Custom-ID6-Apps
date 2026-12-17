@@ -319,6 +319,34 @@ int main(){
 #endif
         assert(count(3)==1);
     }
+#if DASH_APP==5
+    // Emulator 2026-12-17, fault A: the ring on the pattern page (101) is where iDrive's knob is. The first time iDrive
+    // reports the first button just BEFORE the page is shown; later it opens with the knob where it was left and
+    // reports nothing. The patterns view of page 100 (PATTERNS) has a knob of its own in between.
+    {
+        app->event(kMainPage,11,true);app->event(kMainPage,1,true);run(app,3000);count(1);
+        app->event(kMainPage,1,false);app->event(0,kPickAction[2],true);
+        app->event(0,kPvSelect[0],true);
+        app->event(101,11,true);app->event(101,1,true);run(app,3000);count(1);
+        assert(last_show_image(kPvRingModel0)==kTabRingImage);
+        app->event(0,kPvSelect[6],true);
+        app->event(101,1,false);app->event(101,11,false);app->event(kMainPage,1,true);run(app,3000);count(1);
+        app->event(0,kMainAction[4],true);run(app,3000);count(1);
+        app->event(0,kPvSelect[kPvBack],true);app->event(0,kPvAction[kPvBack],true);run(app,3000);count(1);
+        app->event(kMainPage,1,false);app->event(0,kPickAction[2],true);
+        app->event(101,11,true);app->event(101,1,true);run(app,3000);count(1);
+        for(unsigned k=0;k<kPvPlaces;++k)
+            assert((last_show_image(kPvRingModel0+k)!=kBlankImage)==(k==6));
+        app->event(101,1,false);app->event(101,11,false);app->event(kMainPage,1,true);run(app,3000);count(1);
+        // Fault C: a view change is many iDrive writes in one tick (6 s on the emulator) and the program hides the
+        // picture after 1 s without a "show": one goes out with every button.
+        count(1);run(app,3000);const unsigned usual=count(1);
+        app->event(0,kMainAction[4],true);run(app,3000);
+        assert(count(1)>=usual+kMainTiles+kPvPlaces);
+        app->event(0,kPvAction[kPvBack],true);run(app,3000);count(1);
+        app->event(kMainPage,1,false);app->event(kMainPage,11,false);
+    }
+#endif
     // The main page was never written (its values went to the program only).
     assert(!wrote_main_page(0));
     assert(app->onFinalize());pluginAppInfo.destroy(app);

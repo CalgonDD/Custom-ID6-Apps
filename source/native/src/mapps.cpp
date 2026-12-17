@@ -57,6 +57,7 @@ class MApps;
 
 // The strip button with the knob ring, -1 = none. Read by every app's full-screen "show".
 static int g_mapps_ring = -1;
+static int g_mapps_ring_saved = -1;   // the strip's ring while MStrobe's pattern page is open
 static inline int mapps_ring() { return g_mapps_ring; }
 static unsigned g_mapps_props_seq = 0;   // + 1 each applyPage: MStrobe sets its own view's buttons again after it
 static inline unsigned mapps_props_seq() { return g_mapps_props_seq; }

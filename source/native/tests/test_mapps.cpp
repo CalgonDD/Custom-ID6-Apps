@@ -417,14 +417,18 @@ int main(){
         for(unsigned i=0;i<sizeof kMAppsPageAlias/sizeof kMAppsPageAlias[0];++i)
             if(kMAppsPageAlias[i][1]==9091u)alias=kMAppsPageAlias[i][0];
         assert(alias);
+        assert(g_mapps_ring==2);
         app->deliver(P,1,bmw::Parcel(false));                               // OPTION open over the page
         assert(app->deliver(0,alias,bmw::Parcel(true))==1);
         assert(g_mapps_active==4 && g_mapps_keep);
         app->deliver(9101,11,bmw::Parcel(true));app->deliver(9101,1,bmw::Parcel(true));
+        assert(g_mapps_ring==-1);   // emulator 2026-12-17, fault A: the knob is on the pattern page, not on the strip
+        assert(app->deliver(0,9446,bmw::Parcel(true))==1 && g_mapps_ring==-1);               // turned there
         app->advance(hmi_test_now+3000);
         assert(app->property(9000u+mapps_mstrobe::kPickGridButton[0],3)==1);                 // QUICK, still chosen: 8 patterns, the last place empty
         assert(app->property(9000u+mapps_mstrobe::kPickGridButton[0]+7,3)==1 && app->property(9000u+mapps_mstrobe::kPickGridButton[0]+8,3)==0);
         app->deliver(9101,1,bmw::Parcel(false));app->deliver(9101,11,bmw::Parcel(false));
+        assert(g_mapps_ring==2);    // fault B: BACK, and the knob is on the strip's MTemps again
         app->deliver(P,1,bmw::Parcel(true));
         app->advance(hmi_test_now+5000);
         assert(g_mapps_active==4);

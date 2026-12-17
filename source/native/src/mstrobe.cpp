@@ -107,6 +107,7 @@ class MStrobe : public bmw::PluginApp {
     bool picked_;            // a pattern has been chosen on it
     int pick_;               // page 101 is open to choose Button pick_+1's pattern, else -1
     unsigned pvKnob_;        // the patterns view's place the knob is on, ~0u none yet
+    unsigned pickKnob_;      // page 101's: iDrive opens it with the knob where it was left and reports nothing
     unsigned buttons_[4];    // the pattern each of Button 1-4 plays
     int propsView_;          // the view whose buttons iDrive shows (setProperty), -1 not set yet
     unsigned propsTab_;
@@ -232,6 +233,7 @@ class MStrobe : public bmw::PluginApp {
 #ifdef HMI_RESCUE
             rescue_write_end();
 #endif
+            dash_.refresh();   // slow writes (6 s on the emulator): the program hides the picture after 1 s without one
         }
         propsView_ = static_cast<int>(view_);
         propsTab_ = tab_;
@@ -252,6 +254,7 @@ class MStrobe : public bmw::PluginApp {
 #ifdef HMI_RESCUE
             rescue_write_end();
 #endif
+            dash_.refresh();
         }
         pickTab_ = static_cast<int>(tab_);
     }
@@ -274,6 +277,8 @@ class MStrobe : public bmw::PluginApp {
     template <unsigned Pick> bool pickFor(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MStrobe", "pickFor", this, Pick);
         pickWanted_ = Pick;
+        pvKnob_ = pickKnob_;   // before the page: the first time iDrive reports the knob's place just before it is shown
+        MAPPS_RING_SAVE();
         return true;
     }
     bool pickVisibility(const bmw::Parcel& event) {
@@ -288,12 +293,14 @@ class MStrobe : public bmw::PluginApp {
             view_ = 1u;
             pick_ = static_cast<int>(pickWanted_);
             picked_ = false;
-            pvKnob_ = ~0u;
+            MAPPS_RING_SET(-1);
             pickTab_ = -1;
             dash_.pageShown();
             ensureTick(0u);
         } else {
             pickFocused_ = false;
+            pickKnob_ = pvKnob_;
+            MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
             view_ = 0u;
             pick_ = -1;
             if (!visible_) dash_.pageHidden();
@@ -714,7 +721,7 @@ public:
           focused_(true), tickRunning_(false), quietUntil_(0), child_(-1), pipe_(-1), finished_(false),
           job_(kNoJob), expectNrc_(false), viaMost_(false), expectStep_(false), track_(false),
           expectLayers_(0), layerLow_(0), layers_(0), shownLayers_(0), hint_(kHintShown), shownHint_(kHintShown),
-          cdsRegistered_(false), knob_(0), view_(0), tab_(0), pickPage_(false), pickFocused_(false), pickWanted_(0), pickTab_(-1), picked_(false), pick_(-1), pvKnob_(~0u), propsView_(-1), propsTab_(0), propsSeq_(MAPPS_PROPS_SEQ()), stopping_(false), queued_(-1), reloadWanted_(false),
+          cdsRegistered_(false), knob_(0), view_(0), tab_(0), pickPage_(false), pickFocused_(false), pickWanted_(0), pickTab_(-1), picked_(false), pick_(-1), pvKnob_(~0u), pickKnob_(0), propsView_(-1), propsTab_(0), propsSeq_(MAPPS_PROPS_SEQ()), stopping_(false), queued_(-1), reloadWanted_(false),
           saveWanted_(false) {
         status_[0] = shownStatus_[0] = 0;
         for (unsigned i = 0; i < 4; ++i) buttons_[i] = kDefaultButtons[i];
