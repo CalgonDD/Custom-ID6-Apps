@@ -407,26 +407,27 @@ int main(){
         assert(high_beam_runs==runs+1);
     }
 
-    // OPTION "Button 2: choose pattern" (90 + 1 + 9000) while on MTemps (review 2026-12-12): M Apps switches to MStrobe
-    // and sets its page after the settle time; MStrobe's patterns view must still be the one shown and reachable.
+    // OPTION "Button 2: choose pattern" (90 + 1 + 9000) while on MTemps: M Apps switches to MStrobe and MStrobe's own
+    // pattern page (101 + 9000) opens over the one page (issue 58); BACK is MStrobe's main view.
     {
         assert(app->deliver(0,kMAppsStripPress0+2,bmw::Parcel(true))==1);
         app->advance(hmi_test_now+3000);
         assert(g_mapps_active==2);
         unsigned alias=0;
-        for(unsigned i=0;i<sizeof kMAppsOptionAlias/sizeof kMAppsOptionAlias[0];++i)
-            if(kMAppsOptionAlias[i][1]==9091u)alias=kMAppsOptionAlias[i][0];
+        for(unsigned i=0;i<sizeof kMAppsPageAlias/sizeof kMAppsPageAlias[0];++i)
+            if(kMAppsPageAlias[i][1]==9091u)alias=kMAppsPageAlias[i][0];
         assert(alias);
         app->deliver(P,1,bmw::Parcel(false));                               // OPTION open over the page
         assert(app->deliver(0,alias,bmw::Parcel(true))==1);
-        assert(g_mapps_active==4);
+        assert(g_mapps_active==4 && g_mapps_keep);
+        app->deliver(9101,11,bmw::Parcel(true));app->deliver(9101,1,bmw::Parcel(true));
+        app->advance(hmi_test_now+3000);
+        assert(app->property(9000u+mapps_mstrobe::kPickGridButton[0],3)==1);                 // QUICK, still chosen: 8 patterns, the last place empty
+        assert(app->property(9000u+mapps_mstrobe::kPickGridButton[0]+7,3)==1 && app->property(9000u+mapps_mstrobe::kPickGridButton[0]+8,3)==0);
+        app->deliver(9101,1,bmw::Parcel(false));app->deliver(9101,11,bmw::Parcel(false));
         app->deliver(P,1,bmw::Parcel(true));
         app->advance(hmi_test_now+5000);
-        for(unsigned i=0;i<6;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0 && app->property(kMAppsMStrobeButtons[i],2)==0);
-        for(unsigned i=6;i<12;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==1 && app->property(kMAppsMStrobeButtons[i],2)==1);
-        assert(app->property(kMAppsMStrobeButtons[21],2)==1);               // Back
-        assert(app->deliver(0,9056,bmw::Parcel(true))==1);                 // Back: the main view again
-        app->advance(hmi_test_now+3000);
+        assert(g_mapps_active==4);
         for(unsigned i=0;i<23;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==(i<6?1:0));
     }
 

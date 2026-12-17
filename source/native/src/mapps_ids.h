@@ -9,7 +9,9 @@ static const unsigned kMAppsStripSelect0 = 5900u, kMAppsStripPress0 = 5510u;   /
 static const unsigned kMAppsPlainModel = 5991u;   // the page's picture: the active app's
 static const unsigned kMAppsPlainImage[kMAppsCount] = {50002, 50004, 50006, 50007, 50009};
 // The OPTION menu's act-at-once entries: {raAction, the entry's own action, app}
-static const unsigned kMAppsOptionAlias[][3] = {{5585, 8045, 3}, {5586, 8046, 3}, {5587, 9090, 4}, {5588, 9091, 4}, {5589, 9092, 4}, {5590, 9093, 4}, {5591, 9027, 4}, {5592, 9028, 4}, {5593, 9029, 4}, {5594, 9030, 4}, {5595, 9032, 4}, {5596, 9026, 4}, {5597, 9031, 4}};
+static const unsigned kMAppsOptionAlias[][3] = {{5585, 8045, 3}, {5586, 8046, 3}, {5591, 9027, 4}, {5592, 9028, 4}, {5593, 9029, 4}, {5594, 9030, 4}, {5595, 9032, 4}, {5596, 9026, 4}, {5597, 9031, 4}};
+// Its entries that open an app's own page and tell the app first: {raAction, the app's action, app}
+static const unsigned kMAppsPageAlias[][3] = {{5587, 9090, 4}, {5588, 9091, 4}, {5589, 9092, 4}, {5590, 9093, 4}};
 // Its settings entries' raActions (run just before iDrive opens the settings page)
 static const unsigned kMAppsSettingsAlias[] = {5580, 5581, 5582, 5583, 5584};
 #define MAPPS_RING_MODEL0 7990u   // version-2 packs (src/dash_ctl.h); MShift's pack: 250

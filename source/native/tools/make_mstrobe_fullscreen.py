@@ -19,7 +19,9 @@ fix approved the same day). Writes:
   plugin/MStrobe.xml          page 100 = the plain picture + both views' real buttons at the tiles' places, each with a
                               selectAction so the plugin knows where the knob is; the patterns view's start hidden and
                               the plugin shows one view at a time (setProperty, as M Apps' one page does). OPTION gets
-                              "Button 1-4: choose pattern". The full design stays in tools/layouts/MStrobe.xml
+                              "Button 1-4: choose pattern", each opening page 101: the same tabs and grid as a page
+                              of its own, because iDrive only closes the OPTION menu for an entry that opens another
+                              page (issue 58). The full design stays in tools/layouts/MStrobe.xml
   plugin/MStrobe_ALL_Images.zip  + the plain picture (55998)
   src/dash_models_MStrobe.h   the models the plugin sends to the program
 
@@ -78,7 +80,9 @@ PV_ACTIONS = [94, 95, 52, 53, 54, 55] + list(range(40, 49)) + [56, 57]
 PV_TILE_MODEL0, PV_RING_MODEL0, PV_SELECT0, PV_BUTTON0 = 250, 270, 440, 266
 MAIN_LABEL_MODEL0, PV_LABEL_MODEL0 = 300, 310           # the titles over the tiles (tile models: the backgrounds)
 MAIN_BG, GRID_BG, TAB_BG_OFF, TAB_BG_ON, SMALL_BG = 56050, 56051, 56052, 56053, 56054
-PICK_ACTIONS, PICK_BUTTON0 = [90, 91, 92, 93], 290      # OPTION > "Button N: choose pattern"
+# OPTION > "Button N: choose pattern": the plugin's action, then the pattern page (a combinedAction holding both)
+PICK_ACTIONS, PICK_BUTTON0, PICK_COMBINED0, PICK_HMI0 = [90, 91, 92, 93], 290, 110, 114
+PICK_PAGE, PICK_IMAGE, PICK_PAGE_BUTTON0 = 101, 300, 301   # its buttons: places 0-14 (no Back, no STOP)
 TITLE_MODEL, TITLE_Y = 52, 66
 GRID_IMAGE0, TAB_OFF0, BACK_IMAGE, SMALL_STOP_IMAGE = 56100, 56200, 56220, 56221   # titles
 GRID_RING, TAB_RING, SMALL_RING = 56230, 56231, 56232
@@ -286,6 +290,8 @@ def build(images_zip=None, pack=None, header=True):
         + arr("kPvAction", PV_ACTIONS) + arr("kPvButton", [PV_BUTTON0 + k for k in range(PV_PLACES)])
         + arr("kPvSelect", [PV_SELECT0 + k for k in range(PV_PLACES)])
         + arr("kPickAction", PICK_ACTIONS)
+        + arr("kPickGridButton", [PICK_PAGE_BUTTON0 + k for k in range(PV_GRID0, PV_BACK)])
+        + f"static const unsigned kPickPage = {PICK_PAGE}u;\n"
         + f"static const unsigned kMainTileModel0 = {TILE_MODELS[0]}u, kMainLabelModel0 = {MAIN_LABEL_MODEL0}u, "
           f"kMainRingModel0 = {RING_MODELS[0]}u, kPvTileModel0 = {PV_TILE_MODEL0}u, kPvLabelModel0 = {PV_LABEL_MODEL0}u, "
           f"kPvRingModel0 = {PV_RING_MODEL0}u, kTitleModel = {TITLE_MODEL}u;\n"
@@ -317,30 +323,43 @@ def plain_xml():
                 f'{ind}    <property id="20" value="{x}" />\n{ind}    <property id="21" value="{y}" />\n'
                 f'{ind}    <property id="9" value="{w}" />\n{ind}    <property id="10" value="{h}" />\n{hide}'
                 f'{ind}  </properties>\n{ind}</button>\n')
+    first = t.index(f'{ind}<image id="299"') if f'{ind}<image id="299"' in t else t.index('<image id="299"')
+    plain = t[first:t.index("</image>", first) + len("</image>\n")]
     used = {int(i) for i in re.findall(r'<(?:image|button|label) id="(\d+)"', t)}
     new = list(MAIN_BUTTONS) + [PV_BUTTON0 + k for k in range(PV_PLACES)] + [PICK_BUTTON0 + n for n in range(4)]
+    new += [PICK_IMAGE] + [PICK_PAGE_BUTTON0 + k for k in range(PV_BACK)]
     assert not used & set(new) - set(MAIN_BUTTONS), "a new component id collides"
     buttons = "".join(button(MAIN_BUTTONS[i], a, MAIN_SELECT0 + i, (tile_x(i), TILE_Y, TILE_W, TILE_H), True)
                       for i, a in enumerate(MAIN_ACTIONS))
     buttons += "".join(button(PV_BUTTON0 + k, PV_ACTIONS[k], PV_SELECT0 + k, pv_box(k), False) for k in range(PV_PLACES))
     line = t.rfind("\n", 0, end) + 1   # before the line holding </components>
     t = t[:line] + buttons + t[line:]
+    state = t.index("</hmiState>\n", line) + len("</hmiState>\n")
+    tag = re.search(r'\n( *)<hmiState id="100"', t).group(1)
+    page = (f'{tag}<hmiState id="{PICK_PAGE}" parentId="100" text="MStrobe">\n{tag}  <components>\n'
+            + plain.replace('id="299"', f'id="{PICK_IMAGE}"')
+            + "".join(button(PICK_PAGE_BUTTON0 + k, PV_ACTIONS[k], PV_SELECT0 + k, pv_box(k), True) for k in range(PV_BACK))
+            + f'{tag}  </components>\n{tag}</hmiState>\n')
+    t = t[:state] + page + t[state:]
     # OPTION > "Button N: choose pattern" first (the owner's, 2026-12-12)
     m = re.search(r'\n( *)<optionComponents>', t)
-    opts = "".join(f'\n{m.group(1)}  <button id="{PICK_BUTTON0 + n}" action="{a}" text="Button {n + 1}: choose pattern" />'
-                   for n, a in enumerate(PICK_ACTIONS))
+    opts = "".join(f'\n{m.group(1)}  <button id="{PICK_BUTTON0 + n}" action="{PICK_COMBINED0 + n}" text="Button {n + 1}: choose pattern" />'
+                   for n in range(len(PICK_ACTIONS)))
     t = t[:m.end()] + opts + t[m.end():]
     # the new actions and the select actions must be declared like the button actions
     m = re.search(r'\n( *)<raAction id="24" />', t)
     declared = {int(i) for i in re.findall(r'Action id="(\d+)"', t)}
-    wanted = (MAIN_ACTIONS + PV_ACTIONS + PICK_ACTIONS + [MAIN_SELECT0 + i for i in range(len(MAIN_ACTIONS))]
+    wanted = (MAIN_ACTIONS + PV_ACTIONS + [MAIN_SELECT0 + i for i in range(len(MAIN_ACTIONS))]
               + [PV_SELECT0 + k for k in range(PV_PLACES)])
     decl = "".join(f'\n{m.group(1)}<raAction id="{a}" />' for a in sorted(set(wanted) - declared))
+    decl += "".join(f'\n{i}<combinedAction id="{PICK_COMBINED0 + n}">\n{i}  <actions>\n{i}    <raAction id="{a}" />'
+                    f'\n{i}    <hmiAction id="{PICK_HMI0 + n}" target="{PICK_PAGE}" />\n{i}  </actions>\n{i}</combinedAction>'
+                    for i in [m.group(1)] for n, a in enumerate(PICK_ACTIONS))
     t = t[:m.end()] + decl + t[m.end():]
     for a in (50, 51, 60, 61, 62, 63):   # the old shared numbers: no button uses them now
         if f'action="{a}"' not in t:
             t = re.sub(rf'\n *<raAction id="{a}" />', "", t)
-    actions = {int(i) for i in re.findall(r'<raAction id="(\d+)"', t)}
+    actions = {int(i) for i in re.findall(r'Action id="(\d+)"', t)}
     models = {int(i) for i in re.findall(r'<\w*Model id="(\d+)"', t)}
     assert not actions & models, f"action numbers also used by models: {sorted(actions & models)}"
     if crlf:

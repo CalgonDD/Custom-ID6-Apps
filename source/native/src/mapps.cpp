@@ -370,9 +370,10 @@ MApps* g_host = 0;
 struct OptionThunk {
     Action inner;
     unsigned app, action;
+    bool page;   // the entry also opens a page of the app's own (kMAppsPageAlias: MStrobe's pattern page)
     static bool exec(void* self, const bmw::Parcel&);
 };
-OptionThunk g_option_thunks[sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0]];
+OptionThunk g_option_thunks[(sizeof kMAppsOptionAlias + sizeof kMAppsPageAlias) / sizeof kMAppsOptionAlias[0]];
 unsigned g_option_count = 0;
 const OptionThunk* g_option_pending = 0;
 uint64_t g_option_deadline = 0;
@@ -490,17 +491,21 @@ public:
         setProperty(component, property, value);
     }
     void subHandler(unsigned app, unsigned action, const Action& delegate) {
-        for (unsigned i = 0; i < sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0]; ++i) {
-            if (kMAppsOptionAlias[i][1] != action || g_option_count >= sizeof g_option_thunks / sizeof g_option_thunks[0])
-                continue;
+        const unsigned options = sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0];
+        for (unsigned i = 0; i < sizeof g_option_thunks / sizeof g_option_thunks[0]; ++i) {
+            const bool page = i >= options;
+            const unsigned* row = page ? kMAppsPageAlias[i - options] : kMAppsOptionAlias[i];
+            if (row[1] != action || g_option_count >= sizeof g_option_thunks / sizeof g_option_thunks[0]) continue;
             OptionThunk& t = g_option_thunks[g_option_count++];
             t.inner = delegate;
             t.app = app;
             t.action = action;
+            t.page = page;
             Action alias;
             alias.m_obj = &t;
             alias.m_exec = &OptionThunk::exec;
-            addHandler(kMAppsOptionAlias[i][0], alias);
+            addHandler(row[0], alias);
+            if (page) return;   // no button of its own has this action
         }
         for (unsigned i = 0; i < kSelectCount[app]; ++i) {
             if (kSelects[app][i] != action || g_select_count >= sizeof g_select_thunks / sizeof g_select_thunks[0])
@@ -761,8 +766,7 @@ void SubApp::updateModel(unsigned model, bool value) {
 void SubApp::setProperty(unsigned component, unsigned property, const Parcel& value) {
     component += kMAppsOffset[index_];
     if (static_cast<int>(index_) != g_mapps_active) return;
-    for (unsigned i = 0; i < kButtonCount[index_]; ++i)
-        if (kButtons[index_][i] == component) { host_->subSetProperty(component, property, value); return; }
+    host_->subSetProperty(component, property, value);
 }
 void SubApp::addHandler(unsigned action, const Delegate<bool, const Parcel&>& delegate) {
     host_->subHandler(index_, action + kMAppsOffset[index_], delegate);
@@ -783,13 +787,15 @@ void SubApp::post(const Message& message, unsigned delay) { host_->post(message,
 
 // ---- OPTION thunks ----
 namespace {
-bool OptionThunk::exec(void* self, const bmw::Parcel&) {
+bool OptionThunk::exec(void* self, const bmw::Parcel& p) {
     OptionThunk* t = static_cast<OptionThunk*>(self);
     char event[48];
     snprintf(event, sizeof event, "option_press app=%u action=%u", t->app, t->action);
     trace_event("MApps", event);
     if (!g_host) return true;
+    if (t->page) g_mapps_keep = true;   // as a settings entry: coming back stays on this app
     g_host->switchTo(t->app, "option");
+    if (t->page) return t->inner.m_exec(t->inner.m_obj, p);   // state only, and iDrive opens the page right after this
     g_option_pending = t;
     g_option_deadline = mapps_now() + kMAppsOptionWaitMs;
     bmw::Parcel data;   // a posted tick, not work in this handler

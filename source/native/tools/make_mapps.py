@@ -361,6 +361,7 @@ def build_xml():
     content = []      # the apps' own main-page buttons, after the strip (MLaunch's tiles, MStrobe's buttons)
     tables = {}
     old_targets = {}  # the apps' settings hmiActions: old id -> target
+    page_runs = {}    # an entry that opens a page and tells its app first: its id -> the app's own action
     for k, app in enumerate(APPS):
         off = OFFSET[app]
         main_id = str(100 + off)
@@ -370,18 +371,18 @@ def build_xml():
         preview_model = pa.find("entryButton").get("previewModel")
         preview_state = next((m.get("previewState") for m in pa.find("models") if m.get("id") == preview_model), None)
         kept_states = [s for s in pa.find("hmiStates") if keep_preview or s.get("id") != preview_state]
+        main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
+        plain_old = next(c for c in main.find("components") if c.tag == "image").get("model")
         referenced = set()
         for s in kept_states:
             for c in s.iter():
-                if s.get("id") == "100" and c.tag == "image":
+                if c.tag == "image" and c.get("model") == plain_old:
                     continue   # the app's own plain picture: the one page's PLAIN_MODEL shows it instead
                 for a in ("model", "textModel", "imageModel"):
                     if c.get(a):
                         referenced.add(c.get(a))
         if keep_preview:
             referenced.add(preview_model)
-        main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
-        plain_old = next(c for c in main.find("components") if c.tag == "image").get("model")
         plain = next(m for m in pa.find("models") if m.get("id") == plain_old and m.tag == "imageIdModel")
         plain_new = image_id(png(plain_picture(app, k, Image.open(io.BytesIO(z.read(f"{plain.get('imageId')}.png"))))))
         if k == 0:
@@ -400,6 +401,7 @@ def build_xml():
             remap(m, off)
             models.append(m)
             kept_models.append(int(m.get("id")))
+        menu = {str(int(b.get("action")) + off) for b in main.iterfind("optionComponents/button")}
         for a in pa.find("actions"):
             a = ET.fromstring(ET.tostring(a))
             if a.tag == "hmiAction" and a.get("target") == preview_state and not keep_preview:
@@ -410,6 +412,10 @@ def build_xml():
                     e.set("target", str(MAPPS_STATE))   # back to "the app's main page" = the one page
             if a.tag == "hmiAction":
                 old_targets[int(a.get("id"))] = a.get("target")
+            elif a.tag == "combinedAction" and a.get("id") in menu:   # MStrobe's "Button N": only M Apps' own OPTION entries need it (below)
+                old_targets[int(a.get("id"))] = a.find("actions/hmiAction").get("target")
+                page_runs[int(a.get("id"))] = int(a.find("actions/raAction").get("id"))
+                continue
             actions.append(a)
         t = Transform(app)
         selects, buttons, presses, shown = [], [], [], []
@@ -442,6 +448,14 @@ def build_xml():
                     presses.append(int(c.get("action")))
                     content.append(c)
                 continue   # the app's own main page is gone: the one page replaces it
+            if any(c.tag == "image" and c.get("model") == str(int(plain_old) + off) for c in s.iter()):
+                for c in s.iter("button"):   # another page M Apps' pack draws (MStrobe's patterns): as on the main page
+                    for p in c.iter("property"):
+                        move = {"20": t.x, "21": t.y, "9": t.size, "10": t.size}.get(p.get("id"))
+                        if move:
+                            p.set("value", str(move(int(p.get("value")))))
+                for c in s.iter("image"):
+                    c.set("model", str(PLAIN_MODEL))
             if s.get("id") == str(int(preview_state) + off):
                 s.set("text", "M Apps")   # the title over the picture in the iDrive list
             if s.get("parentId") == main_id:
@@ -480,7 +494,10 @@ def build_xml():
     states.insert(0, page)
     check_ids(root)
     tables["options"] = [(OPT_RA0 + i, act, k) for i, (k, text, act, kind, comp) in enumerate(options) if kind == "ra"]
-    tables["settings"] = [OPT_RA0 + i for i, (k, text, act, kind, comp) in enumerate(options) if kind == "hmi"]
+    tables["settings"] = [OPT_RA0 + i for i, (k, text, act, kind, comp) in enumerate(options)
+                          if kind == "hmi" and act not in page_runs]
+    tables["pages"] = [(OPT_RA0 + i, page_runs[act], k) for i, (k, text, act, kind, comp) in enumerate(options)
+                       if act in page_runs]
     ET.indent(root, space="  ")
     (PLUGIN / "MApps.xml").write_bytes(b"<?xml version='1.0' encoding='utf-8'?>\n" + ET.tostring(root) + b"\n")
     with zipfile.ZipFile(PLUGIN / "MApps_ALL_Images.zip", "w", zipfile.ZIP_DEFLATED) as out:
@@ -528,7 +545,7 @@ def option_entries():
     out = []
     for k, app in enumerate(APPS):
         pa = ET.parse(PLUGIN / f"{app}.xml").getroot().find("pluginApp")
-        kinds = {a.get("id"): ("hmi" if a.tag == "hmiAction" else "ra") for a in pa.find("actions")}
+        kinds = {a.get("id"): ("ra" if a.tag == "raAction" else "hmi") for a in pa.find("actions")}
         main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
         oc = main.find("optionComponents")
         for b in (oc if oc is not None else []):
@@ -573,6 +590,8 @@ def write_header(tables):
              "// The OPTION menu's act-at-once entries: {raAction, the entry's own action, app}",
              "static const unsigned kMAppsOptionAlias[][3] = {" +
              ", ".join("{%d, %d, %d}" % row for row in tables["options"]) + "};",
+             "// Its entries that open an app's own page and tell the app first: {raAction, the app's action, app}",
+             "static const unsigned kMAppsPageAlias[][3] = {" + ", ".join("{%d, %d, %d}" % row for row in tables["pages"]) + "};",
              "// Its settings entries' raActions (run just before iDrive opens the settings page)",
              "static const unsigned kMAppsSettingsAlias[] = {" + ", ".join(str(i) for i in tables["settings"]) + "};",
              f"#define MAPPS_RING_MODEL0 {RING_MODEL0_V2}u   // version-2 packs (src/dash_ctl.h); MShift's pack: 250",
