@@ -1259,7 +1259,8 @@ static const struct { unsigned char pid; unsigned slot; } obd_pids[] = {
     {0x08, BD_STFT_B2}, {0x09, BD_LTFT_B2},
     {0x44, BD_LAMBDA_TARGET}, {0x3c, BD_CAT_TEMP},
     {0x4c, BD_THROTTLE_TARGET},
-    {0, BD_CHARGE_AIR}, {0, BD_OIL_PAN}   /* no PID: BMW's own readings, see the loop (issue 45) */
+    {0, BD_CHARGE_AIR}, {0, BD_OIL_PAN},   /* no PID: BMW's own readings, see the loop (issue 45) */
+    {0, BD_DDE_LAMBDA}, {0, BD_EGT}, {0, BD_TORQUE}   /* DDE7/8 only (issue 78) */
 };
 enum { OBD_PIDS = sizeof obd_pids / sizeof obd_pids[0], OBD_PERIOD_MS = 2000 };
 
@@ -1424,6 +1425,7 @@ int main(int argc, char **argv) {
             f.value[BD_LAMBDA_TARGET]=.95; f.value[BD_CAT_TEMP]=580;
             f.value[BD_THROTTLE_TARGET]=46;
             f.value[BD_CHARGE_AIR]=41; f.value[BD_OIL_PAN]=94;
+            f.value[BD_DDE_LAMBDA]=1.8; f.value[BD_EGT]=420; f.value[BD_TORQUE]=310;
             f.valid=BD_ALL;
             for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
         } else {
@@ -1572,6 +1574,9 @@ int main(int argc, char **argv) {
                         : read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
                         : k == BD_OIL_PAN   /* the sensor in the pan; no DDE9 has one in BMW's tables */
                         ? family == ENG_DDE_B ? 0 : read_did(&link,0x12,family > ENG_PETROL ? 0x4b60 : 0x4425,&v)
+                        : k == BD_DDE_LAMBDA || k == BD_EGT || k == BD_TORQUE   /* same DIDs in every DDE7/8 SGBD */
+                        ? family != ENG_DDE_A && family != ENG_DDE_A_N57 ? 0
+                        : read_did(&link,0x12,k == BD_DDE_LAMBDA ? 0x4af4 : k == BD_EGT ? 0x4500 : 0x48a5,&v)
                    : read_pid(&link,obd_pids[i].pid,&v);
                 /* Issue 79: an S55 (MEVD17.2.G) refuses 59D4; its OBD intake air (01 0F) is the same place. */
                 if (k == BD_CHARGE_AIR && family == ENG_PETROL && !charge_air_obd && rc == 0) {

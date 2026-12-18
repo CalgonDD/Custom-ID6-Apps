@@ -1,4 +1,4 @@
-// MBoost: nine configurable gauges (bars or round dials) from 33 signals, coolant / oil temperature / oil
+// MBoost: nine configurable gauges (bars or round dials) from 36 signals, coolant / oil temperature / oil
 // pressure alerts with an optional soft chime, and a settings menu. Petrol only (no diesel profile). Data comes from
 // Look: "Option A" (2026-11-23, tools/make_mboost_art.py): charcoal tiles, 16-segment LED bars, round dials, a
 // bottom status strip; the "Range" colour shows each value as blue/silver/orange/red by its operating range.
@@ -503,8 +503,8 @@ class MBoost : public bmw::PluginApp {
         const char* unit = bd_unit_selected(signal, units);
         double reading = bd_display_selected(signal, value, units);
         if (signal == BD_BOOST && fabs(reading) < 0.05) reading = 0;
-        const int decimals = signal == BD_BATTERY || signal == BD_LAMBDA_TARGET ? 2 :
-            signal == BD_RPM || signal == BD_RAIL || signal == BD_ETHANOL ? 0 : 1;
+        const int decimals = signal == BD_BATTERY || signal == BD_LAMBDA_TARGET || signal == BD_DDE_LAMBDA ? 2 :
+            signal == BD_RPM || signal == BD_RAIL || signal == BD_ETHANOL || signal == BD_EGT || signal == BD_TORQUE ? 0 : 1;
         if (vertical) snprintf(label, size, "%.*f", decimals, reading);   // its unit is a picture (unit_)
         else snprintf(label, size, "%.*f%s%s", decimals, reading, *unit && *unit != '%' ? " " : "", unit);
         drawBar(i, steps, barImage, dialImage);

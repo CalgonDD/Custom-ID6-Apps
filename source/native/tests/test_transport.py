@@ -28,7 +28,8 @@ CAR_VALUES.update({did: VALUES[did] for did in (0x56D7, 0x586F, 0x4300)})
 DDE8 = {0x4CF0: bytes.fromhex("8000"), 0x4841: bytes.fromhex("3333"), 0x4843: bytes.fromhex("36b0"),
         0x4748: bytes.fromhex("7fff"), 0x4B5E: bytes.fromhex("0dac"), 0x461B: bytes.fromhex("4a38"),
         0x4AF4: bytes.fromhex("05dc"), 0x4517: bytes.fromhex("4e20"), 0xDA12: bytes.fromhex("008e"),
-        0x4B60: bytes.fromhex("4c2c")}   # oil in the pan, 95 C
+        0x4B60: bytes.fromhex("4c2c"),   # oil in the pan, 95 C
+        0x4500: bytes.fromhex("4e1e"), 0x48A5: bytes.fromhex("5bba")}   # issue 78: ~576 C before the cat, ~187 Nm
 # GitHub issue 68 (B47D20B): 4517 answers exactly 0.0 C for ever and the gearbox refuses every read; the engine computer
 # has the plain oil temperature (4B60, 95 C) and its own copy of the gearbox's (4F7B, one byte, 80 C).
 DDE8_STUCK = {**{k: v for k, v in DDE8.items() if k != 0xDA12}, 0x4517: bytes.fromhex("2710"), 0x4F7B: bytes.fromhex("78")}
@@ -252,7 +253,7 @@ class TransportTest(unittest.TestCase):
     def test_fast_channels_and_staggered_slow_updates(self):
         packet, requests, trace = self.run_collector("paced", ("--trace",), cycles=32)
         self.assertEqual(int(packet[3]), 511)
-        self.assertEqual(len(packet), 5 + 2 * 33)  # NBG7: 33 value/age pairs; only the default nine are read
+        self.assertEqual(len(packet), 5 + 2 * 36)  # NBG7: 36 value/age pairs; only the default nine are read
         self.assertNotIn(bytes.fromhex("f4120152"), requests)
         for did in ("4205", "5889", "4A49", "56D7", "586F"):
             samples = re.findall(rf"RAW mono_ms=(\d+) ecu=12 did={did}", trace)
@@ -298,6 +299,20 @@ class TransportTest(unittest.TestCase):
             packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k)), cycles=20)
             self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=0)
             self.assertNotIn("2259d4", {bytes(r[2:]).hex() for r in requests})
+
+    def test_diesel_gauges(self):
+        # Issue 78: measured lambda (4AF4, shown as lambda), exhaust temperature before the catalyst (4500) and the
+        # actual engine torque (48A5) on a DDE7/8. A petrol DME and a DDE9 are not asked.
+        for k, did, want in ((33, "224af4", 1.5), (34, "224500", 0x4e1e * 0.031281 - 50),
+                             (35, "2248a5", 0x5bba * 0.114443 - 2500)):
+            packet, requests, _ = self.run_collector("dde8", ("--signals", str(1 << k)), cycles=20)
+            self.assertEqual(int(packet[3]), 1 << k)
+            self.assertAlmostEqual(float(packet[5 + 2 * k]), want, places=1)
+            self.assertIn(did, {bytes(r[2:]).hex() for r in requests})
+            for mode in ("normal", "dde9"):
+                packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k | 1 << 7)), cycles=20)   # + coolant
+                self.assertFalse(int(packet[3]) >> k & 1)
+                self.assertNotIn(did, {bytes(r[2:]).hex() for r in requests})
 
     def test_oil_pan_temperature(self):
         # The second oil sensor, in the pan: 22 4425 on petrol, 22 4B60 on DDE7/8; a DDE9 has none and must not be asked.
@@ -486,7 +501,7 @@ class TransportTest(unittest.TestCase):
             r = subprocess.run([BIN, "--demo", "--cycles", "1", "--udp-port", str(udp.getsockname()[1])],
                                capture_output=True, timeout=2)
             self.assertEqual(r.returncode, 0)
-            self.assertEqual(udp.recv(1024).decode().split()[2:4], ["1", str((1 << 33) - 1)])   # demo: all 33 signals
+            self.assertEqual(udp.recv(1024).decode().split()[2:4], ["1", str((1 << 36) - 1)])   # demo: all 36 signals
         r = subprocess.run([BIN, "--demo", "--host", "127.0.0.1"], capture_output=True)
         self.assertEqual(r.returncode, 2)
 
