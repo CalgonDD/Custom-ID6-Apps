@@ -246,6 +246,8 @@ const MSTROBE_CAR_KEY = "mstrobeCar";
 // ticked; the last choice is remembered.
 const MHDLIVE_LOOKS = ["Classic", "V2"];
 const MHDLIVE_LOOK_KEY = "mhdliveLook";
+const MCODES_FLAP_RESTARTS = [["keep", "mcodesFlapKeep"], ["release", "mcodesFlapRelease"]];
+const MCODES_FLAP_RESTART_KEY = "mcodesFlapRestart";
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -286,7 +288,33 @@ function renderAppLists() {
   }
   renderMStrobeCars();
   renderMHDLiveLooks();
+  renderChoice("field-mcodes-flap-restart", MCODES_FLAP_RESTARTS, MCODES_FLAP_RESTART_KEY);
   el("field-tune-confirm").onchange = updateButtonStates;
+}
+
+// renderChoice (re)builds a list of [value, i18n key] choices, the first marked default, keeping the choice (or
+// the remembered one on first render).
+function renderChoice(id, choices, key) {
+  const select = el(id);
+  let chosen = select.value;
+  if (!chosen) {
+    try { chosen = localStorage.getItem(key) || ""; } catch (e) { chosen = ""; }
+  }
+  select.innerHTML = "";
+  choices.forEach(([value, label], i) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = i === 0 ? `${t(label)} - ${t("mstrobeCarDefault")}` : t(label);
+    select.appendChild(option);
+  });
+  select.value = choices.some(([value]) => value === chosen) ? chosen : choices[0][0];
+  select.onchange = () => {
+    try { localStorage.setItem(key, select.value); } catch (e) { /* not remembered */ }
+  };
+}
+
+function mcodesFlapWanted() {
+  return checkedApps("install").includes("MCodes");
 }
 
 // renderMStrobeCars (re)builds the car-picture list, keeping the choice (or the remembered one on first render).
@@ -411,6 +439,7 @@ function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
   el("panel-mhdlive-look").hidden = !mhdliveLookWanted();
+  el("panel-mcodes-flap").hidden = !mcodesFlapWanted();
   el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   if (!busy) {
@@ -435,6 +464,7 @@ function buildInput() {
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
     MHDLiveLook: mhdliveLookWanted() ? el("field-mhdlive-look").value : "",
+    MCodesFlapRestart: mcodesFlapWanted() ? el("field-mcodes-flap-restart").value : "",
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,

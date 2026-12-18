@@ -13,7 +13,7 @@ https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it
 | MBoost | Nine live engine gauges, bar or dial style, metric or imperial units, optional alerts. |
 | MShift | Rev bar with a shift light (5,500-7,000 rpm), speed, current gear (1-8, P, R, N) and gear-change point. |
 | MHDLive | MHD map, exhaust and cooling controls on one full-screen page, with what the engine reports back. |
-| MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control (only the B58 flap command is car-tested; other engines' commands are untested, so please send Pull diagnostics from any car that tries them). |
+| MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control, with a choice to restore or release the flap after iDrive restarts. Engine-specific commands are not tested on all cars; please send Pull diagnostics if one fails. |
 | MService | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy (MService keeps a copy before every change). |
 | MStrobe | Exterior light patterns and lamp tests. No Park or speed check in this build: off-road use only. |
 | MTemps | Oil, coolant and gearbox temperatures with a warm-up guide. OPTION > Target temperatures sets your own warmed-up targets (defaults 85 / 75 / 40 °C). |
@@ -60,6 +60,17 @@ old backups when you no longer need them.
   install** only when it offers it and no other installer is open.
 
 ## Safety
+
+**MCodes flap preferences.** The installer sets the initial restart preference. To change it later, press
+**OPTION** on the MCodes menu or Exhaust flap page and choose **Restore forced flap after restart** (default)
+or **Release flap after restart**. This changes what happens at the next iDrive restart, not the current flap
+position. Updates leave the saved preference alone.
+
+**Advanced only:** MCodes re-sends a forced flap command every 15 seconds by default because some cars
+drop the request after about 20 seconds. Only if you have verified that your car holds the flap longer,
+put `resend=<seconds>` (15–600, e.g. `resend=300`) in
+`/var/opt/hmi/data/ID5/MCodes-flap-resend` on the head unit. MCodes reads this file at each iDrive startup.
+The installer never edits it. To restore the 15-second default, remove the file and restart iDrive.
 
 Install and test parked. MStrobe, MHDLive and the MCodes flap control change how the car behaves; check your local
 rules before using them on the road. You use this software at your own risk.
