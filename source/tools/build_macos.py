@@ -183,6 +183,20 @@ def main():
 """
     (bundle / "Contents" / "Info.plist").write_text(plist)
 
+    if shutil.which("codesign"):
+        entitlements = dest / "_id6_entitlements.plist"
+        entitlements.write_text("""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.network.client</key><true/>
+</dict>
+</plist>
+""")
+        run("codesign", "--force", "--deep", "--sign", "-", "--entitlements",
+            str(entitlements), str(bundle))
+        entitlements.unlink()
+
     dmg = dest / "ID6-App-Installer-macOS.dmg"
     if dmg.exists():
         dmg.unlink()
