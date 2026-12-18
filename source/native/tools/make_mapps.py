@@ -105,10 +105,11 @@ def font(size, bold=False):
 
 
 def strip_picture(active):
-    """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit."""
-    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), (13, 15, 19, 255))
+    """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit. The lit button follows the
+    MTools accent (make_accent_maps.py, ring rule: bluish pixels), so every other colour here is a neutral grey."""
+    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), (14, 15, 17, 255))
     d = ImageDraw.Draw(im)
-    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=(44, 48, 56, 255), width=1)
+    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=(46, 48, 53, 255), width=1)
     for k, name in enumerate(APPS):
         x0, y0, x1, y1 = strip_box(k)
         box = (x0, y0 - BAND, x1, y1 - BAND)
@@ -116,7 +117,7 @@ def strip_picture(active):
             d.rounded_rectangle(box, radius=6, fill=(30, 52, 78, 255))
             d.rectangle((x0, box[1] + 8, x0 + 3, box[3] - 8), fill=BLUE + (255,))
         else:
-            d.rounded_rectangle(box, radius=6, fill=(26, 29, 35, 255))
+            d.rounded_rectangle(box, radius=6, fill=(27, 29, 32, 255))
         d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=font(16, True), anchor="mm",
                fill=(240, 242, 246, 255) if k == active else (160, 166, 176, 255))
     return im
@@ -316,7 +317,7 @@ def plain_picture(app, k, original):
     if t.s != 1.0:
         body = body.resize((t.size(W), t.size(H - BAND)), Image.LANCZOS)
     out.paste(body, (t.x(0), t.y(BAND)))
-    out.paste(Image.new("RGBA", (RAIL_W + 1, H - BAND), (13, 15, 19, 255)), (0, BAND))
+    out.paste(Image.new("RGBA", (RAIL_W + 1, H - BAND), (14, 15, 17, 255)), (0, BAND))
     out.alpha_composite(strip_picture(k), (0, BAND))
     out.paste(src.crop((0, 0, W, BAND)), (0, 0))
     return out

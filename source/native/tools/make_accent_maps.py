@@ -88,9 +88,11 @@ for app, first, sizes, kind, twin in (("MService", 56980, 11, "r", None), ("MHyb
                                       ("MGFlasher", 57210, 10, "w", None)):
     for k in range(sizes):
         PICS.append((app, "pak", first + k, kind, twin))
-# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs.
+# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs, and the strip itself
+# (STRIP_IMAGE: its lit button, issue 60; the rest of the strip is neutral grey, which the ring rule leaves alone).
 for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
     PICS.append(("MApps", member, 60001, "r", None))
+    PICS.append(("MApps", member, 60002, "r", None))
 
 
 def file_name(app, kind):

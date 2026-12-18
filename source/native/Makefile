@@ -367,6 +367,7 @@ test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns bui
 	$(PYTHON) -B tests/test_dash_screen.py
 	$(PYTHON) -B tests/test_mapps_screen.py
 	$(PYTHON) -B tests/test_mapps_options.py
+	$(PYTHON) -B tests/test_mapps_strip_accent.py
 	$(PYTHON) -B tests/test_mhd_screen.py
 	$(PYTHON) -B tests/test_mhd_v2_screen.py
 	./build/test-most-vehicle
