@@ -15,8 +15,8 @@ first: MGFlasher's logo) and MStrobe's other cars (plugin/mstrobe_cars/<car>/, t
 first, it copies the M240i's zip).
 Pages page_stills does not know (MTools, MStrobe's patterns page, MBoost's settings page) keep what they show now, and
 so does MHDLive (its V2 look swaps the page and screen file but not the zip, so V2 would show V1's still).
-MTemps and MShift keep the plain page for now: their images zips (942 / 927 KB) would pass the 950 KB png_small.LIMIT
-even with a 16-colour still (19 / 32 KB) - the owner's call (2026-12-18).
+MTemps and MShift: their images zips (942 / 927 KB) are near the limit, so their stills have 16 colours (19 / 32 KB)
+and the zips may pass the 950 KB png_small.LIMIT up to 1,000,000 bytes (owner 2026-12-18: "Yes, allow it").
 Stills are saved like every other car-proven picture (tools/png_small.py: at most 256 colours, 8-bit RGBA).
 
 Run from native/ after an app's generator (each writes the plain picture and plain pages again):
@@ -95,12 +95,17 @@ def _mcodes():
 
 # app -> its pages' looks {page: {model: picture}} ({} = what the screen file shows before any value)
 APPS = {
+    "MTemps": lambda: {100: {}}, "MShift": lambda: {100: {}},
     "MBoost": lambda: {100: {}}, "MLaunch": lambda: {100: {}},
     "MStrobe": lambda: {100: {}}, "Airplay": lambda: {100: {}},
     "MCodes": _mcodes, "MService": _mservice,
     "BM3": lambda: _tune("make_bm3"), "MGFlasher": lambda: _tune("make_mgflasher"),
     "MHybrid": lambda: _tune("make_mhybrid"), "SaveDiag": lambda: _tune("make_savediag"),
 }
+
+
+SMALL = {"MTemps", "MShift"}   # 16-colour stills, zip limit ZIP_MAX instead of png_small.LIMIT
+ZIP_MAX = 1_000_000           # tests/test_plugin_xml.py; about 1 MiB or more is dropped
 
 
 def looks(app):
@@ -176,8 +181,14 @@ def render(pak, look):
     return canvas
 
 
-def still_png(pak, look):
-    return png_small.small_png(render(pak, look).convert("RGB"))
+def still_png(pak, look, app=None):
+    if app not in SMALL:
+        return png_small.small_png(render(pak, look).convert("RGB"))
+    im = render(pak, look).convert("RGB").quantize(colors=16, method=Image.Quantize.FASTOCTREE,
+                                                    dither=Image.Dither.NONE)
+    out = io.BytesIO()
+    im.convert("RGBA").save(out, "PNG", optimize=True)   # the same 8-bit RGBA format as png_small
+    return out.getvalue()
 
 
 def still_ids(app):
@@ -200,7 +211,7 @@ def _point_page(text, page, model, image_id):
     return text
 
 
-def _write_zip(zp, stills):
+def _write_zip(zp, stills, app):
     """The zip with `stills` ({name: png}) put in (replacing pictures of the same name, other entries untouched)."""
     with zipfile.ZipFile(zp) as z:
         entries = [(info, z.read(info)) for info in z.infolist()]
@@ -213,6 +224,9 @@ def _write_zip(zp, stills):
         for name, data in stills.items():
             z.writestr(zipfile.ZipInfo(name, date), data, zipfile.ZIP_DEFLATED)
     zp.write_bytes(out.getvalue())
+    if app in SMALL:
+        assert zp.stat().st_size < ZIP_MAX, f"{zp.name} is {zp.stat().st_size} bytes"
+        return zp.stat().st_size
     return png_small.check_size(zp)
 
 
@@ -228,7 +242,7 @@ def build(app):
             text = _point_page(text, page, STILL_MODEL0 + j, ids[page])
     xml_path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
     for zp, pak in targets(app):
-        size = _write_zip(zp, {f"{ids[page]}.png": still_png(pak, look) for page, look in pages.items()})
+        size = _write_zip(zp, {f"{ids[page]}.png": still_png(pak, look, app) for page, look in pages.items()}, app)
         print(f"{app}: {len(pages)} still(s) in {zp.relative_to(NATIVE)} ({size // 1024} KB)")
 
 

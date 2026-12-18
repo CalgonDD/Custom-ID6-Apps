@@ -40,7 +40,7 @@ class PageStills(unittest.TestCase):
                         for page, look in looks.items():
                             self.assertIn(f"{ids[page]}.png", z.namelist(), f"page {page}")
                             got = Image.open(io.BytesIO(z.read(f"{ids[page]}.png"))).convert("RGBA")
-                            want = Image.open(io.BytesIO(page_stills.still_png(pak, look))).convert("RGBA")
+                            want = Image.open(io.BytesIO(page_stills.still_png(pak, look, app))).convert("RGBA")
                             self.assertIsNone(ImageChops.difference(got, want).getbbox(), f"page {page}: not its still")
                     self.assertLess(zp.stat().st_size, 1_000_000)
 
