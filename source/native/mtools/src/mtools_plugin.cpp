@@ -544,6 +544,17 @@ class MTools : public bmw::PluginApp {
         trace_event("MTools", line);
         return true;
     }
+    // Issue 82: whether iDrive reports the knob's left / right push here; the first 60 changes go to the log.
+    bool onIDrive(const bmw::BasicString<unsigned short>& value) {
+        static unsigned lines = 0;
+        char t[200], line[230];
+        if (lines >= 60u) return true;
+        ++lines;
+        dash_narrow(value, t, sizeof t);
+        snprintf(line, sizeof line, "cds hmi.iDrive='%s'", t);
+        trace_event("MTools", line);
+        return true;
+    }
     void registerCarData() {
         typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
         Cds d;
@@ -560,8 +571,11 @@ class MTools : public bmw::PluginApp {
         bmw::BasicString<char> units("vehicle.units");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onUnits>;
         cdsAddPropertyChangedEventHandler(units, 0, d);
+        bmw::BasicString<char> idrive("hmi.iDrive");
+        d.m_exec = &Cds::execImpl<MTools, &MTools::onIDrive>;
+        cdsAddPropertyChangedEventHandler(idrive, 0, d);
         cdsRegistered_ = true;
-        trace_event("MTools", "cds_registered gear pdc graphicalContext units");
+        trace_event("MTools", "cds_registered gear pdc graphicalContext units iDrive");
     }
     void choose(int effect) {    // ticking one effect unticks the other; ticking it again turns it off
         effectWanted_ = effectWanted_ == effect ? kEffectNone : effect;
