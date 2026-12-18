@@ -235,9 +235,9 @@ int main() {
         fresh->event(101, 1, false); fresh->event(101, 11, false);
         fresh->ensureTick();   // full-screen always ticks
         const unsigned quiet = fresh->propertyCalls();
-        fresh->advance(hmi_test_now + 1400);
+        fresh->advance(hmi_test_now + 2400);   // emulator 2026-12-18: 1.5 s passed by only 10-30 ms, so 2.5 s
         assert(fresh->propertyCalls() == quiet);
-        tick(fresh);
+        hmi_test_now += 2600; fresh->advance(hmi_test_now);
         expect_view(fresh, false);
     }
 

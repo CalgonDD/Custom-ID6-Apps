@@ -44,6 +44,7 @@ const char kWorker[] = MSTROBE_WORKER;
 const unsigned kTickMs = 100u;          // while a pattern runs or something waits to be shown
 const unsigned kSettleMs = 1500u;       // page transition / focus back
 const unsigned kQuietMs = 400u;         // after a button press
+const unsigned kBackSettleMs = 2500u;   // BACK from the pattern page: 1.5 s passed the emulator by 10-30 ms (2026-12-18)
 const unsigned kMaxWritesPerTick = 2u;
 // Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27): src/dash_screen.c draws the cars, the
 // lamp layers, the hint / status line and the five tiles (tools/make_mstrobe_fullscreen.py); the iDrive page is the
@@ -299,7 +300,7 @@ class MStrobe : public bmw::PluginApp {
             ensureTick(0u);
         } else {
             pickFocused_ = false;
-            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);   // iDrive is changing pages
+            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kBackSettleMs);   // iDrive is changing pages
             pickKnob_ = pvKnob_;
             MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
             view_ = 0u;
