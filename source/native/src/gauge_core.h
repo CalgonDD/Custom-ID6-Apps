@@ -28,6 +28,8 @@ typedef struct {
 } bd_frame;
 uint64_t bd_mono_ms(void);
 int bd_decode_did(unsigned did, const unsigned char *data, size_t len, double *out);
+/* 4841 on an N57-family DDE (d73n57e0 scale): pass this instead of 0x4841 so the range check is at that scale. */
+#define BD_DID_N57_BOOST 0x14841u
 /* Standard OBD-II mode 01 PIDs (SAE J1979): data bytes after the "41 <pid>" prefix. */
 int bd_decode_obd(unsigned pid, const unsigned char *data, size_t len, double *out);
 int bd_encode(const bd_frame *f, char *out, size_t len);

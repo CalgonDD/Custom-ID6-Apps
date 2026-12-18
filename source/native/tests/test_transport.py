@@ -36,6 +36,8 @@ DDE8_STUCK = {**{k: v for k, v in DDE8.items() if k != 0xDA12}, 0x4517: bytes.fr
 # names the DDE (T_GRTB.PRG): 0F17B0 is d73n57e0. Without a listed index the scale is told from the reading at rest.
 DDE_N57 = {**DDE8, 0x4841: bytes.fromhex("5555"), 0xF150: bytes.fromhex("0f17b0")}
 DDE_N57_REST = {**DDE8, 0x4841: bytes.fromhex("2aaa")}
+# Full-review M4: 8000 x 0.091554 = 3000 hPa abs (2 bar of boost), above the 450 kPa limit at the other scale.
+DDE_N57_HIGH = {**DDE_N57, 0x4841: bytes.fromhex("8000")}
 # Family B (DDE9): the same readings, signed, other DIDs.
 DDE9 = {0x42AF: bytes.fromhex("03e8"), 0x4210: bytes.fromhex("07d0"), 0x4213: bytes.fromhex("0c3b"),
         0x4412: bytes.fromhex("3a98"), 0xEC03: bytes.fromhex("0dac"), 0x4256: bytes.fromhex("0e2f"),
@@ -184,7 +186,7 @@ class TransportTest(unittest.TestCase):
                             result = bytes([ecu, 0xF4, 0x62]) + req[3:] + DCT[mode][did]
                         else:
                             values = {"car_snapshot": CAR_VALUES, "rail_58f0": RAIL_58F0, "dde8": DDE8, "dde8_stuck": DDE8_STUCK,
-                                      "dde9": DDE9, "dde_n57": DDE_N57, "dde_n57_rest": DDE_N57_REST}.get(mode, VALUES)
+                                      "dde9": DDE9, "dde_n57": DDE_N57, "dde_n57_rest": DDE_N57_REST, "dde_n57_high": DDE_N57_HIGH}.get(mode, VALUES)
                             payload = values.get(did)
                             if payload is None:   # not this engine computer's DID
                                 result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
@@ -359,6 +361,12 @@ class TransportTest(unittest.TestCase):
         p, requests, _ = self.run_collector("dde_n57_rest", ("--signals", "1"), cycles=3)
         self.assertTrue(int(p[3]) & 1)
         self.assertAlmostEqual(float(p[5]), 0, places=0)
+
+    def test_n57_high_boost_is_shown(self):
+        """Full review M4: 3000 hPa abs on an N57 is 2 bar of boost, not "--" (range checked at the N57 scale)."""
+        p, requests, _ = self.run_collector("dde_n57_high", ("--signals", "1"), cycles=3)
+        self.assertTrue(int(p[3]) & 1)
+        self.assertAlmostEqual(float(p[5]), (300 - 100) * .145037738, places=0)
 
     def test_diesel_whose_oil_and_gearbox_readings_are_elsewhere(self):
         packet, _, _ = self.run_collector("dde8_stuck", ("--signals", str(1 << 4 | 1 << 9)), cycles=3)
