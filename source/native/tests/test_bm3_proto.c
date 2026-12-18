@@ -164,6 +164,14 @@ int main(void) {
             static const unsigned char car[8] = {0x08, 0x00, 0x00, 0x40, 0x05, 0x1E, 0x00, 0x01};
             CHECK(bm3_s55_has_marker(m) && bm3_s55_match(m, car) == idx("020000"));
         }
+        /* Issue 71 (2026-12-18, M4 Competition, software 08000060131E0001): its marker names calibration 509, not 500.
+           Only the text the match reads is copied from the car's reply. */
+        memcpy(m + 104, "~|~________#6MC9EEEB#509_S55_Comp_EU6c_DKG_OPF_42_", 50);
+        CHECK(bm3_s55_has_marker(m) && bm3_s55_match(m, other) == idx("020000"));
+        memcpy(m + 124, "#5x9_S55_", 9);
+        CHECK(!bm3_s55_has_marker(m));                       /* still three digits */
+        memcpy(m + 124, "#509_S58_", 9);
+        CHECK(!bm3_s55_has_marker(m));                       /* and still an S55 */
     }
 
     /* Maps */
