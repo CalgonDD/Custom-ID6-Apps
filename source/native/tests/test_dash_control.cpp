@@ -211,9 +211,24 @@ int main(){
     // a real other screen (no focus-in of ours next to it) still hides it
     run(app,600);count(1);count(2);
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":60,\"focusIndex\":0}}");
-    assert(count(2)==1);
+    run(app,100);assert(count(2)>=1);   // after the 60 ms wait for a focus-in of ours
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}");
     app->event(kMainPage,1,false);app->event(kMainPage,1,true);run(app,600);count(1);
+    // Moving to another of the app's pages where iDrive names the new screen ~1 ms BEFORE its focus-in (car trace
+    // 2026-12-18, MTools 50065; the owner's video: a quarter second of empty page each time): never taken down.
+    app->event(kMainPage,1,false);app->event(kMainPage,1,true);   // the menu named as the car names it
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037,\"focusIndex\":0}}");
+    run(app,600);count(1);
+    count(2);
+    app->event(kMainPage,1,false);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50038,\"focusIndex\":0}}");
+    app->event(101,11,true);app->event(101,1,true);run(app,300);
+    assert(count(2)==0);
+    app->event(101,1,false);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037,\"focusIndex\":0}}");
+    app->event(101,11,false);app->event(kMainPage,1,true);run(app,300);
+    assert(count(2)==0);
+    count(1);
 #endif
 
     // Reverse: hidden at once, back 1.5 s after leaving R.
@@ -238,7 +253,7 @@ int main(){
     run(app,500);count(1);
     // Another iDrive screen: hidden at once, kept hidden until the page has the focus again.
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");
-    assert(count(2)==1);
+    run(app,100);assert(count(2)>=1);   // apps with pages of their own: within 0.1 s
     status(SCREEN_DOWN);
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55}}");
     run(app,1500);assert(count(1)==0);
@@ -270,7 +285,7 @@ int main(){
     // OPTION or another iDrive screen over the app for 6 s (issue 20): the hidden program keeps hearing from the
     // plugin (an empty packet about once a second), so it never stops by itself and the picture is back at once.
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");
-    assert(count(2)==1);
+    run(app,100);assert(count(2)>=1);   // apps with pages of their own: within 0.1 s
     status(SCREEN_DOWN);
     run(app,6000);
     assert(count(0)>=5);
