@@ -258,8 +258,9 @@ int main(){
         tick(again);
         assert(!again->actionLocked_ && !again->cbsLocked_);
     }
-    // An item code iDrive isn't proven to name shows as "code N" (spec, MSERVICE_APP_HANDOFF.md decision 6), next
-    // to a named one: a listed entry with engine oil (1), code 2 and code 99.
+    // An item code MService has no name for shows as "code N" (spec, MSERVICE_APP_HANDOFF.md decision 6), next
+    // to named ones: a listed entry with engine oil (1), front brake pads (2; named since 2026-12-14 from BMW's
+    // ARG_WARTUNGSTEXT table, car-tested) and code 99.
     {
         char saved[sizeof list_reply];
         memcpy(saved,list_reply,sizeof saved);
@@ -268,8 +269,26 @@ int main(){
                  "010100000000" "0000" "020100000000" "0000" "630100000000" "0000");
         MService* codes=make();
         open_page(codes,100u);
-        expect_text(codes,100u,kTRow0+2u,"Engine oil, code 2, code 99");
+        expect_text(codes,100u,kTRow0+2u,"Engine oil, Front brake pads, code 99");
         memcpy(list_reply,saved,sizeof saved);
+    }
+    // The brake items (2026-12-14): tiles 4-6 on page 101 write codes 2 (front pads), 6 (rear pads), 3 (brake fluid).
+    {
+        MService* b=make();
+        open_page(b,101u);
+        press(b,kItem0+4u);press(b,kItem0+5u,2);press(b,kItem0+6u);tick(b);
+        assert(b->items_==((1u<<4)|(1u<<6)));
+        expect_text(b,101u,kTBarRight,"2 items chosen");
+        assert(b->tilePicture(kFsItemPlace[4])==kFsItemBadge[4] && b->tilePicture(kFsItemPlace[6])==kFsItemBadge[6]);
+        assert(b->tilePicture(kFsItemPlace[5])==kFsTileImage[kFsItemPlace[5]]);
+        for(unsigned j=0;j<kFsItems;++j) assert(kFsPlacePage[kFsItemPlace[j]]==101u);
+        unsigned char req[SH_MAX_REQUEST];
+        const size_t n=b->buildRequest(req);
+        assert(n==SH_HEADER_LEN+2u*SH_ITEM_LEN && req[SH_HEADER_LEN-1u]==2u);
+        assert(req[SH_HEADER_LEN]==2u && req[SH_HEADER_LEN+1u]==SH_STATUS_DONE);
+        assert(req[SH_HEADER_LEN+SH_ITEM_LEN]==3u && req[SH_HEADER_LEN+SH_ITEM_LEN+1u]==SH_STATUS_DONE);
+        open_page(b,103u);
+        expect_text(b,103u,kTValue0+3u,"Front brake pads, Brake fluid  -  done on time");
     }
     // The date-format tile (owner 2026-12-09). Until now everything was UK and no file was written.
     {
@@ -416,7 +435,7 @@ int main(){
     // their page, model and knob action ids (the table is today's, from before the new pages).
     {
         static const unsigned oldPage[55]={100, 100, 100, 100, 100, 101, 101, 101, 101, 101, 101, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 102, 103, 103, 105, 105, 105, 105, 105, 105, 105, 105, 106, 106, 107, 107, 107, 107, 107, 107, 107, 107, 108, 108};
-        assert(kFsPlaces==68u && kFsPlacePage[kFsStatusPlace]==100u && kFsPlacePage[kFsResetPlace]==110u);
+        assert(kFsPlaces==71u && kFsPlacePage[kFsStatusPlace]==100u && kFsPlacePage[kFsResetPlace]==110u);
         for(unsigned k=0;k<55u;++k)
             assert(kFsPlacePage[k]==oldPage[k] && kFsSelect[k]==640u+k && kFsTileModel[k]==710u+k && kFsRingModel[k]==770u+k &&
                    kFsTileImage[k]==56910u+k);

@@ -134,7 +134,7 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/idrive-service-history-before.jpg" alt="Before: iDrive's own Service history page" width="400"><br><sub>Before: iDrive's own Service history page</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/mservice-new-entry.jpg" alt="MService: New entry, push the items to add them" width="400"><br><sub>MService: New entry, push the items to add them</sub></td>
+    <td><img src="docs/screenshots/mservice-new-entry.jpg" alt="MService: New entry, push the items to add them, brake pads and fluid included (screen render)" width="400"><br><sub>MService: New entry, push the items to add them, brake pads and fluid included (screen render)</sub></td>
     <td><img src="docs/screenshots/mservice-date-mileage.jpg" alt="MService: date, mileage (read from the car) and service number" width="400"><br><sub>MService: date, mileage (read from the car) and service number</sub></td>
   </tr>
   <tr>
@@ -208,9 +208,10 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 ### MService
 
 - Shows iDrive's own service history (the list under My Vehicle), up to six entries per page, in iDrive's order.
-- **Add entry:** push each item to add it (engine oil, microfilter, air cleaner element, spark plugs; push again to
-  take it off), set the date, mileage and service number, then **Check and write...** shows the entry and the exact
-  bytes before **Write entry**. The new entry goes to the top of the list.
+- **Add entry:** push each item to add it (engine oil, microfilter, air cleaner element, spark plugs, front brake pads,
+  rear brake pads, brake fluid; push again to take it off), set the date, mileage and service number, then **Check and
+  write...** shows the entry and the exact bytes before **Write entry**. The new entry goes to the top of the list.
+  A brake entry only adds a line to the history; it does not reset the car's brake service.
 - **Changing the date, mileage and service number** (**Date, km, service no...** on the New entry page):
   - **Date:** **Today** takes the date from the iDrive clock. **Day -/+**, **Month -/+** and **Year -/+** change it one
     step per push; day and month wrap round (Day + on the last day of the month goes to 1), and the year runs from

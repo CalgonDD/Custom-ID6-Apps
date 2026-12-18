@@ -7,7 +7,10 @@
  * text archives, which are not on this PC; add a code only once iDrive has shown its name. */
 const sh_item_name sh_item_names[] = {
     {1, "Engine oil"},
+    {2, "Front brake pads"},   /* 2, 3, 6: BMW's ARG_WARTUNGSTEXT table (CIC/NBT/NBTEVO/HU_MGU .prg) */
+    {3, "Brake fluid"},
     {4, "Microfilter"},
+    {6, "Rear brake pads"},
     {11, "Air cleaner element"},
     {16, "Spark plugs"}
 };
