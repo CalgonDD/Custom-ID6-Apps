@@ -176,11 +176,30 @@ int main(){
     assert(app->forcedFlap_==1);
     for(unsigned i=0;i<10;++i)tick(app,250);    // 2.5 s
     assert(count(all_args,"--flap 1 ")>=3u && count(all_args,"--flap 1 ")<=4u);
+    // Full review S6: only the first send identifies the car; the repeats skip it.
+    assert(count(all_args,"--flap 1 |")==1u && count(all_args,"--flap 1 --repeat ")>=2u);
     leave_page(app,100u);tick(app);tick(app,2000);
     assert(count(all_args,"--flap 0 ")==1u);
     const unsigned afterLeave=count(all_args,"--flap 1 ");
     tick(app,3000);
     assert(count(all_args,"--flap 1 ")==afterLeave && count(all_args,"--flap 0 ")==1u);
+    // Full review S5: putting the flap back to Auto is retried when the worker fails, at most 5 times.
+    open_page(app,100u);settle(app);
+    press(app,kFlap0+1u);tick(app);assert(app->forcedFlap_==1);
+    strcpy(reply_for[3],"ERROR no reply\n");
+    all_args[0]=0;leave_page(app,100u);
+    for(unsigned i=0;i<20;++i)tick(app,600);
+    assert(count(all_args,"--flap 0 ")==5u);
+    // ...and stops at the first OK.
+    strcpy(reply_for[3],"OK flap=1 sent\n");
+    open_page(app,100u);settle(app);
+    press(app,kFlap0+1u);tick(app);assert(app->forcedFlap_==1);
+    strcpy(reply_for[3],"ERROR no reply\n");
+    all_args[0]=0;leave_page(app,100u);tick(app,600);tick(app,600);
+    strcpy(reply_for[3],"OK flap=0 sent\n");
+    for(unsigned i=0;i<20;++i)tick(app,600);
+    assert(count(all_args,"--flap 0 ")==2u);
+    strcpy(reply_for[3],"OK flap=1 sent\n");
     // MCodes holding the flap: BM3 sends nothing for the flap.
     put_file("build/test-bm3-data/MCodes-flap-mode","1\n");
     open_page(app,100u);settle(app);
@@ -211,7 +230,7 @@ int main(){
     press(app,kFlap0+2u);tick(app);tick(app);
     assert(app->forcedFlap_==2);
     hold=true;tick(app,1100);
-    assert(job_running && !strcmp(last_args,"--flap 2 "));
+    assert(job_running && !strcmp(last_args,"--flap 2 --repeat "));
     all_args[0]=0;allow_second=true;
     {BM3* closing=app;assert(closing->onFinalize());}
     assert(count(all_args,"--flap 0 ")==1u);

@@ -34,7 +34,7 @@
 namespace {
 const unsigned kTick = 0x424D3354u;      // "BM3T"
 const unsigned kTickMs = 250u, kDashTickMs = 100u, kPageGoneMs = 200u, kFocusGoneMs = 200u;
-const unsigned kSettleMs = 1500u, kFlapRepeatMs = 1000u;
+const unsigned kSettleMs = 1500u, kFlapRepeatMs = 1000u, kReleaseTries = 5u;
 #ifndef BM3_DASH_PROGRAM
 #define BM3_DASH_PROGRAM "/var/opt/hmi/data/ID5/Plugins/BM3/dash-screen-qnx"
 #define BM3_DASH_PACK "/var/opt/hmi/data/ID5/Plugins/BM3/BM3_screen.pak"
@@ -79,7 +79,8 @@ class BM3 : public bmw::PluginApp {
     int lastMap_, lastBurbles_;          // the saved last good read (BM3-last), -1 none
     char lastRom_[32];
     int forcedFlap_;             // 1 open, 2 closed: re-sent every second while page 100 is shown
-    bool releaseWanted_;         // send Auto once (the page was left with the flap forced)
+    bool releaseWanted_;         // send Auto (the page was left with the flap forced); cleared on the worker's OK
+    unsigned releaseTries_;      // full review S5: a failed Auto is tried again, at most kReleaseTries times
     uint64_t flapSentAt_;
     bool identifyWanted_;
     uint64_t identifyAt_;
@@ -180,7 +181,8 @@ class BM3 : public bmw::PluginApp {
         if (!installed_gateway(kWorker,host)) host[0]=0;
         char number[8];
         snprintf(number,sizeof number,"%d",value);
-        const char* args[]={kWorker,"--host",host,"--confirmed",kConfirmedFile,what,value>=0 ? number : 0,0};
+        const char* args[]={kWorker,"--host",host,"--confirmed",kConfirmedFile,what,value>=0 ? number : 0,
+                            job==kFlapRepeat ? "--repeat" : 0,0};
         int channel[2];
         if (pipe(channel)<0) return false;
         if (fcntl(channel[0],F_SETFL,O_NONBLOCK)>=0 &&
@@ -253,9 +255,10 @@ class BM3 : public bmw::PluginApp {
         }
         if (ok && (job==kFlapJob || job==kFlapRepeat || job==kFlapRelease) && sscanf(line,"OK flap=%d",&value)==1) {
             flap_=value;
+            if (job==kFlapRelease) releaseWanted_=false;
             if (job==kFlapJob) {
                 const bool forced=value==1 || value==2;
-                if (forced && !(visibleMask_&1u)) { forcedFlap_=0; releaseWanted_=true; }   // page left meanwhile
+                if (forced && !(visibleMask_&1u)) { forcedFlap_=0; releaseWanted_=true; releaseTries_=0; }   // page left meanwhile
                 else forcedFlap_=forced ? value : 0;
                 say("Exhaust flap %s sent",kFlapName[value%3]);
             }
@@ -299,7 +302,7 @@ class BM3 : public bmw::PluginApp {
         else {
             visibleMask_&=~(1u<<(Page-100u));
             if (page_==Page) page_=0;
-            if (Page==100u && forcedFlap_) { forcedFlap_=0; releaseWanted_=true; }   // tick sends Auto once
+            if (Page==100u && forcedFlap_) { forcedFlap_=0; releaseWanted_=true; releaseTries_=0; }   // tick sends Auto
         }
         ensureTick(visible ? 0u : kTickMs);   // opened: the full-screen program starts on the next turn, not a poll later (2026-12-13)
         dashPages(nowMs(),visible);
@@ -360,8 +363,11 @@ class BM3 : public bmw::PluginApp {
     void startJobs(uint64_t now) {
         if (busy() || answer_!=1) return;
         if (releaseWanted_) {
-            releaseWanted_=false;
-            if (!mcodesHoldsFlap()) startWorker(kFlapRelease,"--flap",0);
+            if (mcodesHoldsFlap() || releaseTries_>=kReleaseTries) { releaseWanted_=false; return; }
+            if (now-flapSentAt_<kFlapRepeatMs) return;   // a failed try waits a second before the next
+            ++releaseTries_;
+            flapSentAt_=now;
+            startWorker(kFlapRelease,"--flap",0);
             return;
         }
         if (forcedFlap_ && (visibleMask_&1u) && now-flapSentAt_>=kFlapRepeatMs) {
@@ -511,7 +517,7 @@ public:
         bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),job_(kNone),
           answer_(-1),marker_(kUnknown),map_(0),burbles_(-1),flap_(-1),sound_(-1),lastMap_(-1),lastBurbles_(-1),
-          forcedFlap_(0),releaseWanted_(false),flapSentAt_(0),identifyWanted_(false),identifyAt_(0),firstPress_(0),
+          forcedFlap_(0),releaseWanted_(false),releaseTries_(0),flapSentAt_(0),identifyWanted_(false),identifyAt_(0),firstPress_(0),
           page_(0),tickRunning_(false),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),visibleMask_(0),
           focusMask_(0),lastPage_(0),noPageSince_(0),noFocusSince_(0),knob_(0) {
         out_[0]=0; rom_[0]=0; lastRom_[0]=0; bar_[0]=0;

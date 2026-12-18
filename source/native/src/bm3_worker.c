@@ -229,14 +229,14 @@ static int connect_link(void) {
 
 static int usage(void) {
     fputs("usage: bm3-qnx [--host H] [--port P] [--most] --confirmed FILE (--identify | --map 1..4 | --flap 0..2 |"
-          " --sound 0|1 | --burbles 0..3)\n", stderr);
+          " --sound 0|1 | --burbles 0..3) [--repeat, with --flap]\n", stderr);
     return 2;
 }
 
 int main(int argc, char **argv) {
     const char *host = 0, *file = 0, *job = 0;
     unsigned port = 6801, value = 0;
-    int most = 0, i, found, row, rc;
+    int most = 0, repeat = 0, i, found, row, rc;
     unsigned char marker[BM3_MARKER_SIZE], software[BM3_SOFTWARE_SIZE];
     struct diag_link_cfg cfg;
 
@@ -248,6 +248,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);
         else if (!strcmp(a, "--confirmed") && i + 1 < argc) file = argv[++i];
         else if (!strcmp(a, "--most")) most = 1;
+        else if (!strcmp(a, "--repeat")) repeat = 1;
         else if (!job && !strcmp(a, "--identify")) job = a;
         else if (!job && i + 1 < argc &&
                  (!strcmp(a, "--map") || !strcmp(a, "--flap") || !strcmp(a, "--sound") || !strcmp(a, "--burbles"))) {
@@ -258,7 +259,7 @@ int main(int argc, char **argv) {
         } else return usage();
     }
     if (host && !*host) host = 0;   /* no saved gateway address: MOST only (diag_link) */
-    if (!job || !port || port > 65535 || !file) return usage();
+    if (!job || !port || port > 65535 || !file || (repeat && strcmp(job, "--flap"))) return usage();
     if ((!strcmp(job, "--map") && (value < 1 || value > 4)) || (!strcmp(job, "--flap") && value > 2) ||
         (!strcmp(job, "--sound") && value > 1) || (!strcmp(job, "--burbles") && value > 3))
         return usage();
@@ -281,6 +282,13 @@ int main(int argc, char **argv) {
     if (!strcmp(job, "--burbles") && diag_link_on_most(&dlink)) {
         diag_link_close(&dlink);
         return result("REFUSED Burbles need the network connection%s", "", 0);
+    }
+    /* Full review S6: the page's 1 s repeat of a forced flap. This page found the marker for the first send
+       seconds ago; the confirmed file is checked above. Only the flap goes out, no re-identification. */
+    if (repeat) {
+        rc = do_flap(value);
+        diag_link_close(&dlink);
+        return rc;
     }
     found = read_marker(marker);
     row = found == 1 ? bm3_match(marker) : -1;

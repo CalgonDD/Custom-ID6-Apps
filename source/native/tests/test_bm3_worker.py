@@ -266,6 +266,17 @@ class Bm3WorkerTest(unittest.TestCase):
         self.assertEqual(line, "OK flap=1 sent")  # a marker is enough, no ROM row needed
         self.assertIn(bytes.fromhex("2F60FD0314FE"), reqs)
 
+    def test_flap_repeat_skips_identification(self):
+        """Full review S6: the 1 s repeat of a forced flap sends only the flap, no marker / software reads."""
+        line, reqs = self.run_worker(Dme(marker=binary_marker("UNKNOWN12OKLX0")), "--flap", "1", "--repeat")
+        self.assertEqual(line, "OK flap=1 sent")
+        self.assertEqual([r for r in reqs if r[:1] != b"\x2f"], [])
+        self.assertIn(bytes.fromhex("2F60FD0314FE"), reqs)
+
+    def test_repeat_is_only_for_the_flap(self):
+        line, reqs = self.run_worker(Dme(), "--map", "2", "--repeat")
+        self.assertEqual(reqs, [])
+
     def test_flap_nrc31_no_fallback(self):
         line, reqs = self.run_worker(Dme(flap_nrc=0x31), "--flap", "2")
         self.assertEqual(line, "REFUSED Flap not supported on this engine yet - send diagnostics")
