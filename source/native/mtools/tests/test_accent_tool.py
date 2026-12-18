@@ -119,24 +119,29 @@ if stock:
     fresh_opt()
     check(run("--apply", "0066FF") == 0 and is_g(), "apply with the optional files")
     changed = [rel for rel in OPT if live(rel) != STOCK[rel]]
-    check(set(changed) >= set(OPT) - {M + "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
+    check(set(changed) >= set(OPT) - set(FILL) - {M + "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
                                       M + "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png"},
           "CarPlay pad and M theme recoloured (%d of %d changed)" % (len(changed), len(OPT)))
+    # 2026-12-18 owner's car: zeroing the pressed red in the fill programs removes the whole row fill on the real
+    # graphics chip (emulator draws it). They stay BMW's, and a v2.0.1 car's zeroed copy goes back to BMW's.
+    check(all(live(rel) == STOCK[rel] for rel in FILL), "fill programs left as BMW's")
     if example:   # every file of the owner's blue set but the M outline (theirs is made another way)
         from PIL import Image
         for theme, base in (("bmw", W), ("bmwm", M), ("common", "common/")):
             for d, _, names in os.walk(os.path.join(example, theme)):
                 for name in names:
                     p = os.path.join(d, name); rel = base + os.path.relpath(p, os.path.join(example, theme)).replace(os.sep, "/")
-                    if rel == M_FRAME: continue
+                    if rel == M_FRAME or rel in FILL: continue   # the fill programs: see above (2026-12-18)
                     q = os.path.join(work, "live", rel)
                     same = list(Image.open(p).convert("RGBA").getdata()) == list(Image.open(q).convert("RGBA").getdata()) \
                         if name.endswith(".png") else open(p, "rb").read() == live(rel)
                     check(same, "same as the owner's blue file: " + rel)
     # issue 42: MTools was updated with a colour set: the files it did not know before follow when it is chosen again
-    for rel in FILL + [OPT[0]]: open(os.path.join(work, "live", rel), "wb").write(STOCK[rel])
-    check(run("--apply", "0066FF") == 0 and all(live(rel) != STOCK[rel] for rel in FILL + [OPT[0]]),
-          "the same colour again does the files still in factory colours")
+    RED = bytes.fromhex("3e051eb83cf5c28f3cf5c28f")
+    for rel in FILL: open(os.path.join(work, "live", rel), "wb").write(STOCK[rel].replace(RED, bytes(12), 1))
+    open(os.path.join(work, "live", OPT[0]), "wb").write(STOCK[OPT[0]])
+    check(run("--apply", "0066FF") == 0 and live(OPT[0]) != STOCK[OPT[0]] and all(live(rel) == STOCK[rel] for rel in FILL),
+          "the same colour again does the files still in factory colours and puts BMW's fill programs back")
     check(run("--apply", "0066FF") == 4, "and then there is nothing left to do")
     # issue 28: the M theme's thin outline follows too: it gets the normal theme's outline in the colour
     check(live(M_FRAME) == live(W + "cursor/Cursor/shaders/mat_frame4.vert.shd"), "M outline = the recoloured normal outline")
