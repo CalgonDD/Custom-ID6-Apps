@@ -60,7 +60,7 @@ int  diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned
 /* A transport event: stderr, the system log (QNX) and ID6_DATA_ROOT/MOST-events.txt (64 KiB, one
    .previous kept), which the installer's diagnostics pull collects. For rare events only. */
 void diag_link_event(const struct diag_link *, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-/* One-shot: hold the lease for the run, retrying up to 2000 ms. 0 when not held, errno from the last try. */
+/* One-shot: hold the lease for the run, retrying up to 3000 ms. 0 when not held, errno from the last try. */
 int  diag_link_reserve_oneshot(struct diag_link *);
 
 #endif

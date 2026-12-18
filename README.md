@@ -7,7 +7,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 **Find me here:** https://linktr.ee/CalgonDD
 
 > **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
-> and an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, open the
+> and an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, open the
 > installer, tick every box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue on
 > this repository's [Issues](https://github.com/CalgonDD/Custom-ID6-Apps/issues) page, and I will try to resolve it.
 
@@ -245,8 +245,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - **Active Sound:** on or off.
 - Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
   work. If no bootmod3 marker is found, nothing can be changed.
-- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one;
-  maps and burbles only on ROM 020000 and 020001.
+- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one.
+  Maps and burbles use the S55 ROM's addresses (020000; 020001 has the same) on every S55 bootmod3 car; on S55
+  software other than the one those were made for they are untested, and every change is read back to check it.
 - **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
   ROM name.
 
@@ -491,7 +492,7 @@ gauges may show "--" on other cars.
 
 ## Building from source
 
-The built apps are not stored in git; they are attached to each release (`ID6-App-Installer-payloads.zip`).
+The built apps are not stored in git; they are attached to each release (`ID6-App-Files.zip`).
 Building the native apps needs the QNX 6.5 toolchain and the head unit's own framework libraries, which are not
 included. See [`source/docs/BUILD.md`](source/docs/BUILD.md).
 

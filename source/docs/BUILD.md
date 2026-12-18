@@ -4,7 +4,7 @@ Run commands from `source/`. Native changes require a licensed QNX SDP 6.5 toolc
 
 ## Host tests
 
-The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
+The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On the build PC this is MSYS2's POSIX toolchain: put `/c/tools/msys64/usr/bin` first on PATH (QNX's make and cc must not come first), then run `make test PYTHON=python` in `native/` and `go test ./...` in `source/` (the full native run takes about 40 minutes). The older notes below describe a Cygwin setup; on Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
 
 On Windows, `python tools/test_windows.py --posix-bin "C:/path/to/cygwin/bin"` runs the suites below with explicit compiler selection. Install Cygwin `gcc-g++` alongside GCC. An optional `--cxx-prefix "C:/path/to/matching/cc1plus-directory"` (or `ID6_CXX_PREFIX`) lets the existing GCC driver use an isolated matching C++ frontend without modifying the Cygwin installation; the directory must contain `cc1plus.exe`. The MinGW executable is named `x86_64-w64-mingw32-gcc.exe`, not `gcc.exe`; the latter is Cygwin's POSIX compiler. The runner launches continuous-worker tests through Cygwin Bash and Cygwin Python so their parent-process guard sees a valid Cygwin parent. Launching those tests with native Windows Python can make the shift worker exit as an orphan. No production orphan guard is disabled.
 
@@ -91,12 +91,14 @@ the current changes and target checks still required.
 ```sh
 python3 native/tools/make_bars.py
 python3 native/tools/make_drive_apps.py
-python3 tools/build_native.py
+# copy native/ (without build, out, build_host_mtools_accent) to C:/qnxbuild/<dir>, run "sh build.sh" there with
+# QNX_HOST, QNX_TARGET, QNX_CONFIGURATION set and C:/QNX650/host/win32/x86/usr/bin first on PATH, then copy its
+# out/* back into native/out
 python3 tools/stage_payload.py
 python3 tools/stage_payload.py --check
 ```
 
-The builder compiles and links four shared libraries, four worker executables and the static file-operations helper with `-Wall -Wextra -Werror`. Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
+`native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
 
 ## Airplay receiver
 

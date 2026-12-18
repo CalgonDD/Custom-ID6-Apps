@@ -101,7 +101,7 @@ static int read_marker(unsigned char *m) {
 }
 
 /* An S55 without a marker at the four addresses: as read_marker, and its software module in software. Only an S55
- * (22 F150 = 0F1EA0) or an M2 N55 (0F1910, blank at all four addresses too, 2026-12-18) is sent the routine; it
+ * (22 F150 = 0F1EA0) or an N55 DME (0F1910: a general N55 id, first seen on an F87 M2 blank at all four addresses, 2026-12-18) is sent the routine; it
  * reports on the module and changes nothing. The N55's reply is only logged: its marker text is not known yet. */
 static int s55_marker(unsigned char *m, unsigned char software[BM3_SOFTWARE_SIZE]) {
     static const unsigned char engine[] = {0x22, 0xF1, 0x50}, s55[] = {0x62, 0xF1, 0x50, 0x0F, 0x1E, 0xA0},

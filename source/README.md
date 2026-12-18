@@ -1,10 +1,10 @@
 # Custom ID6 Apps: quick start
 
-Ten native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
+Fourteen native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
 **ID6 App Installer** for Windows x64 (it needs Microsoft WebView2, which Windows 10 and 11 already have).
 
 **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I` and
-an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, tick every
+an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, tick every
 box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue at
 https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it.
 
@@ -21,6 +21,10 @@ https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it
 | MTools | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle, Restart iDrive, and an accent colour that replaces iDrive's orange highlights (22 colours or Custom; iDrive restarts by itself). |
 | M Apps | MShift, MBoost, MTemps, MLaunch and MStrobe on one page, with buttons on the left to switch. Install M Apps **or** the five separate apps, not both: the installer swaps them and keeps your settings. |
 | Airplay | Your iPhone's screen with sound on iDrive (Screen Mirroring). Needs wireless CarPlay and an iPhone on the car's CarPlay Wi-Fi. |
+| BM3 | Live settings for a bootmod3 CustomROM: maps 1-4, burbles, exhaust flap and Active Sound. Untested on a car. Not made or supported by bootmod3. |
+| MGFlasher | Live settings for MG Flasher Custom Code 7.3 to 7.3.4. Untested on a car. Not made or supported by MG Flasher. |
+| MHybrid | Plug-in hybrids only: the high-voltage battery live. Reads only. |
+| Save Diagnostics | One button that saves a diagnostics snapshot on the car straight after a problem; the next Pull diagnostics collects it. |
 
 ## Airplay
 
