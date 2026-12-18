@@ -554,6 +554,12 @@ class MTools : public bmw::PluginApp {
     }
     void choose(int effect) {    // ticking one effect unticks the other; ticking it again turns it off
         effectWanted_ = effectWanted_ == effect ? kEffectNone : effect;
+        {   // issue 83: an effect that sometimes does not start - the pull shows what was pressed and what ran
+            char line[64];
+            snprintf(line, sizeof line, "effect pressed %s: now %s (running %s)", kEffectMode[effect],
+                     effectWanted_ ? kEffectMode[effectWanted_] : "none", snow_ > 0 ? kEffectMode[effectRunning_] : "none");
+            trace_event("MTools", line);
+        }
         snowRetries_ = 0;
         snowNextTry_ = 0;
         if (dash_.available()) { dashValues(); dash_.refresh(); }   // the tile's On / Off at once (a datagram)
@@ -599,6 +605,12 @@ class MTools : public bmw::PluginApp {
         }
         if (snow_ > 0 && mtools_reap(snow_, &code)) {
             snow_ = -1;
+            {   // issue 83: 3 = another effect program still running, 4/5 = libraries or screen not ready
+                char line[64];
+                snprintf(line, sizeof line, "effect %s exit %d%s", kEffectMode[effectRunning_], code,
+                         switching_ ? " (switching)" : effectWanted_ ? " (retry in 30 s)" : "");
+                trace_event("MTools", line);
+            }
             if (effectWanted_ != kEffectNone && !switching_) snowNextTry_ = now + kSnowRetryMs;   // it died: pause
             switching_ = false;
         }
@@ -611,6 +623,7 @@ class MTools : public bmw::PluginApp {
                                   kEffectFlag[effectWanted_], 0};
             snow_ = mtools_spawn(argv, kSnowLog);
             effectRunning_ = effectWanted_;
+            if (snow_ <= 0) trace_event("MTools", "effect program did not start");
             ++snowRetries_;
         }
     }
