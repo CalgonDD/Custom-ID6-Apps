@@ -102,6 +102,7 @@ func TestInstallNeverSavesAnAdapterAddress(t *testing.T) {
 		{"", "\n"}, // Find car found no gateway; the head unit address was typed
 		{"169.254.21.3", "169.254.21.3\n"},
 		{"192.168.16.100", "169.254.21.3\n"}, // an address saved over the cable is kept
+		{"169.254.199.99", "169.254.21.3\n"}, // the J5 co-processor is never the gateway (issue 66)
 	} {
 		if _, err := install(shellFixture{dir: dir}, c.gateway, panel{1280, 480}, false, appsNamed(t, "MBoost")); err != nil {
 			t.Fatal(err)

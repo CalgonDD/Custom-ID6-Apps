@@ -1073,6 +1073,9 @@ type remoteRunner interface {
 // usually 169.254.199.119); the J5 co-processor (hu-jacinto, 169.254.199.99) has none of them. Two reports on
 // 2026-12-09 (Y21432J, Q18491I) had the installer on the J5, and the owner's car gives the same error on .99. Every
 // action except Pull diagnostics stops here on the J5, before anything (even the remount) is done.
+// j5Address is the J5 co-processor on the car's 169.254 network: never the gateway (issue 66, a saved gateway-ip.txt held it).
+const j5Address = "169.254.199.99"
+
 func j5Refusal(r remoteRunner, head string) (string, bool) {
 	info, err := r.run("uname -a", nil, 1024)
 	if err != nil {
@@ -1183,6 +1186,10 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if in.Gateway != "" {
 		if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
 			result.Result = "Enter separate head unit and diagnostic gateway ENET addresses, or leave the gateway empty."
+			return result
+		}
+		if in.Gateway == j5Address {
+			result.Result = "The gateway address (" + j5Address + ") is the head unit's J5 co-processor, not the diagnostic gateway. Use Find car or leave the gateway empty."
 			return result
 		}
 		hu, err := gatewayCheck(in.Local, in.Gateway)
@@ -1483,12 +1490,12 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 // Wi-Fi adapter's own range (issue 66) means nothing to them: keep an address saved earlier over the cable, or save
 // none, and the apps look for the gateway themselves or use MOST (diagnostic_worker.h, installed_gateway).
 func gatewayForCar(r remoteRunner, gateway string) string {
-	if _, err := usableIP(gateway); err == nil {
+	if _, err := usableIP(gateway); err == nil && gateway != j5Address {
 		return gateway
 	}
 	saved, _ := r.run("cat "+root+"/Plugins/*/gateway-ip.txt 2>/dev/null", nil, 4096)
 	for _, line := range strings.Fields(string(saved)) {
-		if _, err := usableIP(line); err == nil {
+		if _, err := usableIP(line); err == nil && line != j5Address {
 			return line
 		}
 	}

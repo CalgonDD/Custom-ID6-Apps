@@ -203,6 +203,24 @@ func TestJ5AddressIsNamed(t *testing.T) {
 	}
 }
 
+// Issue 66 (2026-12-18): a car's gateway-ip.txt held 169.254.199.99, the J5 co-processor. It is never the gateway.
+func TestJ5IsNotTheGateway(t *testing.T) {
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_Y21432J"] = saved }(profiles["NBTevo_Y21432J"])
+	profiles["NBTevo_Y21432J"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	input := vehicleInput{Head: "169.254.199.119", Gateway: "169.254.199.99", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
+	asked := false
+	check := func(_, _ string) (string, error) { asked = true; return input.Head, nil }
+	got := inspect(fixture, input, check)
+	if got.Ready || asked || !strings.Contains(got.Result, "J5") || !strings.Contains(got.Result, "leave the gateway empty") {
+		t.Fatalf("J5 taken as the gateway (asked %v): %+v", asked, got)
+	}
+	if gw := gatewayForCar(shellFixture{dir: t.TempDir()}, "169.254.199.99"); gw != "" {
+		t.Fatalf("J5 saved as the gateway: %q", gw)
+	}
+}
+
 // unreadableFramework fails the framework read the way a car can (a Y21432J report, 2026-12-09: SSH and uname
 // worked, only this read failed), so the message must carry the real reason instead of hiding it.
 type unreadableFramework struct {
