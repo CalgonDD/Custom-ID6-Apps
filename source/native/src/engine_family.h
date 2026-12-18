@@ -125,8 +125,18 @@ __attribute__((unused)) static int engine_probe(struct diag_link *link) {
         if (rc < 0) return ENG_UNKNOWN;
         if (rc == 1) {
             const double ratio = boost * 0.15259022 / (amb * 0.03051804);
-            /* shortcut: an unlisted index; N57 told apart by its scale at rest (0.15259 / 0.091554 = 1.67, not car-tested) */
-            if (ratio > 1.4 && ratio < 1.95) return ENG_DDE_A_N57;
+            /* shortcut: an unlisted index; N57 told apart by its scale at rest (0.15259 / 0.091554 = 1.67, not car-tested).
+               Only at 0 km/h (full review S9): a DDE7/8 driving at 1.4-1.95 bar abs reads the same; it keeps its own
+               scale, and the next page open (a fresh worker) asks again. */
+            if (ratio > 1.4 && ratio < 1.95) {
+                static const unsigned char ask_speed[] = {0x01, 0x0d}, speed_ok[] = {0x41, 0x0d};
+                unsigned char speed[8];
+                rc = diag_link_request(link, 0x12, ask_speed, 2, speed_ok, 2, speed, sizeof speed, 500, &negative);
+                if (rc == -1) return ENG_UNKNOWN;
+                if (rc >= 3 && speed[2] == 0) return ENG_DDE_A_N57;
+                diag_link_event(link, "engine: unlisted diesel at %.2f x ambient while not at rest, DDE7/8 scale kept",
+                                ratio);
+            }
             if (boost * 0.15259022 >= 500 && boost * 0.15259022 <= 4500) return ENG_DDE_A;
         }
     }

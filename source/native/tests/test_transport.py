@@ -38,6 +38,9 @@ DDE_N57 = {**DDE8, 0x4841: bytes.fromhex("5555"), 0xF150: bytes.fromhex("0f17b0"
 DDE_N57_REST = {**DDE8, 0x4841: bytes.fromhex("2aaa")}
 # Full-review M4: 8000 x 0.091554 = 3000 hPa abs (2 bar of boost), above the 450 kPa limit at the other scale.
 DDE_N57_HIGH = {**DDE_N57, 0x4841: bytes.fromhex("8000")}
+# Full-review S9: a DDE7/8 with no listed index, driving at 1600 hPa abs (28F6 x 0.15259): the same 1.6 x ambient an
+# N57 shows at rest. Moving (80 km/h), so it must keep the DDE7/8 scale.
+DDE8_MOVING = {**DDE8, 0x4841: bytes.fromhex("28f6")}
 # Family B (DDE9): the same readings, signed, other DIDs.
 DDE9 = {0x42AF: bytes.fromhex("03e8"), 0x4210: bytes.fromhex("07d0"), 0x4213: bytes.fromhex("0c3b"),
         0x4412: bytes.fromhex("3a98"), 0xEC03: bytes.fromhex("0dac"), 0x4256: bytes.fromhex("0e2f"),
@@ -63,7 +66,7 @@ def exact(conn, n):
 SLOT_MODES = {"dde_slot": (DDE8, set()), "dde9_slot": (DDE9, set()),        # everything refused plain
               "dde_mixed": (DDE8, set(DDE8) - {0x4517}),                    # only the oil temperature refused plain
               "dde_silent": ({0xDA12: DDE8[0xDA12]}, set())}                # says diesel, refuses both ways
-OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
+OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x0D: bytes([0]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
 # DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
 # mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
 DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
@@ -109,6 +112,8 @@ class TransportTest(unittest.TestCase):
                                 data = bytes([0, 0, 0x40 if mode == "obd_ethanol" else 0, 0])
                             if pid == 0x52:
                                 data = bytes([0x80])
+                            if pid == 0x0D and mode == "dde8_moving":
+                                data = bytes([80])
                             if pid == 0x01:   # monitor status: byte B bit 3 = compression ignition
                                 data = bytes([0, 0x0F if mode in SLOT_MODES else 0x07, 0, 0])
                             conn.sendall(frame(2, req))  # ack
@@ -186,7 +191,7 @@ class TransportTest(unittest.TestCase):
                             result = bytes([ecu, 0xF4, 0x62]) + req[3:] + DCT[mode][did]
                         else:
                             values = {"car_snapshot": CAR_VALUES, "rail_58f0": RAIL_58F0, "dde8": DDE8, "dde8_stuck": DDE8_STUCK,
-                                      "dde9": DDE9, "dde_n57": DDE_N57, "dde_n57_rest": DDE_N57_REST, "dde_n57_high": DDE_N57_HIGH}.get(mode, VALUES)
+                                      "dde9": DDE9, "dde_n57": DDE_N57, "dde_n57_rest": DDE_N57_REST, "dde_n57_high": DDE_N57_HIGH, "dde8_moving": DDE8_MOVING}.get(mode, VALUES)
                             payload = values.get(did)
                             if payload is None:   # not this engine computer's DID
                                 result = bytes([ecu, 0xF4, 0x7F, 0x22, 0x31])
@@ -367,6 +372,12 @@ class TransportTest(unittest.TestCase):
         p, requests, _ = self.run_collector("dde_n57_high", ("--signals", "1"), cycles=3)
         self.assertTrue(int(p[3]) & 1)
         self.assertAlmostEqual(float(p[5]), (300 - 100) * .145037738, places=0)
+
+    def test_unlisted_diesel_driving_is_not_taken_for_an_n57(self):
+        """Full review S9: the at-rest scale rule only runs at 0 km/h; driving at 1.6 bar abs keeps the DDE7/8 scale."""
+        p, requests, _ = self.run_collector("dde8_moving", ("--signals", "1"), cycles=3)
+        self.assertTrue(int(p[3]) & 1)
+        self.assertAlmostEqual(float(p[5]), (160 - 100) * .145037738, places=0)
 
     def test_diesel_whose_oil_and_gearbox_readings_are_elsewhere(self):
         packet, _, _ = self.run_collector("dde8_stuck", ("--signals", str(1 << 4 | 1 << 9)), cycles=3)
