@@ -732,7 +732,7 @@ class MHDLive : public bmw::PluginApp {
                 volt_mv_=v; coolant_c_=c; oil_c_=o;
                 newline=strchr(message,'\n');
                 message=newline ? newline+1 : "";
-            }
+            } else if (job_==kStatus) volt_mv_=coolant_c_=oil_c_=kUnread;   // not read this time: "--", not old values
         }
         const bool confirmed=!strncmp(message,"Confirmed: ",11);
         // GitHub issue 28 (G30, another MHD flash): the switch worked (map and flap changed) but the read-back

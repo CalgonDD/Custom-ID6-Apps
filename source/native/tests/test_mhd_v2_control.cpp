@@ -170,6 +170,12 @@ int main(){
     run(app,10500);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
+    // Full review S8: a read that ends without a LIVE line (gateway unavailable) shows "--", not the old values.
+    status_reply="STATE 0 0 0\nDiagnostic gateway unavailable\n";
+    run(app,10500);
+    count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
+    status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";   // back to the reply the next part expects
+
     app->event(100,11,false);
     assert(app->onFinalize());pluginAppInfo.destroy(app);
 

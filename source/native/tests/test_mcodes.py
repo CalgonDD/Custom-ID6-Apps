@@ -419,6 +419,8 @@ class FlapEnginesTest(unittest.TestCase):
         out, requests = self.run_scan([], reply, ["--flap", "1"])
         self.assertEqual([r.hex() for _, r in requests], ["2f60fd00", "2f60fd0303e8"])
         self.assertIn("P E NRC 33\n", out)
+        # Full review S4: a definite refusal leaves nothing forced, so the flap is not "held" for BM3 or re-sent.
+        self.assertEqual(self.saved("MCodes-flap-mode"), "0")
 
     def test_60fd_refusal_without_regulated_flap_reports_the_60fd_nrc(self):
         def reply(ecu, req):

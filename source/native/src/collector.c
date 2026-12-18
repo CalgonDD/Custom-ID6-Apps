@@ -778,6 +778,9 @@ static void flap(int *fd, unsigned mode) {
             if (n == -2 && nrc == 0x31) nrc = refused;   /* no regulated flap either: report the 60FD refusal */
         }
     }
+    /* A definite refusal forced nothing: not "ours", so no 15 s re-send and BM3 is not blocked (full review S4).
+       A timeout keeps the mode: the force may have taken. */
+    if (n == -2 && !save_state(flap_state_file,0)) { puts("E Could not save flap ownership"); return; }
     flap_result(type, n, nrc);
 }
 
@@ -963,13 +966,13 @@ int main(int argc, char **argv) {
 static int read_mhd_byte_link(struct diag_link *link, unsigned address, unsigned limit) {
     unsigned char request[]={0x23,0x24,(unsigned char)(address>>24),(unsigned char)(address>>16),
                              (unsigned char)(address>>8),(unsigned char)address,0x00,0x01};
-    unsigned char prefix[]={0x63}, reply[8];
+    unsigned char prefix[]={0x63}, reply[16];   /* MOST copies up to 16 bytes (full review S7) */
     unsigned negative;
     int attempt, n;
     for (attempt=0;attempt<2;++attempt) {
         if (!diag_link_up(link)) return -1;
         n=diag_link_request(link,0x12,request,sizeof request,prefix,sizeof prefix,reply,
-                            diag_link_on_most(link) ? 16 : sizeof reply,800,&negative);
+                            sizeof reply,800,&negative);
         if (n==2 && reply[1]<=limit) return reply[1];
         if (n==-1) diag_link_drop(link);
         if (attempt==0) {
@@ -1206,6 +1209,8 @@ int main(int argc, char **argv) {
 static int trace_reads = 0;
 static void pause_ms(int ms) { while (running && poll(0, 0, ms) < 0 && errno == EINTR) {} }
 
+static int boost_n57;   /* ENG_DDE_A_N57: 4841 is decoded at its own scale (issue 78, full review M4) */
+
 static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *value) {
     unsigned char request[]={0x22,(unsigned char)(did>>8),(unsigned char)did};
     unsigned char prefix[]={0x62,request[1],request[2]};
@@ -1225,7 +1230,7 @@ static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *
     }
     if (n==-3) return -3;   /* this read failed but the link is kept (MOST only) */
     if (n<0) return -1;
-    decoded=bd_decode_did(did,reply+3,(size_t)n-3,value);
+    decoded=bd_decode_did(did==0x4841 && boost_n57 ? BD_DID_N57_BOOST : did,reply+3,(size_t)n-3,value);
     if (trace_reads) {
         fprintf(stderr,"RAW mono_ms=%llu ecu=%02X did=%04X payload=",
                 (unsigned long long)bd_mono_ms(),ecu,did);
@@ -1445,6 +1450,7 @@ int main(int argc, char **argv) {
             if (up && family == ENG_UNKNOWN) {
                 family = engine_family(&link);
                 gearbox_dde = family == ENG_DDE_A || family == ENG_DDE_A_N57;
+                boost_n57 = family == ENG_DDE_A_N57;
                 if (family == ENG_DDE_A || family == ENG_DDE_A_N57) memcpy(dids, dde_a, sizeof dids);
                 else if (family == ENG_DDE_B) memcpy(dids, dde_b, sizeof dids);
             }
@@ -1507,7 +1513,6 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (i == 1) {
-                    if (family == ENG_DDE_A_N57) v *= 0.091554 / 0.15259022;   /* d73n57e0's boost scale */
                     if (!have_ambient || bd_mono_ms()-ambient_time > 1800) continue;
                     v = (v-ambient) * .145037738; /* kPa absolute - measured ambient -> gauge psi */
                 }
