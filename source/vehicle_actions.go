@@ -392,18 +392,16 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			in.MHDLiveLook)
 		if err != nil {
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
+			var published *publishedUnchecked
+			if errors.As(err, &published) {
+				checked.Result = err.Error()
+			}
 			var blocked *blockedInstall
 			if errors.As(err, &blocked) {
 				checked.CanRecover = blocked.canRecover
 				// Say which case this is in the text too, so a pasted status shows it (2026-11-18: the
 				// Recover button sits below the report and was easy to miss).
-				if blocked.canRecover {
-					checked.Result = "Install stopped: an earlier install or uninstall left its lock behind without leaving any app half-changed. " +
-						"Press \"Clear lock and install\" (below this report) to clean up and install. " + err.Error()
-				} else {
-					checked.Result = "Install stopped: an earlier install or uninstall needs review before anything else " +
-						"is changed (no automatic recovery for this case). " + err.Error()
-				}
+				checked.Result = "Install stopped. " + lockAdvice(blocked.canRecover) + " " + err.Error()
 			}
 			if backup != "" {
 				checked.Result += " Staging or backups are at " + backup + "."

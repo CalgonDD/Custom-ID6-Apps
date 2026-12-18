@@ -1208,6 +1208,15 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		return result
 	}
 	result.Installed = installedApps(r)
+	// Full review M3a: a leftover lock is shown at Check, not only after Install is pressed.
+	if lock, err := r.run(installLockCheck, nil, 512); err == nil && strings.TrimSpace(string(lock)) == "locked" {
+		if state, report, err := inspectInstallLock(r, ""); err == nil {
+			result.CanRecover = state == "staged-only"
+			result.Result = lockAdvice(result.CanRecover) + "\n\n" + report
+			result.Ready = true
+			return result
+		}
+	}
 	result.Result = "Frameworks matched. MCodes, MBoost, MHDLive, MShift and MStrobe are ready for a parked preview."
 	result.Ready = true
 	return result
@@ -1344,6 +1353,29 @@ func selectedApps(names []string) ([]plugin, error) {
 	}
 	return selected, nil
 }
+
+// installLockCheck prints "locked" while an install or uninstall lock exists.
+const installLockCheck = "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
+
+// lockAdvice says what a leftover lock means and the way out, at Check and when Install is refused.
+func lockAdvice(canRecover bool) string {
+	if canRecover {
+		return "An earlier install or uninstall left its lock behind without leaving any app half-changed. " +
+			"Press \"Clear lock and install\" (below this report) to clean up and install."
+	}
+	return "An earlier install or uninstall stopped part way and needs review before anything else is changed " +
+		"(no automatic recovery for this case). The way out is Uninstall: it takes the lock over, puts back what " +
+		"it can and keeps the removed apps and their settings in a backup folder on the car. Then install again."
+}
+
+// publishedUnchecked: the apps were published (live), but the read-back after it did not finish (full review M3d).
+type publishedUnchecked struct{ err error }
+
+func (e *publishedUnchecked) Error() string {
+	return "The apps were installed, but the final check of the installed files did not finish (" + e.err.Error() +
+		"). Press Install again to check them; nothing needs to be undone."
+}
+func (e *publishedUnchecked) Unwrap() error { return e.err }
 
 type blockedInstall struct {
 	report     string
@@ -1523,8 +1555,7 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	if !screen.supported() {
 		return "", errors.New("no supported display layout was selected")
 	}
-	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
-	lock, err := r.run(lockCheck, nil, 512)
+	lock, err := r.run(installLockCheck, nil, 512)
 	if err != nil {
 		return "", fmt.Errorf("install lock check failed: %w", err)
 	}
@@ -1658,10 +1689,10 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	for path, expected := range verifyFiles {
 		actual, err := r.run("cat "+path, nil, len(expected)+1)
 		if err != nil {
-			return tx, fmt.Errorf("could not read back published file %s: %w", path, err)
+			return tx, &publishedUnchecked{fmt.Errorf("could not read back published file %s: %w", path, err)}
 		}
 		if !bytes.Equal(actual, expected) {
-			return tx, fmt.Errorf("published file differs from staged data: %s", path)
+			return tx, &publishedUnchecked{fmt.Errorf("published file differs from staged data: %s", path)}
 		}
 	}
 	// Released before the best-effort steps below: one that loses the SSH connection must not strand the lock
@@ -1864,6 +1895,14 @@ func publicationScript(tx string, selected []plugin, held ...bool) []byte {
 		prelocked = 1
 	}
 	fmt.Fprintf(&script, "prelocked=%d\n", prelocked)
+	// Issue 20 / full review M3d: the old uncoloured accent copies are forgotten in this same shell, before it reports
+	// success, so a link lost afterwards cannot leave them to be written back over the new files.
+	forget := ""
+	for _, app := range selected {
+		if slices.Contains(accentApps, app.name) {
+			forget += "rm -rf '" + root + "/MTools-accent/apps/" + app.name + "'\n"
+		}
+	}
 	script.WriteString(`lock="` + installLock + `"
 fail() { echo "$1" >&2; exit 1; }
 paths() {
@@ -1948,8 +1987,8 @@ for entry in $apps; do
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
     test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
 done
-done_ok=1
 `)
+	script.WriteString(forget + "done_ok=1\n")
 	return script.Bytes()
 }
 
@@ -1966,8 +2005,7 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 	// Uninstall always works, whatever lock is on the car (owner, 2026-12-09, issue #7: a car with every app
 	// installed could neither reinstall nor uninstall). An existing lock is not deleted: it is moved into this
 	// uninstall's backup folder as stale-lock, next to the plugin folders it removes, and a fresh lock is taken.
-	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
-	lock, err := r.run(lockCheck, nil, 512)
+	lock, err := r.run(installLockCheck, nil, 512)
 	if err != nil {
 		return "", nil, fmt.Errorf("install lock check failed: %w", err)
 	}
@@ -2103,7 +2141,7 @@ case " $apps " in
         tool="$root/Plugins/MTools/mtools-picture-qnx"
         if test -d "$root/MTools-picture"; then
             test -x "$tool" || fail 'MTools changed the car picture but its picture tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --restore --brand "${HMI_BRAND:-00}"
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --restore --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
             case $code in
                 0|17) ;;
@@ -2115,7 +2153,7 @@ case " $apps " in
         accent="$root/Plugins/MTools/mtools-accent-qnx"
         if test -d "$root/MTools-accent"; then
             test -x "$accent" || fail 'MTools changed the accent colour but its colour tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$accent" --restore --brand "${HMI_BRAND:-00}"
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$accent" --restore --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
             case $code in
                 0|17) ;;
@@ -2127,7 +2165,7 @@ case " $apps " in
         theme="$root/Plugins/MTools/mtools-theme-qnx"
         if test -d "$root/MTools-theme"; then
             test -x "$theme" || fail 'MTools changed the iDrive theme but its theme tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}"
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
             case $code in
                 0|4|17|18) ;;

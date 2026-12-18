@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -218,6 +220,41 @@ func TestJ5IsNotTheGateway(t *testing.T) {
 	}
 	if gw := gatewayForCar(shellFixture{dir: t.TempDir()}, "169.254.199.99"); gw != "" {
 		t.Fatalf("J5 saved as the gateway: %q", gw)
+	}
+}
+
+// lockedCar is a car with the install lock left behind: state is what the lock inspection finds.
+type lockedCar struct {
+	compatibilityFixture
+	state string
+}
+
+func (r lockedCar) run(cmd string, input []byte, limit int) ([]byte, error) {
+	if cmd == installLockCheck {
+		return []byte("locked\n"), nil
+	}
+	if cmd == "/bin/sh -s" {
+		return []byte(r.state + "\nInstall lock: report"), nil
+	}
+	return r.compatibilityFixture.run(cmd, input, limit)
+}
+
+// Full review M3 (a, b): Check says what the lock means before Install is pressed, and in the review case names
+// Uninstall as the way out (its settings go to the backup folder) instead of only "needs review".
+func TestCheckShowsALeftoverLock(t *testing.T) {
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_Y21432J"] = saved }(profiles["NBTevo_Y21432J"])
+	profiles["NBTevo_Y21432J"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	input := vehicleInput{Head: "169.254.21.10", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
+	none := func(_, _ string) (string, error) { return "", nil }
+	got := inspect(lockedCar{fixture, "staged-only"}, input, none)
+	if !got.CanRecover || !strings.Contains(got.Result, "Clear lock and install") {
+		t.Fatalf("a clearable lock is not offered at Check: %+v", got)
+	}
+	got = inspect(lockedCar{fixture, "review"}, input, none)
+	if got.CanRecover || !strings.Contains(got.Result, "Uninstall") || !strings.Contains(got.Result, "settings") {
+		t.Fatalf("the review case names no way out at Check: %+v", got)
 	}
 }
 
@@ -493,6 +530,43 @@ func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
 	}
 }
 
+// lostAfterPublication drops the link at the read-back of the published files: the apps are already live.
+type lostAfterPublication struct{ shellFixture }
+
+func (f lostAfterPublication) run(command string, input []byte, limit int) ([]byte, error) {
+	if strings.HasPrefix(command, "cat "+root+"/Plugins/") {
+		return nil, errors.New("simulated lost link")
+	}
+	return f.shellFixture.run(command, input, limit)
+}
+
+// Full review M3d: a link lost after publication is not "Install stopped": the apps are installed and only the
+// final check is missing. The old uncoloured accent copies (issue 20) are forgotten in the publication itself.
+func TestLostLinkAfterPublicationSaysTheAppsAreInstalled(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "Plugins"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := install(lostAfterPublication{shellFixture{dir: dir}}, "169.254.21.3", panel{1280, 480}, false, separateApps)
+	var published *publishedUnchecked
+	if !errors.As(err, &published) || !strings.Contains(err.Error(), "installed") || !strings.Contains(err.Error(), "Install again") {
+		t.Fatalf("a lost link after publication reads as a failed install: %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(statErr) {
+		t.Fatalf("the lock is left behind after publication: %v", statErr)
+	}
+	for _, app := range apps {
+		if slices.Contains(accentApps, app.name) {
+			script := string(publicationScript("/tx", []plugin{app}, true))
+			forget, done := strings.Index(script, "rm -rf '"+root+"/MTools-accent/apps/"+app.name+"'"), strings.LastIndex(script, "done_ok=1")
+			if forget < 0 || forget > done {
+				t.Fatalf("the publication of %s does not forget its old accent copies before it ends", app.name)
+			}
+			break
+		}
+	}
+}
+
 func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "AppInstaller-install-lock")
@@ -570,7 +644,7 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck || cmd == installedCheck {
+	if cmd == writableCheck || cmd == installedCheck || cmd == installLockCheck {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)

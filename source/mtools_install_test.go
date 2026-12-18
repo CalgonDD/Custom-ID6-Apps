@@ -120,6 +120,28 @@ func TestMToolsUninstallPutsTheNormalThemeBackFirst(t *testing.T) {
 	}
 }
 
+// Full review S1: the three MTools tools print a line per file. Their output goes to a log in the transaction folder,
+// never to the script's output: stderr is capped at 2048 bytes (an overflow made a finished uninstall report
+// "interrupted") and stdout is read back as the list of removed apps.
+func TestMToolsUninstallToolsLogToTheTransaction(t *testing.T) {
+	script := string(uninstallScript("/var/opt/hmi/data/ID5/tx", []plugin{mtoolsApp(t)}, true))
+	for _, call := range []string{`"$tool" --restore`, `"$accent" --restore`, `"$theme" --off`} {
+		found := false
+		for _, line := range strings.Split(script, "\n") {
+			if !strings.Contains(line, call) {
+				continue
+			}
+			found = true
+			if !strings.Contains(line, `>>"$tx/mtools-tools.log" 2>&1`) {
+				t.Fatalf("%s must log to the transaction folder: %s", call, line)
+			}
+		}
+		if !found {
+			t.Fatalf("uninstall script lacks %s", call)
+		}
+	}
+}
+
 type recordRunner struct{ cmds []string }
 
 func (r *recordRunner) run(cmd string, _ []byte, _ int) ([]byte, error) {
