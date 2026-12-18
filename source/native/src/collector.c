@@ -1360,6 +1360,7 @@ int main(int argc, char **argv) {
     uint64_t failed_until[sizeof dids/sizeof dids[0]] = {0};
     uint64_t discover_at=0;
     uint64_t next_ethanol=0;
+    int charge_air_obd=0;   /* 1 once this petrol DME refused 59D4 (issue 79) */
     int scanned=0;
     for (i = 1; i < (unsigned)argc; ++i) {
         if (!strcmp(argv[i], "--demo")) demo = 1;
@@ -1567,10 +1568,15 @@ int main(int argc, char **argv) {
                    : k == BD_OIL_TEMP && family > ENG_PETROL
                         ? engine_oil_temperature(&link,family,&v)
                         : k == BD_CHARGE_AIR   /* measured before the throttle; a diesel's own number is the same place */
-                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
+                        ? family == ENG_PETROL && charge_air_obd ? read_pid(&link,0x0f,&v)
+                        : read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
                         : k == BD_OIL_PAN   /* the sensor in the pan; no DDE9 has one in BMW's tables */
                         ? family == ENG_DDE_B ? 0 : read_did(&link,0x12,family > ENG_PETROL ? 0x4b60 : 0x4425,&v)
                    : read_pid(&link,obd_pids[i].pid,&v);
+                /* Issue 79: an S55 (MEVD17.2.G) refuses 59D4; its OBD intake air (01 0F) is the same place. */
+                if (k == BD_CHARGE_AIR && family == ENG_PETROL && !charge_air_obd && rc == 0) {
+                    charge_air_obd=1; obd_due[i]=0;
+                }
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);

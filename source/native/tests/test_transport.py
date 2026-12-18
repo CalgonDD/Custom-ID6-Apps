@@ -66,7 +66,7 @@ def exact(conn, n):
 SLOT_MODES = {"dde_slot": (DDE8, set()), "dde9_slot": (DDE9, set()),        # everything refused plain
               "dde_mixed": (DDE8, set(DDE8) - {0x4517}),                    # only the oil temperature refused plain
               "dde_silent": ({0xDA12: DDE8[0xDA12]}, set())}                # says diesel, refuses both ways
-OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x0D: bytes([0]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
+OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x0D: bytes([0]), 0x0F: bytes([0x50]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
 # DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
 # mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
 DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
@@ -286,8 +286,14 @@ class TransportTest(unittest.TestCase):
         self.assertTrue(int(packet[3]) >> k & 1)
         self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=1)
         self.assertNotIn("22580f", {bytes(r[2:]).hex() for r in requests})
-        packet, requests, _ = self.run_collector("car_snapshot", ("--signals", str(1 << k)), cycles=20)   # refused: "--"
-        self.assertFalse(int(packet[3]) >> k & 1)
+        # Issue 79 (S55, MEVD17.2.G): 59D4 refused (7F 22 31), so the standard OBD intake air (01 0F) instead, and
+        # 59D4 is not asked again.
+        packet, requests, _ = self.run_collector("car_snapshot", ("--signals", str(1 << k)), cycles=20)
+        asked = [bytes(r[2:]).hex() for r in requests]
+        self.assertTrue(int(packet[3]) >> k & 1)
+        self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=1)
+        self.assertEqual(asked.count("2259d4"), 1)
+        self.assertIn("010f", asked)
         for mode in ("dde8", "dde9"):
             packet, requests, _ = self.run_collector(mode, ("--signals", str(1 << k)), cycles=20)
             self.assertAlmostEqual(float(packet[5 + 2 * k]), 40, places=0)
