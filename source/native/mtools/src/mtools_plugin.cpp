@@ -536,6 +536,14 @@ class MTools : public bmw::PluginApp {
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
     bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    // Issue 84: iDrive's own unit choices, logged as iDrive sends them so the apps can follow them once the format is known.
+    bool onUnits(const bmw::BasicString<unsigned short>& value) {
+        char t[200], line[230];
+        dash_narrow(value, t, sizeof t);
+        snprintf(line, sizeof line, "cds vehicle.units='%s'", t);
+        trace_event("MTools", line);
+        return true;
+    }
     void registerCarData() {
         typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
         Cds d;
@@ -549,8 +557,11 @@ class MTools : public bmw::PluginApp {
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onContext>;
         cdsAddPropertyChangedEventHandler(context, 0, d);
+        bmw::BasicString<char> units("vehicle.units");
+        d.m_exec = &Cds::execImpl<MTools, &MTools::onUnits>;
+        cdsAddPropertyChangedEventHandler(units, 0, d);
         cdsRegistered_ = true;
-        trace_event("MTools", "cds_registered gear pdc graphicalContext");
+        trace_event("MTools", "cds_registered gear pdc graphicalContext units");
     }
     void choose(int effect) {    // ticking one effect unticks the other; ticking it again turns it off
         effectWanted_ = effectWanted_ == effect ? kEffectNone : effect;
