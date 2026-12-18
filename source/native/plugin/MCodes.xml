@@ -61,6 +61,10 @@
       <raPreviewModel id="120" modelType="StatePreview" previewState="106" />
       <imageIdModel id="121" imageId="57020" />
       <imageIdModel id="126" imageId="55998" />
+      <imageIdModel id="1264" imageId="55984" />
+      <imageIdModel id="1263" imageId="55983" />
+      <imageIdModel id="1262" imageId="55982" />
+      <imageIdModel id="1261" imageId="55981" />
     </models>
     <hmiStates>
       <hmiState id="100" text="MCodes">
@@ -108,7 +112,7 @@
           <button id="314" action="31" text="Clear fault codes..." />
         </optionComponents>
         <components>
-          <image id="298" model="126">
+          <image id="298" model="1261">
             <properties>
               <property id="20" value="0" />
               <property id="21" value="0" />
@@ -154,7 +158,7 @@
       </hmiState>
       <hmiState id="102" parentId="101" text="Clear engine fault codes?">
         <components>
-          <image id="297" model="126">
+          <image id="297" model="1262">
             <properties>
               <property id="20" value="0" />
               <property id="21" value="0" />
@@ -176,7 +180,7 @@
       </hmiState>
       <hmiState id="103" parentId="100" text="Battery &amp; service">
         <components>
-          <image id="296" model="126">
+          <image id="296" model="1263">
             <properties>
               <property id="20" value="0" />
               <property id="21" value="0" />
@@ -198,7 +202,7 @@
       </hmiState>
       <hmiState id="104" parentId="100" text="Exhaust flap">
         <components>
-          <image id="295" model="126">
+          <image id="295" model="1264">
             <properties>
               <property id="20" value="0" />
               <property id="21" value="0" />

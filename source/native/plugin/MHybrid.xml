@@ -69,6 +69,8 @@
     <models>
       <imageIdModel id="81" imageId="57002" />
       <imageIdModel id="126" imageId="55998" />
+      <imageIdModel id="1262" imageId="55982" />
+      <imageIdModel id="1261" imageId="55981" />
       <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
       <imageIdModel id="951" imageId="59000" />
     </models>
@@ -102,7 +104,7 @@
       </hmiState>
       <hmiState id="101" parentId="100" text="Choose tiles">
         <components>
-          <image id="298" model="126">
+          <image id="298" model="1261">
             <properties>
               <property id="20" value="0" />
               <property id="21" value="0" />
@@ -308,7 +310,7 @@
       </hmiState>
       <hmiState id="102" parentId="100" text="Temperature units">
         <components>
-          <image id="297" model="126">
+          <image id="297" model="1262">
             <properties>
               <property id="20" value="0" />
               <property id="21" value="0" />
