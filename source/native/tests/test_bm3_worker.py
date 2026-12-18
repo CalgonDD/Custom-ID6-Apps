@@ -282,16 +282,25 @@ class Bm3WorkerTest(unittest.TestCase):
         self.assertEqual(line, "OK map=2 verified")
         self.assertIn(bytes.fromhex("3D14D0016006020101"), reqs)
 
-    def test_s55_other_software_has_flap_but_no_map(self):
+    def test_s55_other_software_gets_the_020000_map(self):
+        """2026-12-18: an S55 on software 08000040051E0001 (bootmod3 shows ROM 020000) said UNSUPPORTED rom=?."""
         line, reqs = self.run_worker(S55Dme(software=S55_OTHER), "--map", "2")
-        self.assertEqual(line, "UNSUPPORTED rom=?")
-        self.no_writes(reqs)
+        self.assertEqual(line, "OK map=2 verified")
+        self.assertIn(bytes.fromhex("3D14D0016006020101"), reqs)
         line, reqs = self.run_worker(S55Dme(software=S55_OTHER), "--flap", "1")
         self.assertEqual(line, "OK flap=1 sent")
 
     def test_s55_without_bootmod3(self):
         line, reqs = self.run_worker(S55Dme(marker=bytes(255)), "--flap", "1")
         self.assertEqual(line, "NOMARKER")
+        self.no_writes(reqs)
+
+    def test_n55_m2_is_asked_the_routine_too(self):
+        """2026-12-18 F87 M2 N55 (22 F150 = 0F1910, MEVD17.2): all four addresses blank, like the S55. It is sent the
+        same read-only routine so its reply lands in BM3-log.txt; an unknown marker still says NOMARKER."""
+        line, reqs = self.run_worker(S55Dme(engine="0F1910", marker=bytes(255)), "--identify")
+        self.assertEqual(line, "NOMARKER")
+        self.assertIn(bytes.fromhex("31010205") + S55_KNOWN, reqs)
         self.no_writes(reqs)
 
     def test_other_engines_are_not_asked_the_s55_routine(self):
