@@ -175,6 +175,15 @@ int main(){
     run(app,10500);
     count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
     status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";   // back to the reply the next part expects
+    // ...and when the page is opened again later, until its own read is back (S8).
+    run(app,10500);assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+    app->event(100,11,false);run(app,2000);
+    slow=true;app->event(100,11,true);app->event(100,1,true);
+    run(app,1500);
+    count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
+    ssize_t r=write(held,status_reply,strlen(status_reply));(void)r;close(held);slow=false;
+    run(app,800);
+    assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
     app->event(100,11,false);
     assert(app->onFinalize());pluginAppInfo.destroy(app);

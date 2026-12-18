@@ -589,6 +589,7 @@ class MHDLive : public bmw::PluginApp {
         statusText_[0]=0;
         clearAt_=0;
         if (page==100u) {
+            volt_mv_=coolant_c_=oil_c_=kUnread;   // readings from an earlier visit are old: "--" until this page's read (S8)
             screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
             linger_until_=0;
             screen_blocked_=false;
