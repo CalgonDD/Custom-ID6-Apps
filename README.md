@@ -39,7 +39,7 @@ installed, and only on a car that runs that tune (never with MHD or a stock tune
 
 ## Screenshots
 
-Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed.
+Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed. Pictures marked *emulator* come from our private iDrive emulator, not a car.
 
 <table>
   <tr>
@@ -101,6 +101,21 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
   <tr>
     <td><img src="docs/screenshots/mtools-accent-colours.jpg" alt="MTools: Accent colour, 22 colours or Custom" width="400"><br><sub>MTools: Accent colour, 22 colours or Custom</sub></td>
     <td><img src="docs/screenshots/mtools-accent-violet.jpg" alt="MTools with the Violet accent colour" width="400"><br><sub>MTools with the Violet accent colour</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mboost-charge-air-oil-pan.jpg" alt="MBoost: the new Charge air and Oil pan temp gauges (screen render)" width="400"><br><sub>MBoost: the new Charge air and Oil pan temp gauges (screen render)</sub></td>
+    <td><img src="docs/screenshots/mstrobe-patterns-page.jpg" alt="MStrobe: choose a pattern on its own page (emulator)" width="400"><br><sub>MStrobe: choose a pattern on its own page (emulator)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mtools-idrive-theme.jpg" alt="MTools: iDrive theme, BMW or BMW M (emulator)" width="400"><br><sub>MTools: iDrive theme, BMW or BMW M (emulator)</sub></td>
+    <td><img src="docs/screenshots/idrive-theme-bmw-home.jpg" alt="iDrive with the normal BMW theme (emulator)" width="400"><br><sub>iDrive with the normal BMW theme (emulator)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/idrive-theme-m-home.jpg" alt="iDrive with the BMW M theme (emulator)" width="400"><br><sub>iDrive with the BMW M theme (emulator)</sub></td>
+    <td><img src="docs/screenshots/idrive-theme-m-my-vehicle.jpg" alt="BMW M theme: My Vehicle (emulator)" width="400"><br><sub>BMW M theme: My Vehicle (emulator)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/idrive-theme-m-media.jpg" alt="BMW M theme: Media (emulator)" width="400"><br><sub>BMW M theme: Media (emulator)</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/mtemps-target-temperatures.jpg" alt="MTemps: OPTION &gt; Target temperatures" width="400"><br><sub>MTemps: OPTION &gt; Target temperatures</sub></td>
