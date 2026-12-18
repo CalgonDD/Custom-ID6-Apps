@@ -291,6 +291,27 @@ func TestEmptyLockAfterFinishedInstallsOffersRecovery(t *testing.T) {
 	}
 }
 
+// Full review S3: a second Uninstall while MTools' tools are still putting files back from the first one waits: the
+// lock is not taken over and nothing is changed.
+func TestUninstallWaitsForRunningMToolsTools(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "AppInstaller-install-lock")
+	if err := os.MkdirAll(lock, 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := uninstall(shellFixture{dir: dir, pidin: "  1234   1 /var/opt/hmi/data/ID5/Plugins/MTools/mtools-accent-qnx 10r RECEIVE"},
+		[]plugin{apps[0]})
+	if err == nil || !strings.Contains(err.Error(), "Wait a minute") {
+		t.Fatalf("uninstall took the lock while a tool ran: %v", err)
+	}
+	if _, e := os.Stat(lock); e != nil {
+		t.Fatalf("the lock was moved: %v", e)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, backupPrefix+"*")); len(left) != 0 {
+		t.Fatalf("uninstall changed the car: %v", left)
+	}
+}
+
 // Owner, 2026-12-09 (issue #7): uninstall must always work, whatever lock is left on the car. The old lock is not
 // deleted: it is moved into the uninstall's own backup folder as stale-lock, and the uninstall takes a fresh one.
 func TestUninstallAlwaysWorksWithAnyLock(t *testing.T) {

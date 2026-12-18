@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1400,6 +1401,20 @@ for p in "$lock"/* "$lock"/.[!.]* "$lock"/..?*; do
 done
 rm -r "$lock"`, nil, 512)
 }
+// mtoolsBusyCheck prints "busy" while one of MTools' tools that change iDrive's files runs (Restart's check too).
+const mtoolsBusyCheck = "if pidin 2>/dev/null | grep -qE '" + mtoolsToolsPattern + "'; then echo busy; fi"
+const mtoolsToolsPattern = "mtools-picture-qnx|mtools-accent-qnx|mtools-theme-qnx"
+
+// runLonger is for the uninstall script: MTools' three restore tools can outrun runLong's 45 s (full review S3).
+func runLonger(r remoteRunner, command string, input []byte, limit int) ([]byte, error) {
+	if long, ok := r.(interface {
+		runDeadline(string, []byte, int, time.Duration) ([]byte, error)
+	}); ok {
+		return long.runDeadline(command, input, limit, 120*time.Second)
+	}
+	return runMutation(r, command, input, limit)
+}
+
 func runMutation(r remoteRunner, command string, input []byte, limit int) ([]byte, error) {
 	if long, ok := r.(interface {
 		runLong(string, []byte, int) ([]byte, error)
@@ -1435,6 +1450,58 @@ if test "$keep" = 0; then rm -rf "$d"; fi
 done
 `)
 	return []byte(body.String())
+}
+
+// clearHalfUploadsScript removes other transactions that never reached publication: they hold nothing but new-*
+// folders and the helper (full review S2: every failed upload used to stay for ever). Run only while this install
+// holds the lock, so no other install can be staging into one of them.
+func clearHalfUploadsScript(tx string) []byte {
+	return []byte(`tx=` + tx + `
+for d in ` + root + `/AppInstaller-Backup-????????????????; do
+    test "$d" = "$tx" && continue
+    test -d "$d" && test ! -L "$d" || continue
+    only=1
+    for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+        test -e "$p" || test -L "$p" || continue
+        case "${p##*/}" in new-*|` + fileOpsName + `) ;; *) only=0;; esac
+    done
+    if test "$only" = 1; then rm -rf "$d"; fi
+done
+`)
+}
+
+// freeSpaceScript prints the free KB where the apps go, or nothing. QNX df, as savediag reads it: one line in 512-byte
+// blocks, available third from last.
+const freeSpaceScript = `set -- $(df ` + root + ` 2>/dev/null)
+test $# -ge 3 || exit 0
+while test $# -gt 3; do shift; done
+case "$1" in ''|*[!0-9]*) exit 0;; esac
+echo $(($1 / 2))
+`
+
+// roomCheck refuses an install the car has no room for (full review S2). The old apps are moved aside, not copied,
+// so the extra space needed is the new apps once, plus 10 MB to spare. A df that cannot be read lets it go ahead.
+func roomCheck(r remoteRunner, selected []plugin) error {
+	out, err := r.run(freeSpaceScript, nil, 128)
+	freeKB, convErr := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil || convErr != nil {
+		return nil
+	}
+	var size int64
+	for _, app := range selected {
+		files, _ := fs.ReadDir(bundled, "payload/"+app.name)
+		for _, file := range files {
+			if info, err := file.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+	}
+	needKB := size/1024 + 10*1024
+	if freeKB < needKB {
+		return fmt.Errorf("not enough free space on the car: %d MB free, about %d MB needed. Press Delete backups "+
+			"or uninstall apps you do not use, then try again", freeKB/1024, needKB/1024+1)
+	}
+	return nil
 }
 
 func pruneBackups(r remoteRunner, tx string, selected []plugin) {
@@ -1615,6 +1682,11 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 			return tx, fmt.Errorf("install lock: %w", err)
 		}
 		releaseOwned = true
+	}
+	_, _ = runMutation(r, "/bin/sh -s", clearHalfUploadsScript(tx), 1024)
+	if err := roomCheck(r, selected); err != nil {
+		_, _ = r.run("rm -rf "+tx, nil, 512) // only the helper is in it yet
+		return "", err
 	}
 	gateway = gatewayForCar(r, gateway)
 	verifyFiles := make(map[string][]byte)
@@ -2013,6 +2085,14 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 	if !locked && len(bytes.TrimSpace(lock)) != 0 {
 		return "", nil, errors.New("unexpected response from the install-lock check")
 	}
+	// Full review S3: a first Uninstall that ran out of time can leave MTools' tools still putting iDrive's files back.
+	// A second one must not take the lock over and start them again at the same time (Restart already waits).
+	if locked {
+		if busy, _ := r.run(mtoolsBusyCheck, nil, 512); strings.TrimSpace(string(busy)) == "busy" {
+			return "", nil, errors.New("MTools is still putting iDrive's files back from the last uninstall. " +
+				"Wait a minute, then press Uninstall again")
+		}
+	}
 	releaseOwned := false
 	defer func() {
 		if releaseOwned {
@@ -2047,7 +2127,7 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 		releaseOwned = true
 	}
 	releaseOwned = false // A failed or interrupted script owns rollback and lock retention.
-	out, err := runMutation(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)
+	out, err := runLonger(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)
 	if err != nil {
 		return tx, strings.Fields(string(out)), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err)
 	}
@@ -2115,6 +2195,7 @@ locked=0
 done_ok=0
 trap cleanup 0
 trap 'fail "Uninstall received a stop signal."' HUP INT TERM
+trap '' PIPE   # a lost SSH link must not stop it half way: it finishes, rolls back or keeps the lock (full review S3)
 if test "$prelocked" != 1 && ! mkdir "$lock"; then fail 'The install lock already exists.'; fi
 locked=1
 case " $apps " in

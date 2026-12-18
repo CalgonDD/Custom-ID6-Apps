@@ -329,6 +329,7 @@ type shellFixture struct {
 	populateBeforeRemoval bool
 	failStageMkdir        bool
 	failPublishApp        string // this app's move from new-<App> to Plugins/<App> fails (M Apps swap rollback)
+	df, pidin             string // what the car's df and pidin print (full review S2, S3); "" = the PC's own
 }
 
 func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
@@ -380,7 +381,14 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 		cmd = strings.ReplaceAll(cmd, "test -x ", "test -f ")
 		input = bytes.ReplaceAll(input, []byte("test -x "), []byte("test -f "))
 	}
-	process := exec.Command("sh", "-c", missingUtilities+cmd)
+	fakes := ""
+	if f.df != "" {
+		fakes += "df() { echo '" + f.df + "'; }\n"
+	}
+	if f.pidin != "" {
+		fakes += "pidin() { echo '" + f.pidin + "'; }\n"
+	}
+	process := exec.Command("sh", "-c", missingUtilities+fakes+cmd)
 	process.Stdin = bytes.NewReader(input)
 	out, err := process.Output()
 	if failure, ok := err.(*exec.ExitError); ok {
@@ -567,6 +575,60 @@ func TestLostLinkAfterPublicationSaysTheAppsAreInstalled(t *testing.T) {
 	}
 }
 
+// Full review S2: a car without room for the new apps is refused before anything is uploaded (QNX df: 512-byte blocks,
+// available third from last), and a df that cannot be read does not stop the install.
+func TestInstallRefusesACarWithoutRoom(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "Plugins"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := install(shellFixture{dir: dir, df: "/dev/hd0t177 1000000 998000 2000 99% /var"}, "169.254.21.3",
+		panel{1280, 480}, false, separateApps)
+	if err == nil || !strings.Contains(err.Error(), "free space") {
+		t.Fatalf("a full car was not refused: %v", err)
+	}
+	for _, app := range separateApps {
+		if _, e := os.Stat(filepath.Join(dir, "Plugins", app.name)); !os.IsNotExist(e) {
+			t.Fatalf("%s was installed on a full car", app.name)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, backupPrefix+"*")); len(left) != 0 {
+		t.Fatalf("the refused install left folders behind: %v", left)
+	}
+	if _, e := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(e) {
+		t.Fatalf("the refused install left its lock: %v", e)
+	}
+	if _, err := install(shellFixture{dir: dir, df: "df: cannot stat"}, "169.254.21.3", panel{1280, 480}, false,
+		separateApps); err != nil {
+		t.Fatalf("an unreadable df stopped the install: %v", err)
+	}
+}
+
+// Full review S2: an install clears earlier uploads that never reached publication (only new-* and the helper), and
+// keeps every real backup.
+func TestInstallClearsOldHalfUploads(t *testing.T) {
+	dir := t.TempDir()
+	half := filepath.Join(dir, backupPrefix+"0123456789abcdef")
+	kept := filepath.Join(dir, backupPrefix+"fedcba9876543210")
+	for _, path := range []string{filepath.Join(dir, "Plugins"), filepath.Join(half, "new-MBoost"), filepath.Join(kept, "old-MBoost")} {
+		if err := os.MkdirAll(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(half, fileOpsName), []byte("helper"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, separateApps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(half); !os.IsNotExist(err) {
+		t.Fatalf("the half upload was left: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(kept, "old-MBoost")); err != nil {
+		t.Fatalf("a real backup was removed: %v", err)
+	}
+}
+
 func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "AppInstaller-install-lock")
@@ -609,10 +671,11 @@ func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {
 		t.Fatal("install lock remains", err)
 	}
+	// Full review S2: the earlier upload never reached publication (only new-*), so the install clears it.
+	if _, err := os.Stat(previous); !os.IsNotExist(err) {
+		t.Fatal("the earlier unpublished upload was left", err)
+	}
 	for _, app := range separateApps {
-		if _, err := os.Stat(filepath.Join(previous, "new-"+app.name)); err != nil {
-			t.Fatal("previous staging was changed", err)
-		}
 		if !executableOnHost(filepath.Join(dir, "Plugins", app.name, app.worker)) {
 			t.Fatal("new worker is missing or not executable")
 		}

@@ -21,7 +21,7 @@ const upstreamInstallLock = root + "/GaugeDeck-install-lock"
 func restartIDriveScript() string {
 	return "if test -e " + installLock + " || test -L " + installLock + "; then echo LOCKED; " +
 		"elif test -e " + upstreamInstallLock + " || test -L " + upstreamInstallLock + "; then echo OTHER; " +
-		"elif pidin 2>/dev/null | grep -qE 'mtools-picture-qnx|mtools-accent-qnx|mtools-theme-qnx'; then echo PICTURE; " +
+		"elif pidin 2>/dev/null | grep -qE '" + mtoolsToolsPattern + "'; then echo PICTURE; " +
 		"elif ! test -x " + restartIDriveCommand + "; then echo MISSING; " +
 		// The library path and GRAPHICS_ROOT MTools' start sets (mtools_spawn.h), which the owner tested.
 		"else LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib:/lib/graphics/omap5430 " +
