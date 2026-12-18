@@ -26,7 +26,7 @@
 #define MOST_ROUTINE     0x0F0B
 #define MOST_DIAG_SRC    0x63
 
-#define REQ_MAX          16
+#define REQ_MAX          32
 #define REPLY_CAP_DEF    64     /* most_request's reply cap */
 #define FRAME_MAX        80     /* 9 header bytes and the inner request */
 #define JOIN_STEP_MS     50

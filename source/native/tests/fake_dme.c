@@ -14,7 +14,7 @@
 #define TUNNEL_HDR  9          /* 63 F0 31 01 0F0B 12 <len:2>, then the inner UDS */
 #define TICK_MS     2
 #define HOLD_US     1000       /* default: how long a request stays in the mailbox before its reply */
-#define REQ_MAX     16
+#define REQ_MAX     32
 #define REPLY_MAX   1024
 #define HEX_MAX     (2 * REQ_MAX + 4)   /* "EE/" + hex: a request qualified by its target ECU */
 #define DATA_MAX    64

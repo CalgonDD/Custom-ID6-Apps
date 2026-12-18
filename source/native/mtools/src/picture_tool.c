@@ -25,7 +25,7 @@
  *   0 done            10 no picture on USB     11 picture wrong size or format
  *   12 car model not readable from carplay.ini 13 factory backup failed
  *   24 car model not recognised               25 iDrive's picture list has no picture for this car
- *   26 no M picture for this car and its brand is not BMW (00)
+ *   26 no M picture for this car and its brand is not BMW (00) or BMW M (04)
  *   14 could not make the partition writable  15 write failed, old picture kept
  *   16 written file did not verify, factory picture put back
  *   19 written file did not verify AND putting the factory picture back failed (choose Restore)
@@ -223,7 +223,7 @@ int main(int argc, char** argv) {
     if (!hero_flag(series)) { fprintf(stderr, "car model %s not recognised\n", series); return 24; }
     if (hero_pick(kSystemMount, brand, hero_flag(series), rel, sizeof rel) != 0) {
         fprintf(stderr, "no picture for %s in iDrive's picture list (HMI_BRAND %s)\n", series, brand);
-        return strcmp(brand, "00") ? 26 : 25;
+        return strcmp(brand, "00") && strcmp(brand, "04") ? 26 : 25;
     }
     snprintf(target, sizeof target, "%s/opt/hmi/ID5/data/ro/%s", kSystemMount, rel);
     snprintf(factory_copy, sizeof factory_copy, "%s/repository/istep/opt/hmi/ID5/data/ro/%s", kSystemMount, rel);

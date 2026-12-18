@@ -62,6 +62,13 @@ struct screen_status {
     uint32_t seq;     /* the seq of the show/hide it answers */
 };
 
+/* hmi.graphicalContext "visibleContext" went from shown (its value when the picture went up) to now: another iDrive
+ * screen, so the picture steps aside? Plugin pages are 50000 and up in every car log; a lower value at show time is the
+ * screen we just came back from (OPTION = 2), named late, and the next 50000+ value is our own page (issues 20, 36). */
+static inline int screen_context_other(int shown, int now) {
+    return shown >= 0 && now != shown && !(shown < 50000 && now >= 50000);
+}
+
 /* The plugin's speed unit setting, as sent in "show". */
 enum { SPEED_MPH = 0, SPEED_KMH = 1 };
 

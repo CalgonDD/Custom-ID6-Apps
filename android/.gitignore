@@ -1,0 +1,7 @@
+# Build outputs (the library is built by source/tools/build_android_lib.py)
+app/src/main/jniLibs/
+.gradle/
+build/
+app/build/
+local.properties
+.kotlin/

@@ -37,15 +37,15 @@ struct DashConfig {
 
 class DashCtl {
 public:
-    enum { kOwnPageMs = 400u, kShowMs = 100u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
+    enum { kOwnPageMs = 400u, kShowMs = 100u, kWarmMs = 250u, kLingerMs = 1000u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
 
     DashCtl() : app_(0), available_(false), child_(-1), control_(-1), status_(-1), state_(SCREEN_DOWN), seq_(0),
                 asked_(false), quitting_(false), blocked_(false), pdc_held_(false), settings_(false), visible_(false),
-                focused_(true), at_(0),
+                focused_(true), preview_(false), at_(0),
 #ifdef MAPPS_SUB
                 focus_in_at_(0),
 #endif
-                retry_at_(0), own_until_(0), blocked_at_(0), keep_at_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1) {
+                retry_at_(0), own_until_(0), blocked_at_(0), keep_at_(0), warm_at_(0), linger_until_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1), context_lines_(0) {
         memset(&cfg_, 0, sizeof cfg_);
         memset(kind_, 0, sizeof kind_);
         memset(image_, 0, sizeof image_);
@@ -102,6 +102,8 @@ public:
     // ---- page events (state only; a hide is a datagram, allowed in every handler) ----
     void pageShown() {
         visible_ = true;
+        linger_until_ = 0;
+        context_lines_ = 0;
 #ifdef MAPPS_SUB   // M Apps: visible is not enough - only the focus (or a strip press) gives this app the window
         if (now() - focus_in_at_ > kMAppsFocusPairMs) focused_ = false;
 #endif
@@ -150,6 +152,15 @@ public:
             event("context_own vc=%d (just before the page's focus)", vc_);
         }
     }
+    // The app's preview in the iDrive list (2026-12-15, owner's video: half a second of empty page before the
+    // picture): while the knob rests on the app, the program starts hidden after kWarmMs (not for every app scrolled
+    // past), so opening the page only has to show the picture. Left without opening: ended kLingerMs later (a press
+    // hides the preview just before the page opens).
+    void preview(bool shown) {
+        preview_ = shown;
+        if (shown) { warm_at_ = now() + kWarmMs; linger_until_ = 0; }
+        else linger_until_ = now() + kLingerMs;
+    }
     void settings(bool shown) {   // the app's own settings pages: no full-screen while one is open
         settings_ = shown;
         if (shown) hide("settings");
@@ -178,7 +189,15 @@ public:
     }
     void onContext(const char* text) {
         const int vc = intField(text, "visibleContext");
-        if (vc == vc_) return;
+        if (vc == vc_) {
+            // Issue 49: resting a finger on a memory button shows iDrive's preview bar under our picture and no signal
+            // for it is known. The same screen's context changes while the picture is up go into the log to find it.
+            if (asked_ && context_lines_ < 40u) {
+                ++context_lines_;
+                event("context_same %.200s", strncmp(text, "{\"graphicalContext\":", 20) ? text : text + 20);
+            }
+            return;
+        }
         vc_ = vc;
         event("cds hmi.graphicalContext visibleContext=%d text='%.140s'", vc, text);
         if (vc_shown_ >= 0 && vc != vc_shown_ && now() < own_until_) {
@@ -186,10 +205,12 @@ public:
             vc_shown_ = vc;
             return;
         }
-        if (vc_shown_ >= 0 && vc != vc_shown_) {
+        if (screen_context_other(vc_shown_, vc)) {
             blocked_ = true;
             blocked_at_ = now();
             hide("other_idrive_screen");
+        } else if (vc_shown_ >= 0) {
+            vc_shown_ = vc;
         }
     }
 
@@ -207,7 +228,11 @@ public:
             state_ = s.state;
         }
         reap();
-        if (visible_ && child_ <= 0 && state_ != SCREEN_FAILED && t >= retry_at_) {
+        if (!visible_ && !preview_ && linger_until_ && t >= linger_until_) {   // moved on without opening it
+            linger_until_ = 0;
+            stop();
+        }
+        if ((visible_ || (preview_ && t >= warm_at_)) && child_ <= 0 && state_ != SCREEN_FAILED && t >= retry_at_) {
             char port[8], status[8], surface[8];
             snprintf(port, sizeof port, "%u", static_cast<unsigned>(cfg_.control));
             snprintf(status, sizeof status, "%u", static_cast<unsigned>(cfg_.status));
@@ -232,7 +257,7 @@ public:
             asked_ = true;
         } else if (asked_ || state_ == SCREEN_UP) {
             hide(asked_ ? "not_allowed" : "still_up");
-        } else if (visible_ && child_ > 0 && t >= keep_at_) {
+        } else if ((visible_ || preview_ || linger_until_) && child_ > 0 && t >= keep_at_) {
             // Hidden while the app is still open (OPTION, settings, reverse): an empty packet keeps the program from
             // its 5 s idle exit, which made the picture come back 5 s late (issue 20).
             const uint32_t w[4] = {DASH_MAGIC, 0u, seq_, 0u};
@@ -246,7 +271,7 @@ public:
         if (available_ && asked_ && allowed(now())) sendShow();
     }
     // The plugin's tick period while this wants one.
-    bool wantsFastTick() const { return available_ && (visible_ || child_ > 0 || asked_ || state_ == SCREEN_UP); }
+    bool wantsFastTick() const { return available_ && (visible_ || preview_ || child_ > 0 || asked_ || state_ == SCREEN_UP); }
 
     void shutdown() {
         visible_ = false;
@@ -263,13 +288,14 @@ private:
     pid_t child_;
     int control_, status_;
     unsigned state_, seq_;
-    bool asked_, quitting_, blocked_, pdc_held_, settings_, visible_, focused_;
+    bool asked_, quitting_, blocked_, pdc_held_, settings_, visible_, focused_, preview_;
     uint64_t at_,
 #ifdef MAPPS_SUB
         focus_in_at_,   // M Apps: when the page last got the focus
 #endif
-        retry_at_, own_until_, blocked_at_, keep_at_;
+        retry_at_, own_until_, blocked_at_, keep_at_, warm_at_, linger_until_;
     int gear_, pdc_, vc_, vc_shown_;
+    unsigned context_lines_;
     char gear_raw_[48], pdc_raw_[48], wait_why_[64];
     unsigned char kind_[sizeof kDashModels / sizeof kDashModels[0]];   // 0 nothing yet, 1 picture, 2 text
     unsigned image_[sizeof kDashModels / sizeof kDashModels[0]];

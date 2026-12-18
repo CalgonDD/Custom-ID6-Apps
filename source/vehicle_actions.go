@@ -94,6 +94,18 @@ type diagChoice struct {
 	libraries bool
 }
 
+// phoneDiagnosticsInDownloads is set by the Android app, which keeps the folder in its private storage (not
+// browsable) and saves a zip copy of it to Downloads (Share.kt) once the pull is done.
+var phoneDiagnosticsInDownloads = false
+
+// diagnosticsSavedWhere is where the message tells the user the diagnostics are.
+func diagnosticsSavedWhere(dir string) string {
+	if phoneDiagnosticsInDownloads {
+		return "your Downloads folder as " + filepath.Base(dir) + ".zip"
+	}
+	return dir
+}
+
 // gatherDiagnostics collects what the tick boxes asked for into one new
 // folder on the Desktop (ID6-App-Installer-diagnostics-<time>): report.txt,
 // the preferred available crash dump, and the car's libraries under lib\. Read-only on
@@ -127,7 +139,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 					return "", report, fmt.Errorf("could not save crash dump: %w", err)
 				}
 				rememberCore(sum, stamp, name)
-				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s) - a new crash.", name, sum[:16]))
+				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s). This computer had not pulled it before; the crash itself can be old.", name, sum[:16]))
 			}
 		} else {
 			lines = append(lines, "No crash dump on the car.")
@@ -184,6 +196,25 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		sectionsOn = sectionsOn || on
 	}
 	if sectionsOn {
+		progress("Checking the iDrive theme files…")
+		files, missing, supported := fetchThemeFiles(target)
+		if supported {
+			lines = append(lines, "M theme: MTools supports this iDrive version.")
+		} else {
+			if err := os.MkdirAll(filepath.Join(dir, "theme"), 0o755); err != nil {
+				return "", report, err
+			}
+			for name, data := range files {
+				if err := os.WriteFile(filepath.Join(dir, "theme", name), data, 0o644); err != nil {
+					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+				}
+			}
+			line := fmt.Sprintf("M theme: MTools does not support this iDrive version yet. Saved %d file(s) needed to add it under theme\\.", len(files))
+			if len(missing) > 0 {
+				line += " Not downloaded: " + strings.Join(missing, ", ") + "."
+			}
+			lines = append(lines, line)
+		}
 		progress("Collecting the selected diagnostics…")
 		var pullErr error
 		report, pullErr = pullDiagnostics(target, choice.sections)
@@ -221,7 +252,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		lines = append(lines, line)
 	}
 	lines = append(lines, copyActionLog(dir))
-	summary = "Saved to " + dir + "\n" + strings.Join(lines, "\n")
+	summary = "Saved to " + diagnosticsSavedWhere(dir) + "\n" + strings.Join(lines, "\n")
 	// The status box is gone after the next action; keep what this pull found beside its files.
 	_ = os.WriteFile(filepath.Join(dir, "pull-summary.txt"), []byte(summary+"\n"), 0o644)
 	return summary, report, nil

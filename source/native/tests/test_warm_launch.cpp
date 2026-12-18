@@ -49,11 +49,14 @@ static inline void trace_event(const char*,const char*){}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
+static char shown_status[160];   // the last text written (MTemps: the status line)
+template<class V>static inline void keep_text(const V&){}
+static inline void keep_text(const bmw::BasicString<char>& v){snprintf(shown_status,sizeof shown_status,"%s",v.raw());}
 #ifdef HMI_RESCUE
 #include "../src/hmi_rescue.h"
-template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){rescue_write_begin();app->updateModel(id,value);rescue_write_end();}
+template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){keep_text(value);rescue_write_begin();app->updateModel(id,value);rescue_write_end();}
 #else
-template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){app->updateModel(id,value);}
+template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){keep_text(value);app->updateModel(id,value);}
 #endif
 static inline pid_t trace_launch(const char*,const void*,const char* const* args,int output){return launch(args,output);}
 #if defined(TEST_WARM)
@@ -93,11 +96,12 @@ static void send_to(unsigned port,const void* data,size_t size){
 }
 
 #if defined(TEST_WARM)
-static void warm(bmw::PluginApp* app,uint64_t until,double oil,double coolant,double trans,bool with_trans=true){
+static void warm(bmw::PluginApp* app,uint64_t until,double oil,double coolant,double trans,bool with_trans=true,int differential=0){
     while(hmi_test_now<until){
         warm_frame f;memset(&f,0,sizeof f);
         f.sample[WARM_OIL]=f.sample[WARM_COOLANT]=hmi_test_now;f.sample[WARM_TRANS]=with_trans ? hmi_test_now : 0;
         f.celsius[WARM_OIL]=oil;f.celsius[WARM_COOLANT]=coolant;f.celsius[WARM_TRANS]=trans;
+        f.differential=differential;
         send_to(WARM_PORT,&f,sizeof f);usleep(200);
         app->advance(hmi_test_now+1000<until ? hmi_test_now+1000 : until);
     }
@@ -172,6 +176,16 @@ int main(){
     warm(app,hmi_test_now+12000,90,70,40);
     assert(last(0,65)==58150 && cell(0,70)==58729 && cell(0,71)==58720 && cell(0,72)==58732 && cell(0,79)==58731);
     assert(cell(0,82)==58731 && cell(0,85)==58731 && cell(0,76)==58724 && cell(0,77)==58720 && cell(0,78)==58732);
+    // A manual M car (issue 52): the third dial is the differential, so the page names it that, in both units.
+    before=hmi_test_write_count;
+    warm(app,hmi_test_now+12000,90,70,55,true,1);
+    assert(last(before,65)==58152 && cell(0,76)==58725 && cell(0,77)==58725);
+    warm(app,hmi_test_now+12000,90,70,0,false,1);
+    assert(!strcmp(shown_status,"DIFFERENTIAL TEMPERATURE UNAVAILABLE"));
+    warm(app,hmi_test_now+12000,90,70,0,false);
+    assert(!strcmp(shown_status,"GEARBOX TEMPERATURE UNAVAILABLE"));
+    warm(app,hmi_test_now+12000,90,70,40);
+    assert(last(0,65)==58150);
     // Three digits, one digit and a minus (the owner's photo: 102 C): 102 C = 4 symbols in whole cells; 8 C =
     // 2 symbols in cells 1-2; -5 C = 3 symbols, shifted.
     warm(app,hmi_test_now+12000,102,8,-5);

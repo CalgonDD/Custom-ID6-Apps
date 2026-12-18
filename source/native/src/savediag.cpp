@@ -54,7 +54,7 @@ struct Name { const char* key; const char* text; };
 // What the user reads for the script's section keys and workers (unknown ones are shown as sent).
 const Name kSections[] = {
     {"syslog", "system log"}, {"trace", "app trace"}, {"most", "MOST log"}, {"airplayrx", "AirPlay log"},
-    {"processes", "running apps"}, {"carplaypic", "CarPlay screen"}, {"system", "system"}, {"network", "network"},
+    {"processes", "running apps"}, {"carplaypic", "CarPlay screen"}, {"carpic", "car picture"}, {"system", "system"}, {"network", "network"},
     {"watchdog", "crash reports"}, {"deps", "app libraries"}, {"mcodes", "MCodes"}, {"mserviceapp", "MService"},
     {"tuneapps", "BM3 and MG Flasher"}, {"mmemory", "M Memory"}, {"lighting", "lighting module"},
     {"mhybrid", "hybrid battery"}, {"modules", "module scan"}, {"vehicle", "MOST engine data"}};
@@ -298,6 +298,17 @@ class SaveDiag : public bmw::PluginApp {
         }
     }
 
+    // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
+    // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("SaveDiag","preview",this,0);
+        bool shown;
+        if (!event.readBool(shown)) return true;
+        trace_event("SaveDiag",shown ? "preview_shown" : "preview_hidden");
+        dash_.preview(shown);
+        if (dash_.available()) ensureTick(kDashTickMs);
+        return true;
+    }
     void ensureTick(unsigned delay = kTickMs) {
         if (tickRunning_) return;
         tickRunning_ = true;
@@ -375,6 +386,7 @@ public:
         addHandler(kSave, action);
         action.m_exec = &Action::execImpl<SaveDiag, &SaveDiag::pageVisibility>;
         addHandler(100u, 11u, action);
+        action.m_exec=&Action::execImpl<SaveDiag,&SaveDiag::previewVisibility>; addHandler(196u,11u,action);
         action.m_exec = &Action::execImpl<SaveDiag, &SaveDiag::pageFocus>;
         addHandler(100u, 1u, action);
         addKnobs(action, Place<0u>());

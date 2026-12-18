@@ -24,9 +24,9 @@ struct role_step { uint64_t on; unsigned short on_ms, gap_ms; };
 
 enum { ROLE_REAR = 0x80, ROLE_FRM = 0x100, ROLE_D542 = 0x200, ROLE_LED = 0x400, ROLE_NONE = 0xFF };
 
-/* LED headlight modules (spec "LED headlight modules"; not car-tested), tried first when a role's own output is
- * missing: ROLE_LED | module << 8 | function. Modules 0/1 TMS left/right (0x41/0x42, 2E DF 0B <ch>), 2/3 FLM02
- * left/right (0x43/0x44, 2E D6 DC 00 <fn>). FLM02 function 05 (low beam) is never in this table. */
+/* LED headlight modules (spec "LED headlight modules"; not car-tested), tried when a role's own output is missing,
+ * and before it for the high beam (issue 20: the body module accepts its high beam outputs but nothing lights): ROLE_LED | module << 8 | function. Modules 0/1 TMS left/right (0x41/0x42, 2E DF 0B <ch>), 2/3 FLM02
+ * left/right (0x43/0x44, 2E D6 DC 00 <fn>). */
 enum { LED_TMS_L, LED_TMS_R, LED_FLM_L, LED_FLM_R };
 static const struct { unsigned char role, module, fn; } role_led[] = {
     {R_HB_L, LED_FLM_L, 0x0F}, {R_HB_R, LED_FLM_R, 0x0F}, {R_DRL_L, LED_FLM_L, 0x33}, {R_DRL_R, LED_FLM_R, 0x33},
@@ -42,7 +42,7 @@ static const unsigned short role_ab[R_COUNT] = {
     ROLE_REAR | 0x1B, ROLE_REAR | 0x1C, ROLE_REAR | 0x1D, ROLE_REAR | 0x1E, ROLE_REAR | 0x1F,
     ROLE_REAR | 0x20, ROLE_REAR | 0x21, ROLE_REAR | 0x22, ROLE_REAR | 0x23, ROLE_D542 | 0x09, ROLE_D542 | 0x0A };
 /* Family D (FRM3 0x72), the spec's "Calls made after the builder check": no mirror indicator, angel eyes, design,
- * parking or brake-force light (their fallbacks are used); 04/05 (dipped beam) are not in the map at all. */
+ * parking or brake-force light (their fallbacks are used). */
 static const unsigned short role_d[R_COUNT] = {
     ROLE_FRM | 0x0B, ROLE_FRM | 0x0C, ROLE_FRM | 0x1C, ROLE_FRM | 0x1D, 0, 0, ROLE_FRM | 0x13, ROLE_FRM | 0x14, 0, 0,
     ROLE_FRM | 0x13, ROLE_FRM | 0x14, ROLE_FRM | 0x17, ROLE_FRM | 0x18, 0, 0, 0, 0, ROLE_FRM | 0x11, ROLE_FRM | 0x12,
@@ -52,6 +52,10 @@ static const unsigned short role_d[R_COUNT] = {
 
 static __attribute__((unused)) unsigned role_output(int family, unsigned role) {
     if (role >= R_COUNT) return 0;
+    if (family == 'G') {   /* BDC_G05: B's ids, high beam on FL 07/08 (no flap), no TMS marker or design light */
+        if (role == R_HB_L || role == R_HB_R) return role == R_HB_L ? 0x07 : 0x08;
+        return role >= R_MARK_L && role <= R_DESIGN_R ? 0 : role_ab[role];
+    }
     if (family == 'A' || family == 'B') return role_ab[role];
     if (family == 'D') return role_d[role];
     return 0;

@@ -12,6 +12,8 @@ import (
 // rather than in plain text. Pure syscall, no cgo, consistent with the rest
 // of this app's toolchain.
 
+func init() { protectPassword, unprotectPassword = dpapiProtect, dpapiUnprotect }
+
 var (
 	crypt32           = syscall.NewLazyDLL("crypt32.dll")
 	kernel32          = syscall.NewLazyDLL("kernel32.dll")

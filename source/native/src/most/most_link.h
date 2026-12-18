@@ -28,7 +28,7 @@ enum most_open_rc most_open(int timeout_ms);
 /* Optional: once *running reads 0, most_open and most_request_wait stop waiting within 100 ms, as a
    timeout. NULL, the default, waits the full time. */
 void most_set_running(const volatile sig_atomic_t *running);
-/* uds_len is 1..16. An inner reply over min(resp_cap, 512) bytes is dropped as malformed, so that request
+/* uds_len is 1..32. An inner reply over min(resp_cap, 512) bytes is dropped as malformed, so that request
    times out. Waits timeout_ms for the first reply; a pending reply extends that up to the 5 s cap. */
 enum most_rc most_request_wait(uint8_t ecu, const uint8_t *uds, size_t uds_len,
                                uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms);

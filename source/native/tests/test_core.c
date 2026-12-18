@@ -127,6 +127,12 @@ int main(void) {
     assert(bd_is_fresh(&g,0,2499)); assert(!bd_is_fresh(&g,0,2500));
     g.age_ms[0]=2000; assert(bd_is_fresh(&g,0,499)); assert(!bd_is_fresh(&g,0,500));
     g.valid=0; assert(!bd_is_fresh(&g,0,0)); assert(!bd_is_fresh(&g,9,0));
+    check(0x4425,(const unsigned char[]){0x03,0xb6},2,95); check(0x4425,(const unsigned char[]){0xff,0x9c},2,-10);
+    check(0x4b60,(const unsigned char[]){0x4c,0x2c},2,95);
+    assert(!bd_decode_did(0x4425,(const unsigned char[]){0xff,0xff},2,&x) && !bd_decode_did(0x4425,(const unsigned char[]){0x7f,0xff},2,&x));
+    /* Every signal's bit survives the trip, also past the 32nd. */
+    f.valid=BD_ALL; n=bd_encode(&f,packet,sizeof packet); assert(n>0 && bd_parse(packet,(size_t)n,&g) && g.valid==BD_ALL);
+    assert(bd_is_fresh(&g,BD_COUNT-1,0)); g.valid=1; assert(!bd_is_fresh(&g,BD_COUNT-1,0));
     assert(!bd_parse("NBG2",4,&g)); assert(!bd_parse(packet,BD_MAX_PACKET,&g));
     { const char *bad="NBG2 1 0 31 1 nan 0 14 0 0 0 40 0 90 0";
       assert(!bd_parse(bad,strlen(bad),&g)); }

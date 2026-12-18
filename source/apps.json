@@ -1,0 +1,291 @@
+[
+  {
+    "name": "MBoost",
+    "worker": "mboost-collector-qnx",
+    "slot": "224",
+    "extras": [
+      "dash-screen-qnx",
+      "MBoost_screen.pak"
+    ],
+    "display": {
+      "en": "MBoost"
+    },
+    "settings": [
+      "MBoost-color",
+      "MBoost-units",
+      "MBoost.prefs",
+      "MBoost.signals"
+    ]
+  },
+  {
+    "name": "MShift",
+    "worker": "mshift-qnx",
+    "slot": "226",
+    "extras": [
+      "mshift-screen-qnx",
+      "MShift_screen.pak"
+    ],
+    "display": {
+      "en": "MShift"
+    },
+    "settings": [
+      "MShift-shift-light",
+      "MShift-shift-rpm",
+      "MShift-speed-unit"
+    ]
+  },
+  {
+    "name": "MHDLive",
+    "worker": "mhdlive-qnx",
+    "slot": "225",
+    "extras": [
+      "mhdlive-screen-qnx",
+      "MHDLive_screen.pak"
+    ],
+    "display": {
+      "en": "MHDLive"
+    },
+    "settings": [
+      "MHDLive-current-map",
+      "MHDLive-exhaust",
+      "MHDLive-cooling",
+      "MHDLive-untrusted",
+      "MHD-current-map"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MCodes",
+    "worker": "mcodes-qnx",
+    "slot": "105",
+    "extras": [
+      "dash-screen-qnx",
+      "MCodes_screen.pak"
+    ],
+    "display": {
+      "en": "MCodes"
+    },
+    "settings": [
+      "MCodes-scan.txt",
+      "MCodes-clear.txt",
+      "MCodes-battery.txt",
+      "MCodes-flap.txt",
+      "MCodes-flap-mode",
+      "MCodes-flap-variant",
+      "MCodes-scan.txt.previous",
+      "MCodes-clear.txt.previous",
+      "MCodes-battery.txt.previous",
+      "MCodes-flap.txt.previous"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MStrobe",
+    "worker": "mstrobe-qnx",
+    "slot": "243",
+    "extras": [
+      "dash-screen-qnx",
+      "MStrobe_screen.pak"
+    ],
+    "display": {
+      "en": "MStrobe"
+    },
+    "settings": [
+      "MStrobe-light-family",
+      "MStrobe-light-family.tmp"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MTemps",
+    "worker": "mtemp-qnx",
+    "slot": "227",
+    "extras": [
+      "dash-screen-qnx",
+      "MTemps_screen.pak"
+    ],
+    "display": {
+      "en": "MTemps (oil, coolant, gearbox warm-up)"
+    },
+    "settings": [
+      "MTemps-temperature-unit",
+      "MTemps-targets"
+    ]
+  },
+  {
+    "name": "MLaunch",
+    "worker": "mlaunch-qnx",
+    "slot": "228",
+    "extras": [
+      "dash-screen-qnx",
+      "MLaunch_screen.pak"
+    ],
+    "display": {
+      "en": "MLaunch (0-60 / 0-100 timer)"
+    },
+    "settings": [
+      "MLaunch.records",
+      "MLaunch.60-130",
+      "MLaunch.0-100",
+      "MLaunch.100-200",
+      "MLaunch.mode",
+      "MLaunch.0-100mph",
+      "MLaunch.100-200mph",
+      "MLaunch.0-60kmh",
+      "MLaunch.0-200kmh"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MTools",
+    "worker": "mtools-snow-qnx",
+    "slot": "247",
+    "extras": [
+      "mtools-picture-qnx",
+      "dash-screen-qnx",
+      "MTools_screen.pak",
+      "mtools-accent-qnx",
+      "accent-apps.map",
+      "mtools-theme-qnx"
+    ],
+    "display": {
+      "en": "MTools (snow, car picture, restart iDrive)"
+    },
+    "settings": [
+      "MTools-snow.on",
+      "MTools-rain.on",
+      "MTools-meteor.on"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MService",
+    "worker": "mservice-qnx",
+    "slot": "250",
+    "extras": [
+      "dash-screen-qnx",
+      "MService_screen.pak"
+    ],
+    "display": {
+      "en": "MService (service history)"
+    },
+    "settings": [
+      "MService-log.txt",
+      "MService-log.txt.previous"
+    ],
+    "accent": true
+  },
+  {
+    "name": "Airplay",
+    "worker": "airplay-receiver-qnx",
+    "slot": "248",
+    "extras": [
+      "Airplay_screen.pak"
+    ],
+    "display": {
+      "en": "Airplay (iPhone screen mirroring)"
+    }
+  },
+  {
+    "name": "BM3",
+    "worker": "bm3-qnx",
+    "slot": "251",
+    "extras": [
+      "dash-screen-qnx",
+      "BM3_screen.pak"
+    ],
+    "display": {
+      "en": "BM3 (live settings, works with bootmod3 CustomROMs)"
+    },
+    "settings": [
+      "BM3-confirmed",
+      "BM3-last",
+      "BM3-confirmed.tmp",
+      "BM3-last.tmp",
+      "BM3-log.txt",
+      "BM3-log.txt.previous"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MGFlasher",
+    "worker": "mgflasher-qnx",
+    "slot": "252",
+    "extras": [
+      "dash-screen-qnx",
+      "MGFlasher_screen.pak"
+    ],
+    "display": {
+      "en": "MGFlasher (live settings, works with MG Flasher Custom Code 7.3)"
+    },
+    "settings": [
+      "MGFlasher-profile",
+      "MGFlasher-last",
+      "MGFlasher-profile.tmp",
+      "MGFlasher-last.tmp",
+      "MGFlasher-log.txt",
+      "MGFlasher-log.txt.previous"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MHybrid",
+    "worker": "mhybrid-qnx",
+    "slot": "244",
+    "extras": [
+      "dash-screen-qnx",
+      "MHybrid_screen.pak"
+    ],
+    "display": {
+      "en": "MHybrid (plug-in hybrid battery, live)"
+    },
+    "settings": [
+      "MHybrid-tiles",
+      "MHybrid-units",
+      "MHybrid-poll",
+      "MHybrid-tiles.tmp",
+      "MHybrid-units.tmp",
+      "MHybrid-poll.tmp",
+      "MHybrid-log.txt",
+      "MHybrid-log.txt.previous"
+    ],
+    "accent": true
+  },
+  {
+    "name": "SaveDiag",
+    "worker": "savediag-snapshot.sh",
+    "slot": "246",
+    "extras": [
+      "dash-screen-qnx",
+      "SaveDiag_screen.pak"
+    ],
+    "display": {
+      "en": "Save Diagnostics: save diagnostics on the car right after a problem; the next diagnostic pull collects them."
+    },
+    "settings": [
+      "SaveDiag"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MApps",
+    "worker": "mshift-qnx",
+    "slot": "249",
+    "extras": [
+      "mapps-screen-qnx",
+      "mboost-collector-qnx",
+      "mtemp-qnx",
+      "mlaunch-qnx",
+      "mstrobe-qnx",
+      "MApps_MShift_screen.pak",
+      "MApps_MBoost_screen.pak",
+      "MApps_MTemps_screen.pak",
+      "MApps_MLaunch_screen.pak",
+      "MApps_MStrobe_screen.pak"
+    ],
+    "display": {
+      "en": "M Apps (MShift, MBoost, MTemps, MLaunch, MStrobe in one)"
+    },
+    "accent": true
+  }
+]

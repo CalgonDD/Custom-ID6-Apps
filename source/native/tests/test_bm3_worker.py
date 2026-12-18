@@ -100,6 +100,46 @@ class Dme:
         return nrc(0x11)
 
 
+S55_KNOWN = bytes.fromhex("08000040011E0001")
+S55_OTHER = bytes.fromhex("0800004001220005")
+S55_MAP = bytes.fromhex("D0016006")
+
+
+def s55_marker(rom=b""):
+    m = bytearray(255)
+    m[9:40] = b"#MEVD17.2.G________#C1#DST#BM3_"
+    m[104:116] = b"~|~________#"
+    m[116:116 + len(rom)] = rom
+    m[124:133] = b"#500_S55_"
+    return bytes(m)
+
+
+class S55Dme(Dme):
+    """GitHub issue 71: every marker address reads FF; the marker comes from 31 01 02 05 + a software module of 22 F101.
+    The flap takes four bytes only (else NRC 13)."""
+
+    def __init__(self, software=S55_KNOWN, marker=s55_marker(), engine="0F1EA0"):
+        super().__init__(marker_at=None)
+        self.software, self.s55, self.engine = software, marker, bytes.fromhex(engine)
+        self.mem[S55_MAP] = b"\x02\x01"
+
+    def contents(self, addr):
+        return b"\xff" * 255
+
+    def __call__(self, ecu, req):
+        if ecu == 0x12 and req == bytes.fromhex("22f150"):
+            return bytes.fromhex("62f150") + self.engine
+        if ecu == 0x12 and req == bytes.fromhex("22f101"):
+            return bytes.fromhex("62f10101010002181014") + bytes(5) + bytes.fromhex("0600001234010203") + self.software
+        if ecu == 0x12 and req[:4] == bytes.fromhex("31010205"):
+            if req[4:] != self.software:
+                return bytes((0x7F, 0x31, 0x31))
+            return bytes.fromhex("71010205ff") + self.s55
+        if ecu == 0x12 and req[:4] == bytes.fromhex("2f60fd03") and len(req) != 8:
+            return bytes((0x7F, 0x2F, 0x13))
+        return super().__call__(ecu, req)
+
+
 class Bm3WorkerTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -230,6 +270,39 @@ class Bm3WorkerTest(unittest.TestCase):
         line, reqs = self.run_worker(Dme(flap_nrc=0x31), "--flap", "2")
         self.assertEqual(line, "REFUSED Flap not supported on this engine yet - send diagnostics")
         self.assertEqual([r for r in reqs if r[:1] == b"\x2f"], [bytes.fromhex("2F60FD032328")])
+
+    def test_s55_identified(self):
+        line, reqs = self.run_worker(S55Dme(), "--identify")
+        self.assertEqual(line, "OK rom=020000 map=3 burbles=0")
+        self.assertIn(bytes.fromhex("31010205") + S55_KNOWN, reqs)
+        self.no_writes(reqs)
+
+    def test_s55_map(self):
+        line, reqs = self.run_worker(S55Dme(), "--map", "2")
+        self.assertEqual(line, "OK map=2 verified")
+        self.assertIn(bytes.fromhex("3D14D0016006020101"), reqs)
+
+    def test_s55_other_software_has_flap_but_no_map(self):
+        line, reqs = self.run_worker(S55Dme(software=S55_OTHER), "--map", "2")
+        self.assertEqual(line, "UNSUPPORTED rom=?")
+        self.no_writes(reqs)
+        line, reqs = self.run_worker(S55Dme(software=S55_OTHER), "--flap", "1")
+        self.assertEqual(line, "OK flap=1 sent")
+
+    def test_s55_without_bootmod3(self):
+        line, reqs = self.run_worker(S55Dme(marker=bytes(255)), "--flap", "1")
+        self.assertEqual(line, "NOMARKER")
+        self.no_writes(reqs)
+
+    def test_other_engines_are_not_asked_the_s55_routine(self):
+        line, reqs = self.run_worker(S55Dme(engine="0F2428"), "--identify")
+        self.assertEqual(line, "NOMARKER")
+        self.assertFalse([r for r in reqs if r[:1] == b"\x31"])
+
+    def test_s55_flap_format_after_nrc_13(self):
+        line, reqs = self.run_worker(S55Dme(), "--flap", "2")
+        self.assertEqual(line, "OK flap=2 sent")
+        self.assertEqual([r.hex() for r in reqs if r[:1] == b"\x2f"], ["2f60fd032328", "2f60fd03eb85faff"])
 
     def test_sound(self):
         line, reqs = self.run_worker(Dme(), "--sound", "0")

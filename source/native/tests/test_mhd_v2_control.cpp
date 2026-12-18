@@ -22,8 +22,16 @@ extern "C" int hmi_test_clock_gettime(clockid_t clock,struct timespec* out){
     uint64_t now=hmi_test_now+(clock==CLOCK_REALTIME ? 1700000000000ull : 0ull);
     out->tv_sec=now/1000;out->tv_nsec=(now%1000)*1000000;return 0;
 }
-// Nothing remembered; the pack opens for real (the plugin reads its version to know it is V2).
-extern "C" int hmi_test_open(const char* path,int,...){
+// The pack opens for real (the plugin reads its version to know it is V2); MHDLive's remembered settings live in
+// build/ (cleared at the start, so nothing is remembered until the plugin saves something).
+static void remembered(const char* path,char (&out)[200]){snprintf(out,sizeof out,"build/test-mhd-v2-%s",strrchr(path,'/')+1);}
+extern "C" int hmi_test_open(const char* path,int flags,...){
+    if(strstr(path,"/ID5/MHDLive-")){   // open() itself is this function here, so through stdio
+        char local[200];remembered(path,local);
+        FILE* f=fopen(local,(flags&O_ACCMODE)==O_RDONLY ? "rb" : "wb");
+        if(!f){errno=ENOENT;return -1;}
+        int fd=dup(fileno(f));fclose(f);return fd;
+    }
     FILE* f=strstr(path,".pak") ? fopen(path,"rb") : 0;
     if(!f){errno=ENOENT;return -1;}
     int fd=dup(fileno(f));fclose(f);return fd;
@@ -102,6 +110,10 @@ static bool last_show_is(unsigned map,unsigned exhaust,unsigned cooling,const ch
 }
 
 int main(){
+    static const char* const names[]={"current-map","exhaust","cooling","untrusted"};
+    for(unsigned i=0;i<4;++i){
+        char path[100],local[200];snprintf(path,sizeof path,"/ID5/MHDLive-%s",names[i]);remembered(path,local);unlink(local);
+    }
     control=socket(AF_INET,SOCK_DGRAM,0);assert(control>=0);
     struct sockaddr_in a;memset(&a,0,sizeof a);
     a.sin_family=AF_INET;a.sin_port=htons(MHD_SCREEN_CONTROL_PORT);a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
@@ -158,6 +170,19 @@ int main(){
     run(app,10500);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
+    app->event(100,11,false);
+    assert(app->onFinalize());pluginAppInfo.destroy(app);
+
+    // Issue 28, Dec 14: after iDrive restarts, the same stale read-back must not undo the choice (it showed Map 1,
+    // flap open, cooling off again and saved them). What was learned about the read-back is remembered too.
+    app=pluginAppInfo.create(dispatcher,"host-test",bundle,bundle);
+    assert(app->onInit());
+    run(app,400);
+    assert(app->cds("driving.gear","{\"gear\":1}") && app->cds("sensors.PDCStatus","{\"PDCStatus\":0}"));
+    assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
+    app->event(100,11,true);app->event(100,1,true);
+    run(app,600);up();run(app,1500);
+    assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
     app->event(100,11,false);
     assert(app->onFinalize());pluginAppInfo.destroy(app);
     printf("MHDLive V2 control: readings after a tab (-- when unread), \"VEHICLE CONTROLS\" at rest, read again "

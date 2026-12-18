@@ -46,6 +46,17 @@ static void bdc(int led)
     }
 }
 
+static void flm01(void)   /* bdc with FLM01 headlights: 28-byte commands, the longest sent through the tunnel */
+{
+    static const uint8_t list[3 + 26] = {0x62, 0xD6, 0x3A, 1, 2, 3, 4, 5, 6, 8, 18, 20, 17};
+    bdc(0);
+    RAW("43/22D7A7", 0x7F, 0x22, 0x31); RAW("44/22D7A7", 0x7F, 0x22, 0x31);
+    fake_dme_raw("43/22D63A", list, sizeof list); fake_dme_raw("44/22D63A", list, sizeof list);
+    session("43"); session("44");
+    RAW("43/31013000", 0x71, 0x01, 0x30, 0x00); RAW("44/31013000", 0x71, 0x01, 0x30, 0x00);
+    RAW("43/31023000", 0x71, 0x02, 0x30, 0x00); RAW("44/31023000", 0x71, 0x02, 0x30, 0x00);
+}
+
 static void fem(void)
 {
     static const uint8_t front[3 + 34] = {0x62, 0x45, 0x00, 0xFF, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0,
@@ -80,7 +91,7 @@ int most_fake_bind(void)
     fprintf(stderr, "FAKE-MOST bind %s\n", mode ? mode : "unset");
     if (!mode) return -1;
     if (strcmp(mode, "up") && strcmp(mode, "fem") && strcmp(mode, "fem_stall") && strcmp(mode, "bdc") &&
-        strcmp(mode, "frm3") && strcmp(mode, "led"))
+        strcmp(mode, "frm3") && strcmp(mode, "led") && strcmp(mode, "flm01"))
         return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
@@ -88,6 +99,7 @@ int most_fake_bind(void)
     if (!strncmp(mode, "fem", 3)) fem();
     if (!strcmp(mode, "bdc")) bdc(0);
     if (!strcmp(mode, "led")) bdc(1);
+    if (!strcmp(mode, "flm01")) flm01();
     if (!strcmp(mode, "frm3")) frm3();
     if (!strcmp(mode, "fem_stall")) fake_dme_silent_window(20, -1);
     atexit(dump_log);

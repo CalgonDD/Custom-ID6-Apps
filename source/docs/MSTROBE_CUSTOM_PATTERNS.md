@@ -47,7 +47,7 @@ The patterns that use this are Front, Rear, Both and Insane (buttons 1–4).
 | `0x10` / `0x11` | Parking light left / right | **per side** | listed, not tried |
 | `0x09` / `0x0A` | Cornering light left / right | per side | listed, not tried; may not be fitted |
 | `0x12` | Hazard lights | both | listed, not tried |
-| `0x03` | Dipped beam | both | **do not use**, see the don'ts |
+| `0x03` | Dipped beam | both | wears xenon bulbs, see the don'ts |
 | `0x13` | Interior lights | — | listed, not tried |
 
 - **"Listed, not tried":** the FEM's own description file (`fem_20.prg`) names these functions, but
@@ -139,7 +139,7 @@ right module itself.
 
 ## Don'ts
 
-- **Don't flash the dipped beam (`0x03`, or outputs `0x01`/`0x02`).** Xenon bulbs are damaged by
+- **Flashing the dipped beam (`0x03`, or outputs `0x01`/`0x02`) is allowed, but a bad idea on xenons.** Xenon bulbs are damaged by
   rapid on/off, and they take seconds to come back to full brightness. The high beam on your car is a
   flap in front of the same bulb, so flashing *that* is fine.
 - **Don't use outputs not in the confirmed table.** An unknown output can be something other than a

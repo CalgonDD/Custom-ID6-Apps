@@ -183,25 +183,63 @@ int main() {
     assert(app->tab_ == 2);
     press(app, kPvAction[kPvBack]);
 
-    // the owner's buttons: OPTION > "Button 2" opens the patterns view to choose; nothing plays; saved for next time
+    // the owner's buttons: OPTION > "Button 2" opens the pattern page (101, issue 58: a page of its own closes the OPTION
+    // menu). Nothing plays; the choice is saved for next time. iDrive keeps page 100 "shown" under it.
     unsigned before = launches;
-    press(app, kPickAction[1]);
-    expect_view(app, true);
-    assert(app->pick_ == 1);
+    press(app, kMainAction[0]);   // something is playing: it stops
+    assert(launches == ++before);
+    app->event(100, 1, false);    // OPTION open
+    app->event(0, kPickAction[1], true);
+    const unsigned calls = app->propertyCalls();
+    app->event(101, 11, true); app->event(101, 1, true);
+    app->advance(hmi_test_now + 1000);
+    assert(app->propertyCalls() == calls);   // the settle rule here too
+    tick(app);
+    end_run();
+    assert(app->pick_ == 1 && app->view_ == 1u && !strcmp(app->status_, "Stopped"));
     press(app, kPvAction[kPvTab0 + 4]);   // CALM
+    for (unsigned k = 0; k < 9; ++k) assert(shown(app, kPickGridButton[k]) == (app->slotPattern(k) >= 0));
     press(app, kPvAction[kPvGrid0 + 0]);  // Firefly (25)
-    assert(launches == before && app->buttons_[1] == 25 && app->pick_ < 0);
-    expect_view(app, false);
-    assert(app->mainTileImage(1) == kMainPatternImage0 + 25);
+    assert(launches == before && app->buttons_[1] == 25);
+    assert(app->pick_ == 1 && app->view_ == 1u);   // still on the page: BACK leaves it
     expect_file("0 25 7 9\n");
+    press(app, kPvAction[kPvGrid0 + 1]);  // changed their mind
+    const unsigned other = app->buttons_[1];
+    assert(other != 25 && other == static_cast<unsigned>(app->slotPattern(1)));
+    press(app, kPvAction[kPvGrid0 + 0]);
+    app->event(101, 1, false); app->event(101, 11, false); app->event(100, 1, true); tick(app);   // BACK
+    expect_view(app, false);
+    assert(app->pick_ < 0 && strstr(app->status_, "Button 2 now plays"));
+    assert(app->mainTileImage(1) == kMainPatternImage0 + 25);
     press(app, kMainAction[1]);
     assert(launches == before + 1 && !strcmp(last_mode, "25"));
     end_run();
-    // Back cancels a choice
-    press(app, kPickAction[3]);
-    press(app, kPvAction[kPvBack]);
+    // BACK without choosing changes nothing; also when iDrive does say page 100 went away and came back
+    app->event(100, 1, false);
+    app->event(0, kPickAction[3], true);
+    app->event(100, 11, false); app->event(101, 11, true); app->event(101, 1, true); tick(app);
+    assert(app->pick_ == 3 && app->view_ == 1u);
+    app->event(101, 1, false); app->event(101, 11, false); app->event(100, 11, true); app->event(100, 1, true); tick(app);
     assert(app->pick_ < 0 && app->buttons_[3] == 9);
+    expect_view(app, false);
     expect_file("0 25 7 9\n");
+
+    // emulator 2026-12-17: M Apps opens the pattern page before MStrobe has ever had the knob (no focus event of page
+    // 100 yet). After BACK iDrive is changing pages: nothing is written for 1.5 s (the car freezes of 2026-11).
+    {
+        MStrobe* fresh = make();
+        fresh->event(100, 11, true);
+        fresh->event(0, kPickAction[1], true);
+        fresh->event(101, 11, true); fresh->event(101, 1, true); tick(fresh);
+        assert(fresh->propsView_ == 1);
+        fresh->event(101, 1, false); fresh->event(101, 11, false);
+        fresh->ensureTick();   // full-screen always ticks
+        const unsigned quiet = fresh->propertyCalls();
+        fresh->advance(hmi_test_now + 1400);
+        assert(fresh->propertyCalls() == quiet);
+        tick(fresh);
+        expect_view(fresh, false);
+    }
 
     // the other copy (M Apps' MStrobe, or MStrobe from M Apps) chose: seen when the page opens again, no restart
     put_file("3 4 5 6\n");

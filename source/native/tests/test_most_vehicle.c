@@ -63,6 +63,8 @@ static void run_hook(void *app)
     guard_ok = dsi_send_to(0x0100, 0x05, 0x00, 0x621, 0x0, two, 2) == -1 &&       /* Set to a data function */
                dsi_send_to(0x0100, 0x22, 0x00, 0x400, 0x1, NULL, 0) == -1 &&      /* another FBlock */
                dsi_send_to(0x0100, 0x05, 0x01, 0x621, 0x1, NULL, 0) == -1 &&      /* another instance */
+               dsi_send_to(0x0100, 0x15, 0x0C, 0xC02, 0x0, two, 2) == -1 &&       /* a Set to the memory buttons */
+               dsi_send_to(0x0100, 0x15, 0x0C, 0x001, 0x0, two, 2) == -1 &&       /* their Notification */
                __atomic_load_n(&fake_nreq, __ATOMIC_ACQUIRE) == before;
     if (stop_after_client) g_stop = 1;
 

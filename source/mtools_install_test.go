@@ -25,7 +25,7 @@ func mtoolsApp(t *testing.T) plugin {
 // its snow setting removed (which hides snow) when it is uninstalled.
 func TestMToolsIsAnInstallerApp(t *testing.T) {
 	app := mtoolsApp(t)
-	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map"}) {
+	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
 		t.Fatalf("unexpected MTools entry: %+v", app)
 	}
 	for _, other := range apps {
@@ -101,6 +101,22 @@ func TestMToolsUninstallRestoresTheAccentFirst(t *testing.T) {
 	if guard < 0 || restore < guard || !strings.Contains(script, `if test -d "$root/MTools-accent"`) ||
 		!strings.Contains(script, "Choose Accent colour > Factory orange in MTools") {
 		t.Fatal("the accent restore must sit inside the MTools-only case, guarded and failing safe")
+	}
+}
+
+// iDrive theme (2026-12-16): uninstalling MTools puts the normal theme back before the theme tool is removed. That is
+// also the way back from the laptop when the screen stays blank. 4 = already normal, 18 = a software update replaced it.
+func TestMToolsUninstallPutsTheNormalThemeBackFirst(t *testing.T) {
+	script := string(uninstallScript("/var/opt/hmi/data/ID5/tx", []plugin{mtoolsApp(t)}, true))
+	off := strings.Index(script, `"$theme" --off --brand "${HMI_BRAND:-00}"`)
+	move := strings.Index(script, `"$ops" move "$live" "$tx/removed-$app"`)
+	if off < 0 || move < 0 || off > move {
+		t.Fatalf("the normal theme must come back before the app is removed (off at %d, move at %d)", off, move)
+	}
+	for _, want := range []string{`if test -d "$root/MTools-theme"`, "0|4|17|18) ;;", "could not put the normal iDrive theme back"} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("uninstall script lacks %q", want)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"embed"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,9 @@ import (
 	"os"
 	"os/exec"
 )
+
+//go:embed web
+var webAssets embed.FS
 
 func writeJSON(w http.ResponseWriter, value interface{}) {
 	w.Header().Set("Content-Type", "application/json")
@@ -22,7 +26,8 @@ func readJSON(r *http.Request, dst interface{}) error {
 }
 
 func main() {
-	a := &app{}
+	q := newQueueHost()
+	a := &app{w: q}
 
 	sub, err := fs.Sub(webAssets, "web")
 	if err != nil {
@@ -104,12 +109,43 @@ func main() {
 		value, err := a.pullDiagnostics(input.Input, input.Sections, input.CrashDump, input.Libraries)
 		writeJSON(w, map[string]interface{}{"value": value, "error": errString(err)})
 	})
+	mux.HandleFunc("/api/check-apps", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Manual bool `json:"manual"`
+		}
+		if readJSON(r, &input) != nil {
+			writeJSON(w, "")
+			return
+		}
+		value, err := a.checkApps(input.Manual)
+		writeJSON(w, map[string]interface{}{"value": value, "error": errString(err)})
+	})
+	mux.HandleFunc("/api/app-versions", func(w http.ResponseWriter, r *http.Request) {
+		value, err := a.appVersions()
+		writeJSON(w, map[string]interface{}{"value": value, "error": errString(err)})
+	})
+	mux.HandleFunc("/api/use-app-version", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Version string `json:"version"`
+		}
+		if readJSON(r, &input) != nil {
+			writeJSON(w, "")
+			return
+		}
+		value, err := a.useAppVersion(input.Version)
+		writeJSON(w, map[string]interface{}{"value": value, "error": errString(err)})
+	})
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
-		a.eventMu.Lock()
-		events := append([]browserEvent{}, a.events...)
-		a.events = nil
-		a.eventMu.Unlock()
-		writeJSON(w, events)
+		events := []hostEvent{}
+		for {
+			select {
+			case event := <-q.events:
+				events = append(events, event)
+			default:
+				writeJSON(w, events)
+				return
+			}
+		}
 	})
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, true)

@@ -601,14 +601,12 @@ class MService : public bmw::PluginApp {
             const unsigned from=lastPage_;
             lastPage_=Page;
             dash_.pageSwitched();
+            // iDrive keeps each page's knob, also when it is opened again, so the ring (and the delete / restore pick,
+            // which follows it) stays there too.
             knob_=pageKnob_[Page-100u];
             if (openedMask_ & (1u<<(Page-100u))) {   // a real open (shown, then focus): what the page starts with
                 openedMask_&=~(1u<<(Page-100u));
-                // BACK from a page below this one: iDrive keeps the knob on the button it was on, so the ring (and
-                // the delete / restore pick, which follows it) stays there too. Otherwise the page's first place.
-                if (parentOf(from)!=Page) knob_=kFsFirstPlace[pageIndex(Page)];
                 opened(Page,from);
-                pageKnob_[Page-100u]=knob_;
             }
             trace("page%u_focus_in knob=%u",Page,knob_);
         } else trace("page%u_focus_out",Page);
@@ -1099,6 +1097,17 @@ class MService : public bmw::PluginApp {
         trace_event("MService","cds_registered gear pdc graphicalContext");
     }
 
+    // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
+    // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("MService","preview",this,0);
+        bool shown;
+        if (!event.readBool(shown)) return true;
+        trace_event("MService",shown ? "preview_shown" : "preview_hidden");
+        dash_.preview(shown);
+        if (dash_.available()) ensureTick(kDashTickMs);
+        return true;
+    }
     void ensureTick(unsigned delay=kTickMs) {
         if (tickRunning_) return;
         tickRunning_=true;
@@ -1215,6 +1224,7 @@ public:
         action.m_exec=&Action::execImpl<MService,&MService::pageFocus<id> >; addHandler(id,1u,action);
         MS_PAGE(100u) MS_PAGE(101u) MS_PAGE(102u) MS_PAGE(103u) MS_PAGE(105u) MS_PAGE(106u) MS_PAGE(107u) MS_PAGE(108u) MS_PAGE(109u) MS_PAGE(110u)
 #undef MS_PAGE
+        action.m_exec=&Action::execImpl<MService,&MService::previewVisibility>; addHandler(196u,11u,action);
         addKnobs(action,Place<0u>());
         const bool fullscreen=dash_.init(this,kDash);
         trace_event("MService",fullscreen ? "build fullscreen=1" : "build fullscreen=0 (nothing is drawn)");

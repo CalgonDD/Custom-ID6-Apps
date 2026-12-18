@@ -69,6 +69,10 @@ FAKE_MOST_BOOST = tests/fake_most_mboost.c tests/fake_dsi.c tests/fake_dme.c tes
 build/mboost-most: src/collector.c $(CORE) $(TRANSPORT) $(FAKE_MOST_BOOST) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
+# The F303 slot: the lease is held for the whole read (tests/test_engine_slot.c).
+build/test-engine-slot: tests/test_engine_slot.c tests/fake_dsi.c tests/fake_dme.c tests/fake_dsi.h tests/fake_dme.h $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+
 # MTemps' worker on the fake MOST tunnel (tests/test_warm_worker.py, diesel over MOST).
 build/mtemp-most: src/warm_worker.c src/warm_frame.h $(CORE) $(TRANSPORT) $(FAKE_MOST_BOOST) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
@@ -212,17 +216,22 @@ build/test-trace-sink: tests/test_trace_sink.c src/hmi_trace_sink.h src/hmi_trac
 build/test-gateway-selection: tests/test_gateway_selection.c src/gateway_selection.h | build
 	$(CC) $(CFLAGS) -Isrc $< -o $@
 
+# The memory button helper in every picture program (issue 49), with a stand-in MOST (tests/fake_most_buttons.c).
+BUTTONS = src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c tests/fake_dsi.c tests/fake_most_buttons.c
+BUTTONS_IN = $(BUTTONS) src/memory_buttons.h src/most/dsi_client.h src/most/dsi_abi.h tests/fake_dsi.h
+SCREEN_CC = $(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests
+
 # MShift full-screen (2026-11-26): the program (host build with src/screen_fake.h) and the plugin's control of it.
-build/mshift-screen: src/mshift_screen.c src/screen_pack.h src/screen_layer.h src/screen_fake.h src/shift_view.h src/screen_control.h src/shift_assets.h | build
-	$(CC) $(CFLAGS) -Isrc $< -o $@
+build/mshift-screen: src/mshift_screen.c src/screen_pack.h src/screen_layer.h src/screen_fake.h src/shift_view.h src/screen_control.h src/shift_assets.h $(BUTTONS_IN) | build
+	$(SCREEN_CC) $< $(BUTTONS) -o $@
 
 build/test-mshift-screen-control: tests/test_mshift_screen_control.cpp tests/stubs/bmw_list.h src/mshift.cpp src/screen_control.h src/shift_assets.h build/hmi-test-core.o build/mshift-screen | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) '-DMSHIFT_SCREEN_PROGRAM="build/mshift-screen$(EXE)"' '-DMSHIFT_SCREEN_PACK="plugin/MShift_screen.pak"' tests/test_mshift_screen_control.cpp -x none build/hmi-test-core.o -lm -o $@
 
 # MHDLive full-screen (2026-11-27): the program (host build with src/screen_fake.h) and the plugin's control of it.
 # Page 100 is the plain page now, so the plugin state test uses the Maps page (105) and Map 3 (23).
-build/mhd-screen: src/mhd_screen.c src/mhd_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h | build
-	$(CC) $(CFLAGS) -Isrc $< -o $@
+build/mhd-screen: src/mhd_screen.c src/mhd_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
+	$(SCREEN_CC) $< $(BUTTONS) -o $@
 
 # The V2 look (2026-12-11): the same plugin with the V2 pack installed and a stand-in worker.
 build/test-mhd-v2-control: tests/test_mhd_v2_control.cpp tests/stubs/bmw_list.h src/mhdlive.cpp src/screen_control.h build/hmi-test-core.o build/mhd-screen | build
@@ -241,15 +250,15 @@ build/test-carplay-handover: tests/test_carplay_handover.cpp src/carplay_handove
 
 # Full-screen MTemps / MBoost / MLaunch (2026-11-27): the program (host build) and each plugin's control of it.
 # M Apps v2 (2026-12-07): the one full-screen window for its five apps (host build with src/screen_fake.h).
-build/mapps-screen: src/mapps_screen.c src/dash_view.h src/shift_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h src/shift_assets.h | build
-	$(CC) $(CFLAGS) -Isrc $< -pthread -o $@
+build/mapps-screen: src/mapps_screen.c src/dash_view.h src/shift_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h src/shift_assets.h $(BUTTONS_IN) | build
+	$(SCREEN_CC) $< $(BUTTONS) -o $@
 
 build/test-screen-pack-index: tests/test_screen_pack_index.c src/screen_pack.h | build
 	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< -o $@
 build/test-dash-view-fit: tests/test_dash_view_fit.c src/dash_view.h src/screen_pack.h | build
 	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< -o $@
-build/dash-screen: src/dash_screen.c src/dash_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h | build
-	$(CC) $(CFLAGS) -Isrc $< -o $@
+build/dash-screen: src/dash_screen.c src/dash_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
+	$(SCREEN_CC) $< $(BUTTONS) -o $@
 
 DASH_INPUTS = tests/test_dash_control.cpp tests/stubs/bmw_list.h src/dash_ctl.h src/screen_control.h build/hmi-test-core.o build/dash-screen
 build/test-dash-MTemps: $(DASH_INPUTS) src/mtemps.cpp src/dash_models_MTemps.h | build
@@ -318,8 +327,9 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page
+test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot
 	./build/test-core
+	./build/test-engine-slot
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
 	./build/test-bm3-page

@@ -44,6 +44,7 @@
 
 #include "drive_frame.h"
 #include "hmi_trace_protocol.h"
+#include "memory_buttons.h"
 #include "screen_control.h"
 #include "screen_layer.h"
 #include "screen_pack.h"
@@ -538,6 +539,7 @@ static void draw(sl_layer *layer) {
 int main(int argc, char **argv) {
     sl_api api;
     sl_layer layer;
+    memory_buttons buttons;
     pthread_t thread;
     int i, k, rc, failed = 0, restore_only = 0, thread_ok = 0;
     unsigned posts = 0;
@@ -568,6 +570,7 @@ int main(int argc, char **argv) {
         return sl_restore(&layer) ? 0 : 1;
     }
 
+    mb_start(&buttons, trace_text);
     g_frames_fd = bind_udp(SCREEN_FRAME_PORT);
     g_host_fd = bind_udp(MAPPS_SCREEN_HOST_PORT);
     rc = g_frames_fd >= 0 && g_host_fd >= 0;
@@ -639,7 +642,7 @@ int main(int argc, char **argv) {
         fd_set rd;
         struct timeval tv = {0, 33000};
         uint64_t now;
-        int maxfd = g_frames_fd > g_host_fd ? g_frames_fd : g_host_fd, allowed, fresh;
+        int maxfd = g_frames_fd > g_host_fd ? g_frames_fd : g_host_fd, allowed, fresh, aside;
         mapp *a;
         FD_ZERO(&rd);
         FD_SET(g_frames_fd, &rd);
@@ -665,10 +668,12 @@ int main(int argc, char **argv) {
         }
         fresh = a->want && now - a->last_show < SCREEN_SHOW_TIMEOUT_MS;
         allowed = !failed && (fresh || (layer.shown && now < g_pending_until));
+        aside = mb_aside(&buttons, allowed, now);
+        if (aside) allowed = 0;   /* iDrive's memory button preview is under us (issue 49) */
         if (!allowed && layer.shown) {
             sl_hide(&layer);
             g_shown = 0;
-            logf_("hidden reason=%s app=%s seq=%u", a->want ? "no_show_for_1s" : g_pending_until ? "no_page_took_over" : "hide",
+            logf_("hidden reason=%s app=%s seq=%u", aside ? "memory_button" : a->want ? "no_show_for_1s" : g_pending_until ? "no_page_took_over" : "hide",
                   a->name, a->seq);
             g_pending_until = 0;
             g_switch_at = 0;

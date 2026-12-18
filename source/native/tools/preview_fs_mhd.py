@@ -25,7 +25,8 @@ W, H, BG = 1280, 480, (8, 9, 11)
 TILE, SRC, SRC_STEP = 150, 192, 220          # shown size; art tile size and pitch inside the strips
 GAP, GROUP_GAP = 20, 60
 DIM, TEXT, RING = (140, 151, 166), (236, 240, 244), (96, 170, 236)
-ZIP = zipfile.ZipFile(NATIVE / "plugin" / "MHDLive_ALL_Images.zip")
+# The pictures before make_mhd_fullscreen.py shrinks the exhaust strips in the shipped zip.
+ZIP = zipfile.ZipFile(NATIVE / "private" / "art" / "MHDLive_ALL_Images_full.zip")
 
 
 def strip(image_id):

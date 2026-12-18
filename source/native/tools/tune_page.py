@@ -37,7 +37,7 @@ THEME = {
                 grey_text=(95, 95, 100)),
     # MHybrid (2026-12-10, owner-approved Previews/MHybrid_2026-12-10): MTemps' dark tiles, green on, blue ring.
     "hybrid": dict(bg=0x0B0E13, card=(28, 33, 41), tile=(40, 46, 56), on=(70, 200, 110), on_text=(11, 14, 19),
-                   text=(236, 240, 244), dim=(150, 158, 170), ring=(120, 190, 255), off_text=(236, 240, 244),
+                   text=(236, 240, 244), dim=(150, 158, 170), ring=fs_tiles.RING, off_text=(236, 240, 244),
                    grey_text=(95, 95, 100), warn=(240, 170, 40)),
 }
 # Text styles some kinds add to tools/tune_app.py's four: (size, bold, colour, anchor).

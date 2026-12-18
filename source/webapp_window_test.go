@@ -6,8 +6,8 @@ import (
 )
 
 func TestWindowReportKeepsSmallReportsWhole(t *testing.T) {
-	got := windowReport("Saved to X", "=== a ===\nline")
-	if got != "Saved to X\n\n=== a ===\nline" {
+	got := windowReport("Saved to X\nCrash dump: none", "=== a ===\nline")
+	if got != "Saved to X\nCrash dump: none\n\n=== a ===\nline\n\nSaved to X" {
 		t.Fatalf("small report changed: %q", got)
 	}
 }
@@ -20,6 +20,9 @@ func TestWindowReportCapsBigReportsAtALineBreak(t *testing.T) {
 	}
 	if !strings.HasPrefix(got, "Saved to X\n\n0123456789") || !strings.Contains(got, "report.txt in the folder above") {
 		t.Fatalf("missing summary or pointer: %q", got[len(got)-200:])
+	}
+	if !strings.HasSuffix(got, "\n\nSaved to X") { // the last line says where, so nobody has to scroll back up
+		t.Fatalf("does not end with where it was saved: %q", got[len(got)-80:])
 	}
 	shown := got[len("Saved to X\n\n"):strings.Index(got, "\n\n... (")]
 	if strings.Count(shown, "\n")+1 != strings.Count(shown+"\n", "\n") || !strings.HasSuffix(shown, "abcdefghij") {

@@ -94,6 +94,7 @@ const unsigned kRampMs=HMI_FAST_DRAW ? 1000u : 5000u;   // lean draw: 1 write pe
 // Full-screen comes up this long after the page opens or gets the focus back (iDrive's page slide-in), instead of
 // after the 1.5 s write settle (car 2026-11-26: ~2 s of the old page first). The program is started at page open,
 // so it loads its pictures meanwhile. Showing the layer is no iDrive write; the settle still holds for those.
+const unsigned kWarmMs=250u, kLingerMs=1000u;   // the list preview (see preview_)
 const unsigned kScreenShowMs=100u;   // 2026-12-13, was 300 (owner: "it needs to be almost instant")
 // The page-open handler only sets state, so the first visible tick is whatever hidden tick comes next: 1 s would
 // delay full-screen by up to 1 s. With full-screen installed the hidden tick runs every 200 ms (it only reaps).
@@ -205,6 +206,11 @@ class MShift : public bmw::PluginApp {
     unsigned screen_seq_;
     bool screen_asked_;      // the last command sent was "show"
     uint64_t screen_retry_at_;
+    // The app's preview in the iDrive list (state 106, 2026-12-15): the program starts hidden kWarmMs after the knob
+    // rests on the app and ends kLingerMs after it moves on without opening it; keep_at_: the next "keep" (any
+    // message holds off the program's 5 s idle exit).
+    bool preview_;
+    uint64_t warm_at_,linger_until_,keep_at_;
     bool cds_registered_;
     int gear_, pdc_, vc_;    // car data (-1 = no value yet)
     char gear_raw_[48], pdc_raw_[48];   // the car's last raw values, for screen_wait
@@ -281,10 +287,15 @@ class MShift : public bmw::PluginApp {
                 if (screen_quitting_) {
                     screen_quitting_=false;
                     screen_retry_at_=0;
-                } else if (screen_state_==SCREEN_UP) {
-                    trace_event("MShift","screen_died_while_up");
-                    const char* args[]={kScreenProgram,"--restore",0};
-                    trace_launch("MShift",this,args,-1);
+                } else {
+                    // Stopped by itself: the 5 s crash pause counts from now (it counted from the start, so a
+                    // program warmed up by the list preview could be restarted at once after a crash).
+                    screen_retry_at_=bd_mono_ms()+5000u;
+                    if (screen_state_==SCREEN_UP) {
+                        trace_event("MShift","screen_died_while_up");
+                        const char* args[]={kScreenProgram,"--restore",0};
+                        trace_launch("MShift",this,args,-1);
+                    }
                 }
                 if (screen_state_!=SCREEN_FAILED) screen_state_=SCREEN_DOWN;
             }
@@ -318,7 +329,7 @@ class MShift : public bmw::PluginApp {
         data.writeUInt32(generation_);
         // 40 ms flooded HmiMain3D with model updates and froze the head unit.
         post(bmw::Message(0x40000003u,data),visible_ || settings_visible_ || units_visible_ ? kVisiblePollMs :
-                                            screen_child_>0 || screen_asked_ || screen_state_==SCREEN_UP ? kHiddenScreenPollMs : kHiddenPollMs);
+                                            preview_ || screen_child_>0 || screen_asked_ || screen_state_==SCREEN_UP ? kHiddenScreenPollMs : kHiddenPollMs);
     }
     // ---- full-screen control ----
     // A UDP datagram on loopback: never blocks, no updateModel, so it is allowed in every handler - the hide has
@@ -425,9 +436,11 @@ class MShift : public bmw::PluginApp {
         vc_=vc;
         snprintf(event,sizeof event,"cds hmi.graphicalContext visibleContext=%d text='%.140s'",vc,text);
         trace_event("MShift",event);
-        if (vc_shown_>=0 && vc!=vc_shown_) {
+        if (screen_context_other(vc_shown_,vc)) {
             screen_blocked_=true;
             screenHide("other_idrive_screen");
+        } else if (vc_shown_>=0) {
+            vc_shown_=vc;
         }
         return true;
     }
@@ -451,7 +464,18 @@ class MShift : public bmw::PluginApp {
     void screenTick(uint64_t now) {
         if (!screen_available_ || screen_socket_<0) return;
         // Started as soon as the page is open (a spawn, not an iDrive write), so it is ready by the first "show".
-        if (visible_ && screen_child_<=0 && screen_state_!=SCREEN_FAILED && now>=screen_retry_at_) {
+#ifndef MAPPS_SUB
+        if (!visible_ && !preview_ && linger_until_ && now>=linger_until_) {   // moved on without opening it
+            linger_until_=0;
+            if (screen_child_>0) {
+                screenCommand("quit");
+                kill(screen_child_,SIGTERM);
+                screen_quitting_=true;
+            }
+        }
+#endif
+        if ((visible_ || (preview_ && now>=warm_at_)) && screen_child_<=0 && screen_state_!=SCREEN_FAILED &&
+            now>=screen_retry_at_) {
 #ifdef MAPPS_SUB
             // M Apps v2: one window program for all five apps, started once by the plugin (src/mapps.cpp); it reads
             // MApps_MShift_screen.pak from Plugins/MApps/ itself.
@@ -480,6 +504,9 @@ class MShift : public bmw::PluginApp {
             screen_asked_=true;
         } else if (screen_asked_ || screen_state_==SCREEN_UP) {
             screenHide(screen_asked_ ? "not_allowed" : "still_up");   // repeated until the program reports DOWN
+        } else if ((preview_ || linger_until_) && screen_child_>0 && !screen_quitting_ && now>=keep_at_) {
+            screenCommand("keep");
+            keep_at_=now+1000u;
         }
     }
     // As MHDLive (car run 2026-11-27 12:48): every time the reason full-screen is held back changes while the page
@@ -622,6 +649,18 @@ class MShift : public bmw::PluginApp {
             --budget;
         }
     }
+    // The app's preview in the iDrive list (state 106): see preview_.
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MShift","preview",this,0);
+        bool shown;
+        if (!PAGE_BOOL(event, shown)) return true;
+        trace_event("MShift", shown ? "preview_shown" : "preview_hidden");
+        preview_=shown;
+        if (shown) { warm_at_=bd_mono_ms()+kWarmMs; linger_until_=0; }
+        else linger_until_=bd_mono_ms()+kLingerMs;
+        if (!visible_ && screen_available_) { ++generation_; postPoll(); }
+        return true;
+    }
     bool visibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MShift","visibility",this,0);
         bool show;
@@ -633,6 +672,7 @@ class MShift : public bmw::PluginApp {
         if (show) {
             retry_at_=0; backoff_.reset(); settle_until_=hmi_defer_until(settle_until_,bd_mono_ms(),kSettleMs);
             ++generation_; postPoll();   // the page-open tick now, not the next (slow) hidden one
+            linger_until_=0;
             screen_at_=hmi_defer_until(screen_at_,bd_mono_ms(),kScreenShowMs);
             screen_blocked_=false;
             pdc_held_=false;
@@ -762,7 +802,8 @@ public:
           units_visible_(false),units_focused_(true),units_label_dirty_(true),
           label_at_(0),initial_draw_ticks_left_(0),digit_turn_(0),
           screen_available_(false),screen_child_(-1),screen_socket_(-1),screen_state_(SCREEN_DOWN),screen_seq_(0),
-          screen_asked_(false),screen_retry_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),
+          screen_asked_(false),screen_retry_at_(0),preview_(false),warm_at_(0),linger_until_(0),keep_at_(0),
+          cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),
           screen_blocked_(false),pdc_held_(false),screen_quitting_(false),screen_at_(0) {
         gear_raw_[0]=pdc_raw_[0]=wait_why_[0]=0;
         memset(&frame_,0,sizeof frame_);
@@ -813,6 +854,10 @@ public:
         action.m_obj=this;
         action.m_exec=&Action::execImpl<MShift,&MShift::visibility>;
         addHandler(100u,11u,action);
+#ifndef MAPPS_SUB   // M Apps has its own list entry and preview
+        action.m_exec=&Action::execImpl<MShift,&MShift::previewVisibility>;
+        addHandler(106u,11u,action);
+#endif
         action.m_exec=&Action::execImpl<MShift,&MShift::focus>;
         addHandler(100u,1u,action);
         action.m_exec=&Action::execImpl<MShift,&MShift::settingsVisibility>;
@@ -869,7 +914,7 @@ public:
         unsigned generation;
         if (!data.readUInt32(generation)) return false;
         if (generation!=generation_) return true;
-        HmiTraceCall scope("MShift","tick",this,generation_);
+        HmiTraceCall scope("MShift","tick",this,generation_,!screen_available_);
         uint64_t now=bd_mono_ms();
         // Car data subscriptions from the first tick, not onInit() (as NBT-AAD's iDrive app registers them from
         // a task posted after start-up): only needed for full-screen.

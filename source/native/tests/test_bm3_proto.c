@@ -125,6 +125,38 @@ int main(void) {
     CHECK(bm3_fallthrough_nrc(0x31) == 1 && bm3_fallthrough_nrc(0x11) && bm3_fallthrough_nrc(0x7F) && bm3_fallthrough_nrc(0x72) && bm3_fallthrough_nrc(0x33));
     CHECK(bm3_fallthrough_nrc(0x22) == 0 && bm3_fallthrough_nrc(0x35) == 0);
 
+    /* S55: the marker comes from a routine, per software module of the DME's list (22 F101). The marker layout is the
+       one iDriveDeck's PR 252 found on two cars. */
+    {
+        static const unsigned char known[8] = {0x08, 0x00, 0x00, 0x40, 0x01, 0x1E, 0x00, 0x01};
+        static const unsigned char other[8] = {0x08, 0x00, 0x00, 0x40, 0x01, 0x22, 0x00, 0x05};
+        unsigned char list[14 + 24] = {0x62, 0xF1, 0x01, 0x01, 0x01, 0x00, 0x03, 0x18, 0x10, 0x14, 0x08, 0x08, 0x08, 0x08}, sw[4][8];
+        n = bm3_req_s55_marker(known, out);
+        SAME(out, n, 0x31, 0x01, 0x02, 0x05, 0x08, 0x00, 0x00, 0x40, 0x01, 0x1E, 0x00, 0x01);
+        memcpy(list + 14, "\x06\x00\x00\x12\x34\x01\x02\x03", 8);
+        memcpy(list + 22, known, 8);
+        memcpy(list + 30, other, 8);
+        CHECK(bm3_s55_software(list, sizeof list, sw, 4) == 2 && !memcmp(sw[0], known, 8) && !memcmp(sw[1], other, 8));
+        CHECK(bm3_s55_software(list, sizeof list, sw, 1) == 1);
+        list[6] = 200;                                      /* more modules than bytes */
+        CHECK(bm3_s55_software(list, sizeof list, sw, 4) == 0);
+        CHECK(bm3_s55_software(list, 5, sw, 4) == 0);
+
+        memset(m, 0, sizeof m);
+        CHECK(!bm3_s55_has_marker(m));
+        memcpy(m + 9, "#MEVD17.2.G________#C1#DST#BM3_", 31);
+        memcpy(m + 104, "~|~________#", 12);
+        CHECK(!bm3_s55_has_marker(m));
+        memcpy(m + 124, "#500_S55_", 9);
+        CHECK(bm3_s55_has_marker(m));
+        CHECK(bm3_s55_match(m, known) == idx("020000"));     /* this software was tried on cars */
+        CHECK(bm3_s55_match(m, other) == -1);                /* another one: no map or burble addresses */
+        memcpy(m + 116, "020001", 6);
+        CHECK(bm3_s55_match(m, other) == idx("020001"));     /* unless bootmod3 names a ROM we know */
+        memcpy(m + 116, "0200019", 7);
+        CHECK(bm3_s55_match(m, other) == -1);
+    }
+
     /* Maps */
     n = bm3_req_map(idx("R4C9H5V02"), 2, out);
     SAME(out, n, 0x3E, 0x14, 0x60, 0x03, 0x80, 0x06, 0x02, 0x01, 0x01);
@@ -162,6 +194,11 @@ int main(void) {
     n = bm3_req_flap(2, out);
     SAME(out, n, 0x2F, 0x60, 0xFD, 0x03, 0x23, 0x28);
     CHECK(bm3_req_flap(3, out) == 0);
+    n = bm3_req_flap_s55(1, out);
+    SAME(out, n, 0x2F, 0x60, 0xFD, 0x03, 0x14, 0x7A, 0xFA, 0xFF);
+    n = bm3_req_flap_s55(2, out);
+    SAME(out, n, 0x2F, 0x60, 0xFD, 0x03, 0xEB, 0x85, 0xFA, 0xFF);
+    CHECK(bm3_req_flap_s55(0, out) == 0 && bm3_req_flap_s55(3, out) == 0);
     n = bm3_req_sound(1, out);
     SAME(out, n, 0x2E, 0x5F, 0xFD, 0x00);
     n = bm3_req_sound(0, out);

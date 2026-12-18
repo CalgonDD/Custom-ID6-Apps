@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
@@ -19,9 +18,6 @@ import (
 
 	"golang.org/x/crypto/ssh"
 )
-
-//go:embed payload/Airplay payload/BM3 payload/MApps payload/MBoost payload/MCodes payload/MGFlasher payload/MHDLive payload/MHybrid payload/MLaunch payload/MService payload/MShift payload/MStrobe payload/MTemps payload/MTools payload/SaveDiag payload/mhdlive-v2 payload/mstrobe-cars payload/tools
-var embeddedPayload embed.FS
 
 var bundled fs.FS = embeddedPayload
 
@@ -229,6 +225,10 @@ echo
 echo '=== MTools accent colour (saved colour, probation, last colour tool log) ==='
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1
+echo
+echo '=== MTools iDrive theme (what is on, probation, last theme tool log) ==='
+cat /var/opt/hmi/data/ID5/MTools-theme/probation /dev/shmem/mtools-theme.log 2>&1
+ls -l /fs/sda0/opt/hmi/ID5/lib/libhmicoding.so /fs/sda0/opt/hmi/ID5/data/ro/bmwm/widget/variantregistry.pbvar 2>&1
 echo
 `},
 	{"network", "Gateway routes, listeners and link state", `echo '=== interfaces ==='
@@ -460,7 +460,7 @@ else
     "$worker" --host "$gateway" --identify 2>&1
     echo "(identify exit status $?; B = diagnostics busy, G = gateway not reached - is OBD plugged in?)"
 fi
-echo '-- lighting family the last pattern found (A FEM+REM, B BDC, D FRM3) --'
+echo '-- lighting family the last pattern found (A FEM+REM, B BDC, D FRM3, G BDC_G05) --'
 if test -f ` + root + `/MStrobe-light-family; then cat ` + root + `/MStrobe-light-family; else echo '(none yet: no pattern played since this version was installed)'; fi
 if test -x "$worker"; then
     echo '--- the same, forced through the MOST tunnel (no OBD needed; reads only) ---'
@@ -929,9 +929,17 @@ func sshConnect(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 func sshRetryHint(err error, head string) string {
 	if strings.Contains(err.Error(), "could not reach head unit SSH") {
 		return "nothing answered on SSH port 22 at " + head + "; check the head-unit IP (the main iDrive processor is " +
-			"usually 169.254.199.119) and that your SSH tool shows SSH as enabled"
+			usualHead(head) + ") and that your SSH tool shows SSH as enabled"
 	}
 	return "the head unit accepted the connection but answered too slowly; wait until iDrive has settled, with no app open, and try again"
+}
+
+// usualHead says where the main iDrive processor usually is, seen from the network head is on.
+func usualHead(head string) string {
+	if _, err := usableIP(head); err != nil {
+		return "at another address on the Wi-Fi adapter's network; the head unit can have two"
+	}
+	return "usually 169.254.199.119"
 }
 
 // transientDialError reports whether err looks like a network hiccup worth
@@ -1075,7 +1083,7 @@ func j5Refusal(r remoteRunner, head string) (string, bool) {
 		return "", false
 	}
 	return "This address (" + head + ") is the head unit's J5 co-processor (hu-jacinto), not the main iDrive processor, " +
-		"so iDrive's files are not there. Set the head-unit IP to the main processor's address (usually 169.254.199.119) " +
+		"so iDrive's files are not there. Set the head-unit IP to the main processor's address (" + usualHead(head) + ") " +
 		"and check again. If SSH is refused there, your SSH tool has opened SSH on the J5 only.", true
 }
 
@@ -1171,18 +1179,22 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if touchCoding.Match(coding) {
 		result.Touch = "Touch coded for factory CarPlay. Tap behavior in the gauge menus needs a parked check."
 	}
-	if _, err := usableIP(in.Gateway); err != nil || in.Gateway == in.Head {
-		result.Result = "Enter separate head unit and diagnostic gateway ENET addresses."
-		return result
-	}
-	hu, err := gatewayCheck(in.Local, in.Gateway)
-	if err != nil {
-		result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and ENET connection."
-		return result
-	}
-	if hu != "" && hu != in.Head {
-		result.Result = "The gateway reports a different head unit IP. Check the ENET connection."
-		return result
+	// Without a gateway address the car's apps find the gateway themselves (gatewayForCar).
+	if in.Gateway != "" {
+		if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
+			result.Result = "Enter separate head unit and diagnostic gateway ENET addresses, or leave the gateway empty."
+			return result
+		}
+		hu, err := gatewayCheck(in.Local, in.Gateway)
+		if err != nil {
+			result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection, or leave the gateway empty."
+			return result
+		}
+		// Outside the car's own 169.254 network this can be the J5's address, and j5Refusal has checked the processor.
+		if _, err := usableIP(in.Head); err == nil && hu != "" && hu != in.Head {
+			result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
+			return result
+		}
 	}
 	if _, err := r.run(writableCheck, nil, 128); err != nil {
 		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
@@ -1195,57 +1207,6 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 }
 
 func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
-
-// extras are files an app installs next to its usual seven; names ending in -qnx are programs (made executable).
-type plugin struct {
-	name, worker, connector string
-	extras                  []string
-}
-
-var apps = []plugin{
-	// Full-screen (2026-11-27): one drawing program for MBoost, MTemps and MLaunch, each with its own pack.
-	{"MBoost", "mboost-collector-qnx", "224", []string{"dash-screen-qnx", "MBoost_screen.pak"}},
-	// Full-screen (2026-11-26): the program that draws the page over the whole panel, and its picture pack.
-	{"MShift", "mshift-qnx", "226", []string{"mshift-screen-qnx", "MShift_screen.pak"}},
-	// Full-screen (2026-11-27): all nine MHD controls on one page, drawn over the whole panel.
-	{"MHDLive", "mhdlive-qnx", "225", []string{"mhdlive-screen-qnx", "MHDLive_screen.pak"}},
-	// Full-screen (2026-11-27): the shared program and its pack (five pages, exhaust valve tiles).
-	{"MCodes", "mcodes-qnx", "105", []string{"dash-screen-qnx", "MCodes_screen.pak"}},
-	// Full-screen (2026-11-27, approved Previews/Fullscreen_four_2026-11-27): the shared program and its pack.
-	{"MStrobe", "mstrobe-qnx", "243", []string{"dash-screen-qnx", "MStrobe_screen.pak"}},
-	// MTemps' worker is named mtemp-qnx.
-	{"MTemps", "mtemp-qnx", "227", []string{"dash-screen-qnx", "MTemps_screen.pak"}},
-	{"MLaunch", "mlaunch-qnx", "228", []string{"dash-screen-qnx", "MLaunch_screen.pak"}},
-	// The owner's own app (2026-11-27; reviewed and fixed here, source native/mtools): snow over iDrive, the My
-	// vehicle car picture from USB, and Restart iDrive. Its worker is the snow program; the picture tool is extra.
-	// Full-screen too (2026-11-27): the shared program and its pack.
-	// The accent colour: the colour tool and the list of our apps' button pictures it recolours.
-	{"MTools", "mtools-snow-qnx", "247", []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak",
-		"mtools-accent-qnx", "accent-apps.map"}},
-	// iPhone screen mirroring: its worker is the AirPlay receiver (GPL-3, a separate program; its source is
-	// third-party/AirPlay-receiver-source.zip), with the full-screen waiting page.
-	// MService (2026-12-08, approved design v2): iDrive's service history - add, delete, restore. Full-screen only;
-	// its copies and written.bin stay in MServiceData (outside the plugin folder), so a reinstall keeps them.
-	{"MService", "mservice-qnx", "250", []string{"dash-screen-qnx", "MService_screen.pak"}},
-	{"Airplay", "airplay-receiver-qnx", "248", []string{"Airplay_screen.pak"}},
-	// BM3 and MGFlasher (2026-12-09, design docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): live settings
-	// of a bootmod3 CustomROM / MG Flasher Custom Code 7.3. Full-screen only. Never in "Install everything", only
-	// installed with the tune confirmation ticked, and never both on one car (tuneApps).
-	{"BM3", "bm3-qnx", "251", []string{"dash-screen-qnx", "BM3_screen.pak"}},
-	{"MGFlasher", "mgflasher-qnx", "252", []string{"dash-screen-qnx", "MGFlasher_screen.pak"}},
-	// MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): plug-in hybrids' HV battery, read-only.
-	{"MHybrid", "mhybrid-qnx", "244", []string{"dash-screen-qnx", "MHybrid_screen.pak"}},
-	// Save Diagnostics (2026-12-12, docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): one button saves a
-	// diagnostics snapshot on the car; its worker is the shell script savediag.go builds from diagSections.
-	{"SaveDiag", "savediag-snapshot.sh", "246", []string{"dash-screen-qnx", "SaveDiag_screen.pak"}},
-	// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one plugin with a strip of buttons on the
-	// left. Its workers are the five apps' own files; one full-screen window program for all five, mapps-screen-qnx,
-	// instead of mshift-screen-qnx and dash-screen-qnx; one pack per app. Never installed next to any of the five
-	// (mAppsMembers).
-	{"MApps", "mshift-qnx", "249", []string{"mapps-screen-qnx", "mboost-collector-qnx", "mtemp-qnx", "mlaunch-qnx",
-		"mstrobe-qnx", "MApps_MShift_screen.pak", "MApps_MBoost_screen.pak", "MApps_MTemps_screen.pak",
-		"MApps_MLaunch_screen.pak", "MApps_MStrobe_screen.pak"}},
-}
 
 // mAppsMembers are the apps M Apps holds. The car has M Apps or any of these, never both (owner, 2026-12-07):
 // installing one side moves the other side's plugin folders aside in the same publication (displacedApps). Their
@@ -1348,7 +1309,7 @@ func selectedApps(names []string) ([]plugin, error) {
 	if len(names) == 0 {
 		var all []plugin
 		for _, app := range apps {
-			if app.name != "MApps" && !slices.Contains(tuneApps, app.name) {
+			if app.name != "MApps" && !slices.Contains(tuneApps, app.name) && !app.needsNewerInstaller() {
 				all = append(all, app)
 			}
 		}
@@ -1361,6 +1322,9 @@ func selectedApps(names []string) ([]plugin, error) {
 	var selected []plugin
 	for _, app := range apps {
 		if wanted[app.name] {
+			if app.needsNewerInstaller() {
+				return nil, fmt.Errorf("%s needs a newer installer", displayName(app.name))
+			}
 			selected = append(selected, app)
 			delete(wanted, app.name)
 		}
@@ -1515,6 +1479,22 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 	return installWithChoices(r, gateway, screen, recoverLock, selected, car, "")
 }
 
+// gatewayForCar is the gateway address to save for the car's own apps. They only know the car's 169.254 network, so a
+// Wi-Fi adapter's own range (issue 66) means nothing to them: keep an address saved earlier over the cable, or save
+// none, and the apps look for the gateway themselves or use MOST (diagnostic_worker.h, installed_gateway).
+func gatewayForCar(r remoteRunner, gateway string) string {
+	if _, err := usableIP(gateway); err == nil {
+		return gateway
+	}
+	saved, _ := r.run("cat "+root+"/Plugins/*/gateway-ip.txt 2>/dev/null", nil, 4096)
+	for _, line := range strings.Fields(string(saved)) {
+		if _, err := usableIP(line); err == nil {
+			return line
+		}
+	}
+	return ""
+}
+
 // installWithChoices is install with MStrobe's car picture and MHDLive's look (mhdliveLooks; "" = Classic).
 func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car, look string) (string, error) {
@@ -1524,8 +1504,10 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	if look != "" && !slices.Contains(mhdliveLooks, look) {
 		return "", errors.New("unknown MHDLive look: " + look)
 	}
-	if _, err := usableIP(gateway); err != nil {
-		return "", err
+	if gateway != "" {
+		if _, err := carAddr(gateway); err != nil {
+			return "", err
+		}
 	}
 	displaced, err := displacedApps(selected)
 	if err != nil {
@@ -1596,6 +1578,7 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 		}
 		releaseOwned = true
 	}
+	gateway = gatewayForCar(r, gateway)
 	verifyFiles := make(map[string][]byte)
 	for _, app := range selected {
 		stage := tx + "/new-" + app.name
@@ -1693,11 +1676,6 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	reapplyAccent(r, selected)
 	return tx, nil
 }
-
-// accentApps are the apps whose button outlines follow the MTools accent colour (native/tools/make_accent_maps.py).
-// BM3 and MGFlasher are left out: they keep bootmod3's orange and MG Flasher's red (owner 2026-12-09: match the tune
-// makers' own apps).
-var accentApps = []string{"MCodes", "MHDLive", "MLaunch", "MStrobe", "MTools"}
 
 // reapplyAccentScript puts the saved accent colour back on our apps' buttons after an install has published fresh
 // (factory orange) pictures. Only when MTools and its colour tool are installed and a colour was ever chosen; the
@@ -2050,51 +2028,6 @@ func uninstallNames(selected []plugin) []string {
 	return names
 }
 
-// appExtraFiles are the files each app keeps outside its own plugin folder
-// (so moving that folder out, as uninstallScript does below, does not take
-// them with it) - removed only when that app itself is being uninstalled.
-// A reader missing its own file (MHDLive's exhaust override, MCodes' flap
-// mode) already treats that as "not forced"/"0", its safe default, so
-// removing one app's file while the other stays installed is harmless.
-var appExtraFiles = map[string][]string{
-	// MHD-current-map is the same file from an earlier MHDLive version.
-	"MHDLive": {"MHDLive-current-map", "MHDLive-exhaust", "MHDLive-cooling", "MHD-current-map"},
-	"MBoost":  {"MBoost-color", "MBoost-units", "MBoost.prefs", "MBoost.signals"},
-	// MShift-shift-rpm and MShift-speed-unit are the 2026-11-26 settings (MShift-shift-light is the older target).
-	"MShift": {"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit"},
-	"MTemps": {"MTemps-temperature-unit", "MTemps-targets"},
-	// Moving the snow flag away also hides snow at once. MTools-picture/ (the factory picture backup) is kept.
-	// 2026-11-27: the rain and meteor flags too (the effect that is on stops at once).
-	"MTools": {"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"},
-	"MLaunch": {"MLaunch.records", "MLaunch.60-130", "MLaunch.0-100", "MLaunch.100-200", "MLaunch.mode",
-		"MLaunch.0-100mph", "MLaunch.100-200mph", "MLaunch.0-60kmh", "MLaunch.0-200kmh"},
-	"MCodes": {"MCodes-scan.txt", "MCodes-clear.txt", "MCodes-battery.txt", "MCodes-flap.txt", "MCodes-flap-mode", "MCodes-flap-variant", "MCodes-scan.txt.previous", "MCodes-clear.txt.previous", "MCodes-battery.txt.previous", "MCodes-flap.txt.previous"},
-	// MStrobe (multi-car, 2026-12-09): which lighting module family the worker found (Pull diagnostics shows it).
-	"MStrobe": {"MStrobe-light-family", "MStrobe-light-family.tmp"},
-	// MService: only its logs. MServiceData (the copies of the history and written.bin) is never removed.
-	"MService": {"MService-log.txt", "MService-log.txt.previous"},
-	// BM3: the tune question's answer and the last good read. MGFlasher: the generation (profile) and the last read.
-	"BM3": {"BM3-confirmed", "BM3-last", "BM3-confirmed.tmp", "BM3-last.tmp", "BM3-log.txt",
-		"BM3-log.txt.previous"},
-	"MGFlasher": {"MGFlasher-profile", "MGFlasher-last", "MGFlasher-profile.tmp", "MGFlasher-last.tmp",
-		"MGFlasher-log.txt", "MGFlasher-log.txt.previous"},
-	// MHybrid: the tile choice, the units, what the worker reads and its log.
-	"MHybrid": {"MHybrid-tiles", "MHybrid-units", "MHybrid-poll", "MHybrid-tiles.tmp", "MHybrid-units.tmp",
-		"MHybrid-poll.tmp", "MHybrid-log.txt", "MHybrid-log.txt.previous"},
-	// Save Diagnostics: the folder with its snapshots.
-	"SaveDiag": {"SaveDiag"},
-}
-
-// M Apps keeps its five apps' settings and records in the same files, so uninstalling M Apps on its own takes
-// them as uninstalling the five would; a swap never runs uninstallScript.
-func init() {
-	var files []string
-	for _, name := range mAppsMembers {
-		files = append(files, appExtraFiles[name]...)
-	}
-	appExtraFiles["MApps"] = files
-}
-
 func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
 	clean := selected
 	if len(clean) == 0 {
@@ -2182,6 +2115,18 @@ case " $apps " in
                 *) fail "MTools could not put the factory accent colour back (code $code); MTools was kept installed. Choose Accent colour > Factory orange in MTools, then uninstall again." ;;
             esac
         fi
+        # And the normal iDrive theme: also the way back from the laptop if the screen stays blank with the M theme.
+        # 0 = done, 4 = already normal, 17 = done, partition stayed writable, 18 = a software update replaced it.
+        theme="$root/Plugins/MTools/mtools-theme-qnx"
+        if test -d "$root/MTools-theme"; then
+            test -x "$theme" || fail 'MTools changed the iDrive theme but its theme tool is missing; MTools was kept installed.'
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}"
+            code=$?
+            case $code in
+                0|4|17|18) ;;
+                *) fail "MTools could not put the normal iDrive theme back (code $code); MTools was kept installed. Choose iDrive theme > BMW in MTools, then uninstall again." ;;
+            esac
+        fi
         ;;
 esac
 for app in $apps; do
@@ -2215,44 +2160,6 @@ done_ok=1
 	script.Write(backupRetentionScript(tx, selected))
 	script.WriteString(") || echo 'Backup cleanup did not complete; existing backups retained where possible.' >&2\n")
 	return script.Bytes()
-}
-
-// displayName maps an app's internal folder name (kept stable so upgrades
-// replace the existing install) to the name shown in iDrive and the installer.
-func displayName(name string) string {
-	switch name {
-	case "MBoost":
-		return "MBoost"
-	case "MShift":
-		return "MShift"
-	case "MHDLive":
-		return "MHDLive"
-	case "MCodes":
-		return "MCodes"
-	case "MStrobe":
-		return "MStrobe"
-	case "MTemps":
-		return "MTemps (oil, coolant, gearbox warm-up)"
-	case "MLaunch":
-		return "MLaunch (0-60 / 0-100 timer)"
-	case "MTools":
-		return "MTools (snow, car picture, restart iDrive)"
-	case "MService":
-		return "MService (service history)"
-	case "Airplay":
-		return "Airplay (iPhone screen mirroring)"
-	case "MApps":
-		return "M Apps (MShift, MBoost, MTemps, MLaunch, MStrobe in one)"
-	case "BM3":
-		return "BM3 (live settings, works with bootmod3 CustomROMs)"
-	case "MGFlasher":
-		return "MGFlasher (live settings, works with MG Flasher Custom Code 7.3)"
-	case "SaveDiag":
-		return "Save Diagnostics: save diagnostics on the car right after a problem; the next diagnostic pull collects them."
-	case "MHybrid":
-		return "MHybrid (plug-in hybrid battery, live)"
-	}
-	return name
 }
 
 func displayNames(names []string) []string {

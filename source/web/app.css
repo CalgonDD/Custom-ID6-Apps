@@ -113,7 +113,18 @@ h2 {
   top: 0;
   z-index: 50;
 }
+/* ---- app downloads: newer app files from the latest release ---- */
+.apps-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--card-border);
+}
+.apps-bar[hidden] { display: none; }
 .brand { display: flex; flex-direction: column; margin-right: 18px; line-height: 1.1; }
+.brand-logo { width: 34px; height: 34px; border-radius: 8px; margin-right: 10px; flex: none; }
 .brand-title { font-weight: 700; font-size: 13px; }
 .brand-sub { font-size: 10.5px; color: var(--text-faint); }
 .menu { position: relative; }
@@ -126,6 +137,7 @@ h2 {
   display: none;
   position: absolute; left: 0; top: calc(100% + 4px);
   min-width: 200px;
+  width: max-content; max-width: calc(100vw - 16px); /* fit the longest item (large phone text) */
   background: var(--card);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-sm);
@@ -296,3 +308,4 @@ input[readonly] { color: var(--text-muted); }
   /* Two columns for the short lists, so it also fits at 125% Windows scaling (about 1536 x 800). */
   .radio-list, #install-apps, #uninstall-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 }
+.check.needs-newer { opacity: 0.55; }

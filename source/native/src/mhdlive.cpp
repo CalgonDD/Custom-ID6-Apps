@@ -32,6 +32,8 @@ const char kMapWorker[] = "/var/opt/hmi/data/ID5/Plugins/MHDLive/mhdlive-qnx";
 const char kCurrentMapFile[] = "/var/opt/hmi/data/ID5/MHDLive-current-map";
 const char kExhaustFile[] = "/var/opt/hmi/data/ID5/MHDLive-exhaust";
 const char kCoolingFile[] = "/var/opt/hmi/data/ID5/MHDLive-cooling";
+// Which read-backs proved stale (untrusted_), kept so an iDrive restart does not believe them again (issue 28).
+const char kUntrustedFile[] = "/var/opt/hmi/data/ID5/MHDLive-untrusted";
 const unsigned kMapTiles = 56001u;      // none current; 56002+map (1..4) = that map current
 const unsigned kExhaustTiles = 56007u;  // + mode (1..3) = that mode current; +0 = none
 const unsigned kCoolingNone = 56012u;   // 56013 = On tile current, 56014 = Off tile current
@@ -55,6 +57,7 @@ const char kMCodesFlapFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
 #endif
 const char kScreenProgram[] = MHD_SCREEN_PROGRAM;
 const char kScreenPack[] = MHD_SCREEN_PACK;
+const unsigned kWarmMs = 250u, kLingerMs = 1000u;   // the list preview (see preview_)
 const unsigned kScreenShowMs = 100u;  // 2026-12-13, was 300 (owner: "it needs to be almost instant")    // full-screen comes up this long after page 100 opens or gets the focus back
 const unsigned kScreenTickMs = 100u;    // the tick while full-screen is wanted (the program hides after 1 s without "show")
 const unsigned kNoteMs = 6000u;         // "Accepted by DME: ..." stays this long on the full-screen status line
@@ -150,11 +153,17 @@ class MHDLive : public bmw::PluginApp {
     bool pdc_held_;
     uint64_t screen_retry_at_;
     uint64_t screen_at_;     // no "show" before this
+    // The app's preview in the iDrive list (state 106, 2026-12-15): the program starts hidden kWarmMs after the knob
+    // rests on the app and ends kLingerMs after it moves on without opening it. keep_at_: the next "keep" (any
+    // message holds off the program's 5 s idle exit).
+    bool preview_;
+    uint64_t warm_at_,linger_until_,keep_at_;
     bool cds_registered_;
     int gear_, pdc_, vc_, vc_shown_;
     char gear_raw_[48], pdc_raw_[48];   // the car's last raw values, for screen_wait
     char wait_why_[64];      // the reasons last traced by screenWaitTrace (empty = none)
     unsigned focus_;         // the knob's tile 0-8 (kFocusNone = not known)
+    unsigned main_knob_;     // page 100's, while Maps / Cooling (same knob events) is over it
     char note_[96];          // "Accepted by DME: ..." (full-screen only)
     uint64_t note_until_;
 
@@ -230,10 +239,15 @@ class MHDLive : public bmw::PluginApp {
                 if (screen_quitting_) {
                     screen_quitting_=false;
                     screen_retry_at_=0;
-                } else if (screen_state_==SCREEN_UP) {
-                    trace_event("MHDLive","screen_died_while_up");
-                    const char* args[]={kScreenProgram,"--restore",0};
-                    trace_launch("MHDLive",this,args,-1);
+                } else {
+                    // Stopped by itself: the 5 s crash pause counts from now (it counted from the start, so a
+                    // program warmed up by the list preview could be restarted at once after a crash).
+                    screen_retry_at_=nowMs()+5000u;
+                    if (screen_state_==SCREEN_UP) {
+                        trace_event("MHDLive","screen_died_while_up");
+                        const char* args[]={kScreenProgram,"--restore",0};
+                        trace_launch("MHDLive",this,args,-1);
+                    }
                 }
                 if (screen_state_!=SCREEN_FAILED) screen_state_=SCREEN_DOWN;
             }
@@ -348,7 +362,12 @@ class MHDLive : public bmw::PluginApp {
             if (s.state==SCREEN_FAILED) screen_asked_=false;
             screen_state_=s.state;
         }
-        if (page_==100u && screen_child_<=0 && screen_state_!=SCREEN_FAILED && now>=screen_retry_at_) {
+        if (page_!=100u && !preview_ && linger_until_ && now>=linger_until_) {   // moved on without opening it
+            linger_until_=0;
+            stopScreen();
+        }
+        if ((page_==100u || (preview_ && now>=warm_at_)) && screen_child_<=0 && screen_state_!=SCREEN_FAILED &&
+            now>=screen_retry_at_) {
             const char* args[]={kScreenProgram,0};
             screen_child_=trace_launch("MHDLive",this,args,-1);
             screen_retry_at_=now+5000u;
@@ -356,6 +375,10 @@ class MHDLive : public bmw::PluginApp {
         screenWaitTrace(now);
         if (screenAllowed(now) && screen_child_>0) screenShow(now);
         else if (screen_asked_ || screen_state_==SCREEN_UP) screenHide(screen_asked_ ? "not_allowed" : "still_up");
+        else if ((preview_ || linger_until_) && screen_child_>0 && !screen_quitting_ && now>=keep_at_) {
+            screenCommand("keep");
+            keep_at_=now+1000u;
+        }
     }
     // Car run 2026-11-27 12:48: MHDLive's page was open and focused but full-screen never came up, and the trace
     // could not say which rule held it (the gear / PDC change had rotated out of the trace). Now every time the
@@ -375,7 +398,7 @@ class MHDLive : public bmw::PluginApp {
         trace_event("MHDLive",event);
     }
     bool screenWantsTick() const {
-        return screen_available_ && (page_==100u || screen_child_>0 || screen_asked_ || screen_state_==SCREEN_UP);
+        return screen_available_ && (page_==100u || preview_ || screen_child_>0 || screen_asked_ || screen_state_==SCREEN_UP);
     }
     // Reverse and park distance control keep our page focused, so wait the settle once they END.
     void holdScreen() { screen_at_=hmi_defer_until(screen_at_,nowMs(),kSettleMs); }
@@ -437,9 +460,11 @@ class MHDLive : public bmw::PluginApp {
         vc_=vc;
         snprintf(event,sizeof event,"cds hmi.graphicalContext visibleContext=%d text='%.140s'",vc,text);
         trace_event("MHDLive",event);
-        if (vc_shown_>=0 && vc!=vc_shown_) {
+        if (screen_context_other(vc_shown_,vc)) {
             screen_blocked_=true;
             screenHide("other_idrive_screen");
+        } else if (vc_shown_>=0) {
+            vc_shown_=vc;
         }
         return true;
     }
@@ -554,7 +579,25 @@ class MHDLive : public bmw::PluginApp {
         if (screen_asked_) screenShow(nowMs());
         return true;
     }
-    // Page shown: note which one, and read the live state once the transition has settled.
+    // A page came to the front: note which one, and read the live state once the transition has settled.
+    void openPage(unsigned page) {
+        page_=page;
+        quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
+        statusReadAt_=quietUntil_;
+        // Any message belonged to the other page; this page's line is
+        // only written if it differs (normally both are blank: no write).
+        statusText_[0]=0;
+        clearAt_=0;
+        if (page==100u) {
+            screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
+            linger_until_=0;
+            screen_blocked_=false;
+            pdc_held_=false;
+        } else {
+            screenHide("other_page");
+        }
+        ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
+    }
     // Page hidden: forget it, too - page_ used to stay at whatever was last
     // shown even after that page (or the whole app) left the screen, so
     // tick() kept writing a tile and status model that were not on screen
@@ -567,21 +610,7 @@ class MHDLive : public bmw::PluginApp {
         snprintf(trace,sizeof trace,"page%u_%s",Page,visible?"shown":"hidden");
         trace_event("MHDLive", trace);
         if (visible) {
-            page_=Page;
-            quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
-            statusReadAt_=quietUntil_;
-            // Any message belonged to the other page; this page's line is
-            // only written if it differs (normally both are blank: no write).
-            statusText_[0]=0;
-            clearAt_=0;
-            if (Page==100u) {
-                screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
-                screen_blocked_=false;
-                pdc_held_=false;
-            } else {
-                screenHide("other_page");
-            }
-            ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
+            openPage(Page);
         } else {
             if (page_==Page) {
                 page_=0;
@@ -594,6 +623,18 @@ class MHDLive : public bmw::PluginApp {
         }
         return true;
     }
+    // The app's preview in the iDrive list (state 106): see preview_.
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MHDLive","preview",this,0);
+        bool shown;
+        if (!event.readBool(shown)) return true;
+        trace_event("MHDLive", shown ? "preview_shown" : "preview_hidden");
+        preview_=shown;
+        if (shown) { warm_at_=nowMs()+kWarmMs; linger_until_=0; }
+        else linger_until_=nowMs()+kLingerMs;
+        if (screen_available_) ensureTick(kScreenTickMs);
+        return true;
+    }
     // Focus (handler type 1): the page stays "visible" but loses focus when
     // the OPTION panel opens over it; the 2026-11-12 13:12 freeze on M Gauges
     // was a write landing exactly then, which is why every app here pauses
@@ -604,17 +645,26 @@ class MHDLive : public bmw::PluginApp {
         HmiTraceCall callback_scope("MHDLive","focus",this,0);
         bool focused;
         if (!event.readBool(focused)) return true;
-        trace_event("MHDLive", focused ? "focus_in" : "focus_out");
+        char trace[24];
+        snprintf(trace,sizeof trace,"page%u_%s",Page,focused ? "focus_in" : "focus_out");
+        trace_event("MHDLive", trace);
         focused_=focused;
         if (focused) {
+            // BACK from Maps / Cooling: iDrive kept page 100 shown underneath, so this is all it sends
+            // (emulator 2026-12-17: the picture stayed away).
+            if (page_!=Page) {
+                openPage(Page);
+                if (Page==100u) focus_=main_knob_;   // its knob is where it was, and iDrive sends no event for it
+            }
             quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
-            if (Page==100u && page_==100u) {
+            if (Page==100u) {
                 screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
                 screen_blocked_=false;
                 pdc_held_=false;
             }
             ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
         } else {
+            if (Page==100u && page_==100u) main_knob_=focus_;
             screenHide("focus_lost");
         }
         return true;
@@ -622,7 +672,7 @@ class MHDLive : public bmw::PluginApp {
 
     // The only place that writes to the screen; see tickRunning_.
     void tick() {
-        HmiTraceCall scope("MHDLive","tick",this,generation_);
+        HmiTraceCall scope("MHDLive","tick",this,generation_,!screen_available_);
         // tickRunning_ stays true while this runs, so nothing below posts a tick
         // (status() and startWorker() only ask for one); it is posted at the end.
         tickRunning_=true;
@@ -690,7 +740,10 @@ class MHDLive : public bmw::PluginApp {
         {
             const unsigned bit=job_==kMap ? 1u : job_==kExhaust ? 2u : job_==kCooling ? 4u : 0u;
             const unsigned read=job_==kMap ? liveMap : job_==kExhaust ? liveExhaust : liveCooling;
-            if (bit && confirmed && read && read!=jobValue_) untrusted_|=bit;
+            if (bit && confirmed && read && read!=jobValue_ && !(untrusted_&bit)) {
+                untrusted_|=bit;
+                saveDigit(kUntrustedFile,untrusted_);
+            }
             if (untrusted_&1u) liveMap=0;
             if (untrusted_&2u) liveExhaust=0;
             if (untrusted_&4u) liveCooling=0;
@@ -737,7 +790,7 @@ public:
           tickRunning_(false),quietUntil_(0),statusReadAt_(0),clearAt_(0),
           screen_available_(false),screen_child_(-1),screen_socket_(-1),status_socket_(-1),screen_state_(SCREEN_DOWN),
           screen_seq_(0),screen_asked_(false),screen_quitting_(false),screen_blocked_(false),pdc_held_(false),screen_retry_at_(0),
-          screen_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),focus_(kFocusNone),
+          screen_at_(0),preview_(false),warm_at_(0),linger_until_(0),keep_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),focus_(kFocusNone),main_knob_(kFocusNone),
           note_until_(0) {
         statusText_[0]=0;
         gear_raw_[0]=pdc_raw_[0]=wait_why_[0]=0;
@@ -801,6 +854,8 @@ public:
         addHandler(105u,11u,action);
         action.m_exec=&Action::execImpl<MHDLive,&MHDLive::pageVisibility<107u> >;
         addHandler(107u,11u,action);
+        action.m_exec=&Action::execImpl<MHDLive,&MHDLive::previewVisibility>;
+        addHandler(106u,11u,action);
         // Event 1 = focus (lost while OPTION is open, on whichever page is shown).
         action.m_exec=&Action::execImpl<MHDLive,&MHDLive::focus<100u> >;
         addHandler(100u,1u,action);
@@ -811,6 +866,7 @@ public:
         map_=loadDigit(kCurrentMapFile,4);
         exhaust_=loadDigit(kExhaustFile,3);
         cooling_=loadDigit(kCoolingFile,2);
+        untrusted_=loadDigit(kUntrustedFile,7);
         readFailed_=false;
         closeSockets();
         screen_available_=access(kScreenProgram,X_OK)==0 && access(kScreenPack,R_OK)==0;

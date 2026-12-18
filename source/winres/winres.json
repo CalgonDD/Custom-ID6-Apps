@@ -1,5 +1,9 @@
 {
-  "RT_GROUP_ICON": {},
+  "RT_GROUP_ICON": {
+    "#32512": {
+      "0000": ["icon256.png", "icon64.png", "icon48.png", "icon32.png", "icon16.png"]
+    }
+  },
   "RT_MANIFEST": {
     "#1": {
       "0409": {

@@ -68,7 +68,60 @@ def car(park=True, moving=False, identity="62f1500f16b0", hb_nrc=None, silent=()
     return respond
 
 
-def bdc_car(led=False, ff=(), flm=False, tms=False, refuse=()):
+def flm02(ecu, req, types):
+    """An FLM02 LED headlight module at 0x43 / 0x44; types: its 22 F150 index left, right (None: it answers no F150)."""
+    if req == bytes.fromhex("22d7a7"):
+        return bytes.fromhex("62d7a7") + bytes(24)
+    if req == bytes.fromhex("22f150") and types:
+        return bytes.fromhex("62f150" + types[ecu - 0x43])
+    if req[:1] == b"\x10":
+        return bytes((0x50, req[1]))
+    if req == bytes.fromhex("3e00"):
+        return bytes.fromhex("7e00")
+    if req[:3] == bytes.fromhex("2ed6dc"):
+        return bytes.fromhex("6ed6dc")
+    return bytes.fromhex("7f" + req[:1].hex() + "31")
+
+
+def led_module(channels, refuse=None):
+    """An older LED headlight at 0x43 / 0x44 (BMW's fle / fle02 / flm01 / lhm2 files, owner's zip 2026-12-15).
+    channels: what each LED channel is (22 D63A, the module's own numbering), or "lhm2" (no such list).
+    Returns respond(ecu, req); refuse: the NRC it answers to "on"."""
+    tail = {7: 12, 10: 14, 12: 14}
+    def respond(ecu, req):
+        if req[:1] == b"\x10":
+            return bytes((0x50, req[1]))
+        if req == bytes.fromhex("3e00"):
+            return bytes.fromhex("7e00")
+        if channels == "lhm2":
+            if req == bytes.fromhex("226060"):
+                return bytes.fromhex("626060" + "ff800000000000" + "46230000000000")   # dipped beam on, a DRL dimmed
+            if req[:3] == bytes.fromhex("2e6060") and len(req) == 17:
+                return bytes.fromhex("6e6060") if not refuse else bytes((0x7F, 0x2E, refuse))
+        else:
+            if req == bytes.fromhex("22d63a"):
+                return bytes.fromhex("62d63a") + bytes(channels) + bytes(tail.get(len(channels), 3))
+            if req[:4] == bytes.fromhex("31013000"):
+                if len(req) != 4 + 2 * len(channels):
+                    return bytes.fromhex("7f3113")
+                return bytes.fromhex("71013000") if not refuse else bytes((0x7F, 0x31, refuse))
+            if req == bytes.fromhex("31023000"):
+                return bytes.fromhex("71023000")
+        return bytes.fromhex("7f" + req[:1].hex() + "31")
+    return respond
+
+
+def led_module_car(module):
+    """A BDC car (its per-side high beam outputs are accepted) with that headlight on both sides."""
+    base = bdc_car()
+    return lambda ecu, req: module(ecu, req) if ecu in (0x43, 0x44) else base(ecu, req)
+
+
+JOSH = ("0f2200", "0f2210")    # the 750Li of issue 20 (module scan 2026-12-14)
+SLOW = ("0f26c0", "0f26d0")    # logs faults when flashed fast (owner's document 2026-12-15): 500 ms per step
+
+
+def bdc_car(led=False, ff=(), flm=False, tms=False, refuse=(), types=JOSH):
     """Family B (multi-car, 2026-12-09): one BDC at 0x40 for front and rear, nothing at 0x72. 22 4500: byte N =
     output id N. led: LED headlights - no bi-xenon flaps (BIX 0x12/0x13 read FF), high beam on FL 0x07/0x08."""
     states = [0xFF, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0] + [0] * 16
@@ -78,13 +131,16 @@ def bdc_car(led=False, ff=(), flm=False, tms=False, refuse=()):
         states[output] = 0xFF
 
     def respond(ecu, req):
-        if (flm and ecu in (0x43, 0x44)) or (tms and ecu in (0x41, 0x42)):   # LED headlight modules
-            detect = "22d7a7" if ecu >= 0x43 else "22df0b"
-            if req == bytes.fromhex(detect):
-                return bytes.fromhex("62" + detect[2:] + "01")
+        if flm and ecu in (0x43, 0x44):
+            return flm02(ecu, req, types)
+        if tms and ecu in (0x41, 0x42):   # LED headlight modules
+            if req == bytes.fromhex("22df0b"):
+                return bytes.fromhex("62df0b01")
             if req[:1] == b"\x10":
                 return bytes((0x50, req[1]))
-            if req[:3] in (bytes.fromhex("2ed6dc"), bytes.fromhex("2edf0b")):
+            if req == bytes.fromhex("3e00"):
+                return bytes.fromhex("7e00")
+            if req[:3] == bytes.fromhex("2edf0b"):
                 return bytes((0x6e,)) + req[1:3]
             return bytes.fromhex("7f" + req[:1].hex() + "31")
         if ecu == 0x40:
@@ -107,12 +163,17 @@ def bdc_car(led=False, ff=(), flm=False, tms=False, refuse=()):
     return respond
 
 
-def frm_car():
-    """Family D (multi-car): an FRM3 at 0x72 (22 D530 answers), nothing at 0x40."""
+def frm_car(levelling=None, refuse=()):
+    """Family D (multi-car): an FRM3 at 0x72 (22 D530 answers), nothing at 0x40. levelling: its 22 D57E bytes (none,
+    manual, automatic, dynamic coded); refuse: outputs it answers with NRC 31."""
     def respond(ecu, req):
         if ecu == 0x72:
             if req == bytes.fromhex("22d530"):
                 return bytes.fromhex("62d530") + bytes(12)
+            if req == bytes.fromhex("22d57e") and levelling:
+                return bytes.fromhex("62d57e" + levelling)
+            if req[:2] == bytes.fromhex("2f01") and req[2] in refuse:
+                return bytes.fromhex("7f2f31")
             if req[:1] == b"\x10":
                 return bytes((0x50, req[1]))
             if req[:3] == bytes.fromhex("2ed542"):
@@ -124,21 +185,47 @@ def frm_car():
     return respond
 
 
+def g05_car(form=1, ff=(), refuse=(), flm=False, d542=True):
+    """Family G (2026-12-15): the BDC_G05 type (early G20, G29, Supra with ID6). 22 E3B9 answers; outputs through
+    2F E3B5, of which a car takes one form only (the others: NRC 13, wrong length)."""
+    states = [0xFF] + [0] * 0x35
+    for output in ff:
+        states[output] = 0xFF
+
+    def respond(ecu, req):
+        if flm and ecu in (0x43, 0x44):
+            return flm02(ecu, req, JOSH)
+        if ecu != 0x40:
+            return None
+        if req == bytes.fromhex("22f150"):
+            return bytes.fromhex("62f1500f2740")
+        if not d542 and req[1:3] == bytes.fromhex("d542"):
+            return bytes.fromhex("7f" + req[:1].hex() + "31")
+        if req == bytes.fromhex("22d542"):
+            return bytes.fromhex("62d54200")
+        if req == bytes.fromhex("22e3b9"):
+            return bytes.fromhex("62e3b9") + bytes(states)
+        if req[:1] == b"\x10":
+            return bytes((0x50, req[1]))
+        if req == bytes.fromhex("3e00"):
+            return bytes.fromhex("7e00")
+        if req[:3] == bytes.fromhex("2ed542"):
+            return bytes.fromhex("6ed542")
+        if req == bytes.fromhex("2fe3b500fe"):
+            return bytes.fromhex("6fe3b500fe") if form != 3 else bytes.fromhex("7f2f13")
+        if req[:3] == bytes.fromhex("2fe3b5"):
+            kind = 3 if len(req) == 5 else 1 if len(req) == 6 else 2
+            if kind != form:
+                return bytes.fromhex("7f2f13")
+            if req[3 if form == 3 else 4] in refuse:
+                return bytes.fromhex("7f2f31")
+            return bytes.fromhex("6f") + req[1:]
+        return bytes.fromhex("7f" + req[:1].hex() + "31")
+    return respond
+
+
 def family_file():
     return (BUILD / "state" / "MStrobe-light-family").read_text().strip()
-
-
-def no_dipped_beam(test, gw, frm=False):
-    """The owner's rule: dipped beam is never pulsed or switched on (D542 0x03 FEM/BDC, 0x01 FRM3; 4501 0x01/0x02,
-    and the all-outputs id 0xFE)."""
-    dipped = 0x01 if frm else 0x03
-    for _, r in gw.requests:
-        test.assertFalse(r[:3] == bytes.fromhex("2ed542") and len(r) >= 5 and r[3] == 0 and r[4] == dipped, r.hex())
-        test.assertFalse(r[:4] == bytes.fromhex("2f450103") and len(r) >= 6 and r[4] in (1, 2, 0xFE) and r[5], r.hex())
-        test.assertFalse(r[:3] == bytes.fromhex("2e4501") and len(r) >= 5 and r[3] in (1, 2, 0xFE) and r[4], r.hex())
-        test.assertFalse(r[:2] == bytes.fromhex("2f01") and len(r) >= 5 and r[2] in (4, 5, 0xFE) and r[3] == 3 and r[4],
-                         r.hex())   # FRM3: dipped beam is 04/05 in BMW's ID column
-        test.assertNotEqual(r, bytes.fromhex("2f450100fe"), "the hand-all-back with FE is never sent")
 
 
 class Gateway:
@@ -272,7 +359,6 @@ class MStrobeTest(unittest.TestCase):
         gw.close()
         self.assertEqual(result.stdout[-1:], b"D")
         self.assertTrue(family_file().startswith("A FEM 0x40 + REM 0x72"))
-        no_dipped_beam(self, gw)
 
     @staticmethod
     def outputs(gw):
@@ -360,6 +446,7 @@ class MStrobeTest(unittest.TestCase):
         out = result.stdout.decode()
         self.assertEqual(result.returncode, 0, out)
         self.assertIn("MOST ID 12 F150 OK 62F1500A1B2C", out)
+        self.assertIn("MOST ID 12 F101 ", out)       # the DME's software list: which tune an S55 can carry (issue 71)
         self.assertIn("MOST ID 40 F150 NONE", out)
         self.assertIn("MOST ID 40 D542 NONE", out)
         self.assertIn("MOST ID 18 DA12 NONE", out)   # the gearbox, for MBoost's transmission gauge
@@ -773,7 +860,6 @@ class MultiCarTest(unittest.TestCase):
         reqs = [(e, r) for e, r in gw.requests]
         first_write = next(i for i, (_, r) in enumerate(reqs) if r[:1] != b"\x22")
         self.assertEqual(reqs[first_write], (0x40, bytes.fromhex("1003")))
-        no_dipped_beam(self, gw)
 
     def test_bdc_front_pattern_uses_the_fem_codes_at_0x40(self):
         gw = Gateway(bdc_car())
@@ -784,7 +870,6 @@ class MultiCarTest(unittest.TestCase):
         self.assertEqual([r.hex() for r in pulses[:2]], ["2ed54200010010", "2ed542000f0010"])
         self.assertTrue(family_file().startswith("B BDC 0x40"))
         self.assertFalse([r for e, r in gw.requests if e == 0x72 and r[:1] != b"\x22"])
-        no_dipped_beam(self, gw)
 
     def test_every_job_logs_how_it_ended(self):
         # GitHub #20 (Josh, 2026-12-13): button patterns 4-9 started and left no line, so his log could not say
@@ -810,7 +895,6 @@ class MultiCarTest(unittest.TestCase):
         self.assertEqual(reqs[-2:], [bytes.fromhex("2f450100"), bytes.fromhex("1001")])
         self.assertEqual(sum(1 for r in reqs if r == bytes.fromhex("2f450100")), 1)
         self.assertFalse([r for e, r in gw.requests if e == 0x72 and r[:1] != b"\x22"])   # no REM writes
-        no_dipped_beam(self, gw)
 
     def test_led_car_wigwag_uses_the_high_beam_outputs(self):
         gw = Gateway(bdc_car(led=True))
@@ -837,6 +921,29 @@ class MultiCarTest(unittest.TestCase):
         self.assertEqual(w[:4], [(0x12, 1), (0x07, 1), (0x12, 0), (0x07, 0)])
         self.assertIn((0x07, 0), w[-10:])
         self.assertIn((0x08, 0), w[-10:])
+
+    def test_one_lost_answer_does_not_end_the_pattern(self):
+        # GitHub issue 59 (750Li): one late answer in Police ended the whole pattern after 2 s. The "on" is asked once
+        # more; a module that stays silent still ends it with 'N', everything switched off.
+        for pattern in ("6", "9"):
+            for lost, result_byte in ((1, b"D"), (10 ** 6, b"N")):
+                with self.subTest(pattern=pattern, lost=lost):
+                    answer, seen = bdc_car(), [0, 0]
+                    def respond(ecu, req):
+                        if req[:4] == bytes.fromhex("2f450103") and req[5:6] == b"\x01":
+                            seen[0] += 1
+                            if seen[0] > 5 and seen[1] < lost:
+                                seen[1] += 1
+                                return None
+                        return answer(ecu, req)
+                    gw = Gateway(respond)
+                    result, _ = run_worker(gw.port, pattern, worker=UNGATED)
+                    gw.close()
+                    self.assertEqual(result.stdout[-1:], result_byte)
+                    if lost > 1: self.assertEqual(seen[1], 2)
+                    last = {}
+                    for out, on in self.writes(gw, 0x40): last[out] = on
+                    self.assertFalse([o for o, on in last.items() if on])
 
     def test_a_lamp_the_car_does_not_have_is_skipped(self):
         gw = Gateway(bdc_car())
@@ -869,7 +976,6 @@ class MultiCarTest(unittest.TestCase):
         self.assertEqual(rem, [bytes.fromhex("1003"), bytes.fromhex("1001")])
         self.assertFalse([r for e, r in gw.requests if e == 0x40 and r[:1] != b"\x22"])
         self.assertTrue(family_file().startswith("D FRM3 0x72"))
-        no_dipped_beam(self, gw, frm=True)
 
     def test_frm3_tests_stay_unsupported_but_side_patterns_play(self):
         for extra in (["--high-beam-test"], ["--rear-test"]):
@@ -886,17 +992,6 @@ class MultiCarTest(unittest.TestCase):
                 gw.close()
                 self.assertEqual(result.stdout[-1:], b"D")
                 self.assertTrue([r for e, r in gw.requests if e == 0x72 and r[:2] == b"\x2f\x01"])
-
-    def test_dipped_beam_is_never_sent_on_any_family(self):
-        for respond, frm in ((car(), False), (bdc_car(), False), (bdc_car(led=True), False), (frm_car(), True)):
-            for pattern in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9"):
-                with self.subTest(frm=frm, pattern=pattern):
-                    gw = Gateway(respond)
-                    run_worker(gw.port, pattern, worker=FAST)
-                    gw.close()
-                    no_dipped_beam(self, gw, frm=frm)
-
-
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden" / "mstrobe"
 GOLDEN_CARS = {"fem": lambda: car(), "fem_rear2e": lambda: car(rear="2e"), "bdc": lambda: bdc_car(),
@@ -983,7 +1078,6 @@ class RoleTest(unittest.TestCase):
         self.assertEqual(reqs[1:5], ["2f010b0364", "2f010b0300", "2f010c0364", "2f010c0300"])
         self.assertEqual(reqs[-3:], ["2f010b00", "2f010c00", "1001"])
         self.assertFalse([r for r in reqs if r.startswith(("2f0104", "2f0105"))])
-        no_dipped_beam(self, gw, frm=True)
 
     def test_frm3_timed_patterns_unchanged(self):
         for pattern in "0123":
@@ -1031,16 +1125,143 @@ class RoleTest(unittest.TestCase):
                 if any(r.startswith(("2f450103", "2f01")) for r in reqs):
                     self.assertTrue(any(r in ("2f450100",) or (r.startswith("2f01") and len(r) == 8) for r in reqs))
 
-    def test_no_dipped_beam_ever(self):
-        for respond, frm in ((car(), False), (car(rear="2e"), False), (bdc_car(), False), (bdc_car(led=True), False),
-                             (frm_car(), True)):
-            for pattern in "456789":
-                with self.subTest(frm=frm, pattern=pattern):
-                    gw = Gateway(respond)
-                    run_worker(gw.port, pattern, worker=FAST)
-                    gw.close()
-                    no_dipped_beam(self, gw, frm=frm)
+class G05Test(unittest.TestCase):
+    """Family G: the BDC_G05 type body module in the last ID6 cars (owner's document 2026-12-15; not car-tested)."""
+    FORMS = {1: ("2fe3b503%02x01", "2fe3b503%02x00"), 2: ("2fe3b503%02x01ff", "2fe3b503%02x00ff"),
+             3: ("2fe3b5%02x01", "2fe3b5%02x00")}
 
+    def test_wigwag_one_side_at_a_time_in_every_form(self):
+        for form, (on, off) in self.FORMS.items():
+            with self.subTest(form=form):
+                gw = Gateway(g05_car(form=form))
+                result, _ = run_worker(gw.port, "4", worker=FAST)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                self.assertEqual(family_file()[:1], "G")
+                reqs = [r.hex() for e, r in gw.requests if e == 0x40]
+                start = reqs.index(on % 7)
+                self.assertEqual(reqs[start:start + 4], [on % 7, off % 7, on % 8, off % 8])
+                self.assertFalse([r for r in reqs if r.startswith(("2f4501", "224500"))])
+                self.assertIn("2fe3b500fe", reqs)
+                self.assertEqual(reqs[-1], "1001")
+
+    def test_body_module_without_d542_is_still_found(self):
+        gw = Gateway(g05_car(d542=False))
+        result, _ = run_worker(gw.port, "4", worker=FAST)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        self.assertEqual(family_file()[:1], "G")
+        self.assertIn("2fe3b5030701", [r.hex() for _, r in gw.requests])
+
+    def test_missing_lamp_uses_its_fallback(self):
+        gw = Gateway(g05_car(refuse=(0x10,), ff=(0x0D,)))
+        result, _ = run_worker(gw.port, "5", worker=FAST)   # Side chase: front + mirror indicators
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        self.assertNotIn("2fe3b5030d01", [r.hex() for _, r in gw.requests])
+
+    def test_led_headlight_modules_are_used_when_safe(self):
+        gw = Gateway(g05_car(flm=True))
+        run_worker(gw.port, "4", worker=FAST)
+        gw.close()
+        self.assertIn((0x43, "2ed6dc000f01"), [(e, r.hex()) for e, r in gw.requests])
+
+    def test_every_pattern_switches_everything_off(self):
+        for pattern in range(40):
+            with self.subTest(pattern=pattern):
+                gw = Gateway(g05_car())
+                result, _ = run_worker(gw.port, str(pattern), worker=FAST, timeout=120)
+                gw.close()
+                self.assertIn(result.stdout[-1:], (b"D", b"K"))
+                reqs = [r.hex() for e, r in gw.requests if e == 0x40]
+                for i, r in enumerate(reqs):
+                    if r.startswith("2fe3b503") and r.endswith("01"):
+                        self.assertNotIn(int(r[8:10], 16), (0x01, 0x02, 0xFE, 0x32, 0x33, 0x34, 0x35))
+                        self.assertIn(r[:-2] + "00", reqs[i + 1:])
+
+    def test_rear_and_high_beam_tests(self):
+        for flag in ("--rear-test", "--high-beam-test"):
+            with self.subTest(flag=flag):
+                gw = Gateway(g05_car())
+                result, _ = run_worker(gw.port, flag, worker=UNGATED, timeout=60)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                self.assertFalse([r for _, r in gw.requests if r.hex().startswith(("2f4501", "2e4501"))])
+
+
+class XenonTest(unittest.TestCase):
+    """Per-side high beam on FRM3 cars with xenons (owner, 2026-12-15; not car-tested): one shutter (0D) for both
+    sides, so it opens while one bulb (04 / 05) is lit."""
+
+    def outputs(self, gw):
+        return [(t, r.hex()) for t, (e, r) in zip(gw.times, gw.requests) if e == 0x72 and r[:2] == b"\x2f\x01"]
+
+    def test_one_side_at_a_time_and_slow(self):
+        for levelling in ("00000100", "00000001"):
+            for pattern in "47":   # Wig-wag, UK Covert X (the same side twice running)
+                with self.subTest(levelling=levelling, pattern=pattern):
+                    gw = Gateway(frm_car(levelling))
+                    result, _ = run_worker(gw.port, pattern, worker=UNGATED, timeout=200)
+                    gw.close()
+                    self.assertEqual(result.stdout[-1:], b"D")
+                    lit, changed, flashes = {4: None, 5: None, 13: None}, {}, 0
+                    for t, r in self.outputs(gw):
+                        lamp, on = int(r[4:6], 16), r[6:] == "0364"
+                        self.assertNotIn((lamp, on), ((0x0B, True), (0x0C, True)))   # the cornering lights on these cars
+                        if lamp not in lit or len(r) == 8:
+                            continue
+                        if lamp != 13 and lit[lamp] is not None and on != lit[lamp]:
+                            if lamp in changed:
+                                self.assertGreaterEqual(t - changed[lamp], 0.98)
+                            changed[lamp] = t
+                        flashes += on and lamp != 13
+                        lit[lamp] = on
+                        self.assertFalse(lit[4] and lit[5])
+                        if on and lamp != 13:
+                            self.assertTrue(lit[13])                      # high, not dipped
+                            self.assertIs(lit[9 - lamp], False)           # the other side is held dark
+                    self.assertGreaterEqual(flashes, 16)
+                    released = [r for _, r in self.outputs(gw) if len(r) == 8]
+                    self.assertTrue({"2f010400", "2f010500", "2f010d00"} <= set(released), released)
+                    self.assertEqual([r.hex() for e, r in gw.requests if e == 0x72][-1], "1001")
+
+    def test_every_pattern_gives_the_bulbs_back(self):
+        for pattern in range(40):
+            with self.subTest(pattern=pattern):
+                gw = Gateway(frm_car("00000100"))
+                result, _ = run_worker(gw.port, str(pattern), worker=FAST, timeout=200)
+                gw.close()
+                self.assertIn(result.stdout[-1:], (b"D", b"K"))
+                check_pattern_requests(self, [(e, r.hex()) for e, r in gw.requests], "D")
+                sent = [r for _, r in self.outputs(gw)]
+                for lamp in {r[:6] for r in sent}:
+                    self.assertEqual([r for r in sent if r[:6] == lamp][-1], lamp + "00")
+
+    def test_other_cars_keep_the_lamp_outputs(self):
+        for name, respond in (("halogen", frm_car("00010000")), ("no levelling", frm_car("01000000")), ("no answer", frm_car()),
+                              ("shutter refused", frm_car("00000100", refuse=(0x0D,)))):
+            with self.subTest(car=name):
+                gw = Gateway(respond)
+                result, _ = run_worker(gw.port, "4", worker=FAST)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                sent = [r for _, r in self.outputs(gw)]
+                self.assertIn("2f010b0364", sent)
+                self.assertFalse([r for r in sent if r in ("2f01040364", "2f01050364")])
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_gives_the_bulbs_back(self):
+        for wait in ("0.8", "1.6"):
+            with self.subTest(wait=wait):
+                gw = Gateway(frm_car("00000100"))
+                script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} 4 & pid=$!; '
+                          f'sleep {wait}; kill -TERM $pid; wait $pid')
+                subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+                gw.close()
+                sent = [r for _, r in self.outputs(gw)]
+                self.assertIn("2f01040364", sent)
+                for lamp in ("2f0104", "2f0105", "2f010d"):
+                    self.assertEqual([r for r in sent if r[:6] == lamp][-1], lamp + "00")
 
 
 class LedModuleTest(unittest.TestCase):
@@ -1056,15 +1277,13 @@ class LedModuleTest(unittest.TestCase):
                                    (0x44, "1003"), (0x44, "2ed6dc000f01"), (0x44, "2ed6dc000f00")])
         self.assertEqual(sorted(led[-2:]), [(0x43, "1001"), (0x44, "1001")])
         self.assertEqual(sum(1 for _, r in led if r == "2ed6dc000f01"), 16)   # 8 rounds x 2 sides
-        self.assertFalse([r for _, r in led if r.startswith("2ed6dc0005")])   # never low beam
-        no_dipped_beam(self, gw)
-
+    
     @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
     def test_stop_mid_side_pattern_switches_led_outputs_off(self):
         # review 2026-12-12: Stop in a side pattern's on-time left an LED-module fallback output on
-        for pattern, wait in (("9", "1.0"), ("9", "2.3"), ("5", "1.1")):
-            with self.subTest(pattern=pattern, wait=wait):
-                gw = Gateway(bdc_car(ff=(0x07, 0x08, 0x12, 0x13, 0x0D, 0x0E), flm=True))
+        for pattern, wait, types in (("9", "1.0", JOSH), ("9", "2.3", JOSH), ("5", "1.1", JOSH), ("9", "1.0", SLOW)):
+            with self.subTest(pattern=pattern, wait=wait, types=types):
+                gw = Gateway(bdc_car(ff=(0x07, 0x08, 0x12, 0x13, 0x0D, 0x0E), flm=True, types=types))
                 script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} {pattern} & pid=$!; '
                           f'sleep {wait}; kill -TERM $pid; wait $pid')
                 subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
@@ -1076,7 +1295,168 @@ class LedModuleTest(unittest.TestCase):
                     if r.startswith("2ed6dc00"):
                         state[(e, r[8:10])] = r[10:]
                 self.assertEqual({k: v for k, v in state.items() if v != "00"}, {})
-                no_dipped_beam(self, gw)
+
+    def high(self, gw):
+        return [(e, r.hex()) for e, r in gw.requests if e in (0x43, 0x44) and r[:3] == bytes.fromhex("2ed6dc")]
+
+    def test_bdc_led_headlights_flash_one_high_beam_at_a_time(self):
+        # GitHub #20 (Josh, 750Li): the BDC accepts its per-side high beam outputs but nothing lights. His headlight
+        # modules (0F2200 / 0F2210) have their own high beam function, one module per side.
+        for led in (False, True):
+            with self.subTest(led=led):
+                gw = Gateway(bdc_car(led=led, flm=True))
+                result, _ = run_worker(gw.port, "4", worker=UNGATED)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                once = [(0x43, "2ed6dc000f01"), (0x43, "2ed6dc000f00"), (0x44, "2ed6dc000f01"), (0x44, "2ed6dc000f00")]
+                self.assertEqual(self.high(gw)[:32], once * 8)
+                body = [r.hex() for e, r in gw.requests if e == 0x40]
+                self.assertFalse([r for r in body if r in ("2f4501030701", "2f4501030801", "2f4501031201", "2f4501031301")])
+                self.assertFalse([r for r in body if r.startswith("2ed5420005")])   # never both sides at once
+                self.assertIn(b"Y\x01\x00", result.stdout)
+                self.assertIn(b"Y\x02\x00", result.stdout)
+                for ecu in (0x40, 0x43, 0x44):   # sessions are kept alive through a pattern that skips a module
+                    self.assertIn((ecu, "3e00"), [(e, r.hex()) for e, r in gw.requests])
+
+    def test_fault_prone_or_unknown_led_headlights_are_flashed_slowly(self):
+        # Owner 2026-12-15: use them, with the 500 ms minimum other apps keep, instead of leaving them out.
+        for types in (SLOW, ("0f26c8", "0f26d8"), None):
+            for pattern in "479":   # Wig-wag, UK Covert X (double flashes), Custom (its own timeline)
+                with self.subTest(types=types, pattern=pattern):
+                    gw = Gateway(bdc_car(flm=True, types=types))
+                    result, _ = run_worker(gw.port, pattern, worker=UNGATED, timeout=90)
+                    gw.close()
+                    self.assertEqual(result.stdout[-1:], b"D")
+                    timed = [(t, e, r.hex()) for t, (e, r) in zip(gw.times, gw.requests)]
+                    for ecu in (0x43, 0x44):
+                        lamp = [(t, r[10:] != "00") for t, e, r in timed if e == ecu and r.startswith("2ed6dc000f")]
+                        self.assertGreaterEqual(sum(on for _, on in lamp), 8)
+                        for (t0, was), (t1, now) in zip(lamp, lamp[1:]):
+                            if was or now:   # the clean-up's second "off" changes nothing
+                                self.assertGreaterEqual(t1 - t0, 0.48)
+                                self.assertLess(t1 - t0, 1.9 if was else 99)   # the module ends it itself at 2 s
+                    self.assertFalse([r for _, _, r in timed if r.startswith(("2ed6dc0005", "2f45010307", "2f45010308"))
+                                      and not r.endswith("00")])
+                    # the other lamps keep a visible flash: waiting for a headlight must not bunch up their on and off
+                    for lamp_id in ("0d", "0e"):
+                        turns = [(t, r) for t, e, r in timed if e == 0x40 and r.startswith("2f450103" + lamp_id)]
+                        for (t0, a), (t1, _) in zip(turns, turns[1:]):
+                            if a.endswith("01"):
+                                self.assertGreaterEqual(t1 - t0, 0.1)
+
+    def sides(self, gw, on, off):
+        """Each side's ons and offs, in order, with their times."""
+        out = {0x43: [], 0x44: []}
+        for t, (e, r) in zip(gw.times, gw.requests):
+            if e in out and r.hex() in (on, off):
+                out[e].append((t, r.hex() == on))
+        return out
+
+    def check_one_side_at_a_time(self, gw, on, off):
+        sides = self.sides(gw, on, off)
+        for ecu, turns in sides.items():
+            self.assertGreaterEqual(sum(o for _, o in turns), 8, hex(ecu))
+            for (t0, was), (t1, now) in zip(turns, turns[1:]):
+                if was or now:
+                    self.assertGreaterEqual(t1 - t0, 0.48)
+                self.assertFalse(was and now)
+            self.assertFalse(turns[-1][1])
+        lit = set()
+        for _, o, ecu in sorted((t, o, ecu) for ecu, turns in sides.items() for t, o in turns):
+            (lit.add if o else lit.discard)(ecu)
+            self.assertLessEqual(len(lit), 1)
+        for ecu in (0x43, 0x44):
+            mine = [r.hex() for e, r in gw.requests if e == ecu and r[:1] != b"\x22"]
+            self.assertEqual((mine[0], mine[-1]), ("1003", "1001"))
+        self.assertFalse([r for e, r in gw.requests if e == 0x40 and r.hex() in ("2f4501030701", "2f4501030801",
+                                                                                "2f4501031201", "2f4501031301")])
+
+    def test_older_led_headlights_flash_their_own_high_beam_channels(self):
+        # The same number means another light on each type: 04 is high beam on an FLE / FLE02, dipped on an FLM01.
+        for name, channels, on in (
+                ("fle", (1, 2, 3, 4, 6, 18, 0), "0000" "0000" "3264" "3264" "0000" "0000" "0000"),
+                ("fle02", (1, 2, 3, 4, 5, 7, 16, 0, 0, 0), "0000" * 3 + "3264" * 2 + "0000" * 5),
+                ("flm01", (1, 2, 3, 4, 5, 6, 8, 18, 20, 17, 0, 0), "0000" * 4 + "3264" * 2 + "0000" * 6),
+                # no high beam channel of its own: the dipped beam's (owner 2026-12-15: that rule is gone)
+                ("shared", (1, 2, 6, 18, 0, 0, 0), "3264" * 2 + "0000" * 5)):
+            with self.subTest(module=name):
+                gw = Gateway(led_module_car(led_module(channels)))
+                result, _ = run_worker(gw.port, "4", worker=UNGATED, timeout=60)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                self.assertEqual({r.hex() for e, r in gw.requests if r[:4] == bytes.fromhex("31013000")}, {"31013000" + on})
+                self.check_one_side_at_a_time(gw, "31013000" + on, "31023000")
+
+    def test_lhm2_headlight_flashes_whole_and_goes_back_to_what_it_showed(self):
+        gw = Gateway(led_module_car(led_module("lhm2")))
+        result, _ = run_worker(gw.port, "4", worker=UNGATED, timeout=60)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        off = "2e6060" + "fa800000000000" + "ff" * 7   # 250 is its full brightness; FF = its own coded current
+        self.check_one_side_at_a_time(gw, "2e6060" + "fa" * 7 + "ff" * 7, off)
+
+    def test_older_led_headlight_that_cannot_be_used_leaves_the_body_outputs(self):
+        for name, module in (("refused", led_module((1, 2, 3, 4, 6, 18, 0), refuse=0x22)),
+                             ("lhm2 refused", led_module("lhm2", refuse=0x33)),
+                             ("unknown list", led_module((1, 2, 3, 4, 5))),
+                             ("laser only", led_module((18, 18, 0, 0, 0, 0, 0)))):
+            with self.subTest(module=name):
+                gw = Gateway(led_module_car(module))
+                result, _ = run_worker(gw.port, "4", worker=FAST)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                self.assertIn("2f4501030701", [r.hex() for e, r in gw.requests if e == 0x40])
+                if "refused" not in name:
+                    self.assertFalse([r for e, r in gw.requests if e in (0x43, 0x44) and r[:1] != b"\x22"])
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("kill"), "needs a POSIX shell to send SIGTERM")
+    def test_stop_switches_older_led_headlights_off(self):
+        for module, on, off in ((led_module((1, 2, 3, 4, 6, 18, 0)), "31013000", "31023000"),
+                                (led_module("lhm2"), "2e6060" + "fa" * 7, "2e6060fa80")):
+            for wait in ("1.0", "1.6"):
+                with self.subTest(on=on, wait=wait):
+                    gw = Gateway(led_module_car(module))
+                    script = (f'"{UNGATED}" --host 127.0.0.1 --port {gw.port} 4 & pid=$!; '
+                              f'sleep {wait}; kill -TERM $pid; wait $pid')
+                    subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=30)
+                    gw.close()
+                    used = {e for e, r in gw.requests if e in (0x43, 0x44) and r.hex().startswith(on)}
+                    self.assertTrue(used)
+                    for ecu in used:
+                        mine = [r.hex() for e, r in gw.requests if e == ecu and r[:1] not in (b"\x22", b"\x3e")]
+                        self.assertTrue(mine[-2].startswith(off), mine[-3:])
+                        self.assertEqual(mine[-1], "1001")
+
+    def test_refused_led_high_beam_falls_back_to_the_body_outputs(self):
+        base = bdc_car(flm=True)
+        gw = Gateway(lambda ecu, req: bytes.fromhex("7f2e31") if req[:3] == bytes.fromhex("2ed6dc") else base(ecu, req))
+        result, _ = run_worker(gw.port, "4", worker=FAST)
+        gw.close()
+        self.assertEqual(result.stdout[-1:], b"D")
+        self.assertIn("2f4501030701", [r.hex() for e, r in gw.requests if e == 0x40])
+
+    def test_fem_and_frm3_led_headlights(self):
+        # F30 / F80 LED (0F1E28) read no bi-xenon flap; F10 LED (0F1B20) sits behind an FRM3.
+        types = ("0f1e28", "0f1e38")
+        fem, frm = car(), frm_car()
+
+        def led_fem(ecu, req):
+            if ecu in (0x43, 0x44):
+                return flm02(ecu, req, types)
+            reply = fem(ecu, req)
+            if ecu == 0x40 and req == bytes.fromhex("224500"):
+                reply = bytearray(reply)
+                reply[3 + 0x12] = reply[3 + 0x13] = 0xFF
+            return bytes(reply) if reply else reply
+        led_frm = lambda ecu, req: flm02(ecu, req, ("0f1b20", "0f1b30")) if ecu in (0x43, 0x44) else frm(ecu, req)
+        for name, respond in (("fem", led_fem), ("frm3", led_frm)):
+            with self.subTest(car=name):
+                gw = Gateway(respond)
+                result, _ = run_worker(gw.port, "4", worker=FAST)
+                gw.close()
+                self.assertEqual(result.stdout[-1:], b"D")
+                self.assertEqual(self.high(gw)[:2], [(0x43, "2ed6dc000f01"), (0x43, "2ed6dc000f00")])
+                self.assertFalse([r for _, r in gw.requests if r.hex() in ("2f010b0364", "2f010c0364")])
 
     def test_no_led_module_no_led_requests(self):
         for pattern in "456789":
@@ -1092,11 +1472,11 @@ FRONT_IDS = {0x12, 0x13, 0x07, 0x08, 0x0D, 0x0E, 0x10, 0x11, 0x03, 0x04, 0x30, 0
              0x09, 0x0A, 0x0B, 0x0C}
 REAR_IDS = set(range(0x14, 0x24))
 FRM_IDS = {0x0B, 0x0C, 0x1C, 0x1D, 0x13, 0x14, 0x17, 0x18, 0x11, 0x12, 0x00, 0x01, 0x02, 0x03, 0x06, 0x08, 0x07, 0x0F,
-           0x10, 0x15, 0x16, 0x1A, 0x1B, 0x0E}
+           0x10, 0x15, 0x16, 0x1A, 0x1B, 0x0E, 0x04, 0x05, 0x0D}
 
 
 def check_pattern_requests(test, reqs, fam):
-    """Every id sent is in the family's map, every on has its off, control is handed back, no dipped beam."""
+    """Every id sent is in the family's map, every on has its off, control is handed back."""
     import types
     for i, (e, r) in enumerate(reqs):
         if fam != "D" and e == 0x40 and r.startswith("2f450103"):
@@ -1113,7 +1493,6 @@ def check_pattern_requests(test, reqs, fam):
         test.assertTrue([r for _, r in reqs if r.startswith("2f01") and len(r) == 8])
     if fam != "D" and [r for e, r in reqs if e == 0x40 and r.startswith("2f450103")]:
         test.assertIn((0x40, "2f450100"), reqs)
-    no_dipped_beam(test, types.SimpleNamespace(requests=[(e, bytes.fromhex(r)) for e, r in reqs]), frm=fam == "D")
 
 
 class NewPatternTest(unittest.TestCase):
@@ -1237,6 +1616,13 @@ class MostPatternTest(unittest.TestCase):
     def test_frm3_and_led_over_most(self):
         self.check("frm3", "D", (4, 18, 24))
         self.check("led", "B", (4, 18, 24))
+
+    def test_flm01_high_beam_over_most(self):
+        result, reqs, _ = self.run_most("flm01", 4)
+        self.assertEqual(result.stdout[-1:], b"D", result.stderr[-600:])
+        on = "31013000" + "0000" * 4 + "3264" * 2 + "0000" * 6
+        for ecu in (0x43, 0x44):
+            self.assertEqual(sum(1 for r in reqs if r == (ecu, on)), 8, reqs[:30])
 
     def test_most_stall_mid_pattern_ends(self):
         result, reqs, took = self.run_most("fem_stall", 6)

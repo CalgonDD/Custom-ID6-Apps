@@ -19,10 +19,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#include "sha256.h"
 
 /* ---------- the 14 files: where they live and BMW's factory sha256 (identical in all four BMW versions
  * 007_001_016, 007_030_001, 007_039_008, 007_047_001; checked 2026-12-07) ---------- */
-enum { ACC_SCENE, ACC_SHADER, ACC_PNG };
+enum { ACC_SCENE, ACC_SHADER, ACC_PNG, ACC_SHADER_M, ACC_FILL };   /* _M: made from mat_frame4, see below */
 typedef struct {
     const char* rel;      /* below .../data/ro/ */
     const char* flat;     /* backup file name */
@@ -34,10 +35,17 @@ typedef struct {
 /* 2026-12-14: + 15 optional files. The CarPlay pad's selected/touched pictures have the glow drawn in (owner's
  * findings MTOOLS_ACCENT_CARPLAY_ICON_FINDINGS_2026-12-14.md). The M theme (ro/bmwm, shown on M cars) has its own
  * copies of 7 scenes, the 4 arrows and the CarPlay pad, all checked against the owner's stock 007 files only: on
- * another version they are skipped. Its cursor shaders are not the bmw ones and are left alone (not understood). */
+ * another version they are skipped. Its thin outline is another shader, which keeps seven reds in shared registers:
+ * most colours cannot be made in it. It gets the recoloured mat_frame4 instead (ACC_SHADER_M, issue 28), which has the
+ * same attributes and the same outputs in the same places; only usr_modality (which red) is missing. Not car-tested.
+ * 2026-12-16 (owner's findings MTOOLS_M_THEME_ACCENT_FINDINGS, shown on the emulator): + the M theme's pad arrow, the
+ * CarPlay panel's tab (common/, both themes; its blue file not seen on any screen yet) and
+ * four fill programs (ACC_FILL) that add a fixed red (0.13, 0.03, 0.03) to the bar while the knob is pressed, in both
+ * themes; it becomes 0, which suits every colour. */
 #define ACC_B "bmw/id6l/widgetasset/"
 #define ACC_M "bmwm/id6l/widgetasset/"
-#define ACC_NFILES 29
+#define ACC_NFILES 36
+#define ACC_FRAME4 9   /* mat_frame4.vert.shd in the list */
 static const acc_file kAccFiles[ACC_NFILES] = {
     {ACC_B "controller/scene.pbx", "controller__scene.pbx", ACC_SCENE, 0,
      "1c024823f93eb42b750059080341aef4615eb66887047318b60ff8e143d0c9d8"},
@@ -101,63 +109,24 @@ static const acc_file kAccFiles[ACC_NFILES] = {
      "50d58d82adcb62451822647d436411ff1366623851bd6324d9433c0b531cc9ed"},
     {ACC_M "AppleCarPlay_Pad/resources/carplay_touch.png", "bmwm__AppleCarPlay_Pad_resources__carplay_touch.png", ACC_PNG, 1,
      "dd7768dafe43d39a430195f07f5b8f375773dfb5de9f9fd03842dfe4a477aac6"},
+    {ACC_M "cursor/Cursor/shaders/mat_frame_M_GmbH.vert.shd", "bmwm__cursor_Cursor_shaders__mat_frame_M_GmbH.vert.shd",
+     ACC_SHADER_M, 1, "a1e03c96bf6343501f27b8b4145cb6c629201310a7d3e1530b58ee4253de63c1"},
+    {ACC_B "cursor/CursorBG/shaders/mat_bg.frag.shd", "cursor_CursorBG_shaders__mat_bg.frag.shd", ACC_FILL, 1,
+     "9af0a57ef55d32dd32464f117c5d692b60c63e2d87e7986b733c7ac74eb4457e"},
+    {ACC_B "pad/shaders/mat_bg.vert.shd", "pad_shaders__mat_bg.vert.shd", ACC_FILL, 1,
+     "240187813ba83832958eff02017e8528da6494756ba57d4c3d4fd6984c6a0d93"},
+    {ACC_M "cursor/CursorBG/shaders/mat_bg_M_GmbH.frag.shd", "bmwm__cursor_CursorBG_shaders__mat_bg_M_GmbH.frag.shd", ACC_FILL, 1,
+     "79e2bd304a5773c7abdef6d21bb1d94ff23d2fc92b38594962e3da1b57c9776c"},
+    {ACC_M "cursor/CursorBG/shaders/mat_bg_seeall_M.frag.shd", "bmwm__cursor_CursorBG_shaders__mat_bg_seeall_M.frag.shd", ACC_FILL, 1,
+     "fa3bee9918d07e626fff3cffd5afb9ed98044d84fbddfe35b2579c1fcd2b5cd5"},
+    {ACC_M "pad/bitmaps/1ccafa4b34055d16tex_arrow_m_bitmap.png", "bmwm__pad_bitmaps__1ccafa4b34055d16tex_arrow_m_bitmap.png", ACC_PNG, 1,
+     "5176cb51490fbb06728302f80bf79f53b0503d643bf688998a9c640ddd769280"},
+    {"common/widgetasset/AppleCarPlay_Panel/resources/lasche_touch.png", "common__AppleCarPlay_Panel_resources__lasche_touch.png",
+     ACC_PNG, 1, "876950ae6510ffe7fe2dca15f632b492911106113830095b2c4b89d92747ff3c"},
 };
 
 enum { ACC_MAX_FILE = 64 * 1024 };   /* the biggest of the files is 34321 bytes */
 
-/* ---------- sha256 (FIPS 180-4) ---------- */
-typedef struct { uint32_t h[8]; uint64_t len; unsigned char buf[64]; unsigned n; } acc_sha;
-static const uint32_t kShaK[64] = {
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
-    0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
-    0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
-    0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-    0xc67178f2};
-#define ACC_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
-static void acc_sha_block(acc_sha* s, const unsigned char* p) {
-    uint32_t w[64], a, b, c, d, e, f, g, h, t1, t2;
-    int i;
-    for (i = 0; i < 16; ++i) w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 | (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
-    for (i = 16; i < 64; ++i)
-        w[i] = (ACC_ROR(w[i - 2], 17) ^ ACC_ROR(w[i - 2], 19) ^ (w[i - 2] >> 10)) + w[i - 7] +
-               (ACC_ROR(w[i - 15], 7) ^ ACC_ROR(w[i - 15], 18) ^ (w[i - 15] >> 3)) + w[i - 16];
-    a = s->h[0]; b = s->h[1]; c = s->h[2]; d = s->h[3]; e = s->h[4]; f = s->h[5]; g = s->h[6]; h = s->h[7];
-    for (i = 0; i < 64; ++i) {
-        t1 = h + (ACC_ROR(e, 6) ^ ACC_ROR(e, 11) ^ ACC_ROR(e, 25)) + ((e & f) ^ (~e & g)) + kShaK[i] + w[i];
-        t2 = (ACC_ROR(a, 2) ^ ACC_ROR(a, 13) ^ ACC_ROR(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
-        h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
-    }
-    s->h[0] += a; s->h[1] += b; s->h[2] += c; s->h[3] += d; s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
-}
-/* hex out: 65 bytes */
-static void acc_sha256_hex(const unsigned char* data, long n, char* hex) {
-    static const uint32_t init[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                                     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    acc_sha s;
-    unsigned char pad[128];
-    long i;
-    unsigned k, padn;
-    memcpy(s.h, init, sizeof init);
-    for (i = 0; i + 64 <= n; i += 64) acc_sha_block(&s, data + i);
-    padn = (unsigned)(n - i);
-    memset(pad, 0, sizeof pad);
-    memcpy(pad, data + i, padn);
-    pad[padn] = 0x80;
-    k = padn + 1 + 8 <= 64 ? 64 : 128;
-    for (s.len = (uint64_t)n * 8, i = 0; i < 8; ++i) pad[k - 1 - i] = (unsigned char)(s.len >> (8 * i));
-    acc_sha_block(&s, pad);
-    if (k == 128) acc_sha_block(&s, pad + 64);
-    for (i = 0; i < 32; ++i) {
-        static const char d[] = "0123456789abcdef";
-        unsigned char byte = (unsigned char)(s.h[i / 4] >> (24 - 8 * (i % 4)));
-        hex[2 * i] = d[byte >> 4];
-        hex[2 * i + 1] = d[byte & 15];
-    }
-    hex[64] = 0;
-}
 static int acc_is_factory(int index, const unsigned char* data, long n) {
     char hex[65];
     acc_sha256_hex(data, n, hex);
@@ -260,11 +229,11 @@ static int acc_parse_target(const char* hex, acc_target* t) {
 /* The outline matches the colour (test G prints "exact" when the error is at most 0.06). */
 static int acc_outline_exact(const acc_target* t) { return t->err <= 0.06; }
 
-/* An orange-family colour moved onto the target. 0 = leave it (not orange family). */
-static int acc_remap(double r, double g, double b, const acc_target* t, double* nr, double* ng, double* nb) {
+/* An orange-family colour (saturation at least smin) moved onto the target. 0 = leave it (not orange family). */
+static int acc_remap(double r, double g, double b, const acc_target* t, double smin, double* nr, double* ng, double* nb) {
     double h, s, v, ns, nv;
     acc_rgb_to_hsv(r, g, b, &h, &s, &v);
-    if (!(s >= 0.3 && (h <= 60 / 360.0 || h >= 340 / 360.0))) return 0;
+    if (!(s >= smin && (h <= 60 / 360.0 || h >= 340 / 360.0))) return 0;
     ns = s * t->s; if (ns > 1.0) ns = 1.0;   /* Python min(1.0, x) */
     nv = v * t->v; if (nv > 1.0) nv = 1.0;
     acc_hsv_to_rgb(t->h, ns, nv, nr, ng, nb);
@@ -295,14 +264,16 @@ static void acc_put_be_f32(unsigned char* p, float f) {
     p[0] = (unsigned char)(u >> 24); p[1] = (unsigned char)(u >> 16); p[2] = (unsigned char)(u >> 8); p[3] = (unsigned char)u;
 }
 
-/* ---------- scene.pbx: 0A <len> "CO_NAME" 12 11 2A 0F 0D <R> 15 <G> 1D <B> (test D) ---------- */
+/* ---------- scene.pbx: 0A <len> "CO_NAME" 12 11 2A 0F 0D <R> 15 <G> 1D <B> (test D) ----------
+ * Also the plain names CO, CO<digit> and CA (2026-12-16): the glow, the pressed edge, the touch edges. */
 /* The next colour at or after *i: returns p (the 0x12 tag; floats at p+5, p+10, p+15), or -1. *i moves past it. */
 static long acc_scene_next(const unsigned char* buf, long n, long* i) {
     for (; *i + 2 < n; ++*i) {
         long len = buf[*i + 1], j, p;
-        if (buf[*i] != 0x0a || len < 3 || len > 0x30 || *i + 2 + len + 19 > n) continue;
-        if (memcmp(buf + *i + 2, "CO_", 3) != 0) continue;
-        for (j = 3; j < len; ++j) {
+        if (buf[*i] != 0x0a || len < 2 || len > 0x30 || *i + 2 + len + 19 > n) continue;
+        if (memcmp(buf + *i + 2, "CO_", 3) != 0 && !(len == 2 && buf[*i + 2] == 'C' && (buf[*i + 3] == 'O' || buf[*i + 3] == 'A')) &&
+            !(len == 3 && buf[*i + 2] == 'C' && buf[*i + 3] == 'O' && buf[*i + 4] >= '0' && buf[*i + 4] <= '9')) continue;
+        for (j = 2; j < len; ++j) {
             unsigned char ch = buf[*i + 2 + j];
             if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')) break;
         }
@@ -328,7 +299,7 @@ static int acc_scene(unsigned char* buf, long n, const acc_target* t) {
             if (c[k] < 0.0) c[k] = 0.0;
             if (c[k] > 1.0) c[k] = 1.0;
         }
-        if (acc_remap(c[0], c[1], c[2], t, &o[0], &o[1], &o[2])) {
+        if (acc_remap(c[0], c[1], c[2], t, 0.3, &o[0], &o[1], &o[2])) {
             for (k = 0; k < 3; ++k) acc_put_le_f32(buf + p + 5 + 5 * k, (float)o[k]);
             ++changed;
         }
@@ -520,14 +491,14 @@ static unsigned char acc_to_byte(double x) {
     return (unsigned char)r;
 }
 /* Recolours RGBA pixels in place (test G do_png: only pixels with alpha, alpha kept). Returns pixels changed. */
-static long acc_pixels(unsigned char* px, unsigned long count, const acc_target* t) {
+static long acc_pixels(unsigned char* px, unsigned long count, const acc_target* t, double smin) {
     unsigned long i;
     long changed = 0;
     for (i = 0; i < count; ++i) {
         unsigned char* p = px + 4 * i;
         double r, g, b;
         if (!p[3]) continue;
-        if (!acc_remap(p[0] / 255.0, p[1] / 255.0, p[2] / 255.0, t, &r, &g, &b)) continue;
+        if (!acc_remap(p[0] / 255.0, p[1] / 255.0, p[2] / 255.0, t, smin, &r, &g, &b)) continue;
         p[0] = acc_to_byte(r); p[1] = acc_to_byte(g); p[2] = acc_to_byte(b);
         ++changed;
     }
@@ -541,6 +512,13 @@ static long acc_make(int index, const unsigned char* in, long n, const acc_targe
     const acc_file* f = &kAccFiles[index];
     long i;
     if (n <= 0 || n > ACC_MAX_FILE || !acc_is_factory(index, in, n)) return -1;
+    if (f->kind == ACC_FILL) {   /* the sha256 above is the check: exactly BMW's file, where the red is there once */
+        static const unsigned char red[12] = {0x3e, 0x05, 0x1e, 0xb8, 0x3c, 0xf5, 0xc2, 0x8f, 0x3c, 0xf5, 0xc2, 0x8f};
+        if (n > cap) return -2;
+        memcpy(out, in, (size_t)n);
+        for (i = 0; i + 12 <= n; ++i) if (!memcmp(out + i, red, 12)) { memset(out + i, 0, 12); return n; }
+        return -2;
+    }
     if (f->kind == ACC_SCENE || f->kind == ACC_SHADER) {
         if (n > cap) return -2;
         memcpy(out, in, (size_t)n);
@@ -582,7 +560,7 @@ static long acc_make(int index, const unsigned char* in, long n, const acc_targe
         orig = (unsigned char*)malloc((unsigned long)w * h * 4);
         if (!orig) { free(px); return -2; }
         memcpy(orig, px, (unsigned long)w * h * 4);
-        acc_pixels(px, (unsigned long)w * h, t);
+        acc_pixels(px, (unsigned long)w * h, t, strstr(f->rel, "AppleCarPlay_Pad/") ? 0.06 : 0.3);   /* its box has a faint brown tint */
         size = acc_png_encode(px, w, h, out, cap);
         /* the written picture must decode to exactly these pixels, same size, alpha untouched */
         if (size <= 0 || !acc_png_decode(out, size, &w2, &h2, &back) || w2 != w || h2 != h ||

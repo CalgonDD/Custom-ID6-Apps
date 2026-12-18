@@ -1,10 +1,17 @@
+//go:build windows
+
 package main
 
 import (
 	"embed"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
+
+	webview2 "github.com/jchv/go-webview2"
 )
 
 //go:embed web
@@ -39,3 +46,57 @@ func windowTitle() string {
 	}
 	return "ID6 App Installer - " + buildLabel
 }
+
+func main() {
+	url, err := startAssetServer()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "could not start the UI asset server:", err)
+		os.Exit(1)
+	}
+
+	w := webview2.NewWithOptions(webview2.WebViewOptions{
+		AutoFocus: true,
+		WindowOptions: webview2.WindowOptions{
+			Title:  windowTitle(),
+			Width:  1360,
+			Height: 860,
+			Center: true,
+		},
+	})
+	if w == nil {
+		fmt.Fprintln(os.Stderr, "could not create the application window - is the WebView2 runtime installed?")
+		os.Exit(1)
+	}
+	defer w.Destroy()
+	// A *minimum* size, not the fixed size above: shrinking the window below
+	// this is still possible and falls back to the page's own responsive
+	// layout (single column, internal scrolling) rather than being blocked
+	// outright.
+	w.SetSize(480, 600, webview2.HintMin)
+
+	a := &app{w: webviewHost{w}}
+	a.useStartupApps()
+	for name, f := range bindings(a) {
+		if err := w.Bind(name, f); err != nil {
+			fmt.Fprintln(os.Stderr, "bind", name, err)
+		}
+	}
+
+	w.Navigate(url + "/index.html")
+	w.Run()
+}
+
+// webviewHost shows page events in the WebView2 window.
+type webviewHost struct{ w webview2.WebView }
+
+func (h webviewHost) send(kind string, payloadJSON []byte) {
+	kindJSON, _ := json.Marshal(kind)
+	h.w.Dispatch(func() {
+		h.w.Eval(fmt.Sprintf("window.__ipcEvent(%s, %s)", string(kindJSON), string(payloadJSON)))
+	})
+}
+
+// Dispatch: Terminate stops Run()'s loop, but doing it from inside the same synchronous bound call would tear
+// down the window before the call's own JSON response could be delivered back to the page.
+func (h webviewHost) quit()       { h.w.Dispatch(func() { h.w.Terminate() }) }
+func (webviewHost) carState(bool) {}

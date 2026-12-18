@@ -50,14 +50,14 @@ static int guard_write(const char* path, const guard_state* s) {
 
 /* iDrive started. 1: the last GUARD_FAILED_STARTS starts all stopped within the minute, so the factory
  * picture must go back now. 0: counted. */
-static int guard_on_start(guard_state* s) {
+static inline int guard_on_start(guard_state* s) {
     if (s->pending >= GUARD_FAILED_STARTS) return 1;
     ++s->pending;
     return 0;
 }
 
 /* This start has kept running for GUARD_HEALTHY_MS. 1: the picture has proven itself, end the probation. */
-static int guard_on_healthy(guard_state* s) {
+static inline int guard_on_healthy(guard_state* s) {
     s->pending = 0;
     ++s->healthy;
     return s->healthy >= GUARD_HEALTHY_STARTS;

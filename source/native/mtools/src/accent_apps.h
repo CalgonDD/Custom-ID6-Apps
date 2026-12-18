@@ -6,13 +6,14 @@
  * What changes is listed, picture by picture, in accent-apps.map (tools/make_accent_maps.py, shipped with MTools):
  *   MTOOLS-ACCENT-APPS 1
  *   file <App> <file name> <sha256 of the file as installed>
- *   pic <App> <file name> <zip entry name | pack picture id> <g|r> <span count>
+ *   pic <App> <file name> <zip entry name | pack picture id> <g|r|w> <span count>
  *   <y> <x> <count>                       (the pixels to change: spans, in the picture's own coordinates)
  *   end
  * g: test G's rule (orange family -> the accent colour), only on the listed pixels: the "Active"/"On" frame and badge
  *    of a button (the pixels where the button differs from its not-active twin and are orange).
  * r: the knob ring (the outline round the button the knob is on, blue in our design): the whole picture, every
  *    pixel of the ring's blue family moved onto the accent colour (the ring's own blue becomes exactly the colour).
+ * w: a white knob ring (MGFlasher): the whole picture takes the accent colour, its light and dark kept.
  * Files: <App>_ALL_Images.zip (iDrive's pictures: 8-bit RGBA PNGs) and <App>_screen.pak (src/screen_pack.h).
  * Nothing else in either file changes. */
 #ifndef MTOOLS_ACCENT_APPS_H
@@ -32,11 +33,18 @@ static int acc_ring(double r, double g, double b, const acc_target* t, double* n
     acc_hsv_to_rgb(t->h, ns, nv, nr, ng, nb);
     return 1;
 }
-/* One 8-bit straight (not premultiplied) colour through rule 'g' or 'r'. */
+static int acc_white(double r, double g, double b, const acc_target* t, double* nr, double* ng, double* nb) {
+    double h, s, v;
+    acc_rgb_to_hsv(r, g, b, &h, &s, &v);
+    acc_hsv_to_rgb(t->h, t->s, v * t->v, nr, ng, nb);
+    return 1;
+}
+/* One 8-bit straight (not premultiplied) colour through rule 'g', 'r' or 'w'. */
 static void acc_rule(unsigned char* rgb, char kind, const acc_target* t) {
     double r, g, b;
     int hit = kind == 'r' ? acc_ring(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, &r, &g, &b)
-                          : acc_remap(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, &r, &g, &b);
+            : kind == 'w' ? acc_white(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, &r, &g, &b)
+                          : acc_remap(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, t, 0.3, &r, &g, &b);
     if (!hit) return;
     rgb[0] = acc_to_byte(r); rgb[1] = acc_to_byte(g); rgb[2] = acc_to_byte(b);
 }
@@ -118,7 +126,7 @@ static int acc_map_parse(const char* text, long n, acc_map* m) {
             int i, found = 0;
             acc_mpic p;
             if (sscanf(line + 4, "%31s %63s %39s %3s %ld", app, file, key, kind, &count) != 5 || count < 0 ||
-                (strcmp(kind, "g") != 0 && strcmp(kind, "r") != 0) || !acc_safe_name(key)) { acc_map_free(m); return 0; }
+                (strcmp(kind, "g") != 0 && strcmp(kind, "r") != 0 && strcmp(kind, "w") != 0) || !acc_safe_name(key)) { acc_map_free(m); return 0; }
             snprintf(p.key, sizeof p.key, "%s", key);
             p.kind = kind[0];
             p.span0 = m->nspans;
@@ -148,10 +156,10 @@ static int acc_map_parse(const char* text, long n, acc_map* m) {
     return 1;
 }
 
-/* 1 if pixel (x, y) of picture p is listed ('r' pictures: every pixel). */
+/* 1 if pixel (x, y) of picture p is listed ('r' and 'w' pictures: every pixel). */
 static void acc_mask(const acc_map* m, const acc_mpic* p, unsigned char* mask, long w, long h) {
     long i;
-    if (p->kind == 'r' && p->nspans == 0) { memset(mask, 1, (size_t)(w * h)); return; }
+    if (p->kind != 'g' && p->nspans == 0) { memset(mask, 1, (size_t)(w * h)); return; }
     memset(mask, 0, (size_t)(w * h));
     for (i = 0; i < p->nspans; ++i) {
         const long* s = m->spans + 3 * (p->span0 + i);

@@ -65,7 +65,7 @@ enum { kTStatus = 60u, kTWarn = 61u, kTMost = 62u, kTButton = 63u, kTValue0 = 64
        kTDial = 88u, kTDetail0 = 89u, kTDetailOk0 = 99u, kTChoose = 101u };
 const char* const kLabel[HYB_PICKABLE] = {
     "CHARGE", "REAL CHARGE", "BATTERY HEALTH", "PACK VOLTAGE", "PACK CURRENT", "BATTERY COOLANT", "ENGINE COOLANT",
-    "12 V BATTERY", "CELL TEMP LOWEST", "CELL TEMP HIGHEST", "CELL TEMP AVERAGE", "CONTACTORS", "HV INTERLOCK",
+    "12 V BATTERY", "CELL TEMP LOW", "CELL TEMP HIGH", "CELL TEMP AVG", "CONTACTORS", "HV INTERLOCK",
     "INSULATION", "CHARGE LIMIT", "DISCHARGE LIMIT"};
 const char* const kName[HYB_PICKABLE] = {
     "Charge", "Real charge", "Health", "Pack voltage", "Pack current", "Battery coolant", "Engine coolant", "12 V",
@@ -301,6 +301,13 @@ class MHybrid : public bmw::PluginApp {
         if (isTemperature(r) && fahrenheit_) v = v * 9.0 / 5.0 + 32.0;
         return true;
     }
+    // Something came from the battery unit itself, not only from the engine computer.
+    bool batteryAnswered(uint64_t now) const {
+        double v;
+        for (unsigned r = 0; r < HYB_PICKABLE; ++r)
+            if (r != HYB_ENG_COOL && r != HYB_12V && reading(r, now, v)) return true;
+        return frame_.sgbd[0] != 0;
+    }
     void format(unsigned r, uint64_t now, char* value, size_t room, const char*& unit) const {
         double v;
         unit = r == HYB_CHARGE || r == HYB_REAL_CHARGE || r == HYB_HEALTH ? "%"
@@ -356,7 +363,7 @@ class MHybrid : public bmw::PluginApp {
         else if (frame_.battery_silent) put(kTWarn, "%s", "Hybrid battery not answering - pull diagnostics and send them");
         else if (frame_.sgbd[0] && strncmp(frame_.sgbd, "SME_", 4))
             put(kTWarn, "Battery unit %.11s not recognised - send diagnostics", frame_.sgbd);
-        else put(kTStatus, "%s", "OK - hybrid battery answering");
+        else put(kTStatus, "%s", batteryAnswered(now) ? "OK - hybrid battery answering" : "Waiting for the car");
         if (fresh(now) && frame_.via_most) put(kTMost, "%s", "MOST");
         const char* unit;
         if (detail_) {
@@ -448,6 +455,17 @@ class MHybrid : public bmw::PluginApp {
         cdsRegistered_ = true;
     }
 
+    // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
+    // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("MHybrid","preview",this,0);
+        bool shown;
+        if (!event.readBool(shown)) return true;
+        trace_event("MHybrid",shown ? "preview_shown" : "preview_hidden");
+        dash_.preview(shown);
+        if (dash_.available()) ensureTick(kDashTickMs);
+        return true;
+    }
     void ensureTick(unsigned delay = kTickMs) {
         if (tickRunning_) return;
         tickRunning_ = true;
@@ -560,6 +578,7 @@ public:
         action.m_exec = &Action::execImpl<MHybrid, &MHybrid::pageFocus<id> >; addHandler(id, 1u, action);
         MHYB_PAGE(100u) MHYB_PAGE(101u) MHYB_PAGE(102u)
 #undef MHYB_PAGE
+        action.m_exec=&Action::execImpl<MHybrid,&MHybrid::previewVisibility>; addHandler(196u,11u,action);
         addKnobs(action, Place<0u>());
         const bool fullscreen = dash_.init(this, kDash);
         trace_event("MHybrid", fullscreen ? "build fullscreen=1" : "build fullscreen=0 (nothing is drawn)");

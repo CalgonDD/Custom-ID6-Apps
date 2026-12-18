@@ -459,6 +459,17 @@ class BM3 : public bmw::PluginApp {
         cdsRegistered_=true;
     }
 
+    // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
+    // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("BM3","preview",this,0);
+        bool shown;
+        if (!event.readBool(shown)) return true;
+        trace_event("BM3",shown ? "preview_shown" : "preview_hidden");
+        dash_.preview(shown);
+        if (dash_.available()) ensureTick(kDashTickMs);
+        return true;
+    }
     void ensureTick(unsigned delay=kTickMs) {
         if (tickRunning_) return;
         tickRunning_=true;
@@ -556,6 +567,7 @@ public:
         action.m_exec=&Action::execImpl<BM3,&BM3::pageFocus<id> >; addHandler(id,1u,action);
         BM3_PAGE(100u) BM3_PAGE(101u)
 #undef BM3_PAGE
+        action.m_exec=&Action::execImpl<BM3,&BM3::previewVisibility>; addHandler(196u,11u,action);
         addKnobs(action,Place<0u>());
         const bool fullscreen=dash_.init(this,kDash);
         trace_event("BM3",fullscreen ? "build fullscreen=1" : "build fullscreen=0 (nothing is drawn)");

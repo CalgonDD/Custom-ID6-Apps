@@ -172,7 +172,7 @@ void diag_link_init(struct diag_link *l, const struct diag_link_cfg *cfg) {
     memset(l, 0, sizeof *l);
     l->cfg = *cfg;
     if (l->cfg.transport == DIAG_MOST) l->cfg.host = 0;
-    l->fd = l->lock = -1;
+    l->fd = l->lock = l->held = -1;
     l->most_usable = 1;
 }
 
@@ -273,6 +273,24 @@ int diag_link_up(struct diag_link *l) {
     return 0;
 }
 
+/* Gives a MOST lease back, stepping aside if another worker asked for it meanwhile. */
+static void give_lease(struct diag_link *l, int lock) {
+    char waiting;
+    if (recv(lock, &waiting, sizeof waiting, 0) > 0) l->most_yield_until = bd_mono_ms() + MOST_YIELD_MS;
+    close(lock);
+}
+
+int diag_link_hold(struct diag_link *l) {
+    if (!l->on_most || l->cfg.kind != DIAG_LOOP) return 1;
+    pause_until(l->most_yield_until);   /* a yield does not count against the 300 ms */
+    return (l->held = take_lease(LOOP_LEASE_WAIT_MS)) >= 0;
+}
+
+void diag_link_release(struct diag_link *l) {
+    if (l->held >= 0) give_lease(l, l->held);
+    l->held = -1;
+}
+
 /* Only DME 0x12 has been seen through the tunnel; other ECUs only with cfg.any_ecu. Loop workers hold the lease for each request and step
  * aside when a waiter showed up; a one-shot worker already holds it for the run. */
 static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned char *uds, unsigned n,
@@ -282,19 +300,14 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
     enum most_rc rc;
     int lock = -1;
     if (l->lost) return -1;
-    if (!diag_running || (ecu != MOST_ECU_DME && !l->cfg.any_ecu) || n == 0 || n > 16) return -3;
-    if (l->cfg.kind == DIAG_LOOP) {
-        pause_until(l->most_yield_until);   /* a yield does not count against the 300 ms */
+    if (!diag_running || (ecu != MOST_ECU_DME && !l->cfg.any_ecu) || n == 0 || n > 32) return -3;
+    if (l->cfg.kind == DIAG_LOOP && l->held < 0) {
+        pause_until(l->most_yield_until);
         if ((lock = take_lease(LOOP_LEASE_WAIT_MS)) < 0) return -3;
     }
     rc = most_request_wait((uint8_t)ecu, uds, n, reply, cap, &len,
                            timeout_ms > MOST_WAIT_MIN_MS ? timeout_ms : MOST_WAIT_MIN_MS);
-    if (lock >= 0) {
-        char waiting;
-        /* Another worker asked for the lease during this request: let it in before the next one. */
-        if (recv(lock, &waiting, sizeof waiting, 0) > 0) l->most_yield_until = bd_mono_ms() + MOST_YIELD_MS;
-        close(lock);
-    }
+    if (lock >= 0) give_lease(l, lock);
     if (rc == MOST_CLOSED) {
         if (!l->lost) diag_link_event(l, "MOST link lost");
         l->lost = 1;
@@ -306,13 +319,40 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
     return (int)len;
 }
 
+/* cfg.log_answers: what the car answered to each request, once and again when the outcome changes, so a diagnostics
+   pull shows why a gauge is empty (issue 18). Data bytes after the echo, at most 8. */
+static void log_answer(const struct diag_link *l, unsigned ecu, const unsigned char *uds, unsigned n, unsigned pn,
+                       const unsigned char *reply, int rc, unsigned negative) {
+    enum { SEEN = 64, LINES = 100 };   /* shortcut: per worker run, enough for every gauge; then it stops logging */
+    static struct { uint32_t key; int outcome; } seen[SEEN];
+    static unsigned used, lines;
+    const int outcome = rc >= 0 ? 1 : rc == -2 ? (int)(0x100 | negative) : rc;
+    uint32_t key = 2166136261u ^ ecu;
+    char ask[40] = "", text[40] = "";
+    unsigned i, k;
+    for (i = 0; i < n; ++i) key = (key * 16777619u) ^ uds[i];
+    for (k = 0; k < used && seen[k].key != key; ++k) {}
+    if (k < used && seen[k].outcome == outcome) return;
+    if (k == SEEN || lines == LINES) return;
+    if (k == used) ++used;
+    seen[k].key = key; seen[k].outcome = outcome; ++lines;
+    for (i = 0; i < n && i < 8; ++i) snprintf(ask + 3 * i, 4, " %02X", uds[i]);
+    if (rc == -2) snprintf(text, sizeof text, " refused %02X", negative);
+    else if (rc < 0) snprintf(text, sizeof text, "%s", rc == -1 ? " link lost" : " no answer");
+    else for (i = pn; i < (unsigned)rc && i < pn + 8; ++i) snprintf(text + 3 * (i - pn), 4, " %02X", reply[i]);
+    diag_link_event(l, "%02X <%s:%s", ecu, ask, text);
+}
+
 int diag_link_request(struct diag_link *l, unsigned ecu, const unsigned char *uds, unsigned n,
                       const unsigned char *prefix, unsigned pn, unsigned char *reply, unsigned cap,
                       unsigned timeout_ms, unsigned *negative) {
+    int rc;
     *negative = 0;
-    if (l->on_most) return most_request_link(l, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
-    if (l->fd < 0) return -1;
-    return diag_hsfz_exchange(l->fd, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
+    if (!l->on_most && l->fd < 0) return -1;
+    rc = l->on_most ? most_request_link(l, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative)
+                    : diag_hsfz_exchange(l->fd, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
+    if (l->cfg.log_answers) log_answer(l, ecu, uds, n, pn, reply, rc, *negative);
+    return rc;
 }
 
 /* A one-shot worker keeps its lease for the run. */

@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include "hmi_trace_protocol.h"
+#include "memory_buttons.h"
 #include "screen_control.h"
 #include "screen_layer.h"
 #include "screen_pack.h"
@@ -192,6 +193,7 @@ int main(int argc, char **argv) {
     unsigned port = 0, surface = 0;
     sl_api api;
     sl_layer layer;
+    memory_buttons buttons;
     control ctl;
     int i, rc, failed = 0, restore_only = 0;
     unsigned posts = 0;
@@ -224,6 +226,7 @@ int main(int argc, char **argv) {
         logf_("restore_only");
         return sl_restore(&layer) ? 0 : 1;
     }
+    mb_start(&buttons, trace_text);
     ctl.fd = bind_udp(port);
     if (ctl.fd < 0) {
         logf_("refused reason=already_running");
@@ -263,7 +266,7 @@ int main(int argc, char **argv) {
         fd_set rd;
         struct timeval tv = {0, 33000};
         uint64_t now;
-        int allowed;
+        int allowed, aside;
         FD_ZERO(&rd);
         FD_SET(ctl.fd, &rd);
         select(ctl.fd + 1, &rd, 0, 0, &tv);
@@ -275,9 +278,11 @@ int main(int argc, char **argv) {
         }
         sp_prefetch(&g_pack, 65536u);   /* the pictures not drawn yet, 256 KB a turn (2026-12-13) */
         allowed = ctl.want && now - ctl.last_show < SCREEN_SHOW_TIMEOUT_MS && !failed;
+        aside = mb_aside(&buttons, allowed, now);
+        if (aside) allowed = 0;   /* iDrive's memory button preview is under us (issue 49) */
         if (!allowed && layer.shown) {
             sl_hide(&layer);
-            logf_("hidden reason=%s seq=%u", ctl.want ? "no_show_for_1s" : "hide", ctl.seq);
+            logf_("hidden reason=%s seq=%u", aside ? "memory_button" : ctl.want ? "no_show_for_1s" : "hide", ctl.seq);
             send_status(SCREEN_DOWN, ctl.seq);
         }
         if (!allowed) continue;

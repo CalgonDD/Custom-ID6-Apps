@@ -41,7 +41,8 @@ int  dsi_send_to(uint16_t dst, uint8_t fblock, uint8_t inst, uint16_t fkt, uint8
    0x10 unregister client. 1 when allowed. */
 int  dsi_request_allowed(uint32_t id);
 /* processMessage is limited to the UDS tunnel (06.F0.050, any op) and, on the Vehicle FBlock 05.00, a Get
-   (op 1) of any function or a Set (op 0) of its Notification function 0x001. 1 when allowed. */
+   (op 1) of any function or a Set (op 0) of its Notification function 0x001, and on the centre stack 15.0C a Get
+   of the memory buttons C02. 1 when allowed. */
 int  dsi_message_allowed(uint8_t fblock, uint8_t inst, uint16_t fkt, uint8_t op);
 
 #endif

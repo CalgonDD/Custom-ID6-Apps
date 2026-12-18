@@ -14,7 +14,7 @@ const window = {
   goConnect: async (...args) => { calls.push(["connect", ...args]); return ""; },
   goPullDiagnostics: async (...args) => { calls.push(["diagnostics", ...args]); return ""; },
 };
-const ctx = vm.createContext({ window, document: { getElementById: node, querySelectorAll: () => [] }, console, navigator: { language: "en" } });
+const ctx = vm.createContext({ window, document: { getElementById: node, querySelectorAll: () => [], querySelector: () => null }, console, navigator: { language: "en" } });
 const source = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace(/boot\(\);\s*$/, "");
 vm.runInContext(source, ctx);
 vm.runInContext(`
@@ -47,3 +47,30 @@ for (const kind of ["connect", "inspect", "install", "recover", "uninstall", "un
 }
 assert.equal(calls.length, 8);
 console.log("Trust resumes all eight actions with the saved input and diagnostics selection.");
+
+// #50: the head unit address shows at start with nothing remembered; a remembered one wins.
+vm.runInContext("wireMenus = wireRestart = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
+window.goCheckApps = () => {};
+(async () => {
+  for (const [saved, head] of [[{ Head: "169.254.199.119" }, "169.254.199.119"],
+    [{ Remembered: true, Head: "169.254.5.6" }, "169.254.5.6"]]) {
+    node("field-head").value = "";
+    window.goBootstrap = async () => saved;
+    await vm.runInContext("boot()", ctx);
+    assert.equal(node("field-head").value, head);
+  }
+  console.log("The head unit address is filled in at start.");
+
+  // Issue 66: the filled-in address goes when the car is on a Wi-Fi adapter's own range, and is back on the cable.
+  for (const [gateway, found, before, after] of [["192.168.16.100", "", "169.254.199.119", ""],
+    ["192.168.16.100", "192.168.16.101", "169.254.199.119", "192.168.16.101"],
+    ["192.168.16.100", "", "192.168.16.101", "192.168.16.101"],
+    ["169.254.78.76", "", "192.168.16.101", "169.254.199.119"],
+    ["169.254.78.76", "", "169.254.5.6", "169.254.5.6"],
+    ["169.254.78.76", "", "", ""]]) {
+    node("field-head").value = before;
+    window.item = { Gateway: gateway, Head: found, Local: "x" };
+    vm.runInContext("resetConnectionState = () => {}; state.detected = [window.item]; pickCar(0)", ctx);
+    assert.equal(node("field-head").value, after, gateway + " " + before);
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

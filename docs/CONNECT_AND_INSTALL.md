@@ -40,8 +40,8 @@ gives you. SSH stays on until iDrive restarts, so install before switching the c
 
 Open **ID6 App Installer.exe**.
 
-1. **Connect over ENET:** choose **Find car**. The installer looks for the car on the cable and fills in:
-   - **Diagnostic gateway IP**: the car's gateway.
+1. **Connect by ENET cable or Wi-Fi:** choose **Find car**. The installer looks for the car on the cable and fills in:
+   - **Diagnostic gateway IP**: the car's gateway. You can leave this empty.
    - **Head unit SSH IP**: this must be the main processor, usually **169.254.199.119**. If it shows
      **169.254.199.99**, that is the co-processor (J5): change it to **169.254.199.119**.
 2. **Identify and install:**
@@ -59,12 +59,33 @@ Open **ID6 App Installer.exe**.
 
 To update later, install the new version over the old one the same way. You do not need to uninstall first.
 
+## Using an Android phone instead of a laptop
+
+You can do all of this from an Android phone (Android 10 or later) instead of a laptop.
+
+1. **Parts:** the same ENET cable, plus a **USB-C Ethernet adapter** for the phone. A Wi-Fi ENET adapter
+   should also work, but nobody has tested it on a car yet: see
+   [Using a Wi-Fi adapter](PHONE_GUIDE.md#using-a-wi-fi-adapter).
+2. **Get the app:** download `ID6-App-Installer-Android.apk` from the [Releases](../../../releases) page on the
+   phone and open it. Android asks you to allow installs from your browser. Play Protect may warn that it doesn't
+   know the app: choose **Install anyway**.
+3. **Get the apps:** the phone app downloads the apps from GitHub, so do this **before** you go to the car, on
+   Wi-Fi or mobile data. Open the app and choose **Download** on the "Get the apps" bar, or use **File > Check for app updates**. The
+   same menu lets you choose an older version.
+4. **Turn SSH on:** with the cable connected, use Bavarian's phone SSH installer (ssh.bavarian-aa.uk) and note the
+   root SSH password.
+5. **Install:** in our app, follow step 4 above (Find car, Connect, Trust, Check compatibility, Install). You can
+   leave the app or lock the screen while it works: a notification shows it is still running. Keep the cable
+   connected.
+6. **Diagnostics:** **Pull diagnostics** saves a zip to your phone's **Downloads** folder, and **Share
+   diagnostics** sends it by email or chat.
+
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
 | *No 169.254.x.x network adapter found* | The laptop has no ENET connection. Check both ends of the cable, the ignition, and that the Ethernet adapter is enabled in Windows. Wait a minute after plugging in. |
-| *No ENET gateway replied* | Check the cable and ignition, and allow the installer through the Windows firewall. You can also type both IPs in yourself. |
+| *The car did not reply*, or *no ENET gateway replied* | Check the cable and ignition, and allow the installer through the Windows firewall. You can also type the **Head unit SSH IP** your SSH tool shows and press **Connect**; the gateway can stay empty. |
 | *Could not read libAppFramework.A.so* or *Use the main processor's address* | The installer reached the co-processor. Set **Head unit SSH IP** to **169.254.199.119**. If SSH is refused there, your unlock tool only opened SSH on the co-processor: use a tool for your exact firmware. |
 | SSH connection refused or timed out | SSH is off, usually because iDrive restarted. Run the unlock tool again. |
 | *The chosen resolution differs from the active iDrive resolution* | Pick the size the message names, then choose **Check compatibility** again. |

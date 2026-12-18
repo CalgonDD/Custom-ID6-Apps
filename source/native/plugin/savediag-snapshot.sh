@@ -193,6 +193,10 @@ echo '=== MTools accent colour (saved colour, probation, last colour tool log) =
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1
 echo
+echo '=== MTools iDrive theme (what is on, probation, last theme tool log) ==='
+cat /var/opt/hmi/data/ID5/MTools-theme/probation /dev/shmem/mtools-theme.log 2>&1
+ls -l /fs/sda0/opt/hmi/ID5/lib/libhmicoding.so /fs/sda0/opt/hmi/ID5/data/ro/bmwm/widget/variantregistry.pbvar 2>&1
+echo
 }
 
 section_carplaypic() {
@@ -493,7 +497,7 @@ else
     "$worker" --host "$gateway" --identify 2>&1
     echo "(identify exit status $?; B = diagnostics busy, G = gateway not reached - is OBD plugged in?)"
 fi
-echo '-- lighting family the last pattern found (A FEM+REM, B BDC, D FRM3) --'
+echo '-- lighting family the last pattern found (A FEM+REM, B BDC, D FRM3, G BDC_G05) --'
 if test -f /var/opt/hmi/data/ID5/MStrobe-light-family; then cat /var/opt/hmi/data/ID5/MStrobe-light-family; else echo '(none yet: no pattern played since this version was installed)'; fi
 if test -x "$worker"; then
     echo '--- the same, forced through the MOST tunnel (no OBD needed; reads only) ---'

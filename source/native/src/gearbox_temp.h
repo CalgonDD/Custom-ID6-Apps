@@ -11,6 +11,23 @@
 enum { GB_8HP, GB_MDCT, GB_7DCT, GB_MDCT_OLD, GB_NONE };
 
 static int gearbox_kind = -1;   /* -1 not known yet */
+/* Set by the worker on a DDE7/DDE8 diesel: that engine computer has its own copy of the gearbox oil temperature, 22 4F7B
+ * (BMW's tables, not seen on a car yet). Used when the gearbox refuses every read, or was silent twice before it ever
+ * answered (GitHub issue 68). */
+static int gearbox_dde;
+static unsigned gearbox_silent;
+
+static inline int gearbox_dde_read(struct diag_link *link, double *out) {
+    static const unsigned char req[] = {0x22, 0x4f, 0x7b}, ok[] = {0x62, 0x4f, 0x7b};
+    unsigned char reply[16];
+    unsigned negative;
+    const int size = diag_link_request(link, 0x12, req, 3, ok, 3, reply, sizeof reply, 500, &negative);
+    if (size < 0) return size == -2 ? 0 : size;
+    /* 0, 40 and 255 (-40, 0 and 215 C) are what an unused value holds, e.g. on a manual car */
+    if (size != 4 || !reply[3] || reply[3] == 40 || reply[3] == 255) return 0;
+    *out = (double)reply[3] - 40;
+    return *out <= 180;
+}
 
 static inline int gearbox_read(struct diag_link *link, int kind, double *out) {
     static const unsigned char req[4][3] = {{0x22, 0xda, 0x12}, {0x22, 0xde, 0x31}, {0x22, 0x40, 0xa0}, {0x21, 0x0a}};
@@ -34,6 +51,7 @@ static inline int gearbox_read(struct diag_link *link, int kind, double *out) {
 
 static inline int gearbox_temperature(struct diag_link *link, double *out) {
     int kind, rc = 0;
+    if (gearbox_dde && (gearbox_kind == GB_NONE || (gearbox_kind < 0 && gearbox_silent >= 2))) return gearbox_dde_read(link, out);
     if (gearbox_kind == GB_NONE) return 0;
     if (gearbox_kind >= 0) {
         rc = gearbox_read(link, gearbox_kind, out);
@@ -43,10 +61,11 @@ static inline int gearbox_temperature(struct diag_link *link, double *out) {
         rc = gearbox_read(link, kind, out);
         if (rc == -2) continue;           /* refused: this gearbox has another read */
         if (rc == 1) gearbox_kind = kind;
+        if (rc < 0) ++gearbox_silent;
         return rc;                        /* answered but unusable, or a link problem: try again next time */
     }
     gearbox_kind = GB_NONE;
-    return 0;
+    return gearbox_dde ? gearbox_dde_read(link, out) : 0;
 }
 
 #endif

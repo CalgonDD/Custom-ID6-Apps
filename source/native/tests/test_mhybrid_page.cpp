@@ -106,7 +106,7 @@ int main(){
     assert(worker_running&&n_starts==1);
     {char t[64];read_file(kPoll,t,sizeof t);assert(!strcmp(t,"0 2 3 4 5 6 7 9\n"));}
     {char t[64];read_file(kTilesPath,t,sizeof t);assert(!t[0]);}   // opening the page writes no tiles file
-    assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP HIGHEST"));
+    assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP HIGH"));
     assert(!strcmp(text(app,kTButton),"Battery detail"));
 
     // Values from a frame; stale after three cycles.
@@ -118,6 +118,9 @@ int main(){
     assert(!strcmp(text(app,kTValue0),"--"));
     {hybrid_frame f=frame(11);send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTStatus),"OK - hybrid battery answering"));
+    // No battery reading yet (no car, emulator 2026-12-16): the worker's frames come, but nothing has answered.
+    {hybrid_frame f=frame(11);for(unsigned r=0;r<HYB_COUNT;++r)if(r!=HYB_ENG_COOL&&r!=HYB_12V)f.sample_cycle[r]=0;f.sgbd[0]=0;send_frame(f);tick(app);}
+    assert(!strcmp(text(app,kTStatus),"Waiting for the car"));
 
     // formats_negative_and_fahrenheit: tile 8 -> Cell temp lowest (-5.3 C), then Fahrenheit.
     open_page(app,101u);press(app,kSelectTile0+7u);tick(app);press(app,kPickReading0+HYB_CELL_MIN);tick(app);
@@ -125,7 +128,7 @@ int main(){
     leave_page(app,101u);open_page(app,100u);tick(app);
     {char t[64];read_file(kPoll,t,sizeof t);assert(!strcmp(t,"0 2 3 4 5 6 7 8\n"));}
     send_frame(frame(12));tick(app);
-    assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP LOWEST"));
+    assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP LOW"));
     assert(!strcmp(text(app,kTValue0+7u),"-5.3"));
     assert(!strcmp(text(app,kTUnit0+7u),"\xb0" "C"));
     open_page(app,102u);press(app,kFahrenheit);tick(app);

@@ -31,14 +31,21 @@ static const struct cbs_family cbs_families[] = {
     {0x0F2270, "KOMB_G11", 6}, {0x0F2280, "KOMB_G11", 6}, {0x0F2360, "KOMB_G11", 6}, {0x0F24C0, "KOMB_G11", 6},
     {0x0F2540, "KOMB_G11", 6}, {0x0F28A0, "KOMBSP18", 6},
     /* engines, 0x12 */
-    {0x0F1810, "MEVD1724", 5}, {0x0F1910, "MEVD172Y", 0}, {0x0F13F0, "MEVD172", 0}, {0x0F1EA0, "S55", 5},
-    {0x0F1A10, "S63TU_R0", 0}, {0x0F1A20, "N63TU_R0", 0},
+    {0x0F1810, "MEVD1724", 5}, {0x0F1910, "MEVD172Y", 5}, {0x0F13F0, "MEVD172", 5}, {0x0F1EA0, "S55", 5},
+    {0x0F1A10, "S63TU_R0", 5}, {0x0F1A20, "N63TU_R0", 5},
     {0x0F1D20, "DME_BX8", 5}, {0x0F1D22, "DME_BX8", 5}, {0x0F1D26, "DME_BX8", 5},
     {0x0F2422, "DME8FF_R", 6}, {0x0F2424, "DME8FF_R", 6}, {0x0F2426, "DME8FF_R", 6}, {0x0F2429, "DME8FF_R", 6}, {0x0F26B4, "DME8FF_R", 6}, {0x0F2428, "DME8FF_R", 6}, {0x0F242A, "DME8FF_R", 6}, {0x0F242C, "DME8FF_R", 6},
     {0x0F242E, "DME8FF_R", 6}, {0x0F25A0, "DME8FF_R", 6}, {0x0F25A2, "DME8FF_R", 6}, {0x0F26E0, "DME8FF_R", 6},
+    /* diesel engines, 0x12 (2026-12-15: BMW's CBS_RESET job is byte for byte the petrol one of the same version) */
+    {0x0F1740, "D72N47A0", 5}, {0x0F18A0, "D72N47A0", 5}, {0x0F1920, "D72N47A0", 5}, {0x0F10A0, "D73N57A0", 5},
+    {0x0F17B0, "D73N57E0", 5}, {0x0F17B4, "D73N57E0", 5}, {0x0F17B8, "D73N57E0", 5}, {0x0F17BC, "D73N57E0", 5},
+    {0x0F1EF0, "D73N57E0", 5}, {0x0F1F70, "D75BX7A0", 5}, {0x0F1F80, "D75BX7A0", 5}, {0x0F1F90, "D70BX7A0", 5},
+    {0x0F1FA0, "D70BX7A0", 5}, {0x0F1FE8, "D83BX7C0", 6}, {0x0F1FF0, "D83BX7C0", 6}, {0x0F1FF4, "D83BX7C0", 6},
+    {0x0F1FF8, "D83BX7C0", 6}, {0x0F2670, "D83BX7C0", 6}, {0x0F2674, "D83BX7C0", 6}, {0x0F2678, "D83BX7C0", 6},
+    {0x0F267C, "D83BX7C0", 6},
     /* DSC, 0x29 */
     {0x0F1620, "DSC_25", 5}, {0x0F1860, "DSC_25", 5}, {0x0F1F30, "DSC_25", 5}, {0x0F18F0, "DSC_25", 5},
-    {0x0F1BD0, "DSC_10", 0}, {0x0F1970, "DSC_I1", 6}, {0x0F1C50, "DSC_I1", 6}, {0x0F2100, "DSC_G11", 6},
+    {0x0F1BD0, "DSC_10", 5}, {0x0F1970, "DSC_I1", 6}, {0x0F1C50, "DSC_I1", 6}, {0x0F2100, "DSC_G11", 6},
     {0x0F2850, "DSC_G30N", 0},
 };
 

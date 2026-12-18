@@ -15,6 +15,7 @@ exe, fac, work = sys.argv[1:4]
 NATIVE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(NATIVE, "tools"))
 import make_accent_maps as ref  # noqa: E402
+import png_small  # noqa: E402
 
 FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx"),
  ("cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx"), ("pad/scene.pbx", "pad__scene.pbx"),
@@ -46,7 +47,7 @@ def check(cond, what):
 def fresh(map_too=True):
     shutil.rmtree(work, ignore_errors=True)
     for rel, flat in FILES:
-        p = os.path.join(work, "live", rel)
+        p = os.path.join(work, "live", "bmw/id6l/widgetasset", rel)   # the tool works below data/ro since v1.9.0
         os.makedirs(os.path.dirname(p), exist_ok=True)
         shutil.copyfile(os.path.join(fac, flat), p)
     for (a, f), data in ORIG.items():
@@ -145,11 +146,23 @@ fresh()
 check(run("--apply", "0066FF") == 0, "apply 0066FF (system + apps)")
 ok, worst = coloured_as_reference("0066FF")
 check(ok, f"apps = reference recolour, nothing else changed (largest difference {worst})")
+# owner 2026-12-17: these five did not follow the colour. Every knob ring in their packs becomes the colour itself.
+for app, first in (("BM3", 57210), ("MGFlasher", 57210), ("MHybrid", 57210), ("SaveDiag", 57210), ("MService", 56980)):
+    before, after = (pak_words(d) for d in (ORIG.get((app, f"{app}_screen.pak"), open(ref.source(f"{app}_screen.pak"), "rb").read()),
+                                            live(app, f"{app}_screen.pak") if (app, f"{app}_screen.pak") in ORIG else
+                                            open(ref.source(f"{app}_screen.pak"), "rb").read()))
+    rings = [i for i in before if first <= i < first + 20]
+    line = [w for i in rings for q, w in after[i].items() if before[i][q] >> 24 == 255]
+    check(rings and all(max(abs(((w >> s) & 255) - want) for s, want in ((16, 0x00), (8, 0x66), (0, 0xFF))) <= 4 for w in line),
+          f"{app}: its {len(rings)} knob rings take the colour")
+check(all(len(live(a, f)) <= png_small.LIMIT for a, f in APPFILES if f.endswith(".zip")),
+      "coloured picture zips small enough for iDrive: " +
+      ", ".join(f"{f} {len(live(a, f))}" for a, f in APPFILES if f.endswith(".zip")))
 check(all(open(os.path.join(work, "var", "apps", a, f), "rb").read() == ORIG[(a, f)] for a, f in APPFILES),
       "originals kept in MTools-accent/apps/")
 check(run("--apply", "FF0000") == 0 and coloured_as_reference("FF0000")[0], "switch to FF0000: made from the originals")
 check(run("--restore") == 0 and all_original(), "restore: every app file original again")
-check(run("--apply", "33BBFF") == 0 and run("--apply", "33BBFF") == 0 and coloured_as_reference("33BBFF")[0],
+check(run("--apply", "33BBFF") == 0 and run("--apply", "33BBFF") == 4 and coloured_as_reference("33BBFF")[0],
       "same colour twice")
 
 # the installer puts a fresh (original) file in: --apps puts the saved colour back on it

@@ -16,6 +16,8 @@ static const unsigned kPvAction[17] = {94, 95, 52, 53, 54, 55, 40, 41, 42, 43, 4
 static const unsigned kPvButton[17] = {266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282};
 static const unsigned kPvSelect[17] = {440, 441, 442, 443, 444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456};
 static const unsigned kPickAction[4] = {90, 91, 92, 93};
+static const unsigned kPickGridButton[9] = {307, 308, 309, 310, 311, 312, 313, 314, 315};
+static const unsigned kPickPage = 101u;
 static const unsigned kMainTileModel0 = 230u, kMainLabelModel0 = 300u, kMainRingModel0 = 240u, kPvTileModel0 = 250u, kPvLabelModel0 = 310u, kPvRingModel0 = 270u, kTitleModel = 52u;
 static const unsigned kMainBgImage = 56050u, kGridBgImage = 56051u, kTabBgImage = 56052u, kTabOnBgImage = 56053u, kSmallBgImage = 56054u;
 static const unsigned kCarModel = 50u, kCarImage = 57600u, kBlankImage = 55979u;

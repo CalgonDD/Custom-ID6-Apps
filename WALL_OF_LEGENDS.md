@@ -8,6 +8,7 @@ Thank you to everyone below. Every diagnostics zip, tip and report has helped fi
 - [bigken1](https://github.com/bigken1)
 - [BMW-DSZB](https://github.com/BMW-DSZB)
 - [brad25uk](https://github.com/brad25uk)
+- [caprastrabica](https://github.com/caprastrabica)
 - [davidcros-hue](https://github.com/davidcros-hue)
 - [elitesniper323-ai](https://github.com/elitesniper323-ai)
 - [HUnunu0000](https://github.com/HUnunu0000)
@@ -17,6 +18,7 @@ Thank you to everyone below. Every diagnostics zip, tip and report has helped fi
 - [liweijunllve](https://github.com/liweijunllve)
 - [metalmic74-sys](https://github.com/metalmic74-sys)
 - [r4tedm](https://github.com/r4tedm)
+- [saliherus-create](https://github.com/saliherus-create)
 - [stevenl33-arch](https://github.com/stevenl33-arch)
 - [Thxmasjp](https://github.com/Thxmasjp)
 - [tommeeeeh](https://github.com/tommeeeeh)
@@ -26,13 +28,13 @@ Thank you to everyone below. Every diagnostics zip, tip and report has helped fi
 - [DreckSoft](https://github.com/DreckSoft): spotted the V8's two engine computers, and tips on earlier issues
 - [sparker14](https://github.com/sparker14): answered other users' questions
 - [aniszahiruk-cloud](https://github.com/aniszahiruk-cloud): answered other users' questions
+- [jj-mcclure8](https://github.com/jj-mcclure8): helped another user get connected
 
 ## Reported problems
 
 - [amustata05-max](https://github.com/amustata05-max)
 - [bavariang30](https://github.com/bavariang30)
 - [buckers88](https://github.com/buckers88)
-- [caprastrabica](https://github.com/caprastrabica)
 - [Damirhodzic12](https://github.com/Damirhodzic12)
 - [F82CompLci](https://github.com/F82CompLci)
 - [Ja50n-Kru](https://github.com/Ja50n-Kru)
@@ -42,10 +44,11 @@ Thank you to everyone below. Every diagnostics zip, tip and report has helped fi
 - [ovcearsasha-svg](https://github.com/ovcearsasha-svg)
 - [paullaith](https://github.com/paullaith)
 - [qf82](https://github.com/qf82)
-- [saliherus-create](https://github.com/saliherus-create)
+- [rvarm21](https://github.com/rvarm21)
 - [snkrsrack](https://github.com/snkrsrack)
 - [StefanIlliev](https://github.com/StefanIlliev)
 - [tommeeeh](https://github.com/tommeeeh)
+- [xrgra711](https://github.com/xrgra711)
 - [yaswastaken](https://github.com/yaswastaken)
 
 Want to be on this list? Open an issue, and if something goes wrong, run **Pull diagnostics** (or use Save Diagnostics on the car) and attach the zip.

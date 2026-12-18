@@ -98,6 +98,35 @@ int bm3_match(const unsigned char *m) {
     return found;
 }
 
+int bm3_s55_software(const unsigned char *r, size_t n, unsigned char out[][BM3_SOFTWARE_SIZE], int max) {
+    size_t count, i;
+    int found = 0;
+    if (n < 7) return 0;
+    count = (size_t)r[5] << 8 | r[6]; /* the modules are the last count * 8 bytes */
+    if (count * BM3_SOFTWARE_SIZE > n - 7) return 0;
+    for (i = n - count * BM3_SOFTWARE_SIZE; i < n && found < max; i += BM3_SOFTWARE_SIZE)
+        if (r[i] == 0x08) memcpy(out[found++], r + i, BM3_SOFTWARE_SIZE);
+    return found;
+}
+
+int bm3_s55_has_marker(const unsigned char *m) {
+    return !memcmp(m + 9, "#MEVD17.2.G________#C1#DST#BM3_", 31) && !memcmp(m + 104, "~|~________#", 12) &&
+           !memcmp(m + 124, "#500_S55_", 9);
+}
+
+int bm3_s55_match(const unsigned char *m, const unsigned char software[BM3_SOFTWARE_SIZE]) {
+    static const unsigned char tried[BM3_SOFTWARE_SIZE] = {0x08, 0x00, 0x00, 0x40, 0x01, 0x1E, 0x00, 0x01};
+    static const char *const roms[] = {"020000", "020001"}; /* the rows with the S55's addresses */
+    int r, i;
+    if (!bm3_s55_has_marker(m)) return -1;
+    for (r = 0; r < 2; ++r) {
+        if ((memcmp(m + 116, roms[r], 6) || upper_alnum(m[122])) && (r || memcmp(software, tried, sizeof tried))) continue;
+        for (i = 0; i < COUNT; ++i)
+            if (!strcmp(profiles[i].rom, roms[r])) return i;
+    }
+    return -1;
+}
+
 static size_t put(unsigned char *out, const unsigned char *bytes, size_t n) {
     memcpy(out, bytes, n);
     return n;
@@ -119,6 +148,11 @@ size_t bm3_req_clear(unsigned char *out) {
 size_t bm3_req_read_f301(unsigned char *out) {
     static const unsigned char r[] = {0x22, 0xF3, 0x01};
     return put(out, r, sizeof r);
+}
+size_t bm3_req_s55_marker(const unsigned char software[BM3_SOFTWARE_SIZE], unsigned char *out) {
+    static const unsigned char r[] = {0x31, 0x01, 0x02, 0x05};
+    put(out, r, sizeof r);
+    return sizeof r + put(out + sizeof r, software, BM3_SOFTWARE_SIZE);
 }
 int bm3_fallthrough_nrc(unsigned nrc) {
     /* 0x72: issue 41 (2026-12-13), a FEM car's DME refused the first plain read with it; reads only, so move on */
@@ -184,6 +218,11 @@ size_t bm3_req_flap(unsigned mode, unsigned char *out) {
         r[5] = 0x28;
     }
     return put(out, r, sizeof r);
+}
+size_t bm3_req_flap_s55(unsigned mode, unsigned char *out) {
+    static const unsigned char r[2][8] = {{0x2F, 0x60, 0xFD, 0x03, 0x14, 0x7A, 0xFA, 0xFF},
+                                          {0x2F, 0x60, 0xFD, 0x03, 0xEB, 0x85, 0xFA, 0xFF}};
+    return mode == 1 || mode == 2 ? put(out, r[mode - 1], sizeof r[0]) : 0;
 }
 size_t bm3_req_sound(int on, unsigned char *out) {
     const unsigned char r[] = {0x2E, 0x5F, 0xFD, (unsigned char)(on ? 0 : 1)};

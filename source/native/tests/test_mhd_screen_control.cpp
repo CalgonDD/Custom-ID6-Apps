@@ -172,6 +172,16 @@ int main(){
     status(SCREEN_UP);
     app->cds("sensors.PDCStatus","{\"PDCStatus\":0}");
     run(app,2000);assert(count("show")>=5);
+    // OPTION closed and the focus is back, but iDrive still names OPTION (2) and our page only a second later (750Li log
+    // 2026-12-14, issues 20 and 36: the picture went away for 11 s): that is our own page, the picture stays.
+    app->event(100,1,false);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":2}}");
+    app->event(100,1,true);
+    run(app,2500);assert(count("show")>=1);
+    count("hide");
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037}}");
+    assert(count("hide")==0);
+    run(app,1000);assert(count("show")>=1);
     // Another iDrive screen over us: hidden at once, and kept hidden until page 100 has the focus again.
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");
     assert(count("hide")==1);
@@ -201,6 +211,26 @@ int main(){
     assert(count("show ")>=1 && restore_launches==0);
     assert(!wrote(writes_before_maps,50) && !wrote(writes_before_maps,71));   // page 100's old models: never
 
+    // BACK from Maps / Cooling (emulator 2026-12-17: the picture stayed away): iDrive keeps page 100 "shown" underneath,
+    // so it only sends the page's hidden and page 100's focus - in this order, or the other way round.
+    for(unsigned k=0;k<4;++k){
+        const unsigned sub=k&1u ? 107u : 105u;
+        status(SCREEN_UP);run(app,300);
+        app->event(100,1,false);
+        app->event(0,k&1u ? 434 : 422,false);                         // that page's knob, not page 100's (last on tile 8)
+        app->event(sub,11,true);app->event(sub,1,true);
+        commands("");
+        run(app,2500);assert(count("show")==0);
+        status(SCREEN_DOWN);
+        app->event(sub,1,false);
+        if(k<2)app->event(sub,11,false);
+        app->event(100,1,true);
+        if(k>=2)app->event(sub,11,false);
+        run(app,50);assert(count("show")==0);
+        run(app,600);assert(count("show ")>=1);
+        unsigned ring;assert(sscanf(last_command,"show %u",&ring)==1 && ring==8);   // iDrive sends no knob event on BACK
+    }
+
     // The program dies while up: "--restore", then no relaunch for 5 s.
     status(SCREEN_UP);run(app,300);
     screen_dead=true;
@@ -209,6 +239,25 @@ int main(){
     const unsigned launches=screen_launches;
     run(app,2500);assert(screen_launches==launches);
     run(app,3000);assert(screen_launches==launches+1);
+    // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on MHDLive in the iDrive
+    // list (its preview, state 106) starts the program hidden after 250 ms, so opening the page only shows it.
+    {
+        app->event(100,1,false);app->event(100,11,false);run(app,300);commands("");
+        const unsigned l0=screen_launches;
+        app->event(106,11,true);
+        run(app,150);assert(screen_launches==l0);                        // scrolling past it: nothing started
+        run(app,300);assert(screen_launches==l0+1 && count("show")==0);  // started, nothing shown
+        run(app,6000);assert(count("keep")>=4);                          // kept from its 5 s idle exit
+        const unsigned k0=kills;
+        app->event(106,11,false);
+        run(app,500);assert(kills==k0);                                  // a press hides the preview just before the page opens
+        run(app,800);assert(kills==k0+1);                                // moved on without opening: ended
+        app->event(106,11,true);run(app,400);assert(screen_launches==l0+2);
+        app->event(106,11,false);app->event(100,11,true);app->event(100,1,true);
+        run(app,50);assert(count("show")==0);
+        run(app,200);assert(screen_launches==l0+2 && count("show ")>=1); // the same program shows it
+        run(app,1500);assert(kills==k0+1);
+    }
     // It cannot draw (FAILED): no more "show".
     status(SCREEN_FAILED);commands("");
     run(app,2000);assert(count("show")==0);

@@ -7,8 +7,8 @@
  * Nothing is sent unless FILE holds exactly "yes\n" (the user's answer to "Does this car run bootmod3?").
  * Every job reads the bootmod3 marker first: a plain 23 14 <addr> FF read of the four addresses, and only after a
  * refusal (bm3_fallthrough_nrc) the 2C define of F301, its read, and the 2C 03 clear right after. Flap and Active
- * Sound need a marker; maps and burbles need exactly one ROM row. Burbles are refused on MOST. No S55 flap
- * fallback form is ever sent.
+ * Sound need a marker; maps and burbles need exactly one ROM row. Burbles are refused on MOST. An S55 DME is asked for
+ * its marker another way (s55_marker), and gets its own flap format after an NRC 13.
  *
  * Results: OK rom=R map=N burbles=P | OK map=N verified | OK burbles=P verified | OK flap=M sent | OK sound=S sent |
  *          WARN text | REFUSED text | ERROR text | NOMARKER | UNSUPPORTED rom=?
@@ -100,6 +100,30 @@ static int read_marker(unsigned char *m) {
     return 0;
 }
 
+/* An S55 without a marker at the four addresses: as read_marker, and its software module in software. Only an S55
+ * (22 F150 = 0F1EA0) is sent the routine; it reports on the module and changes nothing. */
+static int s55_marker(unsigned char *m, unsigned char software[BM3_SOFTWARE_SIZE]) {
+    static const unsigned char engine[] = {0x22, 0xF1, 0x50}, s55[] = {0x62, 0xF1, 0x50, 0x0F, 0x1E, 0xA0},
+                               list[] = {0x22, 0xF1, 0x01}, routine[] = {0x71, 0x01, 0x02, 0x05};
+    unsigned char req[16], reply[512], modules[4][BM3_SOFTWARE_SIZE];
+    int i, count, n = ask(engine, sizeof engine, s55, 3, reply, sizeof reply);
+    if (n == -1) return -1;
+    if (n < (int)sizeof s55 || memcmp(reply, s55, sizeof s55)) return 0;
+    n = ask(list, sizeof list, (const unsigned char *)"\x62\xF1\x01", 3, reply, sizeof reply);
+    if (n < 0) return n == -1 ? -1 : 0;
+    count = bm3_s55_software(reply, (size_t)n, modules, 4);
+    for (i = 0; i < count && diag_running; ++i) {
+        n = ask(req, bm3_req_s55_marker(modules[i], req), routine, sizeof routine, reply, sizeof reply);
+        if (n == -1) return -1;
+        if (n == 5 + BM3_MARKER_SIZE && reply[4] == 0xFF && bm3_s55_has_marker(reply + 5)) {
+            memcpy(m, reply + 5, BM3_MARKER_SIZE);
+            memcpy(software, modules[i], BM3_SOFTWARE_SIZE);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* A memory write: 1 acknowledged, -2 refused, -1 no reply. */
 static int write_mem(int row, const unsigned char *req, size_t n) {
     unsigned char reply[64], ack[2];
@@ -175,6 +199,7 @@ static int do_flap(unsigned mode) {
     int got;
     ack[3] = req[3];
     got = ask(req, n, ack, 4, reply, sizeof reply);
+    if (got == -2 && last_nrc == 0x13 && (n = bm3_req_flap_s55(mode, req)) != 0) got = ask(req, n, ack, 4, reply, sizeof reply);
     if (got >= 0) return result("OK flap=%s%u sent", "", mode);
     if (got == -2 && (last_nrc == 0x13 || last_nrc == 0x31))
         return result("REFUSED Flap not supported on this engine yet - send diagnostics%s", "", 0);
@@ -210,7 +235,7 @@ int main(int argc, char **argv) {
     const char *host = 0, *file = 0, *job = 0;
     unsigned port = 6801, value = 0;
     int most = 0, i, found, row, rc;
-    unsigned char marker[BM3_MARKER_SIZE];
+    unsigned char marker[BM3_MARKER_SIZE], software[BM3_SOFTWARE_SIZE];
     struct diag_link_cfg cfg;
 
     worker_log_open(ID6_DATA_ROOT "/BM3-log.txt", argc, argv);
@@ -257,6 +282,7 @@ int main(int argc, char **argv) {
     }
     found = read_marker(marker);
     row = found == 1 ? bm3_match(marker) : -1;
+    if (!found && (found = s55_marker(marker, software)) == 1) row = bm3_s55_match(marker, software);
     if (found == -1) rc = result("ERROR no reply%s", "", 0);
     else if (found == -2) rc = result("ERROR Marker read refused (NRC %s%02X)", "", last_nrc);
     else if (!found) rc = result("NOMARKER%s", "", 0);

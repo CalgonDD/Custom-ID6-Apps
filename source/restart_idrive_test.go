@@ -22,7 +22,7 @@ func (c *restartCar) run(cmd string, _ []byte, _ int) ([]byte, error) {
 func TestRestartIDriveScriptChecksBeforeRestarting(t *testing.T) {
 	s := restartIDriveScript()
 	lock := strings.Index(s, "test -e "+installLock)
-	picture := strings.Index(s, "grep -q mtools-picture-qnx")
+	picture := strings.Index(s, "grep -qE 'mtools-picture-qnx")
 	command := strings.Index(s, restartIDriveCommand+" appreset")
 	if lock < 0 || picture < 0 || command < 0 || !(lock < picture && picture < command) {
 		t.Fatalf("checks must come before the restart command: %q", s)
@@ -75,5 +75,14 @@ func TestRestartIDriveWaitsForUpstreamInstall(t *testing.T) {
 	car := &restartCar{reply: "OTHER\n"}
 	if got := restartIDrive(car).Result; !strings.Contains(got, "another installer") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// Any of MTools' three file-writing tools holds the restart back, not only the car picture's.
+func TestRestartWaitsForEveryMToolsTool(t *testing.T) {
+	for _, tool := range []string{"mtools-picture-qnx", "mtools-accent-qnx", "mtools-theme-qnx"} {
+		if !strings.Contains(restartIDriveScript(), tool) {
+			t.Fatalf("a restart does not wait for %s", tool)
+		}
 	}
 }

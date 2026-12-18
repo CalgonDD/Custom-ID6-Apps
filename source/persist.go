@@ -59,7 +59,7 @@ func saveConnection(saved savedConnection, password string) error {
 	}
 	saved.PasswordProtected = ""
 	if password != "" {
-		protected, err := dpapiProtect([]byte(password))
+		protected, err := protectPassword([]byte(password))
 		if err == nil {
 			saved.PasswordProtected = base64.StdEncoding.EncodeToString(protected)
 		}
@@ -99,7 +99,7 @@ func decryptSavedPassword(saved savedConnection) string {
 	if err != nil {
 		return ""
 	}
-	plain, err := dpapiUnprotect(cipher)
+	plain, err := unprotectPassword(cipher)
 	if err != nil {
 		return ""
 	}

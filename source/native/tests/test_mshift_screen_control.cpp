@@ -159,6 +159,16 @@ int main(){
     app->cds("sensors.PDCStatus","{\"PDCStatus\":0}");
     drive(app,2000);
     assert(count("show")>=5);
+    // OPTION closed and the focus is back, but iDrive still names OPTION (2) and our page only a second later (750Li log
+    // 2026-12-14, issues 20 and 36: the picture went away for 11 s): that is our own page, the picture stays.
+    app->event(100,1,false);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":2}}");
+    app->event(100,1,true);
+    drive(app,2500);assert(count("show")>=1);
+    count("hide");
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037}}");
+    assert(count("hide")==0);
+    drive(app,1000);assert(count("show")>=1);
     // Another iDrive screen over us (camera view, Check Control, ...): hidden at once and kept hidden, even when
     // the context goes back, until our page has the focus again.
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");
@@ -206,6 +216,26 @@ int main(){
         status(SCREEN_UP);drive(app,200);
     }
 
+    // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on MShift in the iDrive
+    // list (its preview, state 106) starts the program hidden after 250 ms, so opening the page only shows it.
+    {
+        app->event(100,1,false);app->event(100,11,false);drive(app,300);commands("");
+        const unsigned l0=screen_launches;
+        app->event(106,11,true);
+        drive(app,150);assert(screen_launches==l0);                      // scrolling past it: nothing started
+        drive(app,300);assert(screen_launches==l0+1 && count("show")==0);// started, nothing shown
+        drive(app,6000);assert(count("keep")>=4);                        // kept from its 5 s idle exit
+        const unsigned k0=kills;
+        app->event(106,11,false);
+        drive(app,500);assert(kills==k0);                                // a press hides the preview just before the page opens
+        drive(app,800);assert(kills==k0+1);                              // moved on without opening: ended
+        app->event(106,11,true);drive(app,400);assert(screen_launches==l0+2);
+        app->event(106,11,false);app->event(100,11,true);app->event(100,1,true);
+        drive(app,50);assert(count("show")==0);
+        drive(app,300);assert(screen_launches==l0+2 && count("show ")>=1);// the same program shows it
+        drive(app,1500);assert(kills==k0+1);
+        status(SCREEN_UP);drive(app,200);
+    }
     // The program dies while up: "--restore" is launched.
     status(SCREEN_UP);drive(app,300);
     screen_dead=true;

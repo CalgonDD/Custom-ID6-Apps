@@ -99,12 +99,13 @@ static int hero_find_in(const char* root, const char* theme, int flag, int named
 }
 
 /* The picture this car shows, as a path relative to root/opt/hmi/ID5/data/ro/ (e.g. bmw/.../id6hero_f30.png):
- * a picture the M list names for the car first, then (brand 00, BMW) the BMW list with its default. Other brands
- * only ever get an M picture named for the car. Returns 0, or -1 if there is none. */
+ * a picture the M list names for the car first, then (brand 00 BMW or 04 BMW M) the BMW list with its default: an
+ * F82 M4 reports 04 and its M list names only F90/F97/F98 (issue 29). Other brands only ever get an M picture named
+ * for the car. Returns 0, or -1 if there is none. */
 static int hero_pick(const char* root, const char* brand, int flag, char* rel, size_t cap) {
     if (flag <= 0) return -1;
     if (hero_find_in(root, "bmwm", flag, 1, rel, cap)) return 0;
-    if (!strcmp(brand, "00") && hero_find_in(root, "bmw", flag, 0, rel, cap)) return 0;
+    if ((!strcmp(brand, "00") || !strcmp(brand, "04")) && hero_find_in(root, "bmw", flag, 0, rel, cap)) return 0;
     return -1;
 }
 /* The car's series (F82, G30, ...) from the Model= line of iDrive's carplay.ini. Returns 1 if found. */

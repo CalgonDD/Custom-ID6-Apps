@@ -78,6 +78,12 @@ int main(int argc, char** argv) {
     expect("unknown model: no picture", pick(root, "00", "X99", rel, sizeof rel), 0);
     expect("other brand: only an M picture named for the car", pick(root, "01", "F90", rel, sizeof rel), "bmwm/id6l/assetDB/" HERO "F90/id6hero_f90.png");
     expect("other brand never uses the BMW list or the default", pick(root, "01", "F10", rel, sizeof rel), 0);
+    /* Issue 29 (2026-12-14): an F82 M4 reports HMI_BRAND 04 (BMW M), its M list names only F90/F97/F98, and iDrive
+     * shows the BMW list's picture. So BMW M falls back to the BMW list like BMW does. */
+    expect("BMW M (04): M picture first", pick(root, "04", "F90", rel, sizeof rel), "bmwm/id6l/assetDB/" HERO "F90/id6hero_f90.png");
+    expect("BMW M (04) not in the M list: the BMW list", pick(root, "04", "F87", rel, sizeof rel), "bmw/id6l/assetDB/" HERO "F22/id6hero_f22.png");
+    expect("BMW M (04) unlisted: iDrive's default", pick(root, "04", "F10", rel, sizeof rel), "bmw/id6l/assetDB/" HERO "G30/id6_main_g30_hero.png");
+    expect("Mini (02) never uses the BMW list", pick(root, "02", "F10", rel, sizeof rel), 0);
     snprintf(cmd, sizeof cmd, "rm -r '%s/opt'", root);
     if (system(cmd) != 0) return 2;
     expect("no picture list at all: no picture", pick(root, "00", "F30", rel, sizeof rel), 0);

@@ -58,7 +58,7 @@ const unsigned kHiddenDashPollMs = 200u;  // hidden while the full-screen progra
 const DashConfig kDash = {"MStrobe", MSTROBE_DASH_PROGRAM, MSTROBE_DASH_PACK, MSTROBE_SCREEN_CONTROL_PORT,
                           MSTROBE_SCREEN_STATUS_PORT, MSTROBE_SCREEN_SURFACE};
 // The owner's buttons (2026-12-12): Button 1-4 play the pattern chosen for each in OPTION ("Button N: choose pattern"
-// opens the patterns view to pick it), saved here for the next start (and shared with M Apps' MStrobe).
+// opens page 101 to pick it), saved here for the next start (and shared with M Apps' MStrobe).
 #ifndef MSTROBE_BUTTONS_FILE
 #define MSTROBE_BUTTONS_FILE "/var/opt/hmi/data/ID5/MStrobe-buttons"
 #endif
@@ -96,11 +96,18 @@ class MStrobe : public bmw::PluginApp {
     char status_[96], shownStatus_[96];
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
-    unsigned knob_;          // the main tile the knob is on (0-5)
+    unsigned knob_;          // the main tile the knob is on (0-5); iDrive keeps it there when the page opens again
     unsigned view_;          // 0 the main six tiles, 1 the patterns view
     unsigned tab_;           // the patterns view's tab (kept while the app runs)
-    int pick_;               // the patterns view was opened to choose Button pick_+1's pattern, else -1
+    // OPTION > "Button N: choose pattern" opens page 101, the patterns view as a page of its own over page 100
+    // (issue 58: iDrive closes the OPTION menu only for an entry that opens another page). BACK leaves it.
+    bool pickPage_, pickFocused_;
+    unsigned pickWanted_;    // N-1: the entry's own action comes just before the page
+    int pickTab_;            // the tab that page's grid buttons are set for, -1 not set yet
+    bool picked_;            // a pattern has been chosen on it
+    int pick_;               // page 101 is open to choose Button pick_+1's pattern, else -1
     unsigned pvKnob_;        // the patterns view's place the knob is on, ~0u none yet
+    unsigned pickKnob_;      // page 101's: iDrive opens it with the knob where it was left and reports nothing
     unsigned buttons_[4];    // the pattern each of Button 1-4 plays
     int propsView_;          // the view whose buttons iDrive shows (setProperty), -1 not set yet
     unsigned propsTab_;
@@ -146,15 +153,16 @@ class MStrobe : public bmw::PluginApp {
             } else if (pv && k < kPvBack) {
                 const int id = slotPattern(k - kPvGrid0);
                 if (id >= 0) { bg = kGridBgImage; label = kGridImage0 + static_cast<unsigned>(id); ring = kGridRingImage; }
-            } else if (pv) {
+            } else if (pv && !pickPage_) {   // page 101 has no Back or STOP: BACK leaves it
                 bg = kSmallBgImage; label = k == kPvBack ? kBackImage : kSmallStopImage; ring = kSmallRingImage;
             }
             dash_.image(kPvTileModel0 + k, bg);
             dash_.image(kPvLabelModel0 + k, label);
             dash_.image(kPvRingModel0 + k, bg != kBlankImage && TILE_RING(k, pvKnob_) ? ring : kBlankImage);
         }
-        char title[48] = "";
-        if (pv && pick_ >= 0) snprintf(title, sizeof title, "Choose a pattern for Button %d", pick_ + 1);
+        char title[112] = "";
+        if (pv && pick_ >= 0 && picked_) snprintf(title, sizeof title, "%s  |  Go back when done", status_);
+        else if (pv && pick_ >= 0) snprintf(title, sizeof title, "Choose a pattern for Button %d", pick_ + 1);
         else if (pv) snprintf(title, sizeof title, "Choose a pattern");
         dash_.text(kTitleModel, title);
         if (pv) return;   // the main view's values stay as they were for the iDrive fallback
@@ -225,6 +233,7 @@ class MStrobe : public bmw::PluginApp {
 #ifdef HMI_RESCUE
             rescue_write_end();
 #endif
+            dash_.refresh();   // slow writes (6 s on the emulator): the program hides the picture after 1 s without one
         }
         propsView_ = static_cast<int>(view_);
         propsTab_ = tab_;
@@ -232,46 +241,107 @@ class MStrobe : public bmw::PluginApp {
         snprintf(event, sizeof event, "view=%u tab=%u pick=%d", view_, tab_, pick_);
         trace_event("MStrobe", event);
     }
+    // Page 101's grid: only the places this tab has a pattern for (the tabs always show).
+    void applyPickPage() {
+        HmiTraceCall call("MStrobe", "pick_grid", this, tab_);
+        for (unsigned k = 0; k < sizeof kPickGridButton / sizeof kPickGridButton[0]; ++k) {
+            bmw::Parcel selectable(slotPattern(k) >= 0), visible(slotPattern(k) >= 0);
+#ifdef HMI_RESCUE
+            rescue_write_begin();
+#endif
+            setProperty(kPickGridButton[k], 2u, selectable);
+            setProperty(kPickGridButton[k], 3u, visible);
+#ifdef HMI_RESCUE
+            rescue_write_end();
+#endif
+            dash_.refresh();
+        }
+        pickTab_ = static_cast<int>(tab_);
+    }
+    bool onPage() const { return visible_ || pickPage_; }
     void pressed() {   // state only; the tick shows it
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
         ensureTick();
     }
-    // PATTERNS (main view) or OPTION > "Button N: choose pattern" (Pick = N-1): the patterns view. A running pattern
-    // stops, as when the page is left.
-    template <int Pick> bool openPatterns(const bmw::Parcel&) {
-        HmiTraceCall callback_scope("MStrobe", "openPatterns", this, static_cast<unsigned>(Pick + 1));
+    // PATTERNS: the patterns view. A running pattern stops, as when the page is left.
+    bool openPatterns(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MStrobe", "openPatterns", this, 0);
         if (!visible_) return true;
         if (busy()) { stopWorker(); lights(0); status("Stopped"); }
         view_ = 1u;
-        pick_ = Pick;
         pvKnob_ = ~0u;
         pressed();
         return true;
     }
+    // OPTION > "Button N: choose pattern" (N = Pick + 1), just before iDrive opens page 101.
+    template <unsigned Pick> bool pickFor(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MStrobe", "pickFor", this, Pick);
+        pickWanted_ = Pick;
+        pvKnob_ = pickKnob_;   // before the page: the first time iDrive reports the knob's place just before it is shown
+        MAPPS_RING_SAVE();
+        return true;
+    }
+    bool pickVisibility(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MStrobe", "pickVisibility", this, 0);
+        bool shown;
+        if (!PAGE_BOOL(event, shown) || shown == pickPage_) return true;
+        trace_event("MStrobe", shown ? "pick_shown" : "pick_hidden");
+        pickPage_ = shown;
+        if (shown) {
+            if (busy()) { stopWorker(); lights(0); status("Stopped"); }
+            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
+            view_ = 1u;
+            pick_ = static_cast<int>(pickWanted_);
+            picked_ = false;
+            MAPPS_RING_SET(-1);
+            pickTab_ = -1;
+            dash_.pageShown();
+            ensureTick(0u);
+        } else {
+            pickFocused_ = false;
+            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);   // iDrive is changing pages
+            pickKnob_ = pvKnob_;
+            MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
+            view_ = 0u;
+            pick_ = -1;
+            if (!visible_) dash_.pageHidden();
+        }
+        return true;
+    }
+    bool pickFocus(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("MStrobe", "pickFocus", this, 0);
+        bool focused;
+        if (!PAGE_BOOL(event, focused)) return true;
+        trace_event("MStrobe", focused ? "pick_focus_in" : "pick_focus_out");
+        pickFocused_ = focused;
+        if (focused || !focused_) dash_.focus(focused);   // a late loss: page 100 has it back
+        if (focused) { quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs); ensureTick(); }
+        return true;
+    }
     template <unsigned T> bool tab(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MStrobe", "tab", this, T);
-        if (!visible_ || view_ != 1u) return true;
+        if (!onPage() || view_ != 1u) return true;
         tab_ = T;
         pressed();
         return true;
     }
-    // A grid tile: its pattern starts (or becomes Button pick_+1's) and the main view comes back. Empty: nothing.
+    // A grid tile: its pattern starts and the main view comes back, or it becomes Button pick_+1's. Empty: nothing.
     template <unsigned K> bool grid(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MStrobe", "grid", this, K);
-        if (!visible_ || view_ != 1u) return true;
+        if (!onPage() || view_ != 1u) return true;
         const int id = slotPattern(K);
         if (id < 0) return true;
-        view_ = 0u;
-        if (pick_ >= 0) {
+        if (pick_ >= 0) {   // page 101 stays open: only BACK leaves it
             buttons_[pick_] = static_cast<unsigned>(id);
             saveWanted_ = true;
             char text[96];
             snprintf(text, sizeof text, "Button %d now plays %s", pick_ + 1, kPatternName[id]);
-            pick_ = -1;
+            picked_ = true;
             status(text);
             pressed();
             return true;
         }
+        view_ = 0u;
         pressed();
         startId(static_cast<unsigned>(id));
         return true;
@@ -280,7 +350,6 @@ class MStrobe : public bmw::PluginApp {
         HmiTraceCall callback_scope("MStrobe", "back", this, 0);
         if (!visible_) return true;
         view_ = 0u;
-        pick_ = -1;
         pressed();
         return true;
     }
@@ -291,6 +360,9 @@ class MStrobe : public bmw::PluginApp {
     }
     template <unsigned K> bool pvSelect(const bmw::Parcel&) {
         pvKnob_ = K;
+        char event[24];
+        snprintf(event, sizeof event, "pattern_knob=%u", K);   // issue 36: how far the knob gets on this page
+        trace_event("MStrobe", event);
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
     }
@@ -454,12 +526,14 @@ class MStrobe : public bmw::PluginApp {
         if (!PAGE_BOOL(event, visible) || visible == visible_) return true;
         trace_event("MStrobe", visible ? "main_shown" : "main_hidden");
         visible_ = visible;
+        if (pickPage_) {   // page 101 is over it: only the bookkeeping
+            if (visible) { propsView_ = -1; reloadWanted_ = true; }
+            return true;
+        }
         if (visible) {
             quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
             resting();
-            knob_ = 0;   // iDrive puts the knob on the first button when the page opens
             view_ = 0u;
-            pick_ = -1;
             propsView_ = -1;   // iDrive (or M Apps) may have reset the buttons: set them again
             reloadWanted_ = true;
             dash_.pageShown();
@@ -468,8 +542,18 @@ class MStrobe : public bmw::PluginApp {
             dash_.pageHidden();
             stopWorker();
             view_ = 0u;
-            pick_ = -1;
         }
+        return true;
+    }
+    // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
+    // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("MStrobe", "preview", this, 0);
+        bool shown;
+        if (!PAGE_BOOL(event, shown)) return true;
+        trace_event("MStrobe", shown ? "preview_shown" : "preview_hidden");
+        dash_.preview(shown);
+        if (dash_.available()) ensureTick(kHiddenDashPollMs);
         return true;
     }
     // Focus (event 1): lost while OPTION is open over the page. State only.
@@ -479,7 +563,7 @@ class MStrobe : public bmw::PluginApp {
         if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MStrobe", focused ? "main_focus_in" : "main_focus_out");
         focused_ = focused;
-        dash_.focus(focused);
+        if (focused || !pickFocused_) dash_.focus(focused);   // a late loss: page 101 has the knob already
         if (focused) { quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs); ensureTick(); }
         return true;
     }
@@ -612,6 +696,7 @@ class MStrobe : public bmw::PluginApp {
         }
         // the buttons: only once the page has settled (the 1.5 s rule after the 2026-11 car freezes)
         if (visible_ && focused_ && nowMs() >= quietUntil_ && propsStale()) applyView();
+        if (pickPage_ && pickFocused_ && nowMs() >= quietUntil_ && pickTab_ != static_cast<int>(tab_)) applyPickPage();
         if (saveWanted_) { saveWanted_ = false; saveButtons(); }
         // the other copy (MStrobe / M Apps' MStrobe) may have chosen since: the file is the truth when the page opens
         if (reloadWanted_ && visible_) { reloadWanted_ = false; loadButtons(); }
@@ -624,8 +709,8 @@ class MStrobe : public bmw::PluginApp {
             while (budget) writeOne(budget);
         }
         tickRunning_ = false;   // next tick only after this one's writes
-        if (busy() || (visible_ && dirty()) || (dash_.available() && visible_) ||
-            (visible_ && propsStale()) || stopping_)
+        if (busy() || (visible_ && dirty()) || (dash_.available() && onPage()) ||
+            (visible_ && propsStale()) || (pickPage_ && pickTab_ != static_cast<int>(tab_)) || stopping_)
             ensureTick();
         else if (dash_.wantsFastTick()) ensureTick(kHiddenDashPollMs);
     }
@@ -637,7 +722,7 @@ public:
           focused_(true), tickRunning_(false), quietUntil_(0), child_(-1), pipe_(-1), finished_(false),
           job_(kNoJob), expectNrc_(false), viaMost_(false), expectStep_(false), track_(false),
           expectLayers_(0), layerLow_(0), layers_(0), shownLayers_(0), hint_(kHintShown), shownHint_(kHintShown),
-          cdsRegistered_(false), knob_(0), view_(0), tab_(0), pick_(-1), pvKnob_(~0u), propsView_(-1), propsTab_(0), propsSeq_(MAPPS_PROPS_SEQ()), stopping_(false), queued_(-1), reloadWanted_(false),
+          cdsRegistered_(false), knob_(0), view_(0), tab_(0), pickPage_(false), pickFocused_(false), pickWanted_(0), pickTab_(-1), picked_(false), pick_(-1), pvKnob_(~0u), pickKnob_(0), propsView_(-1), propsTab_(0), propsSeq_(MAPPS_PROPS_SEQ()), stopping_(false), queued_(-1), reloadWanted_(false),
           saveWanted_(false) {
         status_[0] = shownStatus_[0] = 0;
         for (unsigned i = 0; i < 4; ++i) buttons_[i] = kDefaultButtons[i];
@@ -674,6 +759,12 @@ public:
         addHandler(100u, 11u, action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::focus>;
         addHandler(100u, 1u, action);
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::previewVisibility>;
+        addHandler(196u, 11u, action);
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickVisibility>;
+        addHandler(kPickPage, 11u, action);
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFocus>;
+        addHandler(kPickPage, 1u, action);
         loadButtons();
         // Button 1-4 (actions 20-23): the owner's chosen patterns, today's FRONT, REAR, UK COVERT, CUSTOM until chosen.
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::playButton<0> >;
@@ -684,17 +775,17 @@ public:
         addHandler(kMainAction[2], action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::playButton<3> >;
         addHandler(kMainAction[3], action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::openPatterns<-1> >;
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::openPatterns>;
         addHandler(kMainAction[4], action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::stop>;
         addHandler(kMainAction[5], action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::openPatterns<0> >;
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFor<0> >;
         addHandler(kPickAction[0], action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::openPatterns<1> >;
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFor<1> >;
         addHandler(kPickAction[1], action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::openPatterns<2> >;
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFor<2> >;
         addHandler(kPickAction[2], action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::openPatterns<3> >;
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFor<3> >;
         addHandler(kPickAction[3], action);
         // The patterns view: tabs, grid, Back, STOP, and where the knob is.
 #define MSTROBE_PV(k, handler) action.m_exec = &Action::execImpl<MStrobe, &MStrobe::handler >; addHandler(kPvAction[k], action);

@@ -5,7 +5,7 @@
 //   - the main page's Accent colour tile shows the colour the files have; the colours page frames it;
 //   - one press: the working view at once, then mtools-accent-qnx --apply RRGGBB (Factory orange: --restore);
 //   - exit 0 / 17: iDrive restarts by itself (OnOffDSICommander appreset); any other code: its message, no restart;
-//   - the same colour again: nothing runs; the custom page: hue + strength + Set gives the right colour;
+//   - the same colour again: the tool looks, nothing to do (4) = no restart; the custom page: hue + strength + Set gives the right colour;
 //   - never at the same time as the picture tool; Restart iDrive waits for the colour tool;
 //   - the probation: --started at the first tick when a probation file is there, --healthy after a minute,
 //     "put back" shown after an automatic restore.
@@ -133,9 +133,18 @@ static void status_up() {
     sendto(sender, &s, sizeof s, 0, reinterpret_cast<struct sockaddr*>(&to), sizeof to);
     usleep(500);
 }
+static int theme_code = 40;   // what the theme tool answers by itself (its check at each start); -1: the test answers
 static void run(bmw::PluginApp* app, uint64_t ms) {
     const uint64_t until = hmi_test_now + ms;
-    while (hmi_test_now < until) { usleep(200); app->advance(hmi_test_now + 50 < until ? hmi_test_now + 50 : until); }
+    while (hmi_test_now < until) {
+        for (unsigned i = 0; theme_code >= 0 && i < fake_job_count; ++i)
+            if (!fake_jobs[i].done && strstr(fake_jobs[i].args, "mtools-theme-qnx")) {
+                fake_jobs[i].done = true;
+                fake_jobs[i].code = theme_code;
+            }
+        usleep(200);
+        app->advance(hmi_test_now + 50 < until ? hmi_test_now + 50 : until);
+    }
 }
 // The newest recorded program start whose command line contains `what` (index), or -1.
 static int job(const char* what) {
@@ -204,10 +213,18 @@ int main() {
     bmw::PluginApp* app = start_app();
     run(app, 1200);
     CHECK(jobs("mtools-accent-qnx") == 0);
+    // 2026-12-15: resting on MTools in the iDrive list (preview, state 196) starts the program hidden; opening uses it.
+    app->event(196, 11, true);
+    run(app, 100);
+    CHECK(jobs("--pack") == 0);
+    run(app, 700);
+    CHECK(jobs("--pack") == 1 && shows() == 0);
+    app->event(196, 11, false);
     open_page(app, 0, kMainPage);
     run(app, 600);
     status_up();
     run(app, 300);
+    CHECK(jobs("--pack") == 1);
     CHECK(shows() >= 1);
     unsigned present = 0;
     for (unsigned i = 0; i < kDashModelCount; ++i) if (find(kDashModels[i]) >= 0) ++present;
@@ -252,8 +269,7 @@ int main() {
     finish(r, 0);
     pluginAppInfo.destroy(app);
 
-    // ---- 4. after the restart: Blue on the main tile and framed on the colours page; Blue again: nothing runs ----
-    unsigned before = fake_job_count;
+    // ---- 4. after the restart: Blue on the main tile and framed on the colours page; Blue again: no restart ----
     app = start_app();
     run(app, 1200);
     open_page(app, 0, kMainPage);
@@ -265,12 +281,20 @@ int main() {
     open_page(app, kMainPage, kAccentPage);
     run(app, 300);
     shows();
-    CHECK(image(kAccColourOverlay0 + kBlue) == kAccActive0 + kBlue && image(kAccColourRing0 + kBlue) == kAccColourRing);
-    CHECK(image(kAccColourOverlay0) == kFsBlank);
+    // the tick on Blue, but the ring on the first tile: iDrive's knob starts there (emulator 2026-12-16)
+    CHECK(image(kAccColourOverlay0 + kBlue) == kAccActive0 + kBlue && image(kAccColourRing0 + kBlue) == kFsBlank);
+    CHECK(image(kAccColourOverlay0) == kFsBlank && image(kAccColourRing0) == kAccColourRing);
     app->event(0, 600u + kPlaceColour0 + kBlue, true);
     run(app, 600);
     shows();
-    CHECK(strcmp(text(kAccTextWorkTitle), "Blue is already set") == 0 && fake_job_count - before == 1);   // the dash program only
+    // issue 42: the tool runs (an update may have added files still in factory colours); 4 = nothing to do, no restart
+    j = job("--apply 0066FF");
+    CHECK(jobs("--apply 0066FF") == 2);
+    finish(j, 4);
+    run(app, 600);
+    shows();
+    CHECK(jobs("appreset") == 1);
+    CHECK(strcmp(text(kAccTextWorkTitle), "Blue is already set") == 0);
 
     // ---- 5. a failure: Red, code 30 -> its message, no restart; the knob brings the page back ----
     app->event(0, 500u + kPlaceColour0 + kRed, true);
@@ -328,11 +352,11 @@ int main() {
     status_up();
     run(app, 300);
     shows();
-    CHECK(image(kAccColourOverlay0 + 23) == kAccActive0 + 23 && image(kAccColourRing0 + 23) == kAccColourRing);   // Custom..., knob on it
+    CHECK(image(kAccColourOverlay0 + 23) == kAccActive0 + 23 && image(kAccColourRing0) == kAccColourRing);   // Custom... ticked, knob on the first tile
     open_page(app, kAccentPage, kCustomPage);
     run(app, 300);
     shows();
-    CHECK(image(kAccHueOverlay0 + 20) == kAccHueBoth && image(kAccStrengthOverlay0 + 3) == kAccStrSel);
+    CHECK(image(kAccHueOverlay0 + 20) == kAccHueSel && image(kAccHueOverlay0) == kAccHueRing && image(kAccStrengthOverlay0 + 3) == kAccStrSel);
     open_page(app, kCustomPage, kAccentPage);
     run(app, 300);
     app->event(0, 600u + kPlaceColour0, true);
@@ -400,7 +424,149 @@ int main() {
     shows();
     CHECK(strcmp(text(kAccTextName), "Factory orange (put back)") == 0);
     pluginAppInfo.destroy(app);
+    // MTools opened: the screen works, so this start is healthy without the minute (quick restarts from MTools)
+    app = start_app();
+    run(app, 600);
+    finish(job("mtools-accent-qnx --started"), 0);
+    const unsigned healthy = jobs("mtools-accent-qnx --healthy");
+    run(app, 600);
+    CHECK(jobs("mtools-accent-qnx --healthy") == healthy);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    CHECK(jobs("mtools-accent-qnx --healthy") == healthy + 1);
+    finish(job("mtools-accent-qnx --healthy"), 0);
+    pluginAppInfo.destroy(app);
     remove_file("MTools-accent/probation");
+
+    // ---- 10. the iDrive theme: checked at each start; BMW M -> --on, done -> restart; opened once -> kept ----
+    snprintf(d, sizeof d, "%s/MTools-theme", g_root);
+    mkdir(d, 0755);
+    remove_file("MTools-theme/probation");
+    remove_file("MTools-theme/auto-restored");
+    const unsigned resets = jobs("appreset");
+    app = start_app();
+    run(app, 1200);
+    CHECK(strcmp(fake_jobs[job("mtools-theme-qnx")].args, "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-theme-qnx --status --brand 00") == 0);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    app->event(0, 500u + kPlaceThemeTile, true);
+    shows();
+    CHECK(image(kThemeTileModel) == kThemeTileImage && image(kThemeTileRing) == kAccTileRing && strcmp(text(kThemeTextName), "BMW") == 0);
+    open_page(app, kMainPage, kThemePage);
+    run(app, 300);
+    shows();
+    CHECK(image(kThemeBgModel0) == kThemeBgImage0 && image(kFsBgModel0) == kFsBlank && image(kThemeTileModel) == kFsBlank);
+    CHECK(image(kThemeTick0) == kThemeTickImage && image(kThemeTick0 + 1) == kFsBlank && image(kThemeRing0) == kThemeRingImage);
+    CHECK(strcmp(text(kThemeTextColour), "Factory orange - kept in both themes") == 0);
+    theme_code = -1;
+    app->event(0, 500u + kPlaceM, true);
+    app->event(0, 600u + kPlaceM, true);
+    CHECK(shows() >= 1 && strcmp(text(kAccTextWorkTitle), "Setting BMW M...") == 0 && image(kThemeBgModel0 + 1) == kThemeBgImage0 + 1);
+    run(app, 300);
+    j = job("mtools-theme-qnx --on --brand 00");
+    CHECK(j >= 0);
+    // one tool at a time, and no restart while it writes
+    const unsigned accents = jobs("mtools-accent-qnx"), pictures3 = jobs("mtools-picture-qnx");
+    app->event(0, 600u + kPlaceColour0 + kBlue, true);
+    app->event(0, kActionInstall, true);
+    app->event(0, kActionRestart, true);
+    app->event(0, 600u + kPlaceBmw, true);
+    run(app, 600);
+    CHECK(jobs("mtools-accent-qnx") == accents && jobs("mtools-picture-qnx") == pictures3 && jobs("appreset") == resets);
+    CHECK(jobs("mtools-theme-qnx --off") == 0);
+    write_file("MTools-theme/probation", "pending=0 healthy=0\n");
+    finish(j, 0);
+    run(app, 300);
+    CHECK(jobs("mtools-picture-qnx") == pictures3 + 1 && jobs("appreset") == resets);
+    finish(job("mtools-picture-qnx"), 0);   // the picture that waited goes first, then the restart
+    run(app, 600);
+    shows();
+    CHECK(strstr(text(kAccTextWorkMsg), "Open MTools once afterwards") != 0 && jobs("appreset") == resets + 1);
+    CHECK(jobs("mtools-theme-qnx --opened") == 0);   // still the old screen: proves nothing
+    finish(job("appreset"), 0);
+    pluginAppInfo.destroy(app);
+
+    app = start_app();   // after the restart: counted; only opening MTools keeps it
+    run(app, 600);
+    j = job("mtools-theme-qnx");
+    CHECK(strstr(fake_jobs[j].args, "--started") != 0);
+    finish(j, 41);
+    run(app, 20000);
+    CHECK(jobs("mtools-theme-qnx --opened") == 0);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    CHECK(jobs("mtools-theme-qnx --opened") == 1);
+    finish(job("mtools-theme-qnx --opened"), 0);
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kThemeTextName), "BMW M") == 0);
+    open_page(app, kMainPage, kThemePage);
+    run(app, 300);
+    shows();
+    CHECK(image(kThemeTick0 + 1) == kThemeTickImage && image(kThemeTick0) == kFsBlank);
+    app->event(0, 600u + kPlaceBmw, true);   // back to BMW, which fails: its message, no restart
+    run(app, 300);
+    finish(job("mtools-theme-qnx --off"), 15);
+    run(app, 600);
+    shows();
+    CHECK(strcmp(text(kAccTextWorkTitle), "BMW was not set") == 0 && jobs("appreset") == resets + 1);
+    CHECK(jobs("mtools-theme-qnx --opened") == 1);
+    pluginAppInfo.destroy(app);
+
+    // never opened: the tool put the normal theme back, and iDrive restarts to show it. Starts of a theme on
+    // probation are the theme's: they never count against the colour or the car picture (emulator 2026-12-16)
+    write_file("MTools-accent/probation", "x");
+    write_file("MTools-picture/probation", "x");
+    const unsigned counted = jobs("mtools-accent-qnx --started"), countedPictures = jobs("mtools-picture-qnx --started");
+    app = start_app();
+    run(app, 600);
+    remove_file("MTools-theme/probation");   // as the tool does
+    finish(job("mtools-theme-qnx"), 20);
+    run(app, 600);
+    CHECK(jobs("mtools-accent-qnx --started") == counted && jobs("mtools-picture-qnx --started") == countedPictures);
+    remove_file("MTools-accent/probation");
+    remove_file("MTools-picture/probation");
+    CHECK(jobs("appreset") == resets + 2);
+    pluginAppInfo.destroy(app);
+    remove_file("MTools-theme/probation");
+    write_file("MTools-theme/auto-restored", "1\n");
+    theme_code = 40;
+    app = start_app();
+    run(app, 600);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kThemeTextName), "BMW (put back)") == 0);
+    pluginAppInfo.destroy(app);
+
+    static const struct { int code; const char* name; const char* line; } others[] = {
+        {42, "BMW M", "already has"}, {43, "not available", "can't change"}};
+    for (unsigned i = 0; i < 2; ++i) {   // a factory M car, another iDrive version: shown, never changed
+        theme_code = others[i].code;
+        app = start_app();
+        run(app, 600);
+        open_page(app, 0, kMainPage);
+        run(app, 600);
+        status_up();
+        run(app, 300);
+        shows();
+        CHECK(strcmp(text(kThemeTextName), others[i].name) == 0);
+        open_page(app, kMainPage, kThemePage);
+        const unsigned before = jobs("mtools-theme-qnx");
+        app->event(0, 600u + kPlaceM, true);
+        app->event(0, 600u + kPlaceBmw, true);
+        run(app, 600);
+        CHECK(jobs("mtools-theme-qnx") == before);
+        shows();
+        CHECK(strstr(text(kThemeTextLine0), others[i].line) != 0);
+        pluginAppInfo.destroy(app);
+    }
 
     printf("%s (%u program starts recorded)\n", failures ? "FAILED" : "all accent plugin checks passed", fake_job_count);
     return failures ? 1 : 0;

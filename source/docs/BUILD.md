@@ -16,6 +16,7 @@ go vet ./...
 make -C native test
 python3 -m unittest discover -s tools -p 'test_*.py'
 node tools/test_trust_flow.js
+node tools/test_android_shim.js
 node --check web/app.js
 ```
 

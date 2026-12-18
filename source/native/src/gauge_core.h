@@ -11,13 +11,16 @@ enum {
 #undef SIGNAL
     BD_COUNT
 };
-typedef char bd_channels_fit_mask[BD_COUNT < 32 ? 1 : -1];
+typedef char bd_channels_fit_mask[BD_COUNT <= 63 ? 1 : -1];
+#define BD_BIT(i) ((uint64_t)1 << (i))
+#define BD_ALL (BD_BIT(BD_COUNT) - 1)   /* every signal's bit */
 const char *bd_name(unsigned i);
 enum { BD_MAX_PACKET = 768, BD_STALE_MS = 2500, BD_TEMP_STALE_MS = 3500,
        BD_UDP_PORT = 42920 };
 typedef struct {
     uint32_t seq;
-    unsigned demo, valid;
+    unsigned demo;
+    uint64_t valid;   /* BD_BIT(signal) */
     uint64_t sent_ms; /* sender CLOCK_MONOTONIC, shared by processes on the same QNX node */
     double value[BD_COUNT]; /* psi, gasoline-equivalent AFR, degrees, C, C, bar, bar, C
                                extended channels: ethanol %, oil temperature C, battery V */

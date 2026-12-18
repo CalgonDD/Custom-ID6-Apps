@@ -159,12 +159,9 @@ class MCodes : public bmw::PluginApp {
     unsigned expectedModules_;
     int millivolts_;
     unsigned flapMode_, flapShown_;
-    // A forced flap position is an active override: BimmerLink's own code never
-    // releases it either, and one owner's car kept driving/whining the whole
-    // time it was left forced, stopping only at ignition off. So leaving the
-    // Exhaust Flap page (BACK, another OPTION page, or closing the app) always
-    // hands control back, same as choosing Disabled. Retried each tick until
-    // the gateway is free; see onFinalize() for the app being closed outright.
+    // A forced flap position stays until the user chooses Disabled (owner 2026-12-14, issue 40): leaving the page or
+    // closing the app keeps it, and iDrive starting puts the saved choice back. One owner's car kept whining the
+    // whole time a flap was left forced; that is now the user's choice. Pending releases are retried each tick.
     // Only cleared once a release is actually *confirmed* (see finish()) -
     // launching the worker is not enough, since the DME can still refuse or
     // the connection can still fail after that.
@@ -302,6 +299,17 @@ class MCodes : public bmw::PluginApp {
         trace_event("MCodes","cds_registered gear pdc graphicalContext");
     }
 
+    // The app's preview in the iDrive list (state 106): the full-screen program starts hidden while the knob rests
+    // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
+    bool previewVisibility(const bmw::Parcel& event) {
+        HmiTraceCall scope("MCodes","preview",this,0);
+        bool shown;
+        if (!event.readBool(shown)) return true;
+        trace_event("MCodes",shown ? "preview_shown" : "preview_hidden");
+        dash_.preview(shown);
+        if (dash_.available()) ensureTick(kDashTickMs);
+        return true;
+    }
     void ensureTick(unsigned delay=kTickMs) {
         if (tickRunning_) return;
         tickRunning_=true;
@@ -367,7 +375,12 @@ class MCodes : public bmw::PluginApp {
     }
     // Only the DME has a description table; its titles name the DME themselves.
     static void describe(const Code& c, char (&out)[kTextSize]) {
-        const char* description=c.addr==0x12u ? dmeDescription(c.dtc) : 0;
+        const char* description=dmeDescription(c.dtc);
+        // A V8's second engine computer (issue 40) uses the same titles; say which one it is.
+        if (description && c.addr==0x13u && !strncmp(description,"DME: ",5)) {
+            snprintf(out,sizeof out,"DME 2: %s",description+5);
+            return;
+        }
         if (description) { snprintf(out,sizeof out,"%s",description); return; }
         char name[16];
         nameOf(c.addr,name);
@@ -513,7 +526,7 @@ class MCodes : public bmw::PluginApp {
                 Module& m=modules_[moduleCount_++];
                 m.addr=addr; m.faults=m.info=0; m.answered=false;
             } else if ((line[0]=='F' || line[0]=='I') && codeCount_<kMaxCodes &&
-                       sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 && addr==0x12u) {
+                       sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 && (addr==0x12u || addr==0x13u)) {
                 // Engine (DME) codes only: the owner's choice (2026-11-18).
                 Code& c=codes_[codeCount_++];
                 c.addr=addr; c.status=status; c.km=line[0]=='F' ? km : -1; c.info=line[0]=='I';
@@ -734,12 +747,6 @@ class MCodes : public bmw::PluginApp {
             ensureTick(0u);   // opened: the full-screen program starts on the next turn, not a poll later (2026-12-13)
         } else {
             if (page_==Page) page_=0;
-            // Only queue an auto-release if something was actually (or
-            // possibly) forced - just viewing the page without pressing
-            // Force Open/Closed must not start a release loop, since on a
-            // car without flap control that loop can never succeed and
-            // would otherwise retry forever (see possiblyForced()).
-            if (Page==104u && possiblyForced()) { releaseFlapPending_=true; ensureTick(); }
         }
         dashPages(nowMs(),visible);
         return true;
@@ -752,11 +759,9 @@ class MCodes : public bmw::PluginApp {
         if (focused) {
             lastPage_=Page;
             dash_.pageSwitched();   // the context change that follows is this page, not another screen
-            knob_=pageKnob_[Page-100u];   // back on a page: the ring where it was on it
-            if (openedMask_ & (1u<<(Page-100u))) {   // a real open: the knob is on the page's first button
+            knob_=pageKnob_[Page-100u];   // iDrive keeps each page's knob, also when it is opened again (car logs)
+            if (openedMask_ & (1u<<(Page-100u))) {   // a real open
                 openedMask_&=~(1u<<(Page-100u));
-                knob_=Page==100u ? 0u : Page==101u ? 3u : Page==102u ? 7u : Page==103u ? 8u : 9u;
-                pageKnob_[Page-100u]=knob_;
                 if (Page==103u && millivolts_==-2) { batteryReadAt_=hmi_defer_until(batteryReadAt_,nowMs(),kSettleMs); ensureTick(); }
             }
             char event[48];
@@ -764,6 +769,7 @@ class MCodes : public bmw::PluginApp {
             trace_event("MCodes",event);
         }
         dashPages(nowMs(),focused);
+        if (focused) page_=Page;   // BACK to a page iDrive kept shown underneath sends only this
         if (page_!=Page) return true;
         char trace_name[24];
         snprintf(trace_name,sizeof trace_name,"page%u_%s",Page,focused?"focus_in":"focus_out");
@@ -795,9 +801,8 @@ class MCodes : public bmw::PluginApp {
             jobArg_=0;
             if (!startWorker(kFlap,"--flap","0")) releaseRetryAt_=now+kReleaseRetryMs;
         }
-        // Keep a forced flap forced while its page is shown: the same command again, no text change.
-        // Leaving the page releases it instead (pageVisibility), so this never runs off the page.
-        if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && page_==104u && !busy()) {
+        // Keep a forced flap forced, on or off its page: the same command again, no text change.
+        if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && !busy()) {
             resendAt_=now+kFlapResendMs;
             jobArg_=flapMode_;
             (void)startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2");
@@ -826,7 +831,7 @@ class MCodes : public bmw::PluginApp {
         // Next tick only after this one's writes are done.
         tickRunning_=false;
         if (dashVisible_ || dash_.wantsFastTick()) ensureTick(kDashTickMs);
-        else if (busy() || batteryReadAt_ || releaseFlapPending_ || (resendAt_ && page_==104u) || (page_ && screenPending())) ensureTick();
+        else if (busy() || batteryReadAt_ || releaseFlapPending_ || resendAt_ || (page_ && screenPending())) ensureTick();
     }
 
 public:
@@ -852,26 +857,15 @@ public:
         dash_.shutdown();
         stopWorker(); trace_stop();
     }
-    bool possiblyForced() { return flapMode_!=0u || releaseFlapPending_ || (job_==kFlap && jobArg_!=0u && busy()); }
     virtual bool onFinalize() {
 #ifdef HMI_RESCUE
         rescue_stop();
 #endif
-        const bool release=possiblyForced();
         page_=0;
         dash_.shutdown();
-        // The old worker exits its transaction before releasing the gateway
-        // lease. A bounded detached release waits on that SAME lease; the HMI
-        // never sleeps or waits for a child during teardown.
+        // A forced flap stays forced when the app closes (issue 40): nothing is released here.
         stopWorker();
         child_=-1;
-        if (release) {
-            char host[16];
-            if (installed_gateway(kWorker,host)) {
-                const char* args[]={kWorker,"--host",host,"--release",0};
-                trace_launch("MCodes",this,args,-1);
-            }
-        }
         trace_stop();
         return true;
     }
@@ -911,6 +905,7 @@ public:
         action.m_exec=&Action::execImpl<MCodes,&MCodes::pageFocus<id> >; addHandler(id,1u,action);
         FC_PAGE(100u) FC_PAGE(101u) FC_PAGE(102u) FC_PAGE(103u) FC_PAGE(104u)
 #undef FC_PAGE
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::previewVisibility>; addHandler(106u,11u,action);
         // Full-screen knob: each tile button's selectAction (640 + its tile place).
 #define FC_KNOB(k) action.m_exec=&Action::execImpl<MCodes,&MCodes::onKnob<k> >; addHandler(kFsSelect0+k,action);
         FC_KNOB(0) FC_KNOB(1) FC_KNOB(2) FC_KNOB(3) FC_KNOB(4) FC_KNOB(5) FC_KNOB(6) FC_KNOB(7) FC_KNOB(8) FC_KNOB(9)
@@ -921,11 +916,14 @@ public:
             trace_event("MCodes",fullscreen ? "build fullscreen=1" : "build fullscreen=0");
             if (fullscreen) ensureTick();   // car data subscriptions from the first tick
         }
-        // A head-unit restart does not establish an ignition cycle. Keep
-        // ownership until the worker confirms a release under the lease.
+        // iDrive starting (the car started): put the saved choice back, retried every 15 s until the DMEs take it.
+        // Not while MHDLive forces the exhaust (same rule as the buttons); the saved file then waits for the next start.
         flapMode_=loadDigit(kFlapModeFile,2u);
-        releaseFlapPending_=flapMode_!=0;
-        if (releaseFlapPending_) ensureTick();
+        {
+            const unsigned mhd=loadDigit(kMhdExhaustFile,3u);
+            if (mhd==2u || mhd==3u) flapMode_=0;
+        }
+        if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
         // The page XML starts with empty lines and the "Disabled" tile Active,
         // so nothing is written at start-up.
         return true;

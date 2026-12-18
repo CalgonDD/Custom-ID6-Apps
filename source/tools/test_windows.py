@@ -52,6 +52,7 @@ def main():
         ["go", "vet", "./..."],
         [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"],
         ["node", "tools/test_trust_flow.js"],
+        ["node", "tools/test_android_shim.js"],
         ["node", "--check", "web/app.js"],
     ]
     print("Host C++:", cxx, flush=True)

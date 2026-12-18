@@ -1,7 +1,10 @@
 # Custom ID6 Apps
 
-Native apps for the BMW **NBT Evo ID6** head unit, plus a Windows installer that puts them on the car over a
-wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
+Native apps for the BMW **NBT Evo ID6** head unit, plus a Windows installer and an Android phone
+app that put them on the car over an ENET cable or a Wi-Fi ENET adapter (Wi-Fi is not tested on a car yet). The apps
+appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
+
+**Find me here:** https://linktr.ee/CalgonDD
 
 > **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
 > and an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, open the
@@ -24,7 +27,7 @@ wired ENET cable. The apps appear in iDrive under **My Vehicle** and run full-sc
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
-| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, and Restart iDrive. |
+| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
@@ -36,7 +39,7 @@ installed, and only on a car that runs that tune (never with MHD or a stock tune
 
 ## Screenshots
 
-Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed.
+Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed. Pictures marked *emulator* come from our private iDrive emulator, not a car.
 
 <table>
   <tr>
@@ -100,6 +103,21 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/mtools-accent-violet.jpg" alt="MTools with the Violet accent colour" width="400"><br><sub>MTools with the Violet accent colour</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/mboost-charge-air-oil-pan.jpg" alt="MBoost: the new Charge air and Oil pan temp gauges (screen render)" width="400"><br><sub>MBoost: the new Charge air and Oil pan temp gauges (screen render)</sub></td>
+    <td><img src="docs/screenshots/mstrobe-patterns-page.jpg" alt="MStrobe: choose a pattern on its own page (emulator)" width="400"><br><sub>MStrobe: choose a pattern on its own page (emulator)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mtools-idrive-theme.jpg" alt="MTools: iDrive theme, BMW or BMW M (emulator)" width="400"><br><sub>MTools: iDrive theme, BMW or BMW M (emulator)</sub></td>
+    <td><img src="docs/screenshots/idrive-theme-bmw-home.jpg" alt="iDrive with the normal BMW theme (emulator)" width="400"><br><sub>iDrive with the normal BMW theme (emulator)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/idrive-theme-m-home.jpg" alt="iDrive with the BMW M theme (emulator)" width="400"><br><sub>iDrive with the BMW M theme (emulator)</sub></td>
+    <td><img src="docs/screenshots/idrive-theme-m-my-vehicle.jpg" alt="BMW M theme: My Vehicle (emulator)" width="400"><br><sub>BMW M theme: My Vehicle (emulator)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/idrive-theme-m-media.jpg" alt="BMW M theme: Media (emulator)" width="400"><br><sub>BMW M theme: Media (emulator)</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/mtemps-target-temperatures.jpg" alt="MTemps: OPTION &gt; Target temperatures" width="400"><br><sub>MTemps: OPTION &gt; Target temperatures</sub></td>
     <td><img src="docs/screenshots/mapps-mtemps.jpg" alt="M Apps: MTemps warming up, with the app strip on the left" width="400"><br><sub>M Apps: MTemps warming up, with the app strip on the left</sub></td>
   </tr>
@@ -150,8 +168,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MBoost
 
-- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (31 signals, such as
-  boost, oil, coolant and intake temperatures, ethanol content and AFR).
+- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (33 signals, such as
+  boost, oil, oil pan, coolant and intake temperatures, ethanol content and AFR).
 - **OPTION → MBoost settings:** units for pressure, speed and temperature, gauge style (bars or round dials), alert
   mode (screen and soft chime, or screen only), and the coolant high, oil temperature high and oil pressure low
   alert levels. A gauge turns red and the bottom strip says what is wrong while an alert is active.
@@ -177,10 +195,11 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Engine fault codes:** **Read fault codes** lists the codes with their status and description; **Next / Previous
   page** pages through them. **Clear fault codes** asks first; clear with the car parked, ignition on and engine off.
 - **Battery & service:** the battery voltage.
-- **Exhaust flap** (cars without MHD): Disabled (the car decides), Force Open or Force Closed. Leaving the page always
-  hands the flap back to the car. On a car with MHD, use MHDLive for the exhaust instead.
-  - MCodes works out which flap command your engine's DME accepts and remembers it. While the page is open it
-    sends the forced setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
+- **Exhaust flap** (cars without MHD): Disabled (the car decides), Force Open or Force Closed. A forced flap
+  stays forced after you leave the page or close the app, and is put back when iDrive starts, until you choose
+  **Disabled**. On a car with MHD, use MHDLive for the exhaust instead.
+  - MCodes works out which flap command your engine's DME accepts and remembers it. While the flap is forced it
+    sends the setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
   - Only the B58 command has been tested in a car. The commands for other engines (S55, S58, N20, N55, N63TU,
     S63TU and other DME 8 cars) are **untested**. If you try the flap on one of those, whether it worked or not,
     please use **Pull diagnostics** in the installer (tick every box), zip the folder it saves and attach it to a
@@ -226,6 +245,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - **Active Sound:** on or off.
 - Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
   work. If no bootmod3 marker is found, nothing can be changed.
+- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one;
+  maps and burbles only on ROM 020000 and 020001.
 - **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
   ROM name.
 
@@ -281,8 +302,10 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   car. The MTools accent colour works on every car picture.
 - **Lighting modules:** before it switches anything, MStrobe reads which lighting module the car has: front and rear
   modules (FEM + REM), a body domain controller (BDC) or an older footwell module (FRM3). Each gets its own lamp
-  codes. Dipped beam is never flashed or switched on, and lamps the car does not have are skipped. On FRM3 cars,
-  patterns 4-9 and the two lamp tests are not available.
+  codes. Lamps the car does not have are skipped. Some LED headlights cannot light their high beam alone; on those
+  the dipped beam or the whole headlight flashes. On FRM3 cars with xenons, the high beams flash slowly (1 second
+  steps), because fast flashing damages xenon bulbs; slow flashing still wears them. The two lamp tests are not
+  available on FRM3 cars.
 - **Only the FEM + REM setup (an F22 M240i) has been tested in a car.** BDC and FRM3 are untested. If MStrobe
   does something wrong on your car, tick every box under **Pull diagnostics** in the installer, zip the folder it
   saves and attach it to a new [issue](../../issues) with your car model, year and iDrive version.
@@ -291,6 +314,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 - Engine oil, coolant and gearbox oil temperatures while the car warms up, with a time estimate and a rev guide.
 - Gearbox temperature works with the ZF 8-speed automatic and with DCT gearboxes (M DCT, 7-speed DCT); MBoost's gearbox gauge too.
+- On a manual M car, which has no gearbox temperature, the third dial shows the differential oil temperature instead.
+  New and not tried on a car yet; it may need the Ethernet (ENET) connection.
 - **OPTION → Temperature units:** Celsius or Fahrenheit.
 - **OPTION → Target temperatures:** the warmed-up target for each reading, in 5 °C steps: engine oil 60-120 °C,
   coolant 50-100 °C, gearbox 30-105 °C (defaults 85 / 75 / 40, with a button to go back to them). The dials' target
@@ -324,11 +349,20 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
 - **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
   colours, or **Custom...** (36 hues in 5 strengths, then **Set this colour**). iDrive restarts by itself to show it.
-  The button outlines and knob rings of MCodes, MHDLive, MLaunch, MStrobe and MTools follow the colour; gauges and
-  other pictures never change (M Apps keeps its own colours for now).
+  The button outlines and knob rings of our full-screen apps follow the colour, also in M Apps; gauges and other
+  pictures never change.
   - Safety: the factory files are saved first and every write is checked. If iDrive stops within a minute of
     starting 3 times in a row after a new colour, MTools puts factory orange back by itself.
   - Uninstalling MTools puts factory orange back first.
+- **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
+  The accent colour works in both themes, and your car's coding is not changed. It works on six iDrive versions:
+  NBTevo_S19221I, V20153I, X20511I, Y21432J, Y22292I and Y24073J (untested on a car). On any other, MTools says so and
+  changes nothing. There, **Pull diagnostics** in the installer
+  also saves the files we need to add your version (folder `theme`).
+  - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
+  - After choosing BMW M, **open MTools once to keep it**. If you don't (for example because the screen stays
+    blank), the normal theme comes back by itself at the third iDrive start.
+  - Uninstalling MTools puts the normal theme back first; restart iDrive afterwards.
 - **Restart iDrive:** restarts the head unit after a confirmation page (it starts on **Back**).
 
 ### Airplay
@@ -433,6 +467,10 @@ Any message that says *Nothing changed* left the original picture in place, so i
 
 New to this? [Connecting your laptop to the car and installing the apps](docs/CONNECT_AND_INSTALL.md) walks through
 everything, from the cable to buy to seeing the apps under **My Vehicle**.
+
+**No laptop?** Use an Android phone (Android 10 or later) with an ENET cable and a USB-C Ethernet adapter: download
+`ID6-App-Installer-Android.apk` from the [Releases](../../releases) page and follow the
+[phone guide](docs/PHONE_GUIDE.md). On a Windows PC:
 
 1. Download `ID6-App-Installer-Windows-x64.zip` from the [Releases](../../releases) page and unzip it.
 2. Park the car, switch on the ignition and let iDrive start. Connect the computer to the OBD port with a wired
