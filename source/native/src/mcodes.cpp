@@ -55,13 +55,9 @@ const unsigned kQuietMs = 400u;          // no screen writes this long after a b
 const unsigned kSettleMs = 1500u;        // after a page opens or gets the focus back
 const unsigned kWritesPerTick = 2u;
 const unsigned kReleaseRetryMs = 1000u; // pace between automatic flap-release retries
-// The car can drop a forced flap, so the command is re-sent every 15 s by default. The installer can choose a
-// longer interval (MCodes-flap-settings, src/flap_settings.h). A failed re-send is retried after this long,
-// regardless of the chosen interval.
+// The car can drop a forced flap, so the command is re-sent every 15 s by default.
+// A failed re-send never waits longer than this, even with an advanced override.
 const unsigned kFlapRetryMs = 15000u;
-#ifndef MCODES_FLAP_SETTINGS   // host tests point these at their own folder
-#define MCODES_FLAP_SETTINGS "/var/opt/hmi/data/ID5/Plugins/MCodes/MCodes-flap-settings"
-#endif
 #ifndef MCODES_DATA_DIR
 #define MCODES_DATA_DIR "/var/opt/hmi/data/ID5"
 #endif
@@ -90,6 +86,8 @@ const unsigned kMaxModules = 64u, kMaxCodes = 160u;
 // diagnostic lease; startup retains it until a release is confirmed.
 const char kMhdExhaustFile[] = MCODES_DATA_DIR "/MHDLive-exhaust";
 const char kFlapModeFile[] = MCODES_DATA_DIR "/MCodes-flap-mode";
+const char kFlapResendFile[] = MCODES_DATA_DIR "/MCodes-flap-resend";
+const char kFlapRestartFile[] = MCODES_DATA_DIR "/MCodes-flap-restart";
 
 unsigned loadDigit(const char* path, unsigned maximum) {
     int fd=open(path,O_RDONLY);
@@ -101,13 +99,28 @@ unsigned loadDigit(const char* path, unsigned maximum) {
     return value;
 }
 
-void loadFlapSettings(flap_settings& settings) {
+flap_settings loadFlapSettings(const char* path) {
     char text[128];
     ssize_t n=-1;
-    int fd=open(MCODES_FLAP_SETTINGS,O_RDONLY);
+    int fd=open(path,O_RDONLY);
     if (fd>=0) { n=read(fd,text,sizeof text-1); close(fd); }
-    text[n>0 ? n : 0]=0;
+    text[n>0 && n<static_cast<ssize_t>(sizeof text-1) ? n : 0]=0;
+    flap_settings settings;
     flap_settings_parse(&settings,text);
+    return settings;
+}
+
+bool saveFlapRestart(bool release) {
+    char tmp[] = MCODES_DATA_DIR "/MCodes-flap-restart.XXXXXX";
+    int fd=mkstemp(tmp);
+    if (fd<0) return false;
+    const char* text=release ? "restart=release\n" : "restart=keep\n";
+    const size_t len=strlen(text);
+    const bool written=write(fd,text,len)==static_cast<ssize_t>(len);
+    const bool closed=close(fd)==0;
+    if (written && closed && rename(tmp,kFlapRestartFile)==0) return true;
+    unlink(tmp);
+    return false;
 }
 
 enum Job { kNone, kScan, kClear, kBattery, kFlap };
@@ -183,7 +196,7 @@ class MCodes : public bmw::PluginApp {
     bool releaseFlapPending_;
     uint64_t releaseRetryAt_;  // backoff between release attempts once one fails
     uint64_t resendAt_;        // next re-send of the forced flap (0 = none)
-    unsigned flapResendMs_;    // MCodes-flap-settings "resend", read at start
+    unsigned flapResendMs_;    // MCodes-flap-resend, read at start
 
     unsigned page_;          // page on screen: 100-104, 0 = none
     bool focused_;
@@ -391,7 +404,12 @@ class MCodes : public bmw::PluginApp {
     }
     // Only the DME has a description table; its titles name the DME themselves.
     static void describe(const Code& c, char (&out)[kTextSize]) {
-        const char* description=c.addr==0x12u ? dmeDescription(c.dtc) : 0;
+        const char* description=dmeDescription(c.dtc);
+        // A V8's second engine computer (issue 40) uses the same titles; say which one it is.
+        if (description && c.addr==0x13u && !strncmp(description,"DME: ",5)) {
+            const char* suffix=strchr(description,':');
+            if (suffix) { snprintf(out,sizeof out,"DME 2%s",suffix); return; }
+        }
         if (description) { snprintf(out,sizeof out,"%s",description); return; }
         char name[16];
         nameOf(c.addr,name);
@@ -538,7 +556,7 @@ class MCodes : public bmw::PluginApp {
                 Module& m=modules_[moduleCount_++];
                 m.addr=addr; m.faults=m.info=0; m.answered=false;
             } else if ((line[0]=='F' || line[0]=='I') && codeCount_<kMaxCodes &&
-                       sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 && addr==0x12u) {
+                       sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 && (addr==0x12u || addr==0x13u)) {
                 // Engine (DME) codes only: the owner's choice (2026-11-18).
                 Code& c=codes_[codeCount_++];
                 c.addr=addr; c.status=status; c.km=line[0]=='F' ? km : -1; c.info=line[0]=='I';
@@ -702,6 +720,18 @@ class MCodes : public bmw::PluginApp {
         showFaultPage();
         return true;
     }
+    template <bool Release> bool setFlapRestart(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MCodes","setFlapRestart",this,0);
+        quiet();
+        if (!saveFlapRestart(Release)) {
+            trace_event("MCodes","flap_restart_save_failed");
+            showFlap("Could not save flap restart preference");
+            return false;
+        }
+        trace_event("MCodes",Release ? "flap_restart=release" : "flap_restart=keep");
+        showFlap(Release ? "After iDrive restart: release to car" : "After iDrive restart: restore forced flap");
+        return true;
+    }
     template <unsigned Mode> bool selectFlap(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MCodes","selectFlap",this,0);
         char trace_name[24];
@@ -771,11 +801,9 @@ class MCodes : public bmw::PluginApp {
         if (focused) {
             lastPage_=Page;
             dash_.pageSwitched();   // the context change that follows is this page, not another screen
-            knob_=pageKnob_[Page-100u];   // back on a page: the ring where it was on it
-            if (openedMask_ & (1u<<(Page-100u))) {   // a real open: the knob is on the page's first button
+            knob_=pageKnob_[Page-100u];   // iDrive keeps each page's knob, also when it is opened again (car logs)
+            if (openedMask_ & (1u<<(Page-100u))) {   // a real open
                 openedMask_&=~(1u<<(Page-100u));
-                knob_=Page==100u ? 0u : Page==101u ? 3u : Page==102u ? 7u : Page==103u ? 8u : 9u;
-                pageKnob_[Page-100u]=knob_;
                 if (Page==103u && millivolts_==-2) { batteryReadAt_=hmi_defer_until(batteryReadAt_,nowMs(),kSettleMs); ensureTick(); }
             }
             char event[48];
@@ -783,6 +811,7 @@ class MCodes : public bmw::PluginApp {
             trace_event("MCodes",event);
         }
         dashPages(nowMs(),focused);
+        if (focused) page_=Page;   // BACK to a page iDrive kept shown underneath sends only this
         if (page_!=Page) return true;
         char trace_name[24];
         snprintf(trace_name,sizeof trace_name,"page%u_%s",Page,focused?"focus_in":"focus_out");
@@ -912,6 +941,10 @@ public:
         addHandler(27u,action);
         action.m_exec=&Action::execImpl<MCodes,&MCodes::selectFlap<2> >;
         addHandler(28u,action);
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::setFlapRestart<false> >;
+        addHandler(34u,action);
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::setFlapRestart<true> >;
+        addHandler(35u,action);
         // Event 11 = page shown/hidden, event 1 = focus (lost while OPTION is open).
 #define FC_PAGE(id) \
         action.m_exec=&Action::execImpl<MCodes,&MCodes::pageVisibility<id> >; addHandler(id,11u,action); \
@@ -930,18 +963,17 @@ public:
             if (fullscreen) ensureTick();   // car data subscriptions from the first tick
         }
         // iDrive starting (the car started): put the saved choice back, retried until the DMEs take it - or, when
-        // the installer chose "restart=release" (MCodes-flap-settings), hand it back to the car instead, retried
+        // the saved preference is "restart=release", hand it back to the car instead, retried
         // until a release is confirmed. Not while MHDLive forces the exhaust (same rule as the buttons); the saved
         // file then waits for the next start.
-        flap_settings settings;
-        loadFlapSettings(settings);
-        flapResendMs_=settings.resend_s*1000u;
+        flapResendMs_=loadFlapSettings(kFlapResendFile).resend_s*1000u;
+        const bool releaseOnStart=loadFlapSettings(kFlapRestartFile).release_on_start;
         flapMode_=loadDigit(kFlapModeFile,2u);
         {
             const unsigned mhd=loadDigit(kMhdExhaustFile,3u);
             if (mhd==2u || mhd==3u) flapMode_=0;
         }
-        if (flapMode_ && settings.release_on_start) { releaseFlapPending_=true; ensureTick(); }
+        if (flapMode_ && releaseOnStart) { releaseFlapPending_=true; ensureTick(); }
         else if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
         // The page XML starts with empty lines and the "Disabled" tile Active,
         // so nothing is written at start-up.

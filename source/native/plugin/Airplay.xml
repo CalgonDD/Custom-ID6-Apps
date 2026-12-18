@@ -29,7 +29,7 @@
           </image>
         </components>
       </hmiState>
-      <hmiState id="196" text="Preview">
+      <hmiState id="196" text="Airplay">
         <components>
           <image id="960" model="951">
             <properties>

@@ -163,6 +163,7 @@ class MHDLive : public bmw::PluginApp {
     char gear_raw_[48], pdc_raw_[48];   // the car's last raw values, for screen_wait
     char wait_why_[64];      // the reasons last traced by screenWaitTrace (empty = none)
     unsigned focus_;         // the knob's tile 0-8 (kFocusNone = not known)
+    unsigned main_knob_;     // page 100's, while Maps / Cooling (same knob events) is over it
     char note_[96];          // "Accepted by DME: ..." (full-screen only)
     uint64_t note_until_;
 
@@ -459,9 +460,11 @@ class MHDLive : public bmw::PluginApp {
         vc_=vc;
         snprintf(event,sizeof event,"cds hmi.graphicalContext visibleContext=%d text='%.140s'",vc,text);
         trace_event("MHDLive",event);
-        if (vc_shown_>=0 && vc!=vc_shown_) {
+        if (screen_context_other(vc_shown_,vc)) {
             screen_blocked_=true;
             screenHide("other_idrive_screen");
+        } else if (vc_shown_>=0) {
+            vc_shown_=vc;
         }
         return true;
     }
@@ -576,7 +579,25 @@ class MHDLive : public bmw::PluginApp {
         if (screen_asked_) screenShow(nowMs());
         return true;
     }
-    // Page shown: note which one, and read the live state once the transition has settled.
+    // A page came to the front: note which one, and read the live state once the transition has settled.
+    void openPage(unsigned page) {
+        page_=page;
+        quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
+        statusReadAt_=quietUntil_;
+        // Any message belonged to the other page; this page's line is
+        // only written if it differs (normally both are blank: no write).
+        statusText_[0]=0;
+        clearAt_=0;
+        if (page==100u) {
+            screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
+            linger_until_=0;
+            screen_blocked_=false;
+            pdc_held_=false;
+        } else {
+            screenHide("other_page");
+        }
+        ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
+    }
     // Page hidden: forget it, too - page_ used to stay at whatever was last
     // shown even after that page (or the whole app) left the screen, so
     // tick() kept writing a tile and status model that were not on screen
@@ -589,22 +610,7 @@ class MHDLive : public bmw::PluginApp {
         snprintf(trace,sizeof trace,"page%u_%s",Page,visible?"shown":"hidden");
         trace_event("MHDLive", trace);
         if (visible) {
-            page_=Page;
-            quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
-            statusReadAt_=quietUntil_;
-            // Any message belonged to the other page; this page's line is
-            // only written if it differs (normally both are blank: no write).
-            statusText_[0]=0;
-            clearAt_=0;
-            if (Page==100u) {
-                screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
-                linger_until_=0;
-                screen_blocked_=false;
-                pdc_held_=false;
-            } else {
-                screenHide("other_page");
-            }
-            ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
+            openPage(Page);
         } else {
             if (page_==Page) {
                 page_=0;
@@ -639,17 +645,26 @@ class MHDLive : public bmw::PluginApp {
         HmiTraceCall callback_scope("MHDLive","focus",this,0);
         bool focused;
         if (!event.readBool(focused)) return true;
-        trace_event("MHDLive", focused ? "focus_in" : "focus_out");
+        char trace[24];
+        snprintf(trace,sizeof trace,"page%u_%s",Page,focused ? "focus_in" : "focus_out");
+        trace_event("MHDLive", trace);
         focused_=focused;
         if (focused) {
+            // BACK from Maps / Cooling: iDrive kept page 100 shown underneath, so this is all it sends
+            // (emulator 2026-12-17: the picture stayed away).
+            if (page_!=Page) {
+                openPage(Page);
+                if (Page==100u) focus_=main_knob_;   // its knob is where it was, and iDrive sends no event for it
+            }
             quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
-            if (Page==100u && page_==100u) {
+            if (Page==100u) {
                 screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
                 screen_blocked_=false;
                 pdc_held_=false;
             }
             ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
         } else {
+            if (Page==100u && page_==100u) main_knob_=focus_;
             screenHide("focus_lost");
         }
         return true;
@@ -657,7 +672,7 @@ class MHDLive : public bmw::PluginApp {
 
     // The only place that writes to the screen; see tickRunning_.
     void tick() {
-        HmiTraceCall scope("MHDLive","tick",this,generation_);
+        HmiTraceCall scope("MHDLive","tick",this,generation_,!screen_available_);
         // tickRunning_ stays true while this runs, so nothing below posts a tick
         // (status() and startWorker() only ask for one); it is posted at the end.
         tickRunning_=true;
@@ -775,7 +790,7 @@ public:
           tickRunning_(false),quietUntil_(0),statusReadAt_(0),clearAt_(0),
           screen_available_(false),screen_child_(-1),screen_socket_(-1),status_socket_(-1),screen_state_(SCREEN_DOWN),
           screen_seq_(0),screen_asked_(false),screen_quitting_(false),screen_blocked_(false),pdc_held_(false),screen_retry_at_(0),
-          screen_at_(0),preview_(false),warm_at_(0),linger_until_(0),keep_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),focus_(kFocusNone),
+          screen_at_(0),preview_(false),warm_at_(0),linger_until_(0),keep_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),focus_(kFocusNone),main_knob_(kFocusNone),
           note_until_(0) {
         statusText_[0]=0;
         gear_raw_[0]=pdc_raw_[0]=wait_why_[0]=0;

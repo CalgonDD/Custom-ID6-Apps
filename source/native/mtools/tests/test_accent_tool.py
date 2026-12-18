@@ -1,9 +1,12 @@
 """PC test of mtools-accent-qnx (src/accent_tool.c built with -DACCENT_HOST_TEST): the real program against a
-fake iDrive tree. usage: python -I test_accent_tool.py TOOL_EXE FACTORY_DIR TEST_G_DIR WORK_DIR [STOCK_RO_DIR]
-STOCK_RO_DIR (.../data/ro of a stock head unit): also the optional files (CarPlay pad, M theme)."""
+fake iDrive tree. usage: python -I test_accent_tool.py TOOL_EXE FACTORY_DIR TEST_G_DIR WORK_DIR [STOCK_RO_DIR [EXAMPLE_DIR]]
+TEST_G_DIR: test G with the eight scenes of EXAMPLE_DIR/bmw over it (2026-12-16: the colours named CO, CO1, CA too).
+STOCK_RO_DIR (.../data/ro of a stock head unit): also the optional files (CarPlay pad, M theme).
+EXAMPLE_DIR (example_0066FF of the owner's 2026-12-16 M theme pack): our #0066FF files must be those."""
 import os, shutil, subprocess, sys
 exe, fac, gdir, work = sys.argv[1:5]
 stock = sys.argv[5] if len(sys.argv) > 5 else None
+example = sys.argv[6] if len(sys.argv) > 6 else None
 W = "bmw/id6l/widgetasset/"
 FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx"),
  ("cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx"), ("pad/scene.pbx", "pad__scene.pbx"),
@@ -50,7 +53,7 @@ check(run("--apply", "0066FF") == 0, "apply 0066FF")
 check(is_g(), "live scenes/shaders = test G")
 check(all(open(os.path.join(work, "var", "factory", flat), "rb").read() == FACT[rel] for rel, flat in FILES), "factory copies saved")
 check(var("probation") == "pending=0 healthy=0" and var("colour") == "0066FF", "probation + colour file")
-check(run("--apply", "0066FF") == 0 and is_g(), "same colour again: no change")
+check(run("--apply", "0066FF") == 4 and is_g(), "same colour again: 4, nothing written")
 check(run("--apply", "FF0000") == 0 and not is_g() and not all_factory() and var("colour") == "FF0000", "switch to FF0000")
 check(run("--restore") == 0 and all_factory() and var("probation") is None and var("colour") == "factory", "restore")
 check(run("--restore") == 0 and all_factory(), "restore again: nothing to do")
@@ -100,6 +103,12 @@ if stock:
         M + "controller_arrow/bitmaps/" + p for p in ("49ad320bdddb5156tex_arrow_bitmap.png",
         "a9092c249d29cbc5tex_arrow_pressed_bitmap.png", "b95f00181d8a861ctex_arrow_speller_bitmap.png",
         "30e145c5717b81a9tex_arrow_speller1_bitmap.png")]
+    M_FRAME = M + "cursor/Cursor/shaders/mat_frame_M_GmbH.vert.shd"
+    OPT.append(M_FRAME)
+    FILL = [W + "cursor/CursorBG/shaders/mat_bg.frag.shd", W + "pad/shaders/mat_bg.vert.shd",
+            M + "cursor/CursorBG/shaders/mat_bg_M_GmbH.frag.shd", M + "cursor/CursorBG/shaders/mat_bg_seeall_M.frag.shd"]
+    TAB = "common/widgetasset/AppleCarPlay_Panel/resources/lasche_touch.png"
+    OPT += FILL + [M + "pad/bitmaps/1ccafa4b34055d16tex_arrow_m_bitmap.png", TAB]
     STOCK = {rel: open(os.path.join(stock, rel), "rb").read() for rel in OPT}
     def fresh_opt(skip=()):
         fresh()
@@ -113,6 +122,26 @@ if stock:
     check(set(changed) >= set(OPT) - {M + "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
                                       M + "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png"},
           "CarPlay pad and M theme recoloured (%d of %d changed)" % (len(changed), len(OPT)))
+    if example:   # every file of the owner's blue set but the M outline (theirs is made another way)
+        from PIL import Image
+        for theme, base in (("bmw", W), ("bmwm", M), ("common", "common/")):
+            for d, _, names in os.walk(os.path.join(example, theme)):
+                for name in names:
+                    p = os.path.join(d, name); rel = base + os.path.relpath(p, os.path.join(example, theme)).replace(os.sep, "/")
+                    if rel == M_FRAME: continue
+                    q = os.path.join(work, "live", rel)
+                    same = list(Image.open(p).convert("RGBA").getdata()) == list(Image.open(q).convert("RGBA").getdata()) \
+                        if name.endswith(".png") else open(p, "rb").read() == live(rel)
+                    check(same, "same as the owner's blue file: " + rel)
+    # issue 42: MTools was updated with a colour set: the files it did not know before follow when it is chosen again
+    for rel in FILL + [OPT[0]]: open(os.path.join(work, "live", rel), "wb").write(STOCK[rel])
+    check(run("--apply", "0066FF") == 0 and all(live(rel) != STOCK[rel] for rel in FILL + [OPT[0]]),
+          "the same colour again does the files still in factory colours")
+    check(run("--apply", "0066FF") == 4, "and then there is nothing left to do")
+    # issue 28: the M theme's thin outline follows too: it gets the normal theme's outline in the colour
+    check(live(M_FRAME) == live(W + "cursor/Cursor/shaders/mat_frame4.vert.shd"), "M outline = the recoloured normal outline")
+    check(run("--apply", "FF0000") == 0 and live(M_FRAME) == live(W + "cursor/Cursor/shaders/mat_frame4.vert.shd"),
+          "M outline follows a second colour")
     check(run("--restore") == 0 and all_factory() and all(live(rel) == STOCK[rel] for rel in OPT), "optional files restored")
     fresh_opt(); p = os.path.join(work, "live", OPT[0]); open(p, "ab").write(b"x"); odd = live(OPT[0])
     check(run("--apply", "0066FF") == 0 and is_g() and live(OPT[0]) == odd and live(OPT[1]) != STOCK[OPT[1]],

@@ -80,6 +80,12 @@ class MCodesMostTest(unittest.TestCase):
         self.assertIn("C 0 0", out)
         self.assertEqual(out[-1], "DONE")
 
+    def test_clear_refused_over_most_falls_back_to_the_obd_clear(self):
+        out, _ = self.run_job(["--clear"], fake="refuse-14")
+        self.assertFalse([line for line in out if line.startswith("E ")], out)
+        self.assertIn("C 1 1", out)
+        self.assertIn("R 1 1 1", out)
+
     def test_transport_events_are_logged_for_the_diagnostics_pull(self):
         log = STATE / "MOST-events.txt"
         log.unlink(missing_ok=True)

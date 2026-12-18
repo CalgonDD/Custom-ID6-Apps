@@ -47,13 +47,13 @@ class WarmWorkerTest(unittest.TestCase):
             rx.settimeout(0.5)
             try:
                 while True:
-                    frames.append(struct.unpack("<3Q3di", rx.recv(256)[:52]))
+                    frames.append(struct.unpack("<3Q3d2i", rx.recv(256)))
             except socket.timeout:
                 pass
         self.assertTrue(frames, proc.stderr[-2000:])
         return frames[-1], proc
 
-    def hsfz(self, dids, obd_ok):
+    def hsfz(self, dids, obd_ok, gearbox=True):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
         server.listen(1)
@@ -78,7 +78,7 @@ class WarmWorkerTest(unittest.TestCase):
                             reply = bytes([0x41, uds[1]]) + bytes.fromhex(OBD[uds[1]])
                         elif uds[0] == 0x22 and ecu == 0x12 and int.from_bytes(uds[1:3], "big") in dids:
                             reply = bytes([0x62]) + uds[1:3] + bytes.fromhex(dids[int.from_bytes(uds[1:3], "big")])
-                        elif uds[0] == 0x22 and ecu == 0x18 and uds[1:3] == b"\xda\x12":
+                        elif gearbox and uds[0] == 0x22 and ecu == 0x18 and uds[1:3] == b"\xda\x12":
                             reply = bytes.fromhex("62da12008e")
                         else:
                             reply = bytes([0x7F, uds[0], 0x31])
@@ -94,6 +94,95 @@ class WarmWorkerTest(unittest.TestCase):
             server.close()
         return last, asked
 
+    def third_dial(self, gearbox_silent, differential, cycles, refuses=False, dids={}):
+        """A petrol car over HSFZ. gearbox_silent: how many gearbox reads get no answer at all (a missing unit);
+        differential: the data of 22 DC47 at 0x0F, None = no such unit. Returns the last frame and what was asked."""
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(4)
+        asked = []
+
+        def serve(conn):
+            with conn:
+                while True:
+                    length, _ = struct.unpack(">IH", exact(conn, 6))
+                    req = exact(conn, length)
+                    ecu, uds = req[1], req[2:]
+                    asked.append((ecu, uds.hex()))
+                    conn.sendall(frame(2, req))
+                    if ecu == 0x18 and sum(1 for e, _ in asked if e == 0x18) <= gearbox_silent:
+                        continue
+                    if ecu == 0x0F and differential is None:
+                        continue
+                    if ecu == 0x12 and uds[0] == 0x01 and uds[1] in OBD:
+                        reply = bytes([0x41, uds[1]]) + bytes.fromhex(OBD[uds[1]])
+                    elif ecu == 0x12 and uds[0] == 0x22 and int.from_bytes(uds[1:3], "big") in dids:
+                        reply = bytes([0x62]) + uds[1:3] + bytes.fromhex(dids[int.from_bytes(uds[1:3], "big")])
+                    elif ecu == 0x18 and uds == b"\x22\xda\x12" and not refuses:
+                        reply = bytes.fromhex("62da12008e")
+                    elif ecu == 0x0F and uds == b"\x22\xdc\x47":
+                        reply = bytes.fromhex("62dc47" + differential)
+                    else:
+                        reply = bytes([0x7F, uds[0], 0x31])
+                    conn.sendall(frame(1, bytes([ecu, 0xF4]) + reply))
+
+        def gateway():   # the worker drops the connection after a read with no answer, and comes back
+            while True:
+                try:
+                    conn, _ = server.accept()
+                except OSError:
+                    return
+                try:
+                    serve(conn)
+                except (OSError, EOFError):
+                    pass
+
+        threading.Thread(target=gateway, daemon=True).start()
+        try:
+            last, _ = self.receive([str(BUILD / "mtemp"), "--host", "127.0.0.1", "--port",
+                                    str(server.getsockname()[1])], cycles=cycles)
+        finally:
+            server.close()
+        self.assertAlmostEqual(last[3], 100)   # oil and coolant carry on whatever the third dial does
+        self.assertAlmostEqual(last[4], 90)
+        return last, asked
+
+    def test_manual_m_car_shows_the_differential(self):
+        """GitHub issue 52: no gearbox unit on a manual; the M differential (0x0F) has an oil temperature, 22 DC47."""
+        last, asked = self.third_dial(99, "0055", 10)
+        self.assertEqual((last[5], last[7]), (85, 1))
+        after = [e for e, _ in asked[[e for e, _ in asked].index(0x0F):]]
+        self.assertNotIn(0x18, after)          # found: the missing gearbox is left alone
+        self.assertGreater(last[2], 0)
+
+    def test_refused_gearbox_reads_show_the_differential_at_once(self):
+        last, asked = self.third_dial(0, "0055", 4, refuses=True)
+        self.assertEqual((last[5], last[7]), (85, 1))
+
+    def test_differential_below_zero(self):
+        self.assertEqual(self.third_dial(99, "fff6", 8)[0][5], -10)
+
+    def test_automatic_never_asks_the_differential(self):
+        last, asked = self.third_dial(0, "0055", 6)
+        self.assertEqual((last[5], last[7]), (94, 0))
+        self.assertNotIn(0x0F, [e for e, _ in asked])
+
+    def test_gearbox_slow_to_answer_stays_the_gearbox(self):
+        last, asked = self.third_dial(2, "0055", 8)
+        self.assertEqual((last[5], last[7]), (94, 0))
+        self.assertNotIn(0x0F, [e for e, _ in asked])
+
+    def test_manual_without_m_differential_is_asked_rarely(self):
+        last, asked = self.third_dial(99, None, 14)
+        self.assertEqual((last[2], last[7]), (0, 0))
+        self.assertEqual([e for e, _ in asked if e != 0x12], [0x18, 0x18, 0x18, 0x0F])   # then a 30 s pause
+
+    def test_asks_the_car_every_three_seconds(self):
+        """Owner 2026-12-17 (a B48 logged CDB404): three reads every 3 s, not every second, once the dials have values."""
+        last, asked = self.third_dial(0, "0055", 8)
+        self.assertEqual([u for _, u in asked].count("0105"), 3)     # at 0, 3 and 6 s
+        self.assertEqual((last[5], last[7]), (94, 0))
+
     def test_petrol_keeps_obd_oil(self):
         last, asked = self.hsfz({}, True)
         self.assertIn("015c", asked)
@@ -106,6 +195,27 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertIn("224517", asked)
         self.assertAlmostEqual(last[3], 100)
         self.assertAlmostEqual(last[5], 94)    # gearbox DA12 0x8E - 48
+
+    def test_dde8_that_never_fills_in_4517_shows_the_other_oil_reading(self):
+        """GitHub issue 68 (B47D20B): 22 4517 answers exactly 0.0 C for ever; 22 4B60 is the plain oil temperature."""
+        last, _ = self.hsfz({**DDE8, 0x4517: "2710", 0x4B60: "4c2c"}, False)
+        self.assertAlmostEqual(last[3], 95)
+
+    def test_dde8_gearbox_from_the_engine_computer_when_the_gearbox_refuses(self):
+        """GitHub issue 68: the DDE has its own copy of the gearbox oil temperature, 22 4F7B (one byte, raw - 40)."""
+        last, asked = self.hsfz({**DDE8, 0x4F7B: "78"}, False, gearbox=False)
+        self.assertEqual((last[5], last[7]), (80, 0))
+        self.assertNotIn("22dc47", asked)      # no diesel has the M differential
+
+    def test_dde8_gearbox_from_the_engine_computer_when_the_gearbox_is_silent(self):
+        last, asked = self.third_dial(99, "0055", 10, dids={**DDE8, 0x4F7B: "78"})
+        self.assertEqual((last[5], last[7]), (80, 0))
+        self.assertEqual([e for e, _ in asked if e != 0x12], [0x18, 0x18])
+
+    def test_dde8_gearbox_copy_that_is_not_filled_in_is_not_shown(self):
+        for raw in ("00", "28", "ff"):         # -40, 0 and 215 C
+            last, _ = self.hsfz({**DDE8, 0x4F7B: raw}, False, gearbox=False)
+            self.assertEqual(last[2], 0, raw)
 
     def test_dde9_oil_from_its_own_did(self):
         last, asked = self.hsfz(DDE9, False)
@@ -120,6 +230,21 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertAlmostEqual(last[3], 100, msg=proc.stderr[-2000:])
         self.assertEqual(last[6], 1)           # via MOST
         self.assertIn("FAKE-COUNT 015C 0", proc.stderr)
+
+    def test_slot_only_diesel_over_most_and_its_answers_are_logged(self):
+        """GitHub issue 18: oil through the F303 slot, and the pull's MOST-events.txt shows what the car answered."""
+        env = dict(os.environ, ID6_FAKE_MOST="dde-slot")
+        state = BUILD / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "MOST-events.txt").unlink(missing_ok=True)
+        last, proc = self.receive([str(BUILD / "mtemp-most"), "--host", "127.0.0.1", "--port", str(closed_port())],
+                                  env=env, cycles=10)
+        self.assertAlmostEqual(last[3], 100, msg=proc.stderr[-2000:])
+        events = (state / "MOST-events.txt").read_text()
+        self.assertIn("engine: diesel DDE7/DDE8", events)
+        self.assertIn("12 < 22 4C F0: refused 31", events)
+        self.assertIn("12 < 22 45 17 through F303: 4E 20", events)
+        self.assertEqual(events.count("12 < 22 45 17: refused 31"), 1)   # each answer once, not every cycle
 
 
 if __name__ == "__main__":

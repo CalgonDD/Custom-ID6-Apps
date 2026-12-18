@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fs_header  # noqa: E402
 import make_screen_pack  # noqa: E402
 import plain_page  # noqa: E402
+from png_small import check_size, small_png  # noqa: E402
 import preview_fs_mhd as design  # noqa: E402
 import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12-13)
 
@@ -173,17 +174,23 @@ def write_plugin_xml():
     (NATIVE / "plugin" / f"{APP}.xml").write_bytes(text.encode("utf-8"))
 
 
+EXHAUST_STRIPS = ("56007.png", "56008.png", "56009.png", "56010.png")
+
+
 def add_plain_picture():
     path = NATIVE / "plugin" / f"{APP}_ALL_Images.zip"
     name = f"{plain_page.IMAGE_ID}.png"
     buf = io.BytesIO()
     plain_page.picture(APP, None, BACKGROUND).convert("RGB").save(buf, "PNG", optimize=True)
-    with zipfile.ZipFile(path) as old:
+    with zipfile.ZipFile(design.ZIP.filename) as old:
         entries = [(i, old.read(i.filename)) for i in old.infolist() if i.filename != name]
+    # No iDrive page shows the exhaust strips any more: smaller, so the zip still fits after an accent colour.
+    entries = [(i, small_png(Image.open(io.BytesIO(d))) if i.filename in EXHAUST_STRIPS else d) for i, d in entries]
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as new:
         for info, data in entries:
             new.writestr(info, data)
         new.writestr(zipfile.ZipInfo(name), buf.getvalue(), zipfile.ZIP_DEFLATED)
+    check_size(path)
 
 
 if __name__ == "__main__":

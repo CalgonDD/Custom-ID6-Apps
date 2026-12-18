@@ -1,6 +1,4 @@
-// MCodes' forced exhaust flap on the host: the real class with a stand-in worker. Checks the installer's
-// MCodes-flap-settings (src/flap_settings.h): the re-send interval (15 s by default, longer when chosen, a failed
-// re-send tried again after 15 s) and whether iDrive starting puts a forced flap back or releases it.
+// MCodes' forced exhaust flap on the host: the real class with a stand-in worker.
 #include "bmw_list.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -57,7 +55,6 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 #define MCODES_DASH_PROGRAM "build/no-such-program"
 #define MCODES_DASH_PACK "plugin/MCodes_screen.pak"
 #define MCODES_DATA_DIR "build/test-mcodes-data"
-#define MCODES_FLAP_SETTINGS "build/test-mcodes-data/MCodes-flap-settings"
 #include "plugin_factory.h"
 #include "hmi_deadline.h"
 #define class struct
@@ -66,10 +63,12 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 
 static void put_file(const char* path,const char* text){FILE* f=fopen(path,"w");assert(f);fputs(text,f);fclose(f);}
 static void wait_s(MCodes* app,unsigned seconds){for(unsigned i=0;i<seconds;++i)app->advance(hmi_test_now+1000);}
-// iDrive starting with this flap saved by the worker and these installer settings (0: no settings file).
-static MCodes* start(const char* saved,const char* settings){
+static void prefs(const char* resend,const char* restart){
+    if(resend)put_file(kFlapResendFile,resend);else unlink(kFlapResendFile);
+    if(restart)put_file(kFlapRestartFile,restart);else unlink(kFlapRestartFile);
+}
+static MCodes* start(const char* saved){
     put_file(MCODES_DATA_DIR "/MCodes-flap-mode",saved);
-    if(settings)put_file(MCODES_FLAP_SETTINGS,settings);else unlink(MCODES_FLAP_SETTINGS);
     all_args[0]=0;n_jobs=0;strcpy(reply,"P E OK\nDONE\n");
     static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
     MCodes* app=static_cast<MCodes*>(pluginAppInfo.create(dispatcher,"host-test",bundle,bundle));
@@ -102,7 +101,8 @@ int main(){
     parse_checks();
 
     // No settings file (v2.0.0 as released): a saved Force Open is put back at start, then sent every 15 s.
-    MCodes* app=start("1\n",0);
+    prefs(0,0);
+    MCodes* app=start("1\n");
     wait_s(app,1);
     assert(!strcmp(all_args,"1 ") && app->flapMode_==1u);
     wait_s(app,13);assert(n_jobs==1u);
@@ -110,7 +110,8 @@ int main(){
     stop(app);
 
     // resend=300: put back at start, then nothing until 5 minutes have passed.
-    app=start("1\n","resend=300\n");
+    prefs("resend=300\n",0);
+    app=start("1\n");
     wait_s(app,1);assert(n_jobs==1u && app->flapMode_==1u);
     wait_s(app,298);assert(n_jobs==1u);
     wait_s(app,2);assert(n_jobs==2u);
@@ -123,14 +124,20 @@ int main(){
     wait_s(app,12);assert(n_jobs==5u);
     stop(app);
 
-    // restart=release: a saved Force Open is handed back to the car at start, and nothing is forced again.
-    app=start("1\n","restart=release\n");
+    // OPTION saves the next-start policy without touching the advanced interval or sending a flap command.
+    app=start("0\n");
+    app->event(0,35u,true);
+    wait_s(app,1);assert(n_jobs==0u);
+    assert(loadFlapSettings(kFlapRestartFile).release_on_start);
+    assert(loadFlapSettings(kFlapResendFile).resend_s==300u);
+    stop(app);
+    app=start("1\n");
     wait_s(app,1);
     assert(!strcmp(all_args,"0 ") && app->flapMode_==0u && !app->releaseFlapPending_);
     wait_s(app,600);assert(n_jobs==1u);
     // A refused release is retried until it is confirmed; no force is sent meanwhile.
     stop(app);
-    app=start("2\n","restart=release\nresend=300\n");
+    app=start("2\n");
     strcpy(reply,"P E NRC 22\nDONE\n");
     wait_s(app,3);
     assert(n_jobs>=2u && app->releaseFlapPending_ && !strstr(all_args,"2 "));
@@ -142,19 +149,29 @@ int main(){
     stop(app);
 
     // restart=release with nothing forced: nothing is sent at all.
-    app=start("0\n","restart=release\n");
+    app=start("0\n");
     wait_s(app,30);assert(n_jobs==0u);
     stop(app);
 
+    // Choosing restore again takes effect on the next launch.
+    app=start("0\n");
+    app->event(0,34u,true);
+    assert(!loadFlapSettings(kFlapRestartFile).release_on_start);
+    wait_s(app,1);assert(n_jobs==0u);
+    stop(app);
+    app=start("2\n");
+    wait_s(app,1);assert(!strcmp(all_args,"2 "));
+    stop(app);
+
     // Force Open pressed with resend=300: the next send is 5 minutes later, also off the page.
-    app=start("0\n","resend=300\nrestart=release\n");
+    app=start("0\n");
     app->event(0,27u,true);
     wait_s(app,1);assert(!strcmp(all_args,"1 ") && app->flapMode_==1u);
     wait_s(app,298);assert(n_jobs==1u);
     wait_s(app,2);assert(n_jobs==2u);
     stop(app);
 
-    unlink(MCODES_FLAP_SETTINGS);unlink(MCODES_DATA_DIR "/MCodes-flap-mode");
+    prefs(0,0);unlink(MCODES_DATA_DIR "/MCodes-flap-mode");
     printf("MCodes flap settings: re-send interval, retry after a refusal and release at start passed.\n");
     return 0;
 }

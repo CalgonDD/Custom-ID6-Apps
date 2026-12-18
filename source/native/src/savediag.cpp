@@ -54,7 +54,7 @@ struct Name { const char* key; const char* text; };
 // What the user reads for the script's section keys and workers (unknown ones are shown as sent).
 const Name kSections[] = {
     {"syslog", "system log"}, {"trace", "app trace"}, {"most", "MOST log"}, {"airplayrx", "AirPlay log"},
-    {"processes", "running apps"}, {"carplaypic", "CarPlay screen"}, {"system", "system"}, {"network", "network"},
+    {"processes", "running apps"}, {"carplaypic", "CarPlay screen"}, {"carpic", "car picture"}, {"system", "system"}, {"network", "network"},
     {"watchdog", "crash reports"}, {"deps", "app libraries"}, {"mcodes", "MCodes"}, {"mserviceapp", "MService"},
     {"tuneapps", "BM3 and MG Flasher"}, {"mmemory", "M Memory"}, {"lighting", "lighting module"},
     {"mhybrid", "hybrid battery"}, {"modules", "module scan"}, {"vehicle", "MOST engine data"}};

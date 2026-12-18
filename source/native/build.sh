@@ -108,14 +108,16 @@ worker $mstrobe_flags src/mstrobe_worker.c src/most_vehicle.c out/core.o -o out/
 cxx -Isrc -Isdk -O2 -fno-strict-aliasing -fno-exceptions -fPIC -shared $apps_rescue $mshift_flags $mstrobe_flags src/mapps.cpp \
     out/launch_timer.o out/core.o "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMApps.so -o out/libMApps.so
+# The picture programs step aside for iDrive's memory button preview (src/memory_buttons.c, issue 49).
+screen() { c -Isrc -O2 "$@" src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c; }
 # MShift full-screen (2026-11-26): draws the page over the whole panel; libscreen is opened at run time.
-c -Isrc -O2 src/mshift_screen.c -lsocket -o out/mshift-screen-qnx
+screen src/mshift_screen.c -lsocket -o out/mshift-screen-qnx
 # MHDLive full-screen (2026-11-27): the nine MHD controls over the whole panel, same layer code as MShift.
-c -Isrc -O2 src/mhd_screen.c -lsocket -o out/mhdlive-screen-qnx
+screen src/mhd_screen.c -lsocket -o out/mhdlive-screen-qnx
 # MTemps / MBoost / MLaunch full-screen (2026-11-27): one program for the three, each with its own pack.
-c -Isrc -O2 src/dash_screen.c -lsocket -o out/dash-screen-qnx
+screen src/dash_screen.c -lsocket -o out/dash-screen-qnx
 # M Apps v2 (2026-12-07): one full-screen window for its five apps; packs read on a thread.
-c -Isrc -O2 src/mapps_screen.c -lsocket -o out/mapps-screen-qnx
+screen src/mapps_screen.c -lsocket -o out/mapps-screen-qnx
 # Airplay: the iDrive app that runs the AirPlay receiver (a separate GPL-3 program: third-party/AirPlay-receiver-source.zip)
 # and tells it when its picture may show; carplay_handover.h hands CarPlay its picture back after mirroring.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/airplay_app.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libAirplay.so -o out/libAirplay.so

@@ -45,7 +45,7 @@ public:
 #ifdef MAPPS_SUB
                 focus_in_at_(0),
 #endif
-                retry_at_(0), own_until_(0), blocked_at_(0), keep_at_(0), warm_at_(0), linger_until_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1) {
+                retry_at_(0), own_until_(0), blocked_at_(0), keep_at_(0), warm_at_(0), linger_until_(0), gear_(-1), pdc_(-1), vc_(-1), vc_shown_(-1), context_lines_(0) {
         memset(&cfg_, 0, sizeof cfg_);
         memset(kind_, 0, sizeof kind_);
         memset(image_, 0, sizeof image_);
@@ -103,6 +103,7 @@ public:
     void pageShown() {
         visible_ = true;
         linger_until_ = 0;
+        context_lines_ = 0;
 #ifdef MAPPS_SUB   // M Apps: visible is not enough - only the focus (or a strip press) gives this app the window
         if (now() - focus_in_at_ > kMAppsFocusPairMs) focused_ = false;
 #endif
@@ -188,7 +189,15 @@ public:
     }
     void onContext(const char* text) {
         const int vc = intField(text, "visibleContext");
-        if (vc == vc_) return;
+        if (vc == vc_) {
+            // Issue 49: resting a finger on a memory button shows iDrive's preview bar under our picture and no signal
+            // for it is known. The same screen's context changes while the picture is up go into the log to find it.
+            if (asked_ && context_lines_ < 40u) {
+                ++context_lines_;
+                event("context_same %.200s", strncmp(text, "{\"graphicalContext\":", 20) ? text : text + 20);
+            }
+            return;
+        }
         vc_ = vc;
         event("cds hmi.graphicalContext visibleContext=%d text='%.140s'", vc, text);
         if (vc_shown_ >= 0 && vc != vc_shown_ && now() < own_until_) {
@@ -196,10 +205,12 @@ public:
             vc_shown_ = vc;
             return;
         }
-        if (vc_shown_ >= 0 && vc != vc_shown_) {
+        if (screen_context_other(vc_shown_, vc)) {
             blocked_ = true;
             blocked_at_ = now();
             hide("other_idrive_screen");
+        } else if (vc_shown_ >= 0) {
+            vc_shown_ = vc;
         }
     }
 
@@ -284,6 +295,7 @@ private:
 #endif
         retry_at_, own_until_, blocked_at_, keep_at_, warm_at_, linger_until_;
     int gear_, pdc_, vc_, vc_shown_;
+    unsigned context_lines_;
     char gear_raw_[48], pdc_raw_[48], wait_why_[64];
     unsigned char kind_[sizeof kDashModels / sizeof kDashModels[0]];   // 0 nothing yet, 1 picture, 2 text
     unsigned image_[sizeof kDashModels / sizeof kDashModels[0]];

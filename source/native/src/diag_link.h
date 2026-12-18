@@ -12,10 +12,12 @@ enum { DIAG_LOOP, DIAG_ONESHOT };           /* kind */
    through the tunnel; MCodes sets this to find out which other modules do. Zero (the memset default)
    keeps a worker DME-only on MOST. */
 struct diag_link_cfg { const char *host; unsigned port; int transport; int kind;
-                       const char *dsi_name; int session; int any_ecu; };
+                       const char *dsi_name; int session; int any_ecu;
+                       int log_answers; };   /* each request's first answer, and every change of it, as an event */
 struct diag_link {
     struct diag_link_cfg cfg;
     int fd, lock;                     /* HSFZ connection and lease lock, -1 when closed */
+    int held;                         /* diag_link_hold()'s lease on MOST, else -1 */
     int on_most, most_usable, lost;
     int hsfz_seen;                    /* HSFZ has connected: never switch to MOST */
     unsigned hsfz_fails;              /* failed HSFZ connects in a row */
@@ -35,6 +37,10 @@ int  diag_link_up(struct diag_link *);
 int  diag_link_request(struct diag_link *, unsigned ecu, const unsigned char *uds, unsigned n,
                        const unsigned char *prefix, unsigned pn, unsigned char *reply, unsigned cap,
                        unsigned timeout_ms, unsigned *negative);
+/* A loop worker's requests that belong together: on MOST the lease is kept between them (HSFZ keeps it anyway).
+   0 when another worker has it. Always release after a 1. */
+int  diag_link_hold(struct diag_link *);
+void diag_link_release(struct diag_link *);
 void diag_link_drop(struct diag_link *);       /* HSFZ: release fd+lock, retry later; MOST: no-op */
 int  diag_link_on_most(const struct diag_link *);
 /* MOST link gone, or HSFZ gone after having worked in this process: a loop worker should exit 1

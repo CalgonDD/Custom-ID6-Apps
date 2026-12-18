@@ -9,8 +9,8 @@ another. Do the steps in order and don't skip any.
 - **A BMW ENET cable.** One end fits the car's OBD port, the other end looks like a home internet plug.
   Bluetooth OBD dongles and USB (K+DCAN) cables don't work.
 - **A USB-C to Ethernet adapter.** It joins the cable to your phone.
-- **Or a Wi-Fi ENET adapter** instead of the cable and the Ethernet adapter. **This hasn't been tested on a car.** It
-  must be set to 169.254 addresses, see [Using a Wi-Fi adapter](#using-a-wi-fi-adapter). If you can choose, use a cable.
+- **Or a Wi-Fi ENET adapter** instead of the cable and the Ethernet adapter. **This hasn't been tested on a car.**
+  See [Using a Wi-Fi adapter](#using-a-wi-fi-adapter). If you can choose, use a cable.
 - **A charged phone.** The adapter usually takes up the charging port.
 - **Mobile data or Wi-Fi.** The Bavarian app needs the internet while you're at the car.
 - **A car with iDrive ID6 (NBT Evo).** The installer checks this before it changes anything.
@@ -82,6 +82,10 @@ The log in the Bavarian app shows your car's VIN. Cover it before you post a scr
 3. Look at **Head unit SSH IP**. It should say **169.254.199.119**. If it ends in **.99**, change it to
    **169.254.199.119**.
 
+   Is **Ethernet tethering** on in your phone's hotspot settings? Then the phone gives the car an address of its own,
+   such as **10.202.56.116**. Keep the one Find car fills in. If the box stays empty, type the **Head unit** address the
+   Bavarian app shows. **This hasn't been tested on a car yet.**
+
 ![The Find car button](screenshots/phone/app-2-find-car.png)
 
 ### 6. Install the apps
@@ -113,9 +117,11 @@ Unplug the cable. Your apps are in iDrive under **My Vehicle**.
 2. In the car, do step 3, but plug the Wi-Fi adapter into the OBD port instead of the cable.
 3. Turn **mobile data on**, then join the adapter's Wi-Fi network on your phone. If Android says it has no internet,
    choose to stay connected. The Bavarian app then gets its internet from mobile data.
-4. In Android's Wi-Fi settings, look at your phone's IP address on that network. It must start with **169.254**. If it
-   starts with something else, such as 192.168, our app won't use it. Some adapters can be changed to 169.254 on their
-   settings page: check the adapter's instructions.
+4. Some adapters give the car other addresses than a cable does, such as **192.168.16.x**. Then **Head unit SSH IP**
+   isn't 169.254.199.119. If it stays empty after **Find car**, type the address your SSH tool shows. If our app says
+   that address is the **J5 co-processor**, use the head unit's other address.
+   An **MHD** adapter's Wi-Fi name should say **MHD ENET**. If it says **MHD CAN** or **MHD KLINE**, it can't reach
+   the head unit.
 5. Do steps 4 to 6 as normal. If the Bavarian app can't find the car over Wi-Fi, use a cable.
 6. Stay next to the car and stay on the adapter's Wi-Fi until the install has finished. Then unplug the adapter.
 
@@ -128,8 +134,9 @@ If a cable and a Wi-Fi adapter are both connected, our app uses the cable.
 | No green dot at **Ethernet** | Push both ends of the cable and the adapter in firmly. Check the ignition is on, then wait a minute. |
 | No green dot at **Internet** | Turn on mobile data. |
 | Bavarian can't find the car | With a cable: turn Wi-Fi off, keep mobile data on, and tap **Enable** again. |
-| **No 169.254.x.x network adapter found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi and has an address starting 169.254. |
-| **The car did not reply**, or **no ENET gateway replied** | Check the cable or Wi-Fi adapter and the ignition, then tap **Find car** again. |
+| **No 169.254.x.x network adapter found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi. |
+| Find car finds nothing, but Bavarian unlocked the car | Type the **Head unit** address Bavarian shows and tap **Connect**. If that fails, turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. Check Bavarian still finds the car, then tap **Find car** again. |
+| **The car did not reply**, or **no ENET gateway replied** | Check the cable or Wi-Fi adapter and the ignition, then tap **Find car** again. Still nothing? Type the **Head unit** address the Bavarian app shows and tap **Connect**. The gateway box can stay empty. |
 | **Get the apps first** | You skipped the download. Tap **File**, then **Check for app updates**, then **Download**. |
 | Connection refused or timed out | The car has locked itself again, usually because iDrive restarted. Repeat step 4. |
 | Wrong address, or iDrive's files are not there | Change **Head unit SSH IP** to **169.254.199.119**. |

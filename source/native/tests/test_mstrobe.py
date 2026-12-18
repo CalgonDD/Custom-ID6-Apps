@@ -446,6 +446,7 @@ class MStrobeTest(unittest.TestCase):
         out = result.stdout.decode()
         self.assertEqual(result.returncode, 0, out)
         self.assertIn("MOST ID 12 F150 OK 62F1500A1B2C", out)
+        self.assertIn("MOST ID 12 F101 ", out)       # the DME's software list: which tune an S55 can carry (issue 71)
         self.assertIn("MOST ID 40 F150 NONE", out)
         self.assertIn("MOST ID 40 D542 NONE", out)
         self.assertIn("MOST ID 18 DA12 NONE", out)   # the gearbox, for MBoost's transmission gauge
@@ -920,6 +921,29 @@ class MultiCarTest(unittest.TestCase):
         self.assertEqual(w[:4], [(0x12, 1), (0x07, 1), (0x12, 0), (0x07, 0)])
         self.assertIn((0x07, 0), w[-10:])
         self.assertIn((0x08, 0), w[-10:])
+
+    def test_one_lost_answer_does_not_end_the_pattern(self):
+        # GitHub issue 59 (750Li): one late answer in Police ended the whole pattern after 2 s. The "on" is asked once
+        # more; a module that stays silent still ends it with 'N', everything switched off.
+        for pattern in ("6", "9"):
+            for lost, result_byte in ((1, b"D"), (10 ** 6, b"N")):
+                with self.subTest(pattern=pattern, lost=lost):
+                    answer, seen = bdc_car(), [0, 0]
+                    def respond(ecu, req):
+                        if req[:4] == bytes.fromhex("2f450103") and req[5:6] == b"\x01":
+                            seen[0] += 1
+                            if seen[0] > 5 and seen[1] < lost:
+                                seen[1] += 1
+                                return None
+                        return answer(ecu, req)
+                    gw = Gateway(respond)
+                    result, _ = run_worker(gw.port, pattern, worker=UNGATED)
+                    gw.close()
+                    self.assertEqual(result.stdout[-1:], result_byte)
+                    if lost > 1: self.assertEqual(seen[1], 2)
+                    last = {}
+                    for out, on in self.writes(gw, 0x40): last[out] = on
+                    self.assertFalse([o for o, on in last.items() if on])
 
     def test_a_lamp_the_car_does_not_have_is_skipped(self):
         gw = Gateway(bdc_car())

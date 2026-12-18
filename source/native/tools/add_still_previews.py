@@ -116,7 +116,7 @@ def add_to_xml(path):
     if not has_state:
         m = re.search(r"\n( *)</hmiStates>", t)
         ind = m.group(1) + "  "
-        state = (f'\n{ind}<hmiState id="{PREVIEW_STATE}" text="Preview">\n{ind}  <components>\n'
+        state = (f'\n{ind}<hmiState id="{PREVIEW_STATE}" text="{path.stem}">\n{ind}  <components>\n'
                  f'{ind}    <image id="{COMPONENT}" model="{PICTURE_MODEL}">\n{ind}      <properties>\n'
                  f'{ind}        <property id="3" value="true" />\n{ind}        <property id="9" value="{preview.WIDTH}" />\n'
                  f'{ind}        <property id="10" value="{preview.HEIGHT}" />\n{ind}        <property id="20" value="0" />\n'

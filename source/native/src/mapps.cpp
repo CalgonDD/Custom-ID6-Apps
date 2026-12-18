@@ -57,6 +57,7 @@ class MApps;
 
 // The strip button with the knob ring, -1 = none. Read by every app's full-screen "show".
 static int g_mapps_ring = -1;
+static int g_mapps_ring_saved = -1;   // the strip's ring while MStrobe's pattern page is open
 static inline int mapps_ring() { return g_mapps_ring; }
 static unsigned g_mapps_props_seq = 0;   // + 1 each applyPage: MStrobe sets its own view's buttons again after it
 static inline unsigned mapps_props_seq() { return g_mapps_props_seq; }
@@ -248,6 +249,9 @@ typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> CdsHandler;
 // An app's own button on the page with a selectAction (MLaunch's tiles, MStrobe's buttons): the knob is off the strip.
 // The knob landing on another app's (hidden) button means iDrive did not hide it: traced, so the car shows it.
 int g_mapps_active = 0;
+// Room for every app's own buttons (issues 36, 65: 16 was too few, so the ring stayed on the strip on MStrobe's page).
+#define MAPPS_ALL(what) ((sizeof kMAppsMShift##what + sizeof kMAppsMBoost##what + sizeof kMAppsMTemps##what + \
+                          sizeof kMAppsMLaunch##what + sizeof kMAppsMStrobe##what) / sizeof(unsigned))
 struct SelectThunk {
     Action inner;
     unsigned app;
@@ -263,7 +267,7 @@ struct SelectThunk {
         return t->inner.m_exec(t->inner.m_obj, p);
     }
 };
-SelectThunk g_select_thunks[16];
+SelectThunk g_select_thunks[MAPPS_ALL(Selects)];
 unsigned g_select_count = 0;
 // An app's own button pressed: only the shown app's do anything.
 struct PressThunk {
@@ -280,7 +284,7 @@ struct PressThunk {
         return t->inner.m_exec(t->inner.m_obj, p);
     }
 };
-PressThunk g_press_thunks[16];
+PressThunk g_press_thunks[MAPPS_ALL(Presses)];
 unsigned g_press_count = 0;
 
 // Gear / PDC as the apps see them (driving.gear, sensors.PDCStatus): the page closing for reverse or PDC is not
@@ -322,8 +326,18 @@ struct CdsFan {
     char name[64];
     CdsHandler handlers[kMAppsCount * 2];
     unsigned count;
+    unsigned short* last;        // the newest value, for an app that joins later (0: none yet)
+    void keep(const unsigned short* text) {
+        size_t n = 0;
+        while (text && text[n]) ++n;
+        unsigned short* copy = text ? static_cast<unsigned short*>(malloc((n + 1u) * sizeof *copy)) : 0;
+        if (copy) memcpy(copy, text, (n + 1u) * sizeof *copy);
+        free(last);
+        last = copy;
+    }
     static bool exec(void* self, const bmw::BasicString<unsigned short>& value) {
         CdsFan* f = static_cast<CdsFan*>(self);
+        f->keep(value.raw());
         if (!strcmp(f->name, "driving.gear")) g_mapps_gear = mapps_first_number(value.raw());
         else if (!strcmp(f->name, "sensors.PDCStatus")) g_mapps_pdc = mapps_first_number(value.raw());
         else if (!strcmp(f->name, "hmi.graphicalContext")) {
@@ -357,9 +371,10 @@ MApps* g_host = 0;
 struct OptionThunk {
     Action inner;
     unsigned app, action;
+    bool page;   // the entry also opens a page of the app's own (kMAppsPageAlias: MStrobe's pattern page)
     static bool exec(void* self, const bmw::Parcel&);
 };
-OptionThunk g_option_thunks[16];
+OptionThunk g_option_thunks[(sizeof kMAppsOptionAlias + sizeof kMAppsPageAlias) / sizeof kMAppsOptionAlias[0]];
 unsigned g_option_count = 0;
 const OptionThunk* g_option_pending = 0;
 uint64_t g_option_deadline = 0;
@@ -477,17 +492,21 @@ public:
         setProperty(component, property, value);
     }
     void subHandler(unsigned app, unsigned action, const Action& delegate) {
-        for (unsigned i = 0; i < sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0]; ++i) {
-            if (kMAppsOptionAlias[i][1] != action || g_option_count >= sizeof g_option_thunks / sizeof g_option_thunks[0])
-                continue;
+        const unsigned options = sizeof kMAppsOptionAlias / sizeof kMAppsOptionAlias[0];
+        for (unsigned i = 0; i < sizeof g_option_thunks / sizeof g_option_thunks[0]; ++i) {
+            const bool page = i >= options;
+            const unsigned* row = page ? kMAppsPageAlias[i - options] : kMAppsOptionAlias[i];
+            if (row[1] != action || g_option_count >= sizeof g_option_thunks / sizeof g_option_thunks[0]) continue;
             OptionThunk& t = g_option_thunks[g_option_count++];
             t.inner = delegate;
             t.app = app;
             t.action = action;
+            t.page = page;
             Action alias;
             alias.m_obj = &t;
             alias.m_exec = &OptionThunk::exec;
-            addHandler(kMAppsOptionAlias[i][0], alias);
+            addHandler(row[0], alias);
+            if (page) return;   // no button of its own has this action
         }
         for (unsigned i = 0; i < kSelectCount[app]; ++i) {
             if (kSelects[app][i] != action || g_select_count >= sizeof g_select_thunks / sizeof g_select_thunks[0])
@@ -521,8 +540,13 @@ public:
         const char* name = property.raw();
         for (unsigned i = 0; i < g_cds_count; ++i) {
             if (strcmp(g_cds[i].name, name)) continue;
-            if (g_cds[i].count < sizeof g_cds[i].handlers / sizeof g_cds[i].handlers[0])
-                g_cds[i].handlers[g_cds[i].count++] = delegate;
+            if (g_cds[i].count >= sizeof g_cds[i].handlers / sizeof g_cds[i].handlers[0]) return;
+            g_cds[i].handlers[g_cds[i].count++] = delegate;
+            // iDrive gives the current value once, at the first registration (emulator 2026-12-17: only MStrobe got the gear).
+            if (g_cds[i].last) {
+                const bmw::BasicString<unsigned short> value(g_cds[i].last);
+                delegate.m_exec(delegate.m_obj, value);
+            }
             return;
         }
         if (g_cds_count >= sizeof g_cds / sizeof g_cds[0] || strlen(name) >= sizeof g_cds[0].name) return;
@@ -743,8 +767,7 @@ void SubApp::updateModel(unsigned model, bool value) {
 void SubApp::setProperty(unsigned component, unsigned property, const Parcel& value) {
     component += kMAppsOffset[index_];
     if (static_cast<int>(index_) != g_mapps_active) return;
-    for (unsigned i = 0; i < kButtonCount[index_]; ++i)
-        if (kButtons[index_][i] == component) { host_->subSetProperty(component, property, value); return; }
+    host_->subSetProperty(component, property, value);
 }
 void SubApp::addHandler(unsigned action, const Delegate<bool, const Parcel&>& delegate) {
     host_->subHandler(index_, action + kMAppsOffset[index_], delegate);
@@ -765,13 +788,15 @@ void SubApp::post(const Message& message, unsigned delay) { host_->post(message,
 
 // ---- OPTION thunks ----
 namespace {
-bool OptionThunk::exec(void* self, const bmw::Parcel&) {
+bool OptionThunk::exec(void* self, const bmw::Parcel& p) {
     OptionThunk* t = static_cast<OptionThunk*>(self);
     char event[48];
     snprintf(event, sizeof event, "option_press app=%u action=%u", t->app, t->action);
     trace_event("MApps", event);
     if (!g_host) return true;
+    if (t->page) g_mapps_keep = true;   // as a settings entry: coming back stays on this app
     g_host->switchTo(t->app, "option");
+    if (t->page) return t->inner.m_exec(t->inner.m_obj, p);   // state only, and iDrive opens the page right after this
     g_option_pending = t;
     g_option_deadline = mapps_now() + kMAppsOptionWaitMs;
     bmw::Parcel data;   // a posted tick, not work in this handler

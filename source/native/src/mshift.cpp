@@ -436,9 +436,11 @@ class MShift : public bmw::PluginApp {
         vc_=vc;
         snprintf(event,sizeof event,"cds hmi.graphicalContext visibleContext=%d text='%.140s'",vc,text);
         trace_event("MShift",event);
-        if (vc_shown_>=0 && vc!=vc_shown_) {
+        if (screen_context_other(vc_shown_,vc)) {
             screen_blocked_=true;
             screenHide("other_idrive_screen");
+        } else if (vc_shown_>=0) {
+            vc_shown_=vc;
         }
         return true;
     }
@@ -912,7 +914,7 @@ public:
         unsigned generation;
         if (!data.readUInt32(generation)) return false;
         if (generation!=generation_) return true;
-        HmiTraceCall scope("MShift","tick",this,generation_);
+        HmiTraceCall scope("MShift","tick",this,generation_,!screen_available_);
         uint64_t now=bd_mono_ms();
         // Car data subscriptions from the first tick, not onInit() (as NBT-AAD's iDrive app registers them from
         // a task posted after start-up): only needed for full-screen.

@@ -28,6 +28,7 @@ import add_still_previews  # noqa: E402
 import fs_pack  # noqa: E402
 import fs_tiles  # noqa: E402
 import mtools_accent_pages as accent  # noqa: E402
+import mtools_theme_pages as theme  # noqa: E402
 import plain_page  # noqa: E402
 import preview  # noqa: E402
 
@@ -68,7 +69,7 @@ def background(page):
     if page == 0:
         d.text((70, 62), "SCREEN EFFECTS", font=fs_tiles.font(17), fill=DIM)
         d.text((70, 282), "CAR", font=fs_tiles.font(17), fill=DIM)
-        d.multiline_text((970, 370), "One effect at a time:\nchoosing one switches\nthe other off.", font=fs_tiles.font(18),
+        d.multiline_text((952, 140), "One effect at a time:\nchoosing one switches\nthe other off.", font=fs_tiles.font(18),
                          fill=DIM)
     elif page == 1:
         d.text((W - 24, 22), "CAR PICTURE", font=fs_tiles.font(18), fill=DIM, anchor="rm")
@@ -101,6 +102,10 @@ def pack():
     for (w, h), image_id in RINGS.items():
         images[image_id] = fs_tiles.ring(w, h)
     acc_models, acc_texts, acc_styles = accent.add(comps, defaults, images, BLANK)
+    theme_models, theme_texts = theme.add(comps, defaults, images, BLANK, 1)   # 1 = STATUS_STYLE
+    assert not set(theme_models) & (set(acc_models) | {c[0] for c in comps if c[0] not in theme_models})
+    acc_models += theme_models
+    acc_texts += theme_texts
     models = list(dict.fromkeys([c[0] for c in comps if c[0] not in acc_models] + [8, 6] + acc_models))
     styles = {STATUS_STYLE: 1, RESTART_STYLE: 2, **acc_styles}
     x, y, w, h = STATUS_BOX
@@ -118,12 +123,12 @@ def pack():
         "/* tile pictures: snow off/on, rain off/on, meteor off/on, car picture, restart (main), install, restore,\n"
         " * restart (car picture page), back, yes restart */\n"
         f"static const unsigned kFsTileImage0 = {min(TILES)}u;\n"
-        f"static const unsigned kFsRingImage[10] = {{{', '.join(str(r) for r in ring_of)}}};\n" + accent.header_lines(), encoding="utf-8")
+        f"static const unsigned kFsRingImage[10] = {{{', '.join(str(r) for r in ring_of)}}};\n" + accent.header_lines() + theme.header_lines(), encoding="utf-8")
     return path, kept
 
 
 def button(ind, bid, action, select, place):
-    x, y, w, h = PLACES[place] if place < accent.PLACE0 else accent.PLACES[place - accent.PLACE0]
+    x, y, w, h = PLACES[place] if place < accent.PLACE0 else (accent.PLACES + theme.PLACES)[place - accent.PLACE0]
     return (f'{ind}<button id="{bid}" action="{action}" selectAction="{select}" imageModel="17">\n'
             f'{ind}  <properties>\n{ind}    <property id="20" value="{x}" />\n{ind}    <property id="21" value="{y}" />\n'
             f'{ind}    <property id="9" value="{w}" />\n{ind}    <property id="10" value="{h}" />\n'
@@ -147,27 +152,28 @@ def xml():
     i = " " * 10
     pages = {
         100: ("1", None, [(101, 41, 500, 0), (104, 42, 501, 1), (105, 43, 502, 2), (102, 21, 503, 3), (103, 31, 504, 4),
-                          (106, 51, 510, 10)]),
+                          (106, 51, 510, 10), (107, 53, 577, 77)]),
         200: ("4", "100", [(202, 22, 505, 5), (203, 23, 506, 6), (204, 24, 507, 7)]),
         300: ("5", "100", [(303, 35, 508, 8), (302, 32, 509, 9)]),
         310: ("5", "200", [(313, 36, 508, 8), (312, 32, 509, 9)]),
         # accent colour: 400 the colours (place 34 Custom... opens 410), 410 the custom colour
         400: ("1", "100", [(1100 + k, 600 + k if k != 34 else 52, 500 + k, k) for k in range(11, 35)]),
         410: ("1", "400", [(1100 + k, 600 + k, 500 + k, k) for k in range(35, 77)]),
+        420: ("1", "100", [(1178, 678, 578, 78), (1179, 679, 579, 79)]),   # iDrive theme
     }
     states = ""
     for sid, (text_model, parent, buttons) in pages.items():
         attrs = f'id="{sid}" textModel="{text_model}"' + (f' parentId="{parent}"' if parent else "")
         comps = plain(i, 290 + list(pages).index(sid)) + "".join(button(i, *b) for b in buttons)
         states += f'      <hmiState {attrs}>\n        <components>\n{comps}        </components>\n      </hmiState>\n'
-    states += ('      <hmiState id="196" text="Preview">\n        <components>\n'
+    states += ('      <hmiState id="196" text="MTools">\n        <components>\n'
                f'          <image id="960" model="951">\n            <properties>\n'
                f'              <property id="3" value="true" />\n              <property id="9" value="{preview.WIDTH}" />\n'
                f'              <property id="10" value="{preview.HEIGHT}" />\n              <property id="20" value="0" />\n'
                '              <property id="21" value="0" />\n            </properties>\n          </image>\n'
                '        </components>\n      </hmiState>\n')
-    selects = "".join(f'      <raAction id="{a}"/>\n' for a in range(500, 577))
-    presses = "".join(f'      <raAction id="{a}"/>\n' for a in range(611, 677) if a != 634)
+    selects = "".join(f'      <raAction id="{a}"/>\n' for a in range(500, 580))
+    presses = "".join(f'      <raAction id="{a}"/>\n' for a in range(611, 680) if a not in (634, 677))
     text = f'''<?xml version="1.0" encoding="UTF-8"?>
 <!-- MTools pages, full-screen (2026-11-27, tools/make_mtools_fullscreen.py; the list version: MTools_list_pages.xml).
      Every page is the plain picture plus real buttons at the places of the tiles src/dash_screen.c draws over it;
@@ -177,7 +183,8 @@ def xml():
      300 / 310 restart confirmation (Back first, so the knob starts there; 310 goes back to the picture page)
      400 accent colour: Factory orange + 22 colours (raActions 611-633; one press sets it and restarts iDrive) and
          Custom... (-> 410); 410 custom colour: 36 hues (635-670), 5 strengths (671-675), Set this colour (676).
-         Knob places 10-76 report selectActions 510-576 (tools/mtools_accent_pages.py) -->
+         Knob places 10-76 report selectActions 510-576 (tools/mtools_accent_pages.py)
+     420 iDrive theme: BMW (678), BMW M (679); knob places 77-79 (tools/mtools_theme_pages.py) -->
 <pluginApps>
   <pluginApp applicationType="VehicleInformation" applicationWeight="{weight}" text="MTools" textModel="1">
     <entryButton id="10" action="11" model="1" previewModel="950"/>
@@ -190,6 +197,7 @@ def xml():
       <hmiAction id="36" target="200"/>
       <hmiAction id="51" target="400"/>
       <hmiAction id="52" target="410"/>
+      <hmiAction id="53" target="420"/>
       <raAction id="41"/>
       <raAction id="42"/>
       <raAction id="43"/>

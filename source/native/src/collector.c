@@ -45,7 +45,7 @@ static unsigned state_digit(const char *path) {
     if (!f) return errno==ENOENT ? 0 : 9;
     if (fread(&c,1,1,f)!=1) c=0;
     fclose(f);
-    return c>='0' && c<='3' ? (unsigned)(c-'0') : 9;
+    return c>='0' && c<='4' ? (unsigned)(c-'0') : 9;
 }
 static int save_state(const char *path, unsigned value) {
     char temp[192]; FILE *f;
@@ -340,7 +340,7 @@ static unsigned number(const char *s, unsigned lo, unsigned hi) {
 /* MCodes app worker (mcodes-qnx): one job per run. Method from the
    MHD capture on this car and the BMW apps studied in
    Reference\Diagnostic_apps\Analysis (BMW_diagnostic_apps_comparison_2026-11-12.md).
-   Scan and clear cover the engine (DME, 0x12) only - see clear_dme().
+   Scan and clear cover the engine (DME 0x12, and 0x13 on a V8/V12) only - see clear_dme().
    Output lines, read by the iDrive app (addresses hex, counts decimal):
      M <addr> <faults> <info>          module answered
      X <addr>                          module listed by the gateway but silent
@@ -539,56 +539,59 @@ static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int print) {
     return faults+(info>0 ? info : 0);
 }
 
-/* Returns 1 if every module in list was actually read, 0 if the deadline or
-   a stop request cut the pass short - the caller must not treat a short
-   pass as a clean "every module checked" result. */
-static int scan(int *fd, unsigned char *list, int count, int from_gateway) {
-    int i, answered=0;
-    for (i=0;i<count && running;++i) {
-        if (job_deadline && bd_mono_ms()>=job_deadline) break;
-        if (read_module(fd,list[i],from_gateway ? 2500 : 1000,1)>=0) ++answered;
-        fflush(stdout);
-    }
-    printf("R %d %d %d\n",count,answered,from_gateway);
-    return running && i==count && answered==count && !truncated_codes;
-}
-
-/* Engine (DME, 0x12) only - the owner's choice (2026-11-18):
+/* Engine only (DME 0x12, and 0x13 on a V8/V12 with two) - the owner's choice (2026-11-18):
    other modules' stored entries have no descriptions here and read as noise. So clearing erases the
    DME's fault memory (14 FF FF FF) and info memory (31 01 0F 06) only - sent to the DME itself, never
-   to every module at once - and then reads it again. Returns 1 only if the re-read completed. */
+   to every module at once - and engine_job() then reads it again. Returns 1 if the clear was accepted. */
 /* Clear, reworked (2026-11-20):
    - 15 s per clear (was 4 s: a DME that took longer could be reported as failed after it had cleared);
    - NRC 21 (busy) is retried once after 350 ms; a request with no answer is NEVER sent again, because it may
      have been carried out;
    - NRC 22 / 31 / 7E / 7F: the DME is put in its extended session (10 03), the clear sent there once, the codes
      read back in that same session, then the default session (10 01) restored;
+   - still NRC 22: the standard OBD clear (04) once, in the default session;
    - a refusal is reported as an "E" line (shown in the page header) and the codes are still read back. */
-static int clear_dme(int *fd, unsigned char *list) {
+static int clear_dme(int *fd, unsigned ecu, int *extended) {
     enum { CLEAR_MS = 15000 };
     const unsigned char erase[] = {0x14, 0xff, 0xff, 0xff}, erase_info[] = {0x31, 0x01, 0x0f, 0x06};
     const unsigned char extended_req[] = {0x10, 0x03}, default_req[] = {0x10, 0x01};
     unsigned char reply[16];
     unsigned nrc = 0;
-    int n, ok, info = 0, extended = 0, result;
-    n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+    int n, ok, info = 0;
+    n = diag_request(fd, ecu, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
     if (n == -2 && nrc == 0x21 && running) {
         pause_ms(350);
-        n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+        n = diag_request(fd, ecu, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
     }
     if (n == -2 && (nrc == 0x22 || nrc == 0x31 || nrc == 0x7e || nrc == 0x7f) && running) {
         const unsigned first = nrc;
         unsigned session_nrc = 0;
-        if (diag_request(fd, 0x12, extended_req, sizeof extended_req, reply, sizeof reply, 2000, &session_nrc) >= 2) {
-            extended = 1;
-            n = diag_request(fd, 0x12, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
+        if (diag_request(fd, ecu, extended_req, sizeof extended_req, reply, sizeof reply, 2000, &session_nrc) >= 2) {
+            *extended = 1;
+            n = diag_request(fd, ecu, erase, sizeof erase, reply, sizeof reply, CLEAR_MS, &nrc);
         } else {
             nrc = first;
         }
     }
+    /* Issue 9: several DMEs (the owner's B58 too) refuse 14 with NRC 22 through the head unit in both sessions. The
+       standard OBD clear (04) goes through another path in the DME; unproven on a car, and the read-back below
+       shows whether it worked. */
+    if (n == -2 && nrc == 0x22 && running) {
+        const unsigned char obd_clear[] = {0x04};
+        unsigned obd_nrc = 0;
+        if (*extended) {
+            (void)diag_request(fd, ecu, default_req, sizeof default_req, reply, sizeof reply, 2000, &obd_nrc);
+            *extended = 0;
+        }
+        if (diag_request(fd, ecu, obd_clear, sizeof obd_clear, reply, sizeof reply, CLEAR_MS, &obd_nrc) >= 0) n = 1;
+    }
     ok = n >= 0;
     if (!ok) {
-        if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
+        if (ecu != 0x12 && n == -2)
+            printf("E Clear refused by the second DME (NRC %02X).\n", nrc);
+        else if (ecu != 0x12)
+            puts("E Clear of the second DME not confirmed (no answer).");
+        else if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
             /* Issue 9: a DME that answers reads but refuses clears is often not at full ignition (radio
                only); over MOST some DMEs may refuse a clear through the head unit, so suggest a cable. */
             printf("E Clear refused (NRC %02X). %s\n", nrc,
@@ -600,13 +603,48 @@ static int clear_dme(int *fd, unsigned char *list) {
         else
             puts("E Clear not confirmed (no answer). Codes read again below; check them before clearing again.");
     } else if (running) {
-        info = diag_request(fd, 0x12, erase_info, sizeof erase_info, reply, sizeof reply, CLEAR_MS, &nrc) >= 0;
+        info = diag_request(fd, ecu, erase_info, sizeof erase_info, reply, sizeof reply, CLEAR_MS, &nrc) >= 0;
     }
     printf("C %d %d\n", ok, info);
-    pause_ms(500);
-    result = scan(fd, list, 1, 1);    /* read back, in the extended session when the clear needed it */
-    if (extended) (void)diag_request(fd, 0x12, default_req, sizeof default_req, reply, sizeof reply, 2000, &nrc);
-    return result && ok;
+    return ok;
+}
+
+/* A V8/V12 has a second DME at 0x13 (issue 40). Asked every time with a tester present, which changes nothing: an
+   answer is remembered for the flap too, and one seen before that is silent now is still read, so it counts as
+   missing and not as clean. */
+static const char flap_dme2_file[]=ID6_DATA_ROOT "/MCodes-flap-dme2";
+static int dme2_there(int *fd) {
+    const unsigned char present[] = {0x3e, 0x00};
+    unsigned char reply[16];
+    unsigned nrc;
+    if (diag_request(fd, 0x13, present, sizeof present, reply, sizeof reply, 1000, &nrc) != -1) {
+        (void)save_state(flap_dme2_file, 1);
+        return 1;
+    }
+    return state_digit(flap_dme2_file) == 1;
+}
+
+/* Scan or clear + read back. Returns 0 if something was refused, or an engine computer could not be read - the
+   caller must not treat that as a clean result. */
+static int engine_job(int *fd, int clear) {
+    static const unsigned char dmes[] = {0x12, 0x13}, default_req[] = {0x10, 0x01};
+    unsigned char reply[16];
+    unsigned nrc;
+    int i, count = 0, answered = 0, ok = 1;
+    for (i = 0; i < 2 && running; ++i) {
+        int extended = 0;
+        if (i && (!answered || !dme2_there(fd))) break;
+        ++count;
+        if (clear) {
+            ok &= clear_dme(fd, dmes[i], &extended);
+            pause_ms(500);
+        }
+        if (read_module(fd, dmes[i], 2500, 1) >= 0) ++answered;   /* in the extended session when the clear needed it */
+        if (extended) (void)diag_request(fd, dmes[i], default_req, sizeof default_req, reply, sizeof reply, 2000, &nrc);
+        fflush(stdout);
+    }
+    printf("R %d %d 1\n", count, answered);
+    return ok && running && answered == count && !truncated_codes;
 }
 
 /* Battery voltage from the standard OBD reading; the BMW service and battery
@@ -636,11 +674,14 @@ static void battery(int *fd) {
      1  2F 60 FD 03 HH LL      duty % x 100     MEVD17.2.3 B38/B48/B58, DME 8.
                                                 PROVEN on the owner's B58 (03E8 open, 2328 closed).
      2  2F 60 FD 03 HH LL TT   duty % x 655.36, TT = hold time in s / 2 (FF = 510 s)
-                                                MEVD17.2.x: S55, N20, N55, N63TU, S63TU. The DME
+                                                MEVD17.2.x: N20, N55, N63TU, S63TU. The DME
                                                 answers format 1 with NRC 13 (wrong length).
      3  2F 61 1E 03 HH LL      set-point % x 81.92   DME 8 regulated flap (G-series S58 reports:
                                                 60FD refused with NRC 22).
-   Formats 2 and 3 are unproven on a car. The format that worked is kept in
+     4  2F 60 FD 03 HH LL 0A FF   as format 2 with one byte more: the S55, which answers 1 and 2 with
+                                                NRC 13. ISTA's own request, heard working on an F87
+                                                (iDriveDeck PR 182).
+   Formats 2 to 4 are unproven with our apps. The format that worked is kept in
    flap_variant_file, so a re-send skips the probe and a release hands back
    the right identifier. */
 static const char flap_variant_file[]=ID6_DATA_ROOT "/MCodes-flap-variant";
@@ -648,7 +689,6 @@ static const char flap_variant_file[]=ID6_DATA_ROOT "/MCodes-flap-variant";
 /* V8/V12 cars have a second DME at 0x13 with the other bank's flap (GitHub issue 40, G11 750i: only one side
    moved). It gets the same command after the first DME answers; the result is the first DME's. Whether there is
    one is asked once (400 ms) and saved: 1 there, 2 not, so single-DME cars wait only on the first probe. */
-static const char flap_dme2_file[]=ID6_DATA_ROOT "/MCodes-flap-dme2";
 static int flap_send(int *fd, unsigned char hi, unsigned char lo, const unsigned char *data, unsigned size, unsigned *nrc) {
     unsigned char request[8]={0x2f,hi,lo}, reply[16];
     unsigned dme2, nrc2;
@@ -668,13 +708,15 @@ static int flap_release(int *fd, unsigned char hi, unsigned char lo, unsigned *n
 }
 /* -4: the format could not be saved, so nothing was sent. */
 static int flap_force(int *fd, unsigned variant, unsigned mode, unsigned *nrc) {
-    static const unsigned char data[4][2][4]={
+    static const unsigned char data[5][2][5]={
         {{0}},
         {{0x03,0x03,0xe8},      {0x03,0x23,0x28}},
         {{0x03,0x19,0x99,0xff}, {0x03,0xe6,0x66,0xff}},
-        {{0x03,0x03,0x33},      {0x03,0x1c,0xcd}}};
+        {{0x03,0x03,0x33},      {0x03,0x1c,0xcd}},
+        {{0x03,0x19,0x99,0x0a,0xff}, {0x03,0xe6,0x66,0x0a,0xff}}};
+    static const unsigned char size[5]={0,3,4,3,5};
     if (!save_state(flap_variant_file,variant)) return -4;
-    return flap_send(fd,variant==3 ? 0x61 : 0x60,variant==3 ? 0x1e : 0xfd,data[variant][mode-1],variant==2 ? 4u : 3u,nrc);
+    return flap_send(fd,variant==3 ? 0x61 : 0x60,variant==3 ? 0x1e : 0xfd,data[variant][mode-1],size[variant],nrc);
 }
 static void flap_result(char type, int n, unsigned nrc) {
     if (n == -4) puts("E Could not save flap ownership");
@@ -708,7 +750,7 @@ static void flap(int *fd, unsigned mode) {
     if (!running) return;
     /* Already ours (re-sent every 15 s, or open <-> closed): the format is known, so no probe, which would
        briefly hand the flap back. */
-    if ((owner == 1 || owner == 2) && variant >= 1 && variant <= 3) {
+    if ((owner == 1 || owner == 2) && variant >= 1 && variant <= 4) {
         if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
         flap_result('E', flap_force(fd, variant, mode, &nrc), nrc);
         return;
@@ -729,6 +771,7 @@ static void flap(int *fd, unsigned mode) {
     } else {
         n = flap_force(fd, 1, mode, &nrc);
         if (n == -2 && nrc == 0x13 && running) n = flap_force(fd, 2, mode, &nrc);
+        if (n == -2 && nrc == 0x13 && running) n = flap_force(fd, 4, mode, &nrc);
         if (n == -2 && (nrc == 0x22 || nrc == 0x31) && running) {
             refused = nrc;
             n = flap_force(fd, 3, mode, &nrc);
@@ -743,8 +786,7 @@ int main(int argc, char **argv) {
     const char *host = 0, *job = 0;
     char path[96], fresh[16];
     unsigned port = 6801, flap_mode = 0;
-    unsigned char list[64];
-    int i, lock = -1, fd, count, from_gateway, tries, release_only=0;
+    int i, lock = -1, fd, tries, release_only=0;
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc && !host) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = number(argv[++i], 1, 65535);
@@ -819,17 +861,9 @@ int main(int argc, char **argv) {
     if (!strcmp(job, "battery")) battery(&fd);
     else if (!strcmp(job, "flap")) flap(&fd, flap_mode);
     else {
-        /* Engine (DME) only: see clear_dme(). The list is fixed, so it counts as complete ("R 1 x 1"). */
-        list[0] = 0x12;
-        count = 1;
-        from_gateway = 1;
-        /* T marks a scan/clear that did not finish checking every module in
-           list - the deadline or a stop request cut it short. Without this,
-           the app could only see however many M/X lines happened to arrive
-           and had no way to tell "every module came back clean" apart from
-           "we gave up partway and simply never asked the rest". */
-        if (!(!strcmp(job, "clear") ? clear_dme(&fd, list)
-                                     : scan(&fd, list, count, from_gateway)))
+        /* T marks a scan/clear that did not finish. Without it the app could not tell "came back clean" from
+           "we gave up partway". */
+        if (!engine_job(&fd, !strcmp(job, "clear")))
             puts("T");
     }
     if (!running && !strcmp(job,"flap") && flap_mode) {
@@ -1178,9 +1212,13 @@ static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *
     unsigned char reply[4094];
     unsigned negative, i;
     /* MOST replies are capped well under HSFZ's 4094: see most/most_proto.h. */
-    int n=diag_link_request(link,ecu,request,3,prefix,3,reply,
-                            diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
-    int decoded;
+    int n, decoded;
+    if (ecu==0x12 && engine_diesel) {   /* plain or through the F303 slot: engine_family.h */
+        unsigned raw=0;
+        if ((n=engine_read2(link,did,&raw))!=1) return n;
+        reply[3]=(unsigned char)(raw>>8); reply[4]=(unsigned char)raw; n=5;
+    } else n=diag_link_request(link,ecu,request,3,prefix,3,reply,
+                               diag_link_on_most(link) ? 64 : sizeof reply,500,&negative);
     if (n==-2) {
         fprintf(stderr,"ECU %02X DID %04X NRC %02X\n",ecu,did,negative);
         return 0;
@@ -1215,7 +1253,8 @@ static const struct { unsigned char pid; unsigned slot; } obd_pids[] = {
     {0x06, BD_STFT_B1}, {0x07, BD_LTFT_B1},
     {0x08, BD_STFT_B2}, {0x09, BD_LTFT_B2},
     {0x44, BD_LAMBDA_TARGET}, {0x3c, BD_CAT_TEMP},
-    {0x4c, BD_THROTTLE_TARGET}
+    {0x4c, BD_THROTTLE_TARGET},
+    {0, BD_CHARGE_AIR}, {0, BD_OIL_PAN}   /* no PID: BMW's own readings, see the loop (issue 45) */
 };
 enum { OBD_PIDS = sizeof obd_pids / sizeof obd_pids[0], OBD_PERIOD_MS = 2000 };
 
@@ -1230,9 +1269,9 @@ static int read_pid(struct diag_link *link, unsigned char pid, double *value) {
     return n>=2 && bd_decode_obd(pid,reply+2,(size_t)n-2,value);
 }
 
-/* PID 40 advertises 41..60; some DMEs stay silent on an unsupported fuel-rate PID (5E), which also holds up the
-   other HSFZ reads. Asked once per worker. */
-static int read_fuel_rate(struct diag_link *link, int *check_support, int *supported, double *value) {
+/* PID 40 advertises 41..60; some DMEs stay silent on an unsupported PID there (5E fuel rate, 52 ethanol), which
+   also holds up the other HSFZ reads. Asked once per worker. *support: the four bytes, all ones until answered. */
+static int read_upper_pid(struct diag_link *link, int *check_support, uint32_t *support, unsigned char pid, double *value) {
     if (*check_support) {
         const unsigned char query[]={0x01,0x40}, prefix[]={0x41,0x40};
         unsigned char reply[16];
@@ -1241,15 +1280,20 @@ static int read_fuel_rate(struct diag_link *link, int *check_support, int *suppo
         if (n==-1) return -1;
         if (n==-3) return -3;
         *check_support=0;
-        if (n==6) *supported=(reply[5] & 0x04)!=0;
+        if (n==6) *support=(uint32_t)reply[2]<<24 | (uint32_t)reply[3]<<16 | (uint32_t)reply[4]<<8 | reply[5];
     }
-    return *supported ? read_pid(link,0x5e,value) : 0;
+    return *support>>(0x60-pid) & 1 ? read_pid(link,pid,value) : 0;
 }
 
 #ifdef __QNX__
 int boost_alert_tone(void);   /* boost_tone.c: the soft alert chime, in its own short-lived process */
 #endif
 
+static uint64_t signal_mask(const char *s) {
+    char *end; unsigned long long n = strtoull(s, &end, 10);
+    if (!*s || *end || !n || n > BD_ALL) { fprintf(stderr, "Invalid number: %s\n", s); exit(2); }
+    return n;
+}
 static int send_frame(int sock, struct sockaddr_in *dest, bd_frame *f, uint64_t *observed) {
     char packet[BD_MAX_PACKET];
     uint64_t now = bd_mono_ms();
@@ -1273,10 +1317,11 @@ int main(int argc, char **argv) {
     char fresh[16];
     unsigned port = 6801, udp_port = BD_UDP_PORT, cycles = 0, count = 0, i;
     /* Signals to read (bit = BD_ index): what the gauges and alerts show. Default: the original nine. */
-    unsigned selected = (1u << 9) - 1;
-    unsigned did_values = 0;   /* channels whose current value came from a BMW DID (not the OBD fallback) */
+    uint64_t selected = BD_BIT(9) - 1;
+    uint64_t did_values = 0;   /* channels whose current value came from a BMW DID (not the OBD fallback) */
     uint64_t obd_due[OBD_PIDS] = {0}, obd_failed_until[OBD_PIDS] = {0};
-    int check_fuel_support = 1, fuel_supported = 1;
+    int check_fuel_support = 1;
+    uint32_t upper_pids=0xffffffffu;
     int demo = 0, sock, no_trans = 0, session = 0, most_lost = 0;
     struct diag_link link;
     struct diag_link_cfg cfg;
@@ -1296,7 +1341,7 @@ int main(int argc, char **argv) {
     static const unsigned dde_a[] = {0x4cf0,0x4841,0x4af4,0,0x4843,0xda12,0x4748,0x4b5e,0x461b};
     static const unsigned dde_b[] = {0x42af,0x4210,0x436d,0,0x4213,0xda12,0x4412,0xec03,0x4256};
     typedef char diesel_tables_fit[(sizeof dde_a==sizeof dids && sizeof dde_b==sizeof dids) ? 1 : -1];
-    int family = ENG_UNKNOWN, family_tries = 0;
+    int family = ENG_UNKNOWN;
     const unsigned periods[] = {1000,0,0,0,2000,2000,0,0,2000};
     const unsigned first_delay[] = {900,0,0,0,500,1150,0,0,1700};
     /* dids/periods/first_delay are indexed together throughout this loop;
@@ -1314,7 +1359,7 @@ int main(int argc, char **argv) {
     for (i = 1; i < (unsigned)argc; ++i) {
         if (!strcmp(argv[i], "--demo")) demo = 1;
         else if (!strcmp(argv[i], "--session")) session = 1;
-        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = number(argv[++i],1,(1u<<BD_COUNT)-1);
+        else if (!strcmp(argv[i], "--signals") && i+1 < (unsigned)argc) selected = signal_mask(argv[++i]);
         else if (!strcmp(argv[i], "--trace")) trace_reads = 1;
         else if (!strcmp(argv[i], "--no-trans")) no_trans = 1;
         else if (!strcmp(argv[i], "--host") && i+1 < (unsigned)argc) host = argv[++i];
@@ -1343,6 +1388,7 @@ int main(int argc, char **argv) {
        transmission gauge also works without OBD. any_ecu lets MOST requests reach it; MBoost only ever asks
        the DME and the EGS. */
     cfg.any_ecu=1;
+    cfg.log_answers=1;
     diag_link_init(&link,&cfg);
     sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock < 0) { perror("UDP socket"); return 1; }
@@ -1371,7 +1417,8 @@ int main(int argc, char **argv) {
             f.value[BD_STFT_B2]=1.6; f.value[BD_LTFT_B2]=-0.8;
             f.value[BD_LAMBDA_TARGET]=.95; f.value[BD_CAT_TEMP]=580;
             f.value[BD_THROTTLE_TARGET]=46;
-            f.valid=(1u<<BD_COUNT)-1;
+            f.value[BD_CHARGE_AIR]=41; f.value[BD_OIL_PAN]=94;
+            f.valid=BD_ALL;
             for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
         } else {
             /* Captured before this tick's own connect/retry attempt, same as
@@ -1397,16 +1444,15 @@ int main(int argc, char **argv) {
                answers either check is taken as petrol after 3 cycles, as before this existed. */
             if (up && family == ENG_UNKNOWN) {
                 family = engine_family(&link);
-                if (family == ENG_UNKNOWN && ++family_tries >= 3) family = ENG_PETROL;
+                gearbox_dde = family == ENG_DDE_A || family == ENG_DDE_A_N57;
                 if (family == ENG_DDE_A || family == ENG_DDE_A_N57) memcpy(dids, dde_a, sizeof dids);
                 else if (family == ENG_DDE_B) memcpy(dids, dde_b, sizeof dids);
-                if (family != ENG_UNKNOWN) fprintf(stderr, "engine: %s\n", engine_name(family));
             }
             for (i=0; up && family != ENG_UNKNOWN && i < sizeof dids / sizeof dids[0] && running; ++i) {
                 double v = 0;
                 int rc;
                 int on_most = diag_link_on_most(&link);
-                if (!(selected & (1u << (i ? i-1 : BD_BOOST)))) continue;   /* ambient only serves boost */
+                if (!(selected & BD_BIT(i ? i-1 : BD_BOOST))) continue;   /* ambient only serves boost */
                 if (no_trans && dids[i] == 0xda12) continue;
                 if ((session || on_most) && start < failed_until[i]) continue;
                 if (!full_scan && periods[i] && start < due[i]) continue;
@@ -1418,7 +1464,7 @@ int main(int argc, char **argv) {
                 /* Coolant and rail pressure have an OBD fallback (below). While the value shown came from it, a
                    refused or failed DID read keeps it: on MOST each read sends a frame at once, and clearing the
                    bit here showed "--" until the fallback refilled it, every 2 s (owner 2026-12-09, coolant). */
-                const unsigned bit = i ? 1u << (i-1) : 0;
+                const uint64_t bit = i ? BD_BIT(i-1) : 0;
                 const int has_fallback = i && (i-1 == BD_COOLANT || i-1 == BD_RAIL);
                 if (!dids[i]) { f.valid &= ~bit; continue; }   /* no such reading on this engine (diesel timing) */
                 if (i != 0 && !(has_fallback && !(did_values & bit))) f.valid &= ~bit;
@@ -1431,7 +1477,7 @@ int main(int argc, char **argv) {
                    reads after it instead of ending the tick. */
                 if (rc == -3 && on_most && dids[i] == 0xda12) {
                     failed_until[i]=bd_mono_ms()+30000;
-                    f.valid &= ~(1u << BD_TRANS);
+                    f.valid &= ~BD_BIT(BD_TRANS);
                     continue;
                 }
                 /* (2026-11-21): a tunnel read that failed but kept the link skips just this
@@ -1454,6 +1500,7 @@ int main(int argc, char **argv) {
                     if (have_ambient) { ambient=v; ambient_time=bd_mono_ms(); }
                     continue;
                 }
+                if (!rc && dids[i] == 0x56d7) { dids[i]=0x58f0; continue; }   /* all but the newest petrol DME: its older number */
                 if (!rc) {   /* refused or unavailable: on MOST or in a session, ask again in 2 s, not every cycle */
                     if (session || on_most) failed_until[i]=bd_mono_ms()+2000;
                     if (did_values & bit) f.valid &= ~bit;
@@ -1465,8 +1512,8 @@ int main(int argc, char **argv) {
                     v = (v-ambient) * .145037738; /* kPa absolute - measured ambient -> gauge psi */
                 }
                 if (i == 2) v *= 14.7; /* measured lambda -> gasoline-equivalent AFR */
-                did_values |= 1u << (i-1);
-                f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= 1u << (i-1);
+                did_values |= BD_BIT(i-1);
+                f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= BD_BIT(i-1);
                 /* A tunnel read is slow, so each new value goes out at once. */
                 if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
@@ -1475,17 +1522,23 @@ int main(int argc, char **argv) {
                the dids[] staggering above, since it is a different UDS
                service (2C, not 22). Over MOST too (owner 2026-12-11, GitHub
                issue 19); the tunnel's echo check takes only the 88 for it. */
-            if (up && family == ENG_PETROL && (link.fd>=0 || diag_link_on_most(&link)) && (selected & (1u<<BD_ETHANOL)) &&
+            if (up && family == ENG_PETROL && (link.fd>=0 || diag_link_on_most(&link)) && (selected & BD_BIT(BD_ETHANOL)) &&
                 start>=next_ethanol) {
                 const unsigned char query[]={0x2c,0x88,0x01}, prefix[]={0x6c,0x88};
                 unsigned char reply[38];
                 unsigned negative;
                 int n=diag_link_request(&link,0x12,query,sizeof query,prefix,sizeof prefix,reply,sizeof reply,180,&negative);
-                f.valid &= ~(1u<<BD_ETHANOL);
-                if (n==38 && reply[17]<=100) {
+                double ethanol=n==38 ? reply[17] : 101;
+                /* Only MHD+ has that monitor; a bootmod3 or stock car (issue 41) may know it as the OBD ethanol %. */
+                if (n==-2) {
+                    n=read_upper_pid(&link,&check_fuel_support,&upper_pids,0x52,&ethanol);
+                    if (n!=1) ethanol=101;
+                }
+                f.valid &= ~BD_BIT(BD_ETHANOL);
+                if (ethanol<=100) {
                     observed[BD_ETHANOL]=bd_mono_ms();
-                    f.value[BD_ETHANOL]=reply[17];
-                    f.valid |= 1u<<BD_ETHANOL;
+                    f.value[BD_ETHANOL]=ethanol;
+                    f.valid |= BD_BIT(BD_ETHANOL);
                     next_ethanol=observed[BD_ETHANOL]+5000;
                 } else {
                     next_ethanol=bd_mono_ms()+30000;
@@ -1498,17 +1551,21 @@ int main(int argc, char **argv) {
                 const int fallback = k == BD_COOLANT || k == BD_RAIL;
                 double v = 0;
                 int rc;
-                if (!(selected & (1u<<k))) continue;
-                if (fallback && (did_values & f.valid & (1u<<k)) &&
+                if (!(selected & BD_BIT(k))) continue;
+                if (fallback && (did_values & f.valid & BD_BIT(k)) &&
                     bd_mono_ms()-observed[k] < (k == BD_RAIL ? BD_STALE_MS : BD_TEMP_STALE_MS)) continue;
                 if (start < obd_due[i] || start < obd_failed_until[i]) continue;
                 if (full_scan && i && !obd_due[i] && !fallback) { obd_due[i]=start+100+i*65; continue; }
                 obd_due[i]=start+OBD_PERIOD_MS;
                 /* A diesel DDE has no OBD oil temperature (the 530d refused 01 5C): its own DID instead. */
-                rc = k == BD_FUEL_RATE ? read_fuel_rate(&link,&check_fuel_support,&fuel_supported,&v)
+                rc = k == BD_FUEL_RATE ? read_upper_pid(&link,&check_fuel_support,&upper_pids,0x5e,&v)
                    : k == BD_OIL_TEMP && family > ENG_PETROL
-                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4a07 : 0x4517,&v)
-                        : read_pid(&link,obd_pids[i].pid,&v);
+                        ? engine_oil_temperature(&link,family,&v)
+                        : k == BD_CHARGE_AIR   /* measured before the throttle; a diesel's own number is the same place */
+                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
+                        : k == BD_OIL_PAN   /* the sensor in the pan; no DDE9 has one in BMW's tables */
+                        ? family == ENG_DDE_B ? 0 : read_did(&link,0x12,family > ENG_PETROL ? 0x4b60 : 0x4425,&v)
+                   : read_pid(&link,obd_pids[i].pid,&v);
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);
@@ -1516,9 +1573,9 @@ int main(int argc, char **argv) {
                     else if (session) obd_failed_until[i]=bd_mono_ms()+2000;
                     break;
                 }
-                if (!rc) { if (!fallback || !(did_values & (1u<<k))) f.valid &= ~(1u<<k); continue; }
-                did_values &= ~(1u<<k);
-                f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= 1u<<k;
+                if (!rc) { if (!fallback || !(did_values & BD_BIT(k))) f.valid &= ~BD_BIT(k); continue; }
+                did_values &= ~BD_BIT(k);
+                f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= BD_BIT(k);
                 if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
             if (diag_link_on_most(&link)) scanned=1;

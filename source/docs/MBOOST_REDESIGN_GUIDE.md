@@ -485,7 +485,7 @@ In this order, one step at a time:
 | Plugin / worker | `libMBoost.so` / `mboost-collector-qnx` in `/var/opt/hmi/data/ID5/Plugins/MBoost/` |
 | Settings files | `/var/opt/hmi/data/ID5/MBoost.prefs`, `MBoost.signals` (old: `MBoost-color`, `MBoost-units`) |
 | UDP port | 42860 (loopback) |
-| Frame | text, magic `NBG7`, 31 signals × value + age, max 768 bytes |
+| Frame | text, magic `NBG7`, 33 signals × value + age, max 768 bytes |
 | Stale limits | 2.5 s (3.5 s temperatures) |
 | Tick | 100 ms visible (250 ms without fast draw), 1000 ms idle |
 | Budget | 3 writes per tick, whole app |

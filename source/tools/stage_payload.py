@@ -64,7 +64,7 @@ RUNTIME_IMAGES = {
     # src/mtemps.cpp, Option C (native/tools/make_mtemps_art.py, 2026-11-23): 21 dial-arc steps, the page,
     # the rev guide (blank / 2500 / 3500) and the big digit glyphs 0-9, '-', blank (shared by the three readings).
     # 2026-11-26 temperature units: the Fahrenheit page 58151 and the smaller Fahrenheit digits 58720-58731.
-    "MTemps": set(range(58100, 58121)) | {58150, 58151, 58160, 58161, 58162} | set(range(58700, 58712)) |
+    "MTemps": set(range(58100, 58121)) | {58150, 58151, 58152, 58160, 58161, 58162} | set(range(58700, 58712)) |
               set(range(58720, 58732)),
     # Split Stealth (2026-11-30): everything is in MLaunch_screen.pak; the iDrive page only uses the pictures its
     # XML names (the plain picture, the buttons' blank 58261, the hover preview).
@@ -94,7 +94,8 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
           "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak"),
-                     ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map")),
+                     ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map"),
+                     ("out", "mtools-theme-qnx")),   # the iDrive theme (2026-12-16)
           # the full-screen waiting page the receiver shows while no iPhone mirrors
           "Airplay": (("plugin", "Airplay_screen.pak"),),
           # 2026-12-07 M Apps: the five apps' own workers, v2's one full-screen window program, one pack per app.
@@ -137,9 +138,9 @@ def check_accent_map(path, native, payload=None):
             listed.setdefault((app, name), set()).add(sha)
     for (app, name), shas in listed.items():
         target = payload / app / name if payload else source_of(native, "plugin", name) / name
-        # MStrobe's pack per car picture (2026-12-09): every car's version must be listed, and nothing else
+        # MStrobe's packs per car picture, the separate app and in M Apps: every car's version must be listed, and nothing else
         cars = payload / CARS_DIR if payload else native / "plugin" / "mstrobe_cars"
-        versions = [target] + (sorted(cars.glob(f"*/{name}")) if app == "MStrobe" else [])
+        versions = [target] + sorted(cars.glob(f"*/{name}"))
         if {hashlib.sha256(v.read_bytes()).hexdigest() for v in versions} != shas:
             raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
                              "(run native/tools/make_accent_maps.py after the packs)")

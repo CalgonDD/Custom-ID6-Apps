@@ -33,10 +33,14 @@ static inline void destroy_app(bmw::PluginApp* app) { delete app; }
 #ifdef MAPPS_SUB
 #define PAGE_BOOL(e, v) mapps_read_bool(e, v)
 #define TILE_RING(k, knob) ((k) == (knob) && mapps_ring() < 0)
+#define MAPPS_RING_SAVE() (g_mapps_ring_saved = g_mapps_ring)   // around MStrobe's pattern page
+#define MAPPS_RING_SET(to) (g_mapps_ring = (to))
 #define MAPPS_PROPS_SEQ() mapps_props_seq()   // changes each time M Apps sets every app's buttons (MStrobe re-applies)
 #else
 #define PAGE_BOOL(e, v) (e).readBool(v)
 #define TILE_RING(k, knob) ((k) == (knob))
+#define MAPPS_RING_SAVE() ((void)0)
+#define MAPPS_RING_SET(to) ((void)0)
 #define MAPPS_PROPS_SEQ() 0u
 #endif
 

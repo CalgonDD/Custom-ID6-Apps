@@ -40,11 +40,25 @@ int most_fake_bind(void)
         {0x4CF0, {0x80, 0x00}}, {0x4841, {0x33, 0x33}}, {0x4843, {0x36, 0xB0}}, {0x4748, {0x7F, 0xFF}},
         {0x4B5E, {0x0D, 0xAC}}, {0x461B, {0x4A, 0x38}}, {0x4AF4, {0x05, 0xDC}}, {0x4517, {0x4E, 0x20}}};
     const int diesel = mode && !strcmp(mode, "dde8");
-    if (!mode || (strcmp(mode, "up") && !obd && !eth && !diesel)) return -1;
+    /* "dde-slot" (GitHub issue 18): refuses every plain read and answers through the F303 slot only. The fake's
+       replies depend on what was asked before, so the latest asked comes first: oil 100 C, boost, ambient. */
+    const int slot = mode && !strcmp(mode, "dde-slot");
+    static const uint8_t ci[] = {0x41, 0x01, 0x00, 0x0F, 0x00, 0x00}, oil[] = {0x62, 0xF3, 0x03, 0x4E, 0x20},
+                         boost[] = {0x62, 0xF3, 0x03, 0x33, 0x33}, amb[] = {0x62, 0xF3, 0x03, 0x80, 0x00};
+    if (!mode || (strcmp(mode, "up") && !obd && !eth && !diesel && !slot)) return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
     if (diesel) for (i = 0; i < sizeof dde8 / sizeof dde8[0]; ++i) fake_dme_plain(dde8[i].did, dde8[i].v, 2);
-    else for (i = 0; i < sizeof dids / sizeof dids[0]; ++i) fake_dme_plain((uint16_t)dids[i], two, sizeof two);
+    else if (slot) {
+        fake_dme_raw("0101", ci, sizeof ci);
+        fake_dme_positive("2C03F303");
+        fake_dme_positive("2C01F3034CF0");
+        fake_dme_positive("2C01F3034841");
+        fake_dme_positive("2C01F3034517");
+        fake_dme_raw_after("2C01F3034517", "22F303", oil, sizeof oil);
+        fake_dme_raw_after("2C01F3034841", "22F303", boost, sizeof boost);
+        fake_dme_raw_after("2C01F3034CF0", "22F303", amb, sizeof amb);
+    } else for (i = 0; i < sizeof dids / sizeof dids[0]; ++i) fake_dme_plain((uint16_t)dids[i], two, sizeof two);
     if (obd) {
         fake_dme_refuse("224300", 0x31, 0);
         fake_dme_raw("0105", coolant_obd, sizeof coolant_obd);

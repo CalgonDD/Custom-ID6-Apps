@@ -43,8 +43,9 @@ def own_entries():
         main = next(s for s in pa.find("hmiStates") if s.get("id") == "100")
         for b in main.find("optionComponents"):
             a = acts[b.get("action")]
+            page = a if a.tag != "combinedAction" else a.find("actions/hmiAction")   # MStrobe's "Button N"
             out.append((k, b.get("text"), int(b.get("action")) + OFFSET[app], a.tag,
-                        int(a.get("target")) + OFFSET[app] if a.get("target") else None))
+                        int(page.get("target")) + OFFSET[app] if page.get("target") else None))
     return out
 
 
@@ -62,6 +63,8 @@ class OnePageTest(unittest.TestCase):
         cls.page = re.search(r"kMAppsState = (\d+)u", header).group(1)
         rows = re.search(r"kMAppsOptionAlias\[\]\[3\] = \{(.*)\};", header).group(1)
         cls.alias = {int(a): (int(b), int(c)) for a, b, c in re.findall(r"\{(\d+), (\d+), (\d+)\}", rows)}
+        rows = re.search(r"kMAppsPageAlias\[\]\[3\] = \{(.*)\};", header).group(1)
+        cls.page_alias = {int(a): (int(b), int(c)) for a, b, c in re.findall(r"\{(\d+), (\d+), (\d+)\}", rows)}
         cls.settings = [int(x) for x in
                         re.search(r"kMAppsSettingsAlias\[\] = \{(.*)\};", header).group(1).split(", ")]
         cls.press0 = int(re.search(r"kMAppsStripPress0 = (\d+)u", header).group(1))
@@ -108,6 +111,16 @@ class OnePageTest(unittest.TestCase):
         for k, text, act, tag, target in self.entries:
             self.assertTrue(any(t.startswith(APPS[k]) for t in texts), text)
 
+    def test_pattern_page_beside_the_strip(self):
+        """MStrobe's pattern page is drawn full-screen by M Apps' own pack: its buttons at the pictures' places there."""
+        pack = {c.get("id"): c for c in self.states[self.page].find("components")}
+        comps = list(self.states["9101"].find("components"))
+        self.assertEqual((comps[0].tag, len(comps)), ("image", 16))
+        place = lambda b: [p.get("value") for p in b.iter("property") if p.get("id") in ("20", "21", "9", "10")]
+        by_action = {c.get("action"): c for c in pack.values() if c.tag == "button"}
+        for b in comps[1:]:
+            self.assertEqual(place(b), place(by_action[b.get("action")]), b.get("id"))
+
     def test_every_option_in_strip_order(self):
         self.assertEqual(len(self.entries), 18)
         oc = list(self.states[self.page].find("optionComponents"))
@@ -120,11 +133,16 @@ class OnePageTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         for b, (k, text, act, tag, target) in zip(oc, self.entries):
             a = self.actions[b.get("action")]
-            if tag == "hmiAction":   # settings: tell the plugin, then open that settings page
+            self.assertNotEqual(target, int(self.page), text)   # a page of its own, or OPTION stays open (issue 58)
+            if target:   # settings, MStrobe's pattern page: tell the plugin, then open that page
                 self.assertEqual(a.tag, "combinedAction", text)
                 inner = list(a.find("actions"))
                 self.assertEqual([i.tag for i in inner], ["raAction", "hmiAction"])
-                self.assertIn(int(inner[0].get("id")), self.settings, text)
+                if tag == "combinedAction":   # the plugin switches to the app and tells it which button
+                    n = int(re.search(r"Button (\d)", text).group(1))
+                    self.assertEqual(self.page_alias[int(inner[0].get("id"))], (9090 + n - 1, k), text)
+                else:
+                    self.assertIn(int(inner[0].get("id")), self.settings, text)
                 self.assertEqual(int(inner[1].get("target")), target, text)
                 self.assertIn(str(target), self.states, text)
             else:                    # act at once: the alias the plugin answers

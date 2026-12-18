@@ -3,10 +3,9 @@
 
 #include <string.h>
 
-/* MCodes-flap-settings, written by the installer beside mcodes-qnx only when a choice differs from the default:
-   "resend=<seconds>" (how often a forced flap is sent again, 15-600) and "restart=keep|release" (whether iDrive
-   starting puts a forced flap back or hands it to the car). One per line. No file, an unknown line or a value out of
-   range keeps the default for that setting: re-send every 15 s, and keep. */
+/* Startup preferences in ID5, outside the replaceable plugin folder:
+   MCodes-flap-resend ("resend=<seconds>", 15-600, default 15)
+   and MCodes-flap-restart ("restart=keep|release", default keep). */
 #define FLAP_RESEND_DEFAULT_S 15u
 #define FLAP_RESEND_MIN_S 15u
 #define FLAP_RESEND_MAX_S 600u

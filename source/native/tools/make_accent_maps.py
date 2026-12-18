@@ -6,7 +6,8 @@ that is a button outline, which pixels the colour tool changes:
   g  the "Active"/"On" frame and badge: the pixels where the active button differs from its not-active twin and are
      orange (test G's family), recoloured with test G's rule;
   r  the knob ring (our blue 96,170,236): the whole picture, every pixel of the ring's blue family moved so the ring's
-     own blue becomes exactly the accent colour.
+     own blue becomes exactly the accent colour;
+  w  a white knob ring (MGFlasher): the whole picture takes the accent colour, its light and dark kept.
 Gauges, bars, zones, lights, logos and art are never listed. Each file's sha256 is in the map so a different version
 of an app (not this release) is left alone.
 
@@ -48,11 +49,11 @@ def map_path():
     return (PRIVATE if uses_private() else PLUGIN) / "accent-apps.map"
 RING = (96, 170, 236)   # tools/fs_tiles.py RING
 
-# (app, file kind "zip"/"pak", picture, rule, twin): twin = the not-active picture for rule g.
+# (app, file kind, picture, rule, twin): kind "zip", "pak", or one of M Apps' five packs by its app name; twin = the not-active picture for rule g.
 PICS = []
 for active, twin in ((55941, 55940), (55943, 55942), (55945, 55944)):
     PICS.append(("MTools", "pak", active, "g", twin))
-for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009):
+for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009, 63024):
     PICS.append(("MTools", "pak", ring, "r", None))
 for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921)):
     PICS.append(("MCodes", "pak", active, "g", twin))
@@ -63,19 +64,37 @@ for active, twin in ((57010, 57011), (57011, 57012), (57012, 57010)):
 for k in range(9):
     PICS.append(("MHDLive", "pak", 58120 + k, "g", 58100 + k))
 PICS.append(("MHDLive", "pak", 58140, "r", None))
-for strips, twin in (((56003, 56004, 56005, 56006), 56001), ((56008, 56009, 56010), 56007), ((56013, 56014), 56012)):
+# Not the exhaust strips (56008-56010): no iDrive page shows them since MHDLive went full-screen, and a recoloured picture
+# grows (emulator 2026-12-17: the zip passed 1 MiB and iDrive dropped it, so the app list picture was blank).
+for strips, twin in (((56003, 56004, 56005, 56006), 56001), ((56013, 56014), 56012)):
     for s in strips:
         PICS.append(("MHDLive", "zip", s, "g", twin))
-PICS.append(("MStrobe", "pak", 55978, "r", None))
+# MStrobe: the main tiles' ring, then the patterns page: the grid / tab / small rings and the chosen tab's frame
+# (tools/make_mstrobe_fullscreen.py). M Apps' MStrobe pack has the same pictures.
+for pack in (("MStrobe", "pak"), ("MApps", "MStrobe")):
+    for ring in (55978, 56230, 56231, 56232):
+        PICS.append((*pack, ring, "r", None))
+    PICS.append((*pack, 56053, "g", 56052))
 # MLaunch Split Stealth (tools/make_mlaunch_fullscreen.py): the 8 mode tiles' "chosen" frame (P_TILE0 + 8*set +
 # 2*place + 1, twin + 0) and the knob ring 58780.
-for tile in range(4 * 2):
-    PICS.append(("MLaunch", "pak", 58760 + 2 * tile + 1, "g", 58760 + 2 * tile))
-PICS.append(("MLaunch", "pak", 58780, "r", None))
+for pack in (("MLaunch", "pak"), ("MApps", "MLaunch")):
+    for tile in range(4 * 2):
+        PICS.append((*pack, 58760 + 2 * tile + 1, "g", 58760 + 2 * tile))
+    PICS.append((*pack, 58780, "r", None))
+# MService (tools/make_mservice.py RING_IMAGE0) and the apps in MHybrid's style (tools/tune_app.py RING_IMAGE0): one knob
+# ring per tile size. BM3's is orange (57210.. against the blank picture), MGFlasher's white.
+for app, first, sizes, kind, twin in (("MService", 56980, 11, "r", None), ("MHybrid", 57210, 4, "r", None),
+                                      ("SaveDiag", 57210, 1, "r", None), ("BM3", 57210, 6, "g", 56899),
+                                      ("MGFlasher", 57210, 10, "w", None)):
+    for k in range(sizes):
+        PICS.append((app, "pak", first + k, kind, twin))
+# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs.
+for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
+    PICS.append(("MApps", member, 60001, "r", None))
 
 
 def file_name(app, kind):
-    return f"{app}_screen.pak" if kind == "pak" else f"{app}_ALL_Images.zip"
+    return {"zip": f"{app}_ALL_Images.zip", "pak": f"{app}_screen.pak"}.get(kind, f"{app}_{kind}_screen.pak")
 
 
 # ---------- pictures ----------
@@ -161,7 +180,7 @@ def load(app, kind):
 def variants(app, kind):
     """Other versions of an app's file the installer may put on the car instead: MStrobe's pack for each car picture
     (tools/make_mstrobe_cars.py, owner 2026-12-09). Same name, same listed pictures (only the car differs)."""
-    if (app, kind) != ("MStrobe", "pak"):
+    if (app, kind) not in (("MStrobe", "pak"), ("MApps", "MStrobe")):
         return []
     return sorted((PLUGIN / "mstrobe_cars").glob(f"*/{file_name(app, kind)}"))
 
@@ -178,14 +197,14 @@ def build_map():
         lines.append(f"file {app} {file_name(app, kind)} {hashlib.sha256(data).hexdigest()}")
         for other in variants(app, kind):   # the same file in another version: its pictures are listed once for all
             lines.append(f"file {app} {file_name(app, kind)} {hashlib.sha256(other.read_bytes()).hexdigest()}")
-        cache[(app, kind)] = pak_images(data) if kind == "pak" else zipfile.ZipFile(io.BytesIO(data))
+        cache[(app, kind)] = pak_images(data) if kind != "zip" else zipfile.ZipFile(io.BytesIO(data))
     total = 0
     for app, kind, pic, rule, twin in PICS:
         src = cache[(app, kind)]
-        get = (lambda i: src[i]) if kind == "pak" else (lambda i: zip_image(src, i))
-        if rule == "r":
+        get = (lambda i: src[i]) if kind != "zip" else (lambda i: zip_image(src, i))
+        if rule != "g":
             get(pic)   # must exist
-            lines.append(f"pic {app} {file_name(app, kind)} {pic} r 0")
+            lines.append(f"pic {app} {file_name(app, kind)} {pic} {rule} 0")
             continue
         sp = spans(mask(get(pic), get(twin)))
         if not sp:
@@ -212,6 +231,8 @@ def rule(c, kind, t):
         if not (s >= 0.3 and (h <= 60 / 360 or h >= 340 / 360)):
             return c
         ns, nv = min(1.0, s * t[1]), min(1.0, v * t[2])
+    elif kind == "w":
+        ns, nv = t[1], v * t[2]
     else:
         if not (s >= 0.2 and 180 / 360 <= h <= 240 / 360):
             return c

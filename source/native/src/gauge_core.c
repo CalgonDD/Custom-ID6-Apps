@@ -1,4 +1,4 @@
-/* MBoost signal decoding and frame format (31 signals,
+/* MBoost signal decoding and frame format (33 signals,
    frame NBG7), adopted 2026-11-23 for the MBoost redesign. The first nine signals keep their old order. */
 #define _POSIX_C_SOURCE 200809L
 #include "gauge_core.h"
@@ -37,6 +37,9 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     case 0x580f: if (r == 255) return 0; x = r * .75 - 48; lo = -48; hi = 143.25; break;
     case 0xda12: x = (double)r - 48; lo = -48; hi = 180; break;
     case 0x56d7: if (r == 65535) return 0; x = r / 50.0; lo = 0; hi = 500; break; /* rail bar */
+    case 0x58f0: if (r == 65535) return 0; x = r * .005; lo = 0; hi = 500; break;   /* rail bar, older petrol DMEs */
+    case 0x59d4: x = r * 0.0234375 - 273.15; lo = -40; hi = 160; break;      /* air before the throttle, degC */
+    case 0x4425: if (r == 65535) return 0; x = (int16_t)r / 10.0; lo = -40; hi = 160; break;   /* oil in the pan, degC */
     case 0x586f: if (r == 65535) return 0; x = r / 1000.0; lo = 0; hi = 20; break; /* oil bar */
     case 0x4300: if (r == 65535) return 0; x = r / 10.0 - 273.15; lo = -48; hi = 150; break;
     /* Diesel DDE7/DDE8 (unsigned) and DDE9 (signed), BMW's SGBDs d83bx7c0 / d94bx7a0 (GitHub issue 26,
@@ -44,7 +47,7 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     case 0x4cf0: x = r * 0.003051804; lo = 70; hi = 110; break;              /* ambient kPa */
     case 0x4841: x = r * 0.015259022; lo = 20; hi = 450; break;              /* boost kPa absolute */
     case 0x4af4: x = r / 1000.0; lo = .5; hi = 30; break;                    /* lambda */
-    case 0x4843: case 0x4517: case 0x461b: x = r / 100.0 - 100; lo = -40; hi = 160; break;
+    case 0x4843: case 0x4517: case 0x461b: case 0x4b60: x = r / 100.0 - 100; lo = -40; hi = 160; break;
     case 0x4748: x = r * 0.04577707; lo = 0; hi = 3000; break;               /* rail bar */
     case 0x4b5e: x = r / 1000.0; lo = 0; hi = 20; break;                     /* oil bar (hPa / 1000) */
     case 0x42af: x = (int16_t)r / 10.0; lo = 70; hi = 110; break;
@@ -67,7 +70,7 @@ int bd_decode_obd(unsigned pid, const unsigned char *p, size_t n, double *out) {
     double x, lo, hi;
     if (!p || !out) return 0;
     switch (pid) {
-    case 0x04: case 0x11: case 0x2f: case 0x49: case 0x4c:
+    case 0x04: case 0x11: case 0x2f: case 0x49: case 0x4c: case 0x52:
         if (n != 1) return 0;
         x = p[0] * (100.0 / 255); lo = 0; hi = 100; break;
     case 0x06: case 0x07: case 0x08: case 0x09:
@@ -113,8 +116,8 @@ int bd_encode(const bd_frame *f, char *out, size_t len) {
     unsigned i;
     if (!f || !out || !len) return -1;
     const char *version = "NBG7";
-    n = snprintf(out, len, "%s %lu %u %u %llu", version,
-                 (unsigned long)f->seq, f->demo, f->valid,
+    n = snprintf(out, len, "%s %lu %u %llu %llu", version,
+                 (unsigned long)f->seq, f->demo, (unsigned long long)f->valid,
                  (unsigned long long)f->sent_ms);
     if (n < 0 || (size_t)n >= len) return -1;
     used = (size_t)n;
@@ -172,8 +175,8 @@ int bd_parse(const char *data, size_t len, bd_frame *out) {
     f.seq=(uint32_t)integer;
     if (!unsigned_field(&cursor,1,&integer)) return 0;
     f.demo=(unsigned)integer;
-    if (!unsigned_field(&cursor,(1u<<fields)-1,&integer)) return 0;
-    f.valid=(unsigned)integer;
+    if (!unsigned_field(&cursor,BD_BIT(fields)-1,&integer)) return 0;
+    f.valid=integer;
     if (!unsigned_field(&cursor,UINT64_MAX,&f.sent_ms)) return 0;
     for (i = 0; i < fields; ++i) {
         double limit=20000;
@@ -192,7 +195,7 @@ int bd_is_fresh(const bd_frame *f, unsigned i, uint64_t elapsed) {
                    : BD_STALE_MS;
     if (i == BD_ETHANOL) limit = 6500;
     if (i >= BD_OIL_TEMP) limit = BD_TEMP_STALE_MS;
-    return i < BD_COUNT && (f->valid & (1u << i)) &&
+    return i < BD_COUNT && (f->valid & BD_BIT(i)) &&
         elapsed < limit && f->age_ms[i] < limit - elapsed;
 }
 

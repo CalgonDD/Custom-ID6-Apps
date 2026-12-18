@@ -94,7 +94,7 @@ type bootstrapData struct {
 
 func (a *app) bootstrap() (bootstrapData, error) {
 	// #50: the main processor is 169.254.199.119 on every car seen so far; people mistyped it (.199.199, .99).
-	data := bootstrapData{Theme: "dark", Head: "169.254.199.119"}
+	data := bootstrapData{Theme: "dark", Head: mainHead}
 	if saved, ok := loadSavedConnection(); ok {
 		if saved.Theme != "" {
 			data.Theme = saved.Theme
@@ -163,7 +163,6 @@ type actionInput struct {
 	Remount                                              bool
 	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
 	MHDLiveLook                                          string // MHDLive's look (install.go mhdliveLooks)
-	MCodesFlapResend                                     string // MCodes' flap re-send seconds (install.go mcodesFlapResends)
 	MCodesFlapRestart                                    string // MCodes' flap at iDrive start (install.go mcodesFlapRestarts)
 	TuneConfirmed                                        bool   // the BM3 / MGFlasher warning ticked (install.go tuneApps)
 }
@@ -172,7 +171,7 @@ type actionInput struct {
 // custom-resolution string, and saves the connection when asked to. Returns
 // an error *code* (not an English sentence) so the page can localize it.
 func buildVehicleInput(in actionInput) (vehicleInput, string) {
-	if in.Head == "" || in.Gateway == "" {
+	if in.Head == "" { // the gateway is optional: SSH doesn't use it
 		return vehicleInput{}, "err_need_ips"
 	}
 	out := vehicleInput{
@@ -186,7 +185,6 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		UninstallApps:     in.UninstallApps,
 		MStrobeCar:        in.MStrobeCar,
 		MHDLiveLook:       in.MHDLiveLook,
-		MCodesFlapResend:  in.MCodesFlapResend,
 		MCodesFlapRestart: in.MCodesFlapRestart,
 		TuneConfirmed:     in.TuneConfirmed,
 	}

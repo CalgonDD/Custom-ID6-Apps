@@ -7,7 +7,7 @@
 //  - only tick() writes; show/hide and focus events change state only; onInit() writes nothing;
 //  - nothing until kSettleMs after the page appears or focus returns, then one write per tick for kRampMs;
 //  - at most kMaxWritesPerTick writes per tick, values first, then bars, then the status lines; deltas only;
-//  - a 250 ms tick (the data changes once a second; not every 100 ms);
+//  - a 250 ms tick (the data changes every 3 seconds; not every 100 ms);
 //  - the worker runs only while the page is shown, is restarted with back-off (worker_backoff.h) and stopped
 //    on hide and on finalize; the freeze rescue (hmi_rescue.h) times every write via trace_update().
 #ifndef HMI_RESCUE_APP
@@ -77,6 +77,7 @@ const unsigned kBarImage = 58100u;        // + step 0..20
 // Temperature units (2026-11-26, OPTIONS > "Temperature units", page 101): Fahrenheit shows the page's Fahrenheit
 // background (model 65 = 58151) and degF in the reading's cells. Saved by the tick.
 const unsigned kBackgroundModel = 65u, kBackgroundC = 58150u, kBackgroundF = 58151u;
+const unsigned kBackgroundDiff = 58152u;  // the third dial is named DIFFERENTIAL (a manual M car, issue 52); both units
 const unsigned kUnitsLabelModel = 55u;
 const char kUnitFile[] = "/var/opt/hmi/data/ID5/MTemps-temperature-unit";
 const unsigned kQuietMs = 400u;           // no writes this long after a button press
@@ -213,7 +214,8 @@ class MTemps : public bmw::PluginApp {
                      now >= settle_until_ + 4000u ? "WAITING FOR TEMPERATURE READINGS" : "");
         } else if (valid != (1u << WARM_COUNT) - 1u) {
             snprintf(status, sizeof status, "%s", (valid & 3u) == 3u && !(valid & 4u) ?
-                     "GEARBOX TEMPERATURE UNAVAILABLE" : "WAITING FOR ALL THREE TEMPERATURES");
+                     (frame_.differential ? "DIFFERENTIAL TEMPERATURE UNAVAILABLE" : "GEARBOX TEMPERATURE UNAVAILABLE") :
+                     "WAITING FOR ALL THREE TEMPERATURES");
         } else if (!eta) {
             snprintf(status, sizeof status, "TEMPERATURE TARGETS REACHED");
         } else if (eta < 0) {
@@ -223,7 +225,8 @@ class MTemps : public bmw::PluginApp {
         }
         const unsigned guide = (valid & 1u) && eta != 0 ?
                                (frame_.celsius[WARM_OIL] < 60 ? kGuide2500 : kGuide3500) : kGuideNone;
-        putImage(kBackgroundModel, shownBackground_, unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
+        putImage(kBackgroundModel, shownBackground_,
+                 frame_.differential ? kBackgroundDiff : unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the digits and the unit, centred in the 4 cells
             unsigned glyph[kCells + 1], n = 0;
             for (const char* c = value[i]; *c && n < kCells - 1; ++c)
@@ -402,12 +405,13 @@ class MTemps : public bmw::PluginApp {
         if (settings_visible_ && settings_focused_ && targets_label_dirty_ && now >= label_at_) {
             targets_label_dirty_ = false;
             char text[120];
+            const char* third = frame_.differential ? "differential" : "gearbox";
             if (unit_ == UNIT_F)
-                snprintf(text, sizeof text, "In use (Fahrenheit): engine oil %u, coolant %u, gearbox %u",
-                         toFahrenheit(targets_[0]), toFahrenheit(targets_[1]), toFahrenheit(targets_[2]));
+                snprintf(text, sizeof text, "In use (Fahrenheit): engine oil %u, coolant %u, %s %u",
+                         toFahrenheit(targets_[0]), toFahrenheit(targets_[1]), third, toFahrenheit(targets_[2]));
             else
-                snprintf(text, sizeof text, "In use (Celsius): engine oil %u, coolant %u, gearbox %u",
-                         targets_[0], targets_[1], targets_[2]);
+                snprintf(text, sizeof text, "In use (Celsius): engine oil %u, coolant %u, %s %u",
+                         targets_[0], targets_[1], third, targets_[2]);
             trace_update(this, "MTemps", kTargetsLabelModel, bmw::BasicString<char>(text));
         }
         if (settings_visible_ && settings_focused_ && units_label_dirty_ && now >= label_at_) {

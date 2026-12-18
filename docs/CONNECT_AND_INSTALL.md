@@ -41,7 +41,7 @@ gives you. SSH stays on until iDrive restarts, so install before switching the c
 Open **ID6 App Installer.exe**.
 
 1. **Connect by ENET cable or Wi-Fi:** choose **Find car**. The installer looks for the car on the cable and fills in:
-   - **Diagnostic gateway IP**: the car's gateway.
+   - **Diagnostic gateway IP**: the car's gateway. You can leave this empty.
    - **Head unit SSH IP**: this must be the main processor, usually **169.254.199.119**. If it shows
      **169.254.199.99**, that is the co-processor (J5): change it to **169.254.199.119**.
 2. **Identify and install:**
@@ -63,8 +63,8 @@ To update later, install the new version over the old one the same way. You do n
 
 You can do all of this from an Android phone (Android 10 or later) instead of a laptop.
 
-1. **Parts:** the same ENET cable, plus a **USB-C Ethernet adapter** for the phone. A Wi-Fi ENET adapter set to
-   169.254 addresses should also work, but nobody has tested it on a car yet: see
+1. **Parts:** the same ENET cable, plus a **USB-C Ethernet adapter** for the phone. A Wi-Fi ENET adapter
+   should also work, but nobody has tested it on a car yet: see
    [Using a Wi-Fi adapter](PHONE_GUIDE.md#using-a-wi-fi-adapter).
 2. **Get the app:** download `ID6-App-Installer-Android.apk` from the [Releases](../../../releases) page on the
    phone and open it. Android asks you to allow installs from your browser. Play Protect may warn that it doesn't
@@ -85,7 +85,7 @@ You can do all of this from an Android phone (Android 10 or later) instead of a 
 | What you see | What to do |
 | --- | --- |
 | *No 169.254.x.x network adapter found* | The laptop has no ENET connection. Check both ends of the cable, the ignition, and that the Ethernet adapter is enabled in Windows. Wait a minute after plugging in. |
-| *The car did not reply*, or *no ENET gateway replied* | Check the cable and ignition, and allow the installer through the Windows firewall. You can also type both IPs in yourself. |
+| *The car did not reply*, or *no ENET gateway replied* | Check the cable and ignition, and allow the installer through the Windows firewall. You can also type the **Head unit SSH IP** your SSH tool shows and press **Connect**; the gateway can stay empty. |
 | *Could not read libAppFramework.A.so* or *Use the main processor's address* | The installer reached the co-processor. Set **Head unit SSH IP** to **169.254.199.119**. If SSH is refused there, your unlock tool only opened SSH on the co-processor: use a tool for your exact firmware. |
 | SSH connection refused or timed out | SSH is off, usually because iDrive restarted. Run the unlock tool again. |
 | *The chosen resolution differs from the active iDrive resolution* | Pick the size the message names, then choose **Check compatibility** again. |

@@ -159,6 +159,16 @@ int main(){
     app->cds("sensors.PDCStatus","{\"PDCStatus\":0}");
     drive(app,2000);
     assert(count("show")>=5);
+    // OPTION closed and the focus is back, but iDrive still names OPTION (2) and our page only a second later (750Li log
+    // 2026-12-14, issues 20 and 36: the picture went away for 11 s): that is our own page, the picture stays.
+    app->event(100,1,false);
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":2}}");
+    app->event(100,1,true);
+    drive(app,2500);assert(count("show")>=1);
+    count("hide");
+    app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037}}");
+    assert(count("hide")==0);
+    drive(app,1000);assert(count("show")>=1);
     // Another iDrive screen over us (camera view, Check Control, ...): hidden at once and kept hidden, even when
     // the context goes back, until our page has the focus again.
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":301}}");

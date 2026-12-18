@@ -139,7 +139,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 					return "", report, fmt.Errorf("could not save crash dump: %w", err)
 				}
 				rememberCore(sum, stamp, name)
-				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s) - a new crash.", name, sum[:16]))
+				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s). This computer had not pulled it before; the crash itself can be old.", name, sum[:16]))
 			}
 		} else {
 			lines = append(lines, "No crash dump on the car.")
@@ -196,6 +196,25 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		sectionsOn = sectionsOn || on
 	}
 	if sectionsOn {
+		progress("Checking the iDrive theme files…")
+		files, missing, supported := fetchThemeFiles(target)
+		if supported {
+			lines = append(lines, "M theme: MTools supports this iDrive version.")
+		} else {
+			if err := os.MkdirAll(filepath.Join(dir, "theme"), 0o755); err != nil {
+				return "", report, err
+			}
+			for name, data := range files {
+				if err := os.WriteFile(filepath.Join(dir, "theme", name), data, 0o644); err != nil {
+					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+				}
+			}
+			line := fmt.Sprintf("M theme: MTools does not support this iDrive version yet. Saved %d file(s) needed to add it under theme\\.", len(files))
+			if len(missing) > 0 {
+				line += " Not downloaded: " + strings.Join(missing, ", ") + "."
+			}
+			lines = append(lines, line)
+		}
 		progress("Collecting the selected diagnostics…")
 		var pullErr error
 		report, pullErr = pullDiagnostics(target, choice.sections)
@@ -370,7 +389,7 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			return checked
 		}
 		backup, err := installWithOptions(target, in.Gateway, checked.screen, recoverLock, selected, installChoices{
-			Car: in.MStrobeCar, Look: in.MHDLiveLook, FlapResend: in.MCodesFlapResend, FlapRestart: in.MCodesFlapRestart})
+			Car: in.MStrobeCar, Look: in.MHDLiveLook, FlapRestart: in.MCodesFlapRestart})
 		if err != nil {
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
 			var blocked *blockedInstall

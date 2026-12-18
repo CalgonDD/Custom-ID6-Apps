@@ -155,7 +155,7 @@ def differences(got, want):
 
 
 class DashScreenTest(unittest.TestCase):
-    def start(self, app, layer=None):
+    def start(self, app, layer=None, buttons=None):
         control, status, surface = PORTS[app]
         self.dir = tempfile.mkdtemp(prefix="dash_screen_")
         self.status = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -166,7 +166,8 @@ class DashScreenTest(unittest.TestCase):
         self.proc = subprocess.Popen([str(BINARY), "--app", app, "--pack", str(NATIVE / "plugin" / f"{app}_screen.pak"),
                                       "--port", str(control), "--status", str(status), "--surface", str(surface)],
                                      env=dict(os.environ, SCREEN_FAKE_DIR=self.dir,
-                                              **({"SCREEN_FAKE_LAYER": layer} if layer else {})))
+                                              **({"SCREEN_FAKE_LAYER": layer} if layer else {}),
+                                              **({"ID6_FAKE_BUTTONS": str(buttons)} if buttons else {})))
         time.sleep(0.5)
 
     def tearDown(self):
@@ -335,6 +336,29 @@ class DashScreenTest(unittest.TestCase):
         self.show(0.6, 3, {})
         last = [l for l in (Path(self.dir) / "lmc.log").read_text().splitlines() if "render order" in l][-1]
         self.assertIn("render order 0x519,0x100", last)
+
+    def test_steps_aside_for_the_memory_buttons(self):
+        """Issue 49: iDrive shows what a memory button does while a finger rests on it, under our picture. The picture
+        steps aside for the touch and is back soon after the finger is gone."""
+        buttons = Path(tempfile.mkdtemp(prefix="buttons_")) / "state"
+        buttons.write_text("0000000000000000")
+        self.start("MLaunch", buttons=buttons)
+        self.assertEqual(self.show(1.2, 1, {})[-1][0], 1)
+        buttons.write_text("0001000000000000")                       # a finger on button 2
+        self.assertEqual(self.show(0.8, 1, {})[-1][0], 0)
+        self.assertEqual(self.show(2.0, 1, {}), [])                  # stays aside while the finger rests there
+        buttons.write_text("0002000000000000")                       # pressed
+        self.assertEqual(self.show(0.6, 1, {}), [])
+        buttons.write_text("0303030303030303")                       # 3 = no value
+        self.assertEqual(self.show(2.5, 1, {})[-1][0], 1)
+        log = Path(str(buttons) + ".log")
+        sent = [line for line in log.read_text().splitlines() if not line.startswith("request")]
+        self.assertEqual(set(sent), {"15.0C.C02.1"})                 # only ever a Get
+        self.send.sendto(packet(2, 2), ("127.0.0.1", self.control))  # hidden: no more questions
+        time.sleep(0.5)
+        size = log.stat().st_size
+        time.sleep(0.8)
+        self.assertEqual(log.stat().st_size, size)
 
     def test_quit_restores_render_order(self):
         self.start("MLaunch")

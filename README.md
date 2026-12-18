@@ -27,7 +27,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
-| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, and Restart iDrive. |
+| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
@@ -153,8 +153,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MBoost
 
-- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (31 signals, such as
-  boost, oil, coolant and intake temperatures, ethanol content and AFR).
+- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (33 signals, such as
+  boost, oil, oil pan, coolant and intake temperatures, ethanol content and AFR).
 - **OPTION → MBoost settings:** units for pressure, speed and temperature, gauge style (bars or round dials), alert
   mode (screen and soft chime, or screen only), and the coolant high, oil temperature high and oil pressure low
   alert levels. A gauge turns red and the bottom strip says what is wrong while an alert is active.
@@ -230,6 +230,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - **Active Sound:** on or off.
 - Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
   work. If no bootmod3 marker is found, nothing can be changed.
+- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one;
+  maps and burbles only on ROM 020000 and 020001.
 - **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
   ROM name.
 
@@ -297,6 +299,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 - Engine oil, coolant and gearbox oil temperatures while the car warms up, with a time estimate and a rev guide.
 - Gearbox temperature works with the ZF 8-speed automatic and with DCT gearboxes (M DCT, 7-speed DCT); MBoost's gearbox gauge too.
+- On a manual M car, which has no gearbox temperature, the third dial shows the differential oil temperature instead.
+  New and not tried on a car yet; it may need the Ethernet (ENET) connection.
 - **OPTION → Temperature units:** Celsius or Fahrenheit.
 - **OPTION → Target temperatures:** the warmed-up target for each reading, in 5 °C steps: engine oil 60-120 °C,
   coolant 50-100 °C, gearbox 30-105 °C (defaults 85 / 75 / 40, with a button to go back to them). The dials' target
@@ -330,11 +334,20 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
 - **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
   colours, or **Custom...** (36 hues in 5 strengths, then **Set this colour**). iDrive restarts by itself to show it.
-  The button outlines and knob rings of MCodes, MHDLive, MLaunch, MStrobe and MTools follow the colour; gauges and
-  other pictures never change (M Apps keeps its own colours for now).
+  The button outlines and knob rings of our full-screen apps follow the colour, also in M Apps; gauges and other
+  pictures never change.
   - Safety: the factory files are saved first and every write is checked. If iDrive stops within a minute of
     starting 3 times in a row after a new colour, MTools puts factory orange back by itself.
   - Uninstalling MTools puts factory orange back first.
+- **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
+  The accent colour works in both themes, and your car's coding is not changed. It works on six iDrive versions:
+  NBTevo_S19221I, V20153I, X20511I, Y21432J, Y22292I and Y24073J (untested on a car). On any other, MTools says so and
+  changes nothing. There, **Pull diagnostics** in the installer
+  also saves the files we need to add your version (folder `theme`).
+  - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
+  - After choosing BMW M, **open MTools once to keep it**. If you don't (for example because the screen stays
+    blank), the normal theme comes back by itself at the third iDrive start.
+  - Uninstalling MTools puts the normal theme back first; restart iDrive afterwards.
 - **Restart iDrive:** restarts the head unit after a confirmation page (it starts on **Back**).
 
 ### Airplay

@@ -16,6 +16,7 @@
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
 #include "hmi_deadline.h"
+#include "screen_control.h"
 #include "carplay_handover.h"   // phase 1 probe (2026-11-30): read-only, nothing sent to CarPlay
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -281,9 +282,11 @@ class Airplay : public bmw::PluginApp {
         vc_=vc;
         snprintf(event,sizeof event,"cds hmi.graphicalContext visibleContext=%d text='%.140s'",vc,text);
         trace_event("Airplay",event);
-        if (vc_shown_>=0 && vc!=vc_shown_) {
+        if (screen_context_other(vc_shown_,vc)) {
             blocked_=true;
             hide("other_idrive_screen");
+        } else if (vc_shown_>=0) {
+            vc_shown_=vc;
         }
         return true;
     }

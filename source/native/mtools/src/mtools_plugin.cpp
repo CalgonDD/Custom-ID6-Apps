@@ -12,6 +12,9 @@
 //     and nothing restarts. Its probation (--started / --healthy) runs like the car picture's. The accent tool and
 //     the picture tool both make /fs/sda0 writable, so only one of them ever runs at a time.
 //
+//   - iDrive theme (2026-12-16, owner-approved Previews/MTools_Theme_2026-12-16): page 420, BMW / BMW M, done by
+//     mtools-theme-qnx (src/theme_tool.c). Colour and theme never touch each other's files.
+//
 // Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27): the pages are plain pictures with the real
 // buttons at the tiles' places (package/MTools.xml, tools/make_mtools_fullscreen.py); src/dash_screen.c (installed as
 // dash-screen-qnx with MTools_screen.pak) draws the tiles, the knob ring (each button's selectAction 500-509 says
@@ -66,6 +69,10 @@ const char kAccentLog[] = "/dev/shmem/mtools-accent.log";
 const char kAccentColour[] = "/var/opt/hmi/data/ID5/MTools-accent/colour";
 const char kAccentProbation[] = "/var/opt/hmi/data/ID5/MTools-accent/probation";
 const char kAccentAutoRestored[] = "/var/opt/hmi/data/ID5/MTools-accent/auto-restored";
+const char kThemeWorker[] = "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-theme-qnx";
+const char kThemeLog[] = "/dev/shmem/mtools-theme.log";
+const char kThemeProbation[] = "/var/opt/hmi/data/ID5/MTools-theme/probation";
+const char kThemeAutoRestored[] = "/var/opt/hmi/data/ID5/MTools-theme/auto-restored";
 
 const unsigned kTickKey = 0x4D544F4Cu;        // our own data-update key
 const unsigned kDataUpdateMessage = 0x40000003u;
@@ -83,11 +90,13 @@ const DashConfig kDash = {"MTools", "/var/opt/hmi/data/ID5/Plugins/MTools/dash-s
 
 // States (pages) and events.
 enum { kMainPage = 100u, kPicturePage = 200u, kRestartPage = 300u, kRestartFromPicturePage = 310u, kAccentPage = 400u,
-       kCustomPage = 410u };
+       kCustomPage = 410u, kThemePage = 420u };
 // Full-screen views (what dash_screen draws) and knob places (tools/make_mtools_fullscreen.py, mtools_accent_pages.py).
-enum { kViewMain, kViewPicture, kViewRestart, kViewColours, kViewCustom, kViewWorking, kViews = 5 };
+enum { kViewMain, kViewPicture, kViewRestart, kViewColours, kViewCustom, kViewWorking, kViewTheme, kViewThemeWorking, kViews };
 enum { kPlaceAccentTile = 10u, kPlaceColour0 = 11u, kPlaceCustomTile = 34u, kPlaceHue0 = 35u, kPlaceStrength0 = 71u,
-       kPlaceSet = 76u, kPlaces = 77u };
+       kPlaceSet = 76u, kPlaceThemeTile = 77u, kPlaceBmw = 78u, kPlaceM = 79u, kPlaces = 80u };
+// The theme in use (src/theme_tool.c, --status / --started).
+enum { kThemeUnknown = 0, kThemeBmw = 40, kThemeM = 41, kThemeFactoryM = 42, kThemeOtherVersion = 43 };
 template <unsigned K> struct Place {};
 enum { kEventFocus = 1u, kEventVisible = 11u };
 // raActions.
@@ -155,23 +164,41 @@ const char* accentResult(int code) {
     }
 }
 
+// src/theme_tool.c's exit codes (0 and 17 restart iDrive instead).
+const char* themeResult(int code) {
+    switch (code) {
+    case 12: return "This car's brand is not supported. Nothing changed.";
+    case 13: return "Could not save the original files first. Nothing changed.";
+    case 14: return "The system partition could not be opened for writing. Nothing changed.";
+    case 15: return "Writing failed. The theme stays as it was.";
+    case 16: return "A written file did not check out. The theme stays as it was.";
+    case 18:
+    case 30: return "This iDrive version is not one MTools can change. Nothing changed.";
+    case 19: return "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall MTools from the laptop.";
+    case 22: return "The safety check for the theme could not be set up. Nothing changed.";
+    default: return "The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.";
+    }
+}
+
 unsigned viewOfPage(unsigned page) {
     switch (page) {
     case kMainPage: return kViewMain;
     case kPicturePage: return kViewPicture;
     case kAccentPage: return kViewColours;
     case kCustomPage: return kViewCustom;
+    case kThemePage: return kViewTheme;
     default: return kViewRestart;
     }
 }
 
 bool placeInView(unsigned k, unsigned view) {
     switch (view) {
-    case kViewMain: return k <= 4u || k == kPlaceAccentTile;
+    case kViewMain: return k <= 4u || k == kPlaceAccentTile || k == kPlaceThemeTile;
     case kViewPicture: return k >= 5u && k <= 7u;
     case kViewRestart: return k == 8u || k == 9u;
     case kViewColours: return k >= kPlaceColour0 && k <= kPlaceCustomTile;
     case kViewCustom: return k >= kPlaceHue0 && k <= kPlaceSet;
+    case kViewTheme: return k == kPlaceBmw || k == kPlaceM;
     default: return false;
     }
 }
@@ -180,7 +207,7 @@ bool placeInView(unsigned k, unsigned view) {
 
 class MTools : public bmw::PluginApp {
     struct Page { bool visible, focused; uint64_t since; };
-    Page main_, picture_, restart_, restartFromPicture_, accent_, custom_;
+    Page main_, picture_, restart_, restartFromPicture_, accent_, custom_, themePage_;
 
     // What the user asked for (set by handlers).
     int effectWanted_;           // kEffect*
@@ -237,6 +264,19 @@ class MTools : public bmw::PluginApp {
     char accentTitle_[80];
     char accentMsg_[128];
 
+    // iDrive theme (src/theme_tool.c).
+    enum { kThemeJobUser, kThemeJobStart, kThemeJobOpened };
+    int theme_;                        // kTheme*: what the car's files said at this start
+    int themeAsked_;                   // a press waiting for the tick: -1 none, 0 BMW, 1 BMW M
+    int themeTarget_;
+    pid_t theme_job_;
+    int themeJobKind_;
+    bool themeRestartPending_, themeRestarting_, themeShowWorking_, themePutBack_;
+    bool themeStartDone_, themeOpenedDone_, userThemeThisRun_;
+    bool themeProbationAtStart_;       // this start tests a new theme: not counted against the colour or the picture
+    char themeTitle_[80];
+    char themeMsg_[128];
+
     typedef bmw::Delegate<bool, const bmw::Parcel&> Handler;
 
     Page* page(unsigned state) {
@@ -246,6 +286,7 @@ class MTools : public bmw::PluginApp {
         case kRestartPage: return &restart_;
         case kAccentPage: return &accent_;
         case kCustomPage: return &custom_;
+        case kThemePage: return &themePage_;
         default: return &restartFromPicture_;
         }
     }
@@ -266,6 +307,7 @@ class MTools : public bmw::PluginApp {
             dash_.pageSwitched();
             knob_ = pageKnob_[viewOfPage(State)];
             if (!accentBusy()) accentShowWorking_ = false;   // a shown result goes when its page is left
+            if (!themeBusy()) themeShowWorking_ = false;
         }
         dashPages(p->since, on);
         return true;
@@ -283,12 +325,13 @@ class MTools : public bmw::PluginApp {
     // ---- full-screen ----
     bool anyVisible() const {
         return main_.visible || picture_.visible || restart_.visible || restartFromPicture_.visible || accent_.visible ||
-               custom_.visible;
+               custom_.visible || themePage_.visible;
     }
     bool anyFocused() const {
         return (main_.visible && main_.focused) || (picture_.visible && picture_.focused) ||
                (restart_.visible && restart_.focused) || (restartFromPicture_.visible && restartFromPicture_.focused) ||
-               (accent_.visible && accent_.focused) || (custom_.visible && custom_.focused);
+               (accent_.visible && accent_.focused) || (custom_.visible && custom_.focused) ||
+               (themePage_.visible && themePage_.focused);
     }
     // Shown / focused at once; gone only after a moment, so moving between our own pages keeps the picture up.
     // focusIn: called for a page's focus-in event - only then may PDC / another screen be undone.
@@ -319,7 +362,7 @@ class MTools : public bmw::PluginApp {
     unsigned currentPage() const {
         const struct { const Page* p; unsigned id; } pages[] = {
             {&restart_, kRestartPage}, {&restartFromPicture_, kRestartFromPicturePage}, {&custom_, kCustomPage},
-            {&accent_, kAccentPage}, {&picture_, kPicturePage}, {&main_, kMainPage}};
+            {&accent_, kAccentPage}, {&themePage_, kThemePage}, {&picture_, kPicturePage}, {&main_, kMainPage}};
         const unsigned n = sizeof pages / sizeof pages[0];
         for (unsigned i = 0; i < n; ++i) if (pages[i].p->visible && pages[i].p->focused) return pages[i].id;
         for (unsigned i = 0; i < n; ++i) if (pages[i].p->visible) return pages[i].id;
@@ -331,11 +374,16 @@ class MTools : public bmw::PluginApp {
         return accentAsked_ >= 0 || (accent_job_ > 0 && accentJobKind_ == kAccJobUser) || accentRestartPending_ ||
                (accentRestarting_ && restart_job_ > 0);
     }
+    bool themeBusy() const {
+        return themeAsked_ >= 0 || (theme_job_ > 0 && themeJobKind_ == kThemeJobUser) || themeRestartPending_ ||
+               (themeRestarting_ && restart_job_ > 0);
+    }
     // Everything the program draws, for the page on screen (sent with every "show"; nothing goes to iDrive).
     void dashValues() {
         const unsigned page = currentPage();
         unsigned view = viewOfPage(page);
         if ((view == kViewColours || view == kViewCustom) && accentShowWorking_) view = kViewWorking;
+        if (view == kViewTheme && themeShowWorking_) view = kViewThemeWorking;
         for (unsigned v = 0; v < 3; ++v) dash_.image(kFsBgModel0 + v, v == view ? kFsBgImage0 + v : kFsBlank);
         for (unsigned v = 0; v < 3; ++v)
             dash_.image(kAccBgModel0 + v, view == kViewColours + v ? kAccBgImage0 + v : kFsBlank);
@@ -396,11 +444,39 @@ class MTools : public bmw::PluginApp {
 
         // the working view (and its result when it did not work)
         const bool working = view == kViewWorking;
-        const bool bar = working && accentTarget_ >= 0;
-        dash_.image(kAccWorkingBar[0], bar ? kAccPreviewEdge0 + accentTarget_ : kFsBlank);
-        dash_.image(kAccWorkingBar[1], bar ? kAccPreviewBody0 + accentTarget_ : kFsBlank);
-        dash_.text(kAccTextWorkTitle, working ? accentTitle_ : "");
-        dash_.text(kAccTextWorkMsg, working ? accentMsg_ : "");
+        const bool themeWorking = view == kViewThemeWorking;
+        const int bar = working ? accentTarget_ : themeWorking ? accentCurrent_ : -1;
+        dash_.image(kAccWorkingBar[0], bar >= 0 ? kAccPreviewEdge0 + bar : kFsBlank);
+        dash_.image(kAccWorkingBar[1], bar >= 0 ? kAccPreviewBody0 + bar : kFsBlank);
+        dash_.text(kAccTextWorkTitle, working ? accentTitle_ : themeWorking ? themeTitle_ : "");
+        dash_.text(kAccTextWorkMsg, working ? accentMsg_ : themeWorking ? themeMsg_ : "");
+
+        // the iDrive theme: the main page's tile and the theme page
+        const bool themes = view == kViewTheme, isM = theme_ == kThemeM || theme_ == kThemeFactoryM;
+        const bool can = theme_ == kThemeBmw || theme_ == kThemeM;
+        dash_.image(kThemeBgModel0, themes ? kThemeBgImage0 : kFsBlank);
+        dash_.image(kThemeBgModel0 + 1u, themeWorking ? kThemeBgImage0 + 1u : kFsBlank);
+        dash_.image(kThemeTileModel, main ? kThemeTileImage : kFsBlank);
+        dash_.image(kThemeTileRing, main && knob_ == kPlaceThemeTile ? kAccTileRing : kFsBlank);
+        dash_.image(kThemeTick0, themes && theme_ == kThemeBmw ? kThemeTickImage : kFsBlank);
+        dash_.image(kThemeTick0 + 1u, themes && isM ? kThemeTickImage : kFsBlank);
+        for (unsigned k = 0; k < 2u; ++k)
+            dash_.image(kThemeRing0 + k, themes && knob_ == kPlaceBmw + k ? kThemeRingImage : kFsBlank);
+        dash_.image(kThemeBar[0], themes && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
+        dash_.image(kThemeBar[1], themes && known ? kAccMainBody0 + accentCurrent_ : kFsBlank);
+        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ != kThemeBmw ? "not available"
+                                   : themePutBack_ ? "BMW (put back)" : "BMW");
+        char kept[64];
+        snprintf(kept, sizeof kept, "%s - kept in both themes", name);
+        dash_.text(kThemeTextColour, themes ? kept : "");
+        dash_.text(kThemeTextLine0, !themes ? ""
+                   : can ? "Press the knob on a theme: MTools sets it and restarts iDrive by itself."
+                   : theme_ == kThemeFactoryM ? "Your car already has the BMW M theme, so there is nothing to change here."
+                   : "MTools can't change the theme on this iDrive version yet.");
+        dash_.text(kThemeTextLine0 + 1u, themes && can
+                   ? "After choosing BMW M, open MTools once to keep it. Otherwise the normal theme comes back by itself." : "");
+        dash_.text(kThemeTextLine0 + 2u, themes && can
+                   ? "Your car's coding is not changed. Choose BMW to go back at any time." : "");
     }
     // The knob landed on tile place K (that button's selectAction): the ring moves there at once (a datagram).
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
@@ -411,6 +487,7 @@ class MTools : public bmw::PluginApp {
         knob_ = K;
         pageKnob_[view] = K;
         if (accentShowWorking_ && !accentBusy()) accentShowWorking_ = false;   // a result goes when the knob moves
+        if (themeShowWorking_ && !themeBusy()) themeShowWorking_ = false;
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
     }
@@ -420,22 +497,24 @@ class MTools : public bmw::PluginApp {
         else if (K >= kPlaceHue0 && K < kPlaceStrength0) selHue_ = K - kPlaceHue0;
         else if (K >= kPlaceStrength0 && K < kPlaceSet) selStrength_ = K - kPlaceStrength0;
         else if (K == kPlaceSet) askAccent(static_cast<int>(customIndex()));
+        else if (K == kPlaceBmw || K == kPlaceM) askTheme(K == kPlaceM ? 1 : 0);
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
     }
-    // Every knob place's selectAction (500 + K) and the accent pages' presses (600 + K; 10 and 34 open pages).
+    // Every knob place's selectAction (500 + K) and the accent pages' presses (600 + K; 10, 34 and 77 open pages).
     template <unsigned K> void addPlaces(Place<K>) {
         action(500u + K, &Handler::execImpl<MTools, &MTools::onKnob<K> >);
-        if (K >= kPlaceColour0 && K != kPlaceCustomTile) action(600u + K, &Handler::execImpl<MTools, &MTools::onPress<K> >);
+        if (K >= kPlaceColour0 && K != kPlaceCustomTile && K != kPlaceThemeTile) action(600u + K, &Handler::execImpl<MTools, &MTools::onPress<K> >);
         addPlaces(Place<K + 1>());
     }
     void addPlaces(Place<kPlaces>) {}
     // A colour was pressed: record it (the tick runs the tool). Shown at once on the working view.
     void askAccent(int index) {
-        if (accentBusy() || index < 0 || index >= static_cast<int>(kAccColours)) return;
+        if (accentBusy() || themeBusy() || index < 0 || index >= static_cast<int>(kAccColours)) return;
         accentTarget_ = index;
         accentShowWorking_ = true;
-        if (index == accentCurrent_) {
+        // a colour again (issue 42): the tool looks, as an update may have added files still in factory colours
+        if (index == accentCurrent_ && index == 0) {
             snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[index]);
             snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
             return;
@@ -443,6 +522,15 @@ class MTools : public bmw::PluginApp {
         accentAsked_ = index;
         snprintf(accentTitle_, sizeof accentTitle_, "Setting %s...", kAccName[index]);
         snprintf(accentMsg_, sizeof accentMsg_, "%s", "iDrive restarts by itself in a few seconds.");
+    }
+    // A theme was pressed: as a colour (the tick runs the tool).
+    const char* themeName() const { return themeTarget_ == 1 ? "BMW M" : "BMW"; }
+    void askTheme(int m) {
+        if (themeBusy() || accentBusy() || (theme_ != kThemeBmw && theme_ != kThemeM)) return;
+        themeAsked_ = themeTarget_ = m;
+        themeShowWorking_ = true;
+        snprintf(themeTitle_, sizeof themeTitle_, "Setting %s...", themeName());
+        snprintf(themeMsg_, sizeof themeMsg_, "%s", "iDrive restarts by itself in a few seconds.");
     }
     // Car data for full-screen's step-aside rules (as MTemps; registered from a tick, not onInit()).
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
@@ -551,7 +639,7 @@ class MTools : public bmw::PluginApp {
             return;
         }
         if (!installAsked_ && !restoreAsked_) return;
-        if (accent_job_ > 0) return;   // the accent tool has /fs/sda0: start after it (a waiting colour waits for us)
+        if (accent_job_ > 0 || theme_job_ > 0) return;   // another tool has /fs/sda0: start after it (a waiting colour waits for us)
         if (restart_job_ > 0) {   // iDrive is about to restart: don't start a write it would interrupt
             installAsked_ = restoreAsked_ = false;
             snprintf(pictureStatus_, sizeof pictureStatus_, "%s", "iDrive is restarting. Try again afterwards.");
@@ -570,14 +658,15 @@ class MTools : public bmw::PluginApp {
     // The probation (src/picture_guard.h): count this start on the first tick; after a minute of running, a
     // healthy start. Only when a probation file was there at this start and the picture was not changed since.
     void tickGuard(uint64_t now) {
-        if (picture_job_ > 0 || installAsked_ || restoreAsked_ || accent_job_ > 0 || accentAsked_ >= 0) return;
+        if (picture_job_ > 0 || installAsked_ || restoreAsked_ || accent_job_ > 0 || accentAsked_ >= 0 ||
+            theme_job_ > 0 || themeAsked_ >= 0) return;
         if (!guardStartDone_) {
             guardStartDone_ = true;
             if (fileExists(kAutoRestored)) {   // put back automatically during an earlier start: say so once
                 snprintf(pictureStatus_, sizeof pictureStatus_, "%s", pictureResult(20, true));
                 unlink(kAutoRestored);
             }
-            if (!fileExists(kProbation)) return;
+            if (!fileExists(kProbation) || themeProbationAtStart_) return;
             probationAtStart_ = true;
             const char* argv[] = {kPictureWorker, "--started", "--brand", brand_, 0};
             pictureJobKind_ = kJobStarted;
@@ -626,6 +715,9 @@ class MTools : public bmw::PluginApp {
                     accentPutBack_ = false;
                     accentRestartPending_ = true;   // the owner: iDrive restarts by itself after a colour is set
                     snprintf(accentMsg_, sizeof accentMsg_, "%s", "Done. iDrive restarts now.");
+                } else if (code == 4) {
+                    snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[accentTarget_]);
+                    snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
                 } else {
                     snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[accentTarget_]);
                     snprintf(accentMsg_, sizeof accentMsg_, "%s", accentResult(code));
@@ -644,7 +736,7 @@ class MTools : public bmw::PluginApp {
             restartAsked_ = true;   // tickRestart() runs the stock restart next
             return;
         }
-        if (picture_job_ > 0 || installAsked_ || restoreAsked_) return;   // the picture tool has /fs/sda0
+        if (picture_job_ > 0 || installAsked_ || restoreAsked_ || theme_job_ > 0) return;   // another tool has /fs/sda0
         if (accentAsked_ >= 0) {
             const int index = accentAsked_;
             accentAsked_ = -1;
@@ -667,7 +759,7 @@ class MTools : public bmw::PluginApp {
         if (!accentGuardStartDone_) {
             accentGuardStartDone_ = true;
             if (fileExists(kAccentAutoRestored)) { accentPutBack_ = true; unlink(kAccentAutoRestored); }
-            if (!fileExists(kAccentProbation)) return;
+            if (!fileExists(kAccentProbation) || themeProbationAtStart_) return;
             accentProbationAtStart_ = true;
             const char* argv[] = {kAccentWorker, "--started", "--brand", brand_, 0};
             accentJobKind_ = kAccJobStarted;
@@ -675,12 +767,85 @@ class MTools : public bmw::PluginApp {
             trace_event("MTools", accent_job_ > 0 ? "accent probation start counted" : "accent probation spawn failed");
             return;
         }
-        if (accentProbationAtStart_ && !accentGuardHealthyDone_ && !userAccentThisRun_ && now - started_ >= GUARD_HEALTHY_MS) {
+        // healthy after a minute, or once MTools is opened: a working screen, not a failed start (quick restarts from MTools)
+        if (accentProbationAtStart_ && !accentGuardHealthyDone_ && !userAccentThisRun_ &&
+            (now - started_ >= GUARD_HEALTHY_MS || anyVisible())) {
             accentGuardHealthyDone_ = true;
             const char* argv[] = {kAccentWorker, "--healthy", "--brand", brand_, 0};
             accentJobKind_ = kAccJobHealthy;
             accent_job_ = mtools_spawn(argv, kAccentLog);
             trace_event("MTools", "accent probation healthy start");
+        }
+    }
+
+    // The theme tool: which theme is on (at each start), a pressed theme, its probation, and the restart after a change.
+    // One tool at a time, as tickAccent(). Opening MTools ends the probation: with a blank screen nobody can do that.
+    void tickTheme() {
+        int code;
+        if (theme_job_ > 0) {
+            if (!mtools_reap(theme_job_, &code)) return;
+            theme_job_ = -1;
+            {
+                char line[48];
+                snprintf(line, sizeof line, "theme %s exit %d", themeJobKind_ == kThemeJobStart ? "start"
+                         : themeJobKind_ == kThemeJobOpened ? "opened" : themeTarget_ == 1 ? "on" : "off", code);
+                trace_event("MTools", line);
+            }
+            if (themeJobKind_ == kThemeJobStart) {
+                if (code >= kThemeBmw && code <= kThemeOtherVersion) theme_ = code;
+                else if (code == 20 || code == 21) { theme_ = kThemeBmw; themeRestartPending_ = true; }   // put back: show it now
+                else if (code > 0) theme_ = kThemeM;   // putting back failed: still on; tried again at the next start
+            } else if (themeJobKind_ == kThemeJobUser) {
+                if (code == 0 || code == 17) {
+                    themeRestartPending_ = true;
+                    snprintf(themeMsg_, sizeof themeMsg_, "%s", themeTarget_ == 1
+                             ? "Done. iDrive restarts now. Open MTools once afterwards to keep this theme."
+                             : "Done. iDrive restarts now.");
+                } else {
+                    snprintf(themeTitle_, sizeof themeTitle_, "%s %s", themeName(), code == 4 ? "is already set" : "was not set");
+                    snprintf(themeMsg_, sizeof themeMsg_, "%s", code == 4 ? "Nothing to change." : themeResult(code));
+                }
+            }
+            return;
+        }
+        if (picture_job_ > 0 || installAsked_ || restoreAsked_ || accent_job_ > 0 || accentAsked_ >= 0 ||
+            accentRestartPending_) return;
+        if (themeRestartPending_) {
+            themeRestartPending_ = false;
+            themeRestarting_ = true;
+            restartAsked_ = true;   // tickRestart() runs the stock restart next
+            return;
+        }
+        if (restart_job_ > 0) {
+            if (themeAsked_ < 0) return;
+            themeAsked_ = -1;
+            snprintf(themeTitle_, sizeof themeTitle_, "%s was not set", themeName());
+            snprintf(themeMsg_, sizeof themeMsg_, "%s", "iDrive is restarting. Try again afterwards.");
+            return;
+        }
+        const char* mode = 0;
+        if (!themeStartDone_) {
+            themeStartDone_ = true;
+            if (fileExists(kThemeAutoRestored)) { themePutBack_ = true; unlink(kThemeAutoRestored); }
+            mode = fileExists(kThemeProbation) ? "--started" : "--status";
+            themeJobKind_ = kThemeJobStart;
+        } else if (themeAsked_ >= 0) {
+            mode = themeAsked_ == 1 ? "--on" : "--off";
+            themeAsked_ = -1;
+            userThemeThisRun_ = true;
+            themeJobKind_ = kThemeJobUser;
+        } else if (!themeOpenedDone_ && !userThemeThisRun_ && anyVisible()) {
+            themeOpenedDone_ = true;
+            if (!fileExists(kThemeProbation)) return;
+            mode = "--opened";
+            themeJobKind_ = kThemeJobOpened;
+        }
+        if (!mode) return;
+        const char* argv[] = {kThemeWorker, mode, "--brand", brand_, 0};
+        theme_job_ = mtools_spawn(argv, kThemeLog);
+        if (theme_job_ <= 0 && themeJobKind_ == kThemeJobUser) {
+            snprintf(themeTitle_, sizeof themeTitle_, "%s was not set", themeName());
+            snprintf(themeMsg_, sizeof themeMsg_, "%s", "Could not start the theme tool. Nothing changed.");
         }
     }
 
@@ -697,6 +862,12 @@ class MTools : public bmw::PluginApp {
                          "The restart was not accepted (code %d). Choose Restart iDrive to see it.", code);
             }
             accentRestarting_ = false;
+            if (code != 0 && themeRestarting_) {
+                snprintf(themeTitle_, sizeof themeTitle_, "%s is set", themeName());
+                snprintf(themeMsg_, sizeof themeMsg_,
+                         "The restart was not accepted (code %d). Choose Restart iDrive to see it.", code);
+            }
+            themeRestarting_ = false;
             return;
         }
         if (!restartAsked_) return;
@@ -711,6 +882,11 @@ class MTools : public bmw::PluginApp {
         if (accent_job_ > 0 || accentAsked_ >= 0) {   // the same for the accent colour files
             snprintf(restartText_, sizeof restartText_, "%s",
                      "Not now: the accent colour is still being written. Try again in a moment.");
+            return;
+        }
+        if (theme_job_ > 0 || themeAsked_ >= 0) {   // and for the theme's
+            snprintf(restartText_, sizeof restartText_, "%s",
+                     "Not now: the iDrive theme is still being written. Try again in a moment.");
             return;
         }
         if (snow_ > 0) kill(snow_, SIGTERM);
@@ -777,19 +953,24 @@ public:
           accentAsked_(-1), accentTarget_(-1), accent_job_(-1), accentJobKind_(kAccJobUser), accentRestartPending_(false),
           accentRestarting_(false), accentShowWorking_(false), accentGuardStartDone_(false),
           accentGuardHealthyDone_(false), accentProbationAtStart_(false), userAccentThisRun_(false), selHue_(0),
-          selStrength_(kAccStrengths - 1u) {
+          selStrength_(kAccStrengths - 1u), theme_(kThemeUnknown), themeAsked_(-1), themeTarget_(0), theme_job_(-1),
+          themeJobKind_(kThemeJobStart), themeRestartPending_(false), themeRestarting_(false), themeShowWorking_(false),
+          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false), themeProbationAtStart_(false) {
+        memset(pageKnob_, 0, sizeof pageKnob_);
         pageKnob_[kViewMain] = 0u;
         pageKnob_[kViewPicture] = 5u;
         pageKnob_[kViewRestart] = 8u;   // the restart pages: Back (on the left since 2026-11-30)
         pageKnob_[kViewColours] = kPlaceColour0;
         pageKnob_[kViewCustom] = kPlaceHue0;
+        pageKnob_[kViewTheme] = kPlaceBmw;
         memset(&main_, 0, sizeof main_);
         memset(&picture_, 0, sizeof picture_);
         memset(&restart_, 0, sizeof restart_);
         memset(&restartFromPicture_, 0, sizeof restartFromPicture_);
         memset(&accent_, 0, sizeof accent_);
         memset(&custom_, 0, sizeof custom_);
-        accentCurrentHex_[0] = accentTitle_[0] = accentMsg_[0] = 0;
+        memset(&themePage_, 0, sizeof themePage_);
+        accentCurrentHex_[0] = accentTitle_[0] = accentMsg_[0] = themeTitle_[0] = themeMsg_[0] = 0;
         brand_[0] = 0;
         sentPicture_[0] = sentRestart_[0] = 0;
         snprintf(pictureStatus_, sizeof pictureStatus_, "%s",
@@ -818,24 +999,21 @@ public:
         listen<kRestartFromPicturePage, kEventVisible>(); listen<kRestartFromPicturePage, kEventFocus>();
         listen<kAccentPage, kEventVisible>();     listen<kAccentPage, kEventFocus>();
         listen<kCustomPage, kEventVisible>();     listen<kCustomPage, kEventFocus>();
+        listen<kThemePage, kEventVisible>();      listen<kThemePage, kEventFocus>();
         {
             Handler h;
             h.m_obj = this;
             h.m_exec = &Handler::execImpl<MTools, &MTools::onPreview>;
             addHandler(196u, kEventVisible, h);
         }
-        // The accent colour in use: the colours page's knob starts on it, the custom page on its hue and strength.
+        themeProbationAtStart_ = fileExists(kThemeProbation);
+        // The accent colour in use: the custom page starts with its hue and strength chosen. The knob starts on each
+        // page's first tile, whatever is chosen (emulator 2026-12-16): the ring must not be drawn anywhere else.
         readAccentColour();
         if (accentCurrent_ >= static_cast<int>(kAccCustom0)) {
             selHue_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) / kAccStrengths;
             selStrength_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) % kAccStrengths;
-            pageKnob_[kViewColours] = kPlaceCustomTile;
-        } else if (accentCurrent_ >= 0) {
-            pageKnob_[kViewColours] = kPlaceColour0 + static_cast<unsigned>(accentCurrent_);
-        } else {
-            pageKnob_[kViewColours] = kPlaceCustomTile;
         }
-        pageKnob_[kViewCustom] = kPlaceHue0 + selHue_;
         action(kActionSnow, &Handler::execImpl<MTools, &MTools::onSnow>);
         action(kActionRain, &Handler::execImpl<MTools, &MTools::onRain>);
         action(kActionMeteor, &Handler::execImpl<MTools, &MTools::onMeteor>);
@@ -868,6 +1046,7 @@ public:
         const uint64_t now = nowMs();
         tickSnow(now);
         tickAccent(now);
+        tickTheme();
         tickPicture();
         tickGuard(now);
         tickRestart();

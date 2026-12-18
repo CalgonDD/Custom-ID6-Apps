@@ -226,6 +226,10 @@ echo '=== MTools accent colour (saved colour, probation, last colour tool log) =
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1
 echo
+echo '=== MTools iDrive theme (what is on, probation, last theme tool log) ==='
+cat /var/opt/hmi/data/ID5/MTools-theme/probation /dev/shmem/mtools-theme.log 2>&1
+ls -l /fs/sda0/opt/hmi/ID5/lib/libhmicoding.so /fs/sda0/opt/hmi/ID5/data/ro/bmwm/widget/variantregistry.pbvar 2>&1
+echo
 `},
 	{"network", "Gateway routes, listeners and link state", `echo '=== interfaces ==='
 ifconfig -a 2>&1
@@ -833,8 +837,7 @@ type vehicleInput struct {
 	Apps, UninstallApps                                                     []string
 	MStrobeCar                                                              string // mstrobeCars; "" = default
 	MHDLiveLook                                                             string // mhdliveLooks; "" = Classic
-	MCodesFlapResend                                                        string // mcodesFlapResends; "" = 15 s
-	MCodesFlapRestart                                                       string // mcodesFlapRestarts; "" = keep
+	MCodesFlapRestart                                                       string // mcodesFlapRestarts; "" leaves the preference alone
 	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
 }
 
@@ -927,9 +930,17 @@ func sshConnect(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 func sshRetryHint(err error, head string) string {
 	if strings.Contains(err.Error(), "could not reach head unit SSH") {
 		return "nothing answered on SSH port 22 at " + head + "; check the head-unit IP (the main iDrive processor is " +
-			"usually 169.254.199.119) and that your SSH tool shows SSH as enabled"
+			usualHead(head) + ") and that your SSH tool shows SSH as enabled"
 	}
 	return "the head unit accepted the connection but answered too slowly; wait until iDrive has settled, with no app open, and try again"
+}
+
+// usualHead says where the main iDrive processor usually is, seen from the network head is on.
+func usualHead(head string) string {
+	if _, err := usableIP(head); err != nil {
+		return "at another address on the Wi-Fi adapter's network; the head unit can have two"
+	}
+	return "usually 169.254.199.119"
 }
 
 // transientDialError reports whether err looks like a network hiccup worth
@@ -1073,7 +1084,7 @@ func j5Refusal(r remoteRunner, head string) (string, bool) {
 		return "", false
 	}
 	return "This address (" + head + ") is the head unit's J5 co-processor (hu-jacinto), not the main iDrive processor, " +
-		"so iDrive's files are not there. Set the head-unit IP to the main processor's address (usually 169.254.199.119) " +
+		"so iDrive's files are not there. Set the head-unit IP to the main processor's address (" + usualHead(head) + ") " +
 		"and check again. If SSH is refused there, your SSH tool has opened SSH on the J5 only.", true
 }
 
@@ -1169,18 +1180,22 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if touchCoding.Match(coding) {
 		result.Touch = "Touch coded for factory CarPlay. Tap behavior in the gauge menus needs a parked check."
 	}
-	if _, err := usableIP(in.Gateway); err != nil || in.Gateway == in.Head {
-		result.Result = "Enter separate head unit and diagnostic gateway ENET addresses."
-		return result
-	}
-	hu, err := gatewayCheck(in.Local, in.Gateway)
-	if err != nil {
-		result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection."
-		return result
-	}
-	if hu != "" && hu != in.Head {
-		result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
-		return result
+	// Without a gateway address the car's apps find the gateway themselves (gatewayForCar).
+	if in.Gateway != "" {
+		if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
+			result.Result = "Enter separate head unit and diagnostic gateway ENET addresses, or leave the gateway empty."
+			return result
+		}
+		hu, err := gatewayCheck(in.Local, in.Gateway)
+		if err != nil {
+			result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection, or leave the gateway empty."
+			return result
+		}
+		// Outside the car's own 169.254 network this can be the J5's address, and j5Refusal has checked the processor.
+		if _, err := usableIP(in.Head); err == nil && hu != "" && hu != in.Head {
+			result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
+			return result
+		}
 	}
 	if _, err := r.run(writableCheck, nil, 128); err != nil {
 		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
@@ -1465,14 +1480,27 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 	return installWithChoices(r, gateway, screen, recoverLock, selected, car, "")
 }
 
+// gatewayForCar is the gateway address to save for the car's own apps. They only know the car's 169.254 network, so a
+// Wi-Fi adapter's own range (issue 66) means nothing to them: keep an address saved earlier over the cable, or save
+// none, and the apps look for the gateway themselves or use MOST (diagnostic_worker.h, installed_gateway).
+func gatewayForCar(r remoteRunner, gateway string) string {
+	if _, err := usableIP(gateway); err == nil {
+		return gateway
+	}
+	saved, _ := r.run("cat "+root+"/Plugins/*/gateway-ip.txt 2>/dev/null", nil, 4096)
+	for _, line := range strings.Fields(string(saved)) {
+		if _, err := usableIP(line); err == nil {
+			return line
+		}
+	}
+	return ""
+}
+
 // installWithChoices is install with MStrobe's car picture and MHDLive's look (mhdliveLooks; "" = Classic).
 func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car, look string) (string, error) {
 	return installWithOptions(r, gateway, screen, recoverLock, selected, installChoices{Car: car, Look: look})
 }
-
-// mcodesFlapResends are the seconds MCodes may wait between re-sends of a forced exhaust flap ("" = 15, as built).
-var mcodesFlapResends = []string{"15", "60", "120", "300"}
 
 // mcodesFlapRestarts are what iDrive starting does with a forced flap: keep (put it back, as built) or release it.
 var mcodesFlapRestarts = []string{"keep", "release"}
@@ -1481,24 +1509,7 @@ var mcodesFlapRestarts = []string{"keep", "release"}
 type installChoices struct {
 	Car         string // mstrobeCars
 	Look        string // mhdliveLooks
-	FlapResend  string // mcodesFlapResends
 	FlapRestart string // mcodesFlapRestarts
-}
-
-// mcodesFlapSettings is MCodes-flap-settings (native/src/flap_settings.h); nil when every choice is the default,
-// so a default install leaves no file and the plugin behaves as built.
-func mcodesFlapSettings(c installChoices) []byte {
-	text := ""
-	if c.FlapResend != "" && c.FlapResend != mcodesFlapResends[0] {
-		text += "resend=" + c.FlapResend + "\n"
-	}
-	if c.FlapRestart != "" && c.FlapRestart != mcodesFlapRestarts[0] {
-		text += "restart=" + c.FlapRestart + "\n"
-	}
-	if text == "" {
-		return nil
-	}
-	return []byte(text)
 }
 
 // installWithOptions is install with every per-app choice (installChoices).
@@ -1511,14 +1522,13 @@ func installWithOptions(r remoteRunner, gateway string, screen panel, recoverLoc
 	if look != "" && !slices.Contains(mhdliveLooks, look) {
 		return "", errors.New("unknown MHDLive look: " + look)
 	}
-	if choices.FlapResend != "" && !slices.Contains(mcodesFlapResends, choices.FlapResend) {
-		return "", errors.New("unknown MCodes flap re-send interval: " + choices.FlapResend)
-	}
 	if choices.FlapRestart != "" && !slices.Contains(mcodesFlapRestarts, choices.FlapRestart) {
 		return "", errors.New("unknown MCodes flap restart choice: " + choices.FlapRestart)
 	}
-	if _, err := usableIP(gateway); err != nil {
-		return "", err
+	if gateway != "" {
+		if _, err := carAddr(gateway); err != nil {
+			return "", err
+		}
 	}
 	displaced, err := displacedApps(selected)
 	if err != nil {
@@ -1589,6 +1599,7 @@ func installWithOptions(r remoteRunner, gateway string, screen panel, recoverLoc
 		}
 		releaseOwned = true
 	}
+	gateway = gatewayForCar(r, gateway)
 	verifyFiles := make(map[string][]byte)
 	for _, app := range selected {
 		stage := tx + "/new-" + app.name
@@ -1631,8 +1642,11 @@ func installWithOptions(r remoteRunner, gateway string, screen panel, recoverLoc
 		if app.name == "MStrobe" || app.name == "MApps" {
 			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
 		}
-		if settings := mcodesFlapSettings(choices); app.name == "MCodes" && settings != nil {
-			filesData["MCodes-flap-settings"] = settings
+		if app.name == "MCodes" && choices.FlapRestart != "" {
+			if _, err := r.run("umask 022; set -C; cat > "+tx+"/mcodes-restart-seed",
+				[]byte("restart="+choices.FlapRestart+"\n"), 512); err != nil {
+				return tx, fmt.Errorf("could not stage the MCodes restart preference: %w", err)
+			}
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
@@ -1954,6 +1968,14 @@ for entry in $apps; do
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
     test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
 done
+# Publish the initial preference without replacing a preference set by iDrive or an earlier installer.
+if test -f "$tx/mcodes-restart-seed"; then
+    pref="$root/MCodes-flap-restart"
+    if ! test -e "$pref" && ! test -L "$pref"; then
+        "$ops" link "$tx/mcodes-restart-seed" "$pref" ||
+            test -f "$pref" || fail 'Could not save the MCodes restart preference.'
+    fi
+fi
 done_ok=1
 `)
 	return script.Bytes()
@@ -2126,6 +2148,18 @@ case " $apps " in
             case $code in
                 0|17) ;;
                 *) fail "MTools could not put the factory accent colour back (code $code); MTools was kept installed. Choose Accent colour > Factory orange in MTools, then uninstall again." ;;
+            esac
+        fi
+        # And the normal iDrive theme: also the way back from the laptop if the screen stays blank with the M theme.
+        # 0 = done, 4 = already normal, 17 = done, partition stayed writable, 18 = a software update replaced it.
+        theme="$root/Plugins/MTools/mtools-theme-qnx"
+        if test -d "$root/MTools-theme"; then
+            test -x "$theme" || fail 'MTools changed the iDrive theme but its theme tool is missing; MTools was kept installed.'
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}"
+            code=$?
+            case $code in
+                0|4|17|18) ;;
+                *) fail "MTools could not put the normal iDrive theme back (code $code); MTools was kept installed. Choose iDrive theme > BMW in MTools, then uninstall again." ;;
             esac
         fi
         ;;

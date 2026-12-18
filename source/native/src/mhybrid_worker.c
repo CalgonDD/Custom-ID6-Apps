@@ -103,6 +103,7 @@ static int probe(struct diag_link *link) {
     unsigned nrc, nseen = 0, k;
     int r, n, tries;
     char t[2 * sizeof data + 1];
+    const char *unit = "";
     for (tries = 0; !diag_link_up(link) && diag_running && tries < 100; ++tries) sleep_ms(100);
     for (r = -1; r < HYB_PICKABLE && diag_running; ++r) {
         if (r < 0) hyb_request_sgbd(&q);
@@ -123,6 +124,7 @@ static int probe(struct diag_link *link) {
             printf("%s =", t);
             if (r < 0) {
                 const char *name = hyb_sgbd_name(data, (unsigned)n);
+                if (name) unit = name;
                 printf(" %s", name ? name : "unknown");
                 any = 1;
             } else {
@@ -131,7 +133,7 @@ static int probe(struct diag_link *link) {
                     double v;
                     hyb_request_for((enum hyb_reading)j, 0, &o);
                     if (!same(&o, &q)) continue;
-                    if (hyb_decode((enum hyb_reading)j, data, (unsigned)n, &v)) printf(" %.1f", v);
+                    if (hyb_decode((enum hyb_reading)j, unit, data, (unsigned)n, &v)) printf(" %.1f", v);
                     else printf(" --");
                     any = 1;
                 }
@@ -249,7 +251,7 @@ int main(int argc, char **argv) {
                     double v;
                     if (!want[j]) continue;
                     hyb_request_for((enum hyb_reading)j, j == HYB_VOLT && use_dd68, &o);
-                    if (same(&o, &q) && hyb_decode((enum hyb_reading)j, data, (unsigned)n, &v)) {
+                    if (same(&o, &q) && hyb_decode((enum hyb_reading)j, frame.sgbd, data, (unsigned)n, &v)) {
                         frame.value[j] = v;
                         frame.sample_cycle[j] = cycle;
                     }

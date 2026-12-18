@@ -246,13 +246,7 @@ const MSTROBE_CAR_KEY = "mstrobeCar";
 // ticked; the last choice is remembered.
 const MHDLIVE_LOOKS = ["Classic", "V2"];
 const MHDLIVE_LOOK_KEY = "mhdliveLook";
-// MCodes' forced exhaust flap (install.go mcodesFlapResends / mcodesFlapRestarts): how often it is re-sent and
-// whether iDrive starting puts it back. Shown while MCodes is ticked; the first of each is the default, and the
-// last choices are remembered.
-const MCODES_FLAP_RESENDS = [["15", "mcodesFlapEvery15s"], ["60", "mcodesFlapEvery1m"], ["120", "mcodesFlapEvery2m"],
-  ["300", "mcodesFlapEvery5m"]];
 const MCODES_FLAP_RESTARTS = [["keep", "mcodesFlapKeep"], ["release", "mcodesFlapRelease"]];
-const MCODES_FLAP_RESEND_KEY = "mcodesFlapResend";
 const MCODES_FLAP_RESTART_KEY = "mcodesFlapRestart";
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
@@ -294,7 +288,6 @@ function renderAppLists() {
   }
   renderMStrobeCars();
   renderMHDLiveLooks();
-  renderChoice("field-mcodes-flap-resend", MCODES_FLAP_RESENDS, MCODES_FLAP_RESEND_KEY);
   renderChoice("field-mcodes-flap-restart", MCODES_FLAP_RESTARTS, MCODES_FLAP_RESTART_KEY);
   el("field-tune-confirm").onchange = updateButtonStates;
 }
@@ -471,7 +464,6 @@ function buildInput() {
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
     MHDLiveLook: mhdliveLookWanted() ? el("field-mhdlive-look").value : "",
-    MCodesFlapResend: mcodesFlapWanted() ? el("field-mcodes-flap-resend").value : "",
     MCodesFlapRestart: mcodesFlapWanted() ? el("field-mcodes-flap-restart").value : "",
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
@@ -535,7 +527,7 @@ function onFindCarResult(result) {
   state.detected.forEach((item, i) => {
     const opt = document.createElement("option");
     opt.value = i;
-    opt.textContent = item.Gateway + " via " + item.Local;
+    opt.textContent = (item.Gateway || item.Head) + " via " + item.Local;
     select.appendChild(opt);
   });
   if (state.detected.length === 1) {
@@ -557,9 +549,13 @@ function pickCar(i) {
   if (!item) return;
   state.local = item.Local;
   el("field-gateway").value = item.Gateway;
+  const head = el("field-head").value.trim();
+  const onCable = (ip) => ip.startsWith("169.254.");
   if (item.Head) el("field-head").value = item.Head;
+  // The usual or remembered address is no use when the car is on the other kind of network (a Wi-Fi adapter's own range).
+  else if (head && onCable(head) !== onCable(item.Gateway)) el("field-head").value = onCable(item.Gateway) ? "169.254.199.119" : "";
   resetConnectionState();
-  if (item.Head) setStatus(t("statusFoundBoth"));
+  if (item.Head) setStatus(t(item.Gateway ? "statusFoundBoth" : "statusFoundHeadOnly"));
   else if (el("field-head").value.trim()) setStatus(t("statusFoundGatewayHaveHead"));
   else setStatus(t("statusFoundGatewayOnly"));
 }

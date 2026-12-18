@@ -16,8 +16,8 @@ struct hyb_request { unsigned ecu; unsigned char uds[3]; unsigned n; };
 /* 1 filled, 0 for HYB_POWER. fallback: VOLT as 22 DD 68 (SME_I1 / SME_10 when DD B4 is refused). */
 int hyb_request_for(enum hyb_reading r, int fallback, struct hyb_request *out);
 int hyb_request_sgbd(struct hyb_request *out);   /* 07 22 F1 50 */
-/* data: the reply after its echo (62 xx xx / 41 xx). 1 decoded and plausible, 0 not. */
-int hyb_decode(enum hyb_reading r, const unsigned char *data, unsigned n, double *out);
+/* sgbd: the battery unit (hyb_sgbd_name), "" or other text when unknown. data: the reply after its echo (62 xx xx / 41 xx). 1 decoded and plausible, 0 not. */
+int hyb_decode(enum hyb_reading r, const char *sgbd, const unsigned char *data, unsigned n, double *out);
 const char *hyb_sgbd_name(const unsigned char *data, unsigned n);   /* "SME_F15" etc., 0 unknown */
 int hyb_needs_dd68(const char *sgbd);
 

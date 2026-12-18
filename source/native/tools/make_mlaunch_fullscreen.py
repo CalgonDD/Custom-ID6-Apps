@@ -265,7 +265,7 @@ def xml():
 {i}</image>
 {buttons}        </components>
       </hmiState>
-      <hmiState id="196" text="Preview">
+      <hmiState id="196" text="MLaunch">
         <components>
           <image id="960" model="951">
             <properties>

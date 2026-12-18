@@ -401,6 +401,7 @@ static void identify(struct diag_link *link) {
 static void most_identify(struct diag_link *link) {
     static const struct { unsigned ecu, did; const char *what; } reads[] = {
         {0x12, 0xF150, "DME software version: the control - if this answers, the MOST tunnel works"},
+        {0x12, 0xF101, "DME software list (SVK)"},
         {0x40, 0xF150, "FEM software version over MOST: an answer means MStrobe could run without OBD"},
         {0x40, 0xD542, "FEM lamp test function over MOST"},
         {0x18, 0xDA12, "EGS gearbox oil temperature over MOST: an answer means MBoost's transmission gauge could work without OBD"},
@@ -1078,6 +1079,12 @@ static int optional_refusal(int rc, unsigned code) {
     return (rc == 0x31 || rc == 0x12) && !(family == FAM_FEM && (code & REAR_BIT));
 }
 
+/* A lamp on. One late or lost answer asks again instead of ending the whole pattern (issue 59: Police, 750Li). */
+static int lamp_on(struct diag_link *link, unsigned code) {
+    const int rc = side_set(link, code, 1);
+    return rc == -1 && !cancelled ? side_set(link, code, 1) : rc;
+}
+
 static unsigned char role_show(struct diag_link *link, const struct role_step *steps, unsigned count, unsigned repeats,
                                int rear, unsigned number) {
     const struct side_pattern pat = {steps, count, repeats};
@@ -1098,7 +1105,7 @@ static unsigned char role_show(struct diag_link *link, const struct role_step *s
             }
             step_on_ms = st->on_ms;
             for (k = 0; k < n;) {
-                int rc = side_set(link, codes[k], 1);
+                int rc = lamp_on(link, codes[k]);
                 if (rc == 0) { ++lit; ++any; ++k; continue; }
                 if (optional_refusal(rc, codes[k])) {   /* not fitted: the role's next choice, or none */
                     unsigned again, j;
@@ -1192,7 +1199,7 @@ static unsigned char side_overlay(struct diag_link *link, const struct side_patt
             if (ev[i].on && (ev[i].code & ROLE_D542))   /* timed: as long as this event's off is away */
                 for (j = i + 1; j < n; ++j)
                     if (!ev[j].on && ev[j].role == ev[i].role) { step_on_ms = ev[j].t - t; break; }
-            rc = side_set(link, ev[i].code, ev[i].on);
+            rc = ev[i].on ? lamp_on(link, ev[i].code) : side_set(link, ev[i].code, 0);
             start += led_waited;   /* a slow headlight held everything up: the rest keeps its spacing */
             led_waited = 0;
             if (rc != 0 && ev[i].on && optional_refusal(rc, ev[i].code)) {   /* that role's next choice from here on */
