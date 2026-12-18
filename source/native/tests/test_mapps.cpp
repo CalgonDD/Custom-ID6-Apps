@@ -252,7 +252,7 @@ int main(){
         for(unsigned i=0;i<nStrobe;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==(i<6?1:0));
         // MLaunch: its tiles in, MStrobe's out
         assert(app->deliver(0,kMAppsStripPress0+3,bmw::Parcel(true))==1);
-        app->advance(hmi_test_now+100);
+        app->advance(hmi_test_now+300);   // the buttons go out a few per tick (full review M1)
         for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==1);
         for(unsigned i=0;i<23;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0 && app->property(kMAppsMStrobeButtons[i],2)==0);
         // the same app again: nothing changes
@@ -319,6 +319,18 @@ int main(){
         app->advance(hmi_test_now+400);
         assert(count(w,kMAppsPlainModel)==1 && hmi_test_writes[hmi_test_write_count-1].at>=opened+1500);
         for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==0);
+    }
+    {   // Full review M1 (13 s blank on the emulator): the page's buttons go out a few per tick, so the apps' own
+        // ticks (the picture's "show") run in between; all are written well within a second.
+        app->advance(hmi_test_now+2000);
+        assert(app->deliver(0,kMAppsStripPress0+3,bmw::Parcel(true))==1);   // MLaunch
+        const unsigned calls=app->propertyCalls(),w=hmi_test_write_count;
+        while(count(w,kMAppsPlainModel)==0)app->advance(hmi_test_now+1);
+        assert(app->propertyCalls()-calls<=8);
+        app->advance(hmi_test_now+500);
+        assert(app->propertyCalls()-calls>8);
+        for(unsigned i=0;i<4;++i)assert(app->property(kMAppsMLaunchButtons[i],3)==1);
+        for(unsigned i=0;i<6;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0);
     }
 
     // Car freeze 2026-12-08 01:47: M Apps reopened (MShift after MLaunch) and OPTION opened within the settle time.
