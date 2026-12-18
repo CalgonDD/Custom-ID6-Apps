@@ -101,14 +101,16 @@ static int read_marker(unsigned char *m) {
 }
 
 /* An S55 without a marker at the four addresses: as read_marker, and its software module in software. Only an S55
- * (22 F150 = 0F1EA0) is sent the routine; it reports on the module and changes nothing. */
+ * (22 F150 = 0F1EA0) or an M2 N55 (0F1910, blank at all four addresses too, 2026-12-18) is sent the routine; it
+ * reports on the module and changes nothing. The N55's reply is only logged: its marker text is not known yet. */
 static int s55_marker(unsigned char *m, unsigned char software[BM3_SOFTWARE_SIZE]) {
     static const unsigned char engine[] = {0x22, 0xF1, 0x50}, s55[] = {0x62, 0xF1, 0x50, 0x0F, 0x1E, 0xA0},
+                               n55[] = {0x62, 0xF1, 0x50, 0x0F, 0x19, 0x10},
                                list[] = {0x22, 0xF1, 0x01}, routine[] = {0x71, 0x01, 0x02, 0x05};
     unsigned char req[16], reply[512], modules[4][BM3_SOFTWARE_SIZE];
     int i, count, n = ask(engine, sizeof engine, s55, 3, reply, sizeof reply);
     if (n == -1) return -1;
-    if (n < (int)sizeof s55 || memcmp(reply, s55, sizeof s55)) return 0;
+    if (n < (int)sizeof s55 || (memcmp(reply, s55, sizeof s55) && memcmp(reply, n55, sizeof n55))) return 0;
     n = ask(list, sizeof list, (const unsigned char *)"\x62\xF1\x01", 3, reply, sizeof reply);
     if (n < 0) return n == -1 ? -1 : 0;
     count = bm3_s55_software(reply, (size_t)n, modules, 4);
