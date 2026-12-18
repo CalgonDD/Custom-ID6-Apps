@@ -6,8 +6,7 @@
  * DSYSMOSTServer, which our MOST tunnel already uses as a client. This probe is a second, separate client
  * in its own process:
  *   1. listen: register as a client and log every 05.00 message that arrives, sending nothing on MOST;
- *   2. (subscribe only) Get each wanted function once and set a Notification for them, listen again;
- *   3. (subscribe only) clear that Notification.
+ * It never sends a MOST message: the Notification Set it once had rebooted an M car (issue 24) and was removed.
  * Every second it also reads engine speed the normal way (OBD PID 0C), so the log shows whether 05.00.CD0
  * is engine speed and at what scale. The DSI client's guard keeps every request but the five harmless ones,
  * and every MOST message but the tunnel and these 05.00 Gets / Notification Sets, from ever being sent. */
@@ -31,8 +30,6 @@
 
 /* Speed, engine speed?, its neighbour from the same CAN message, driving condition, gear, hand brake, and two
    from CAN 0x3F9 (engine data). The meanings of 621/626/228/CB5 come from NBT-AAD (decoded on a Supra). */
-static const uint16_t vp_wanted[] = {0x621, 0xCD0, 0xCD1, 0x626, 0x228, 0xCB5, 0xCB8, 0xC0C};
-#define VP_NWANTED (sizeof vp_wanted / sizeof vp_wanted[0])
 
 struct vp_stat {
     uint16_t fkt;
@@ -64,25 +61,6 @@ static struct {
     uint16_t cd0;
     uint64_t cd0_ms;
 } vp;
-
-size_t vp_pack_fktids(const uint16_t *fkt, size_t n, uint8_t *out, size_t cap)
-{
-    size_t i, bytes = (n * 12 + 7) / 8;
-    if (bytes > cap) return 0;
-    memset(out, 0, bytes);
-    for (i = 0; i < n; ++i) {
-        size_t bit = i * 12, byte = bit / 8;
-        uint16_t f = fkt[i] & 0x0FFF;
-        if (bit % 8 == 0) {
-            out[byte] = (uint8_t)(f >> 4);
-            out[byte + 1] = (uint8_t)((f & 0x0F) << 4);
-        } else {
-            out[byte] |= (uint8_t)(f >> 8);
-            out[byte + 1] = (uint8_t)(f & 0xFF);
-        }
-    }
-    return bytes;
-}
 
 static unsigned since(uint64_t ms) { return (unsigned)(ms - vp.t0); }
 
@@ -288,7 +266,7 @@ static void report(const struct vp_ratio *ratio)
         printf("CD0 vs OBD rpm: no pairs (CD0 not seen, or no OBD reading)\n");
 }
 
-int vehicle_probe(unsigned listen_s, int subscribe, vp_rpm_fn rpm, void *rpm_u, const volatile sig_atomic_t *stop)
+int vehicle_probe(unsigned listen_s, vp_rpm_fn rpm, void *rpm_u, const volatile sig_atomic_t *stop)
 {
     pthread_t thr;
     struct vp_ratio ratio;
@@ -305,8 +283,7 @@ int vehicle_probe(unsigned listen_s, int subscribe, vp_rpm_fn rpm, void *rpm_u, 
     vp.t0 = bd_mono_ms();
     memset(&ratio, 0, sizeof ratio);
 
-    printf("PROBE Vehicle data on MOST (read-mostly; guard on). Listen %u s%s.\n", listen_s,
-           subscribe ? ", then Get + Notification for 8 functions, listen again, clear" : "");
+    printf("PROBE Vehicle data on MOST (listen only; guard on). Listen %u s.\n", listen_s);
     if (most_dsi_bind() != 0) {
         printf("PROBE no DSI library: %s\n", most_dsi_error());
         return -1;
@@ -333,29 +310,6 @@ int vehicle_probe(unsigned listen_s, int subscribe, vp_rpm_fn rpm, void *rpm_u, 
 
         listen_phase("listen (nothing sent on MOST)", listen_s, rpm, rpm_u, stop, &ratio);
 
-        if (subscribe && !stopped(stop)) {
-            if (!found) {
-                printf("PROBE subscribe skipped: Vehicle 05.00 not in the registry\n");
-            } else {
-                uint8_t set[3 + 16], clear[3 + 16];
-                size_t k, np = vp_pack_fktids(vp_wanted, VP_NWANTED, set + 3, 16);
-                for (k = 0; k < VP_NWANTED; ++k) {
-                    int rc = dsi_send_to(vehicle, 0x05, 0x00, vp_wanted[k], 0x1, NULL, 0);
-                    printf("PROBE Get 05.00.%03X -> %s\n", vp_wanted[k], rc == 0 ? "sent" : "not sent");
-                }
-                set[0] = 0x01;                          /* SetFunction */
-                set[1] = (uint8_t)(device >> 8);
-                set[2] = (uint8_t)device;
-                memcpy(clear, set, 3 + np);
-                clear[0] = 0x03;                        /* ClearFunction */
-                printf("PROBE Notification Set (device 0x%04X) -> %s\n", device,
-                       dsi_send_to(vehicle, 0x05, 0x00, 0x001, 0x0, set, 3 + np) == 0 ? "sent" : "not sent");
-                listen_phase("subscribed", listen_s, rpm, rpm_u, stop, &ratio);
-                printf("PROBE Notification Clear -> %s\n",
-                       dsi_send_to(vehicle, 0x05, 0x00, 0x001, 0x0, clear, 3 + np) == 0 ? "sent" : "not sent");
-                nap(300);
-            }
-        }
     }
     report(&ratio);
 

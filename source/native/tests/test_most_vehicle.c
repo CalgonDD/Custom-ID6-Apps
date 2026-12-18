@@ -2,9 +2,8 @@
  *
  * The fake server answers the registration (client 0x11, device 0x0123), lists Vehicle 05.00 at 0x0100, and
  * sends 05.00.CD0 = 0x0C80, 05.00.621 and some tunnel traffic every 50 ms. OBD says 800 rpm, so CD0/rpm = 4.
- * Checks: listen-only sends no MOST message at all; subscribe sends exactly 8 Gets, one Notification Set and one
- * Clear, to 0x0100, with the packed FktIDs; no forbidden request ever goes out; the guard refuses a Set to any
- * other function and any other FBlock without sending; the report has the functions and the ratio. */
+ * Checks: the probe sends no MOST message at all; no forbidden request ever goes out; the guard refuses every
+ * Notification Set (issue 24), any other function and any other FBlock without sending; the report has the functions and the ratio. */
 #define _POSIX_C_SOURCE 200809L
 #include <poll.h>
 #include <signal.h>
@@ -80,7 +79,7 @@ static void run_hook(void *app)
 static int rpm800(void *u) { (void)u; return 800; }
 
 /* Runs the probe with stdout to a file and returns that file's text (malloc'd). */
-static char *run_probe(int subscribe, int stop_early)
+static char *run_probe(int stop_early)
 {
     FILE *f;
     long size;
@@ -94,7 +93,7 @@ static char *run_probe(int subscribe, int stop_early)
     fflush(stdout);
     saved = dup(1);
     if (!freopen("build/test-most-vehicle.out", "w", stdout)) { perror("freopen"); exit(2); }
-    vehicle_probe(2, subscribe, rpm800, NULL, &g_stop);
+    vehicle_probe(2, rpm800, NULL, &g_stop);
     fflush(stdout);
     dup2(saved, 1);
     close(saved);
@@ -108,9 +107,6 @@ static char *run_probe(int subscribe, int stop_early)
     return text;
 }
 
-static unsigned u16w(const fake_write_t *w) { uint16_t v; memcpy(&v, w->bytes, 2); return v; }
-static unsigned u8w(const fake_write_t *w) { return w->bytes[0]; }
-
 static void check_no_forbidden(void)
 {
     int i;
@@ -123,12 +119,7 @@ static void check_no_forbidden(void)
 
 int main(void)
 {
-    static const uint16_t wanted[] = {0x621, 0xCD0, 0xCD1, 0x626, 0x228, 0xCB5, 0xCB8, 0xC0C};
-    static const uint8_t packed[] = {0x62, 0x1C, 0xD0, 0xCD, 0x16, 0x26, 0x22, 0x8C, 0xB5, 0xCB, 0x8C, 0x0C};
-    static const uint16_t one[] = {0x621}, three[] = {0x621, 0xCD0, 0x228};
-    uint8_t out[16];
     char *text;
-    int i, gets = 0, sets = 0, msgs = 0;
     unsigned id;
 
     /* Guard tables. */
@@ -136,7 +127,7 @@ int main(void)
         CHECK(dsi_request_allowed(id) == (id == 0x01 || id == 0x02 || id == 0x05 || id == 0x0F || id == 0x10));
     CHECK(!dsi_request_allowed(0x0C) && !dsi_request_allowed(0x00) && !dsi_request_allowed(0x06) && !dsi_request_allowed(0x0D));
     CHECK(dsi_message_allowed(0x06, 0xF0, 0x050, 0x0));
-    CHECK(dsi_message_allowed(0x05, 0x00, 0x001, 0x0));
+    CHECK(!dsi_message_allowed(0x05, 0x00, 0x001, 0x0));   /* Notification Set: rebooted an M car (issue 24) */
     CHECK(dsi_message_allowed(0x05, 0x00, 0xCD0, 0x1));
     CHECK(!dsi_message_allowed(0x05, 0x00, 0xCD0, 0x0));
     CHECK(!dsi_message_allowed(0x05, 0x00, 0x001, 0x2));
@@ -144,14 +135,8 @@ int main(void)
     CHECK(!dsi_message_allowed(0x06, 0xF0, 0x051, 0x0));
     CHECK(!dsi_message_allowed(0x22, 0x00, 0x400, 0x1));
 
-    /* FktID packing. */
-    CHECK(vp_pack_fktids(wanted, 8, out, sizeof out) == 12 && !memcmp(out, packed, 12));
-    CHECK(vp_pack_fktids(one, 1, out, sizeof out) == 2 && out[0] == 0x62 && out[1] == 0x10);
-    CHECK(vp_pack_fktids(three, 3, out, sizeof out) == 5 && !memcmp(out, "\x62\x1C\xD0\x22\x80", 5));
-    CHECK(vp_pack_fktids(wanted, 8, out, 4) == 0);
-
     /* Listen only: no MOST message is sent at all. */
-    text = run_probe(0, 0);
+    text = run_probe(0);
     check_no_forbidden();
     CHECK(fake_dsi_req_count(0x02) == 0);
     CHECK(fake_dsi_req_count(0x10) == 1);                         /* unregistered at the end */
@@ -167,38 +152,8 @@ int main(void)
     CHECK(fake_free_calls == 1);
     free(text);
 
-    /* Subscribe: 8 Gets, a Notification Set and a Clear, all to the Vehicle address. */
-    text = run_probe(1, 0);
-    check_no_forbidden();
-    for (i = 0; i < fake_nreq; ++i) {
-        const fake_req_t *r = &fake_req[i];
-        if (r->id != 0x02) continue;
-        msgs++;
-        CHECK(r->n >= 12);
-        CHECK(u16w(&r->w[4]) == 0x0100);                          /* to the Vehicle address */
-        CHECK(u16w(&r->w[5]) == 0x0123);                          /* from our device */
-        CHECK(u8w(&r->w[6]) == 0x05 && u8w(&r->w[7]) == 0x00);
-        if (u8w(&r->w[9]) == 0x1) {
-            CHECK(u16w(&r->w[8]) == wanted[gets]);
-            gets++;
-        } else {
-            uint8_t want[15];
-            CHECK(u8w(&r->w[9]) == 0x0 && u16w(&r->w[8]) == 0x001 && r->n == 13);
-            want[0] = sets == 0 ? 0x01 : 0x03;                      /* SetFunction, then ClearFunction */
-            want[1] = 0x01; want[2] = 0x23;
-            memcpy(want + 3, packed, 12);
-            CHECK(r->w[12].size == 15 && !memcmp(r->w[12].bytes, want, 15));
-            sets++;
-        }
-    }
-    CHECK(gets == 8 && sets == 2 && msgs == 10);
-    CHECK(strstr(text, "PROBE Notification Set (device 0x0123) -> sent") != NULL);
-    CHECK(strstr(text, "PROBE Notification Clear -> sent") != NULL);
-    CHECK(strstr(text, "PROBE phase subscribed") != NULL);
-    free(text);
-
-    /* Stopped (SIGTERM) right after the client is up: no subscribe, still unregistered and freed. */
-    text = run_probe(1, 1);
+    /* Stopped (SIGTERM) right after the client is up: still unregistered and freed. */
+    text = run_probe(1);
     check_no_forbidden();
     CHECK(fake_dsi_req_count(0x02) == 0);
     CHECK(fake_dsi_req_count(0x10) == 1);
@@ -206,7 +161,7 @@ int main(void)
     free(text);
 
     if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
-    printf("most_vehicle: guard refuses requests 0x0/0x6/0xC/0xD and every message but the tunnel and 05.00 Get/Notification Set; "
-           "listen-only sends nothing on MOST; subscribe sends 8 Gets + Set + Clear to the Vehicle address; CD0/OBD ratio reported.\n");
+    printf("most_vehicle: guard refuses requests 0x0/0x6/0xC/0xD and every message but the tunnel and 05.00 Get (never a Notification Set); "
+           "the probe sends nothing on MOST; CD0/OBD ratio reported.\n");
     return 0;
 }
