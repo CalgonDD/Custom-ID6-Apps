@@ -183,6 +183,57 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual([u for _, u in asked].count("0105"), 3)     # at 0, 3 and 6 s
         self.assertEqual((last[5], last[7]), (94, 0))
 
+    def test_alive_check_is_answered_between_reads(self):
+        """Issue 87 / BM3 drops on v2.0.1: with reads every 3 s the held link went quiet. When another tester connects,
+        the gateway asks every connection whether it is alive (0x12); an answer seconds late loses a connection."""
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        server.settimeout(5)
+        answered = []
+
+        def gateway():
+            import time
+            try:
+                conn, _ = server.accept()
+                with conn:
+                    conn.settimeout(6)
+                    asked_at = None
+                    while True:
+                        head = conn.recv(1)
+                        if not head:
+                            return
+                        length, ctrl = struct.unpack(">IH", head + exact(conn, 5))
+                        req = exact(conn, length)
+                        if ctrl == 0x13:
+                            answered.append(time.monotonic() - asked_at)
+                            continue
+                        ecu, uds = req[1], req[2:]
+                        conn.sendall(frame(2, req))
+                        if uds[0] == 0x01 and uds[1] in OBD:
+                            reply = bytes([0x41, uds[1]]) + bytes.fromhex(OBD[uds[1]])
+                        elif ecu == 0x18 and uds[1:3] == b"\xda\x12":
+                            reply = bytes.fromhex("62da12008e")
+                        else:
+                            reply = bytes([0x7F, uds[0], 0x31])
+                        conn.sendall(frame(1, bytes([ecu, 0xF4]) + reply))
+                        if ecu == 0x18 and asked_at is None:   # the round is done and the dials are full: next read in 3 s
+                            time.sleep(0.3)
+                            asked_at = time.monotonic()
+                            conn.sendall(frame(0x12, b""))
+            except (OSError, EOFError):
+                pass
+
+        t = threading.Thread(target=gateway, daemon=True)
+        t.start()
+        try:
+            self.receive([str(BUILD / "mtemp"), "--host", "127.0.0.1", "--port", str(server.getsockname()[1])], cycles=5)
+        finally:
+            server.close()
+        t.join(2)
+        self.assertTrue(answered, "the alive check was never answered")
+        self.assertLess(answered[0], 0.5)
+
     def test_petrol_keeps_obd_oil(self):
         last, asked = self.hsfz({}, True)
         self.assertIn("015c", asked)

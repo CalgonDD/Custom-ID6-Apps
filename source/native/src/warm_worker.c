@@ -32,15 +32,6 @@
 
 enum { CYCLE_MS = 1000, READ_MS = 3000, FIRST_ROUNDS = 15, PAUSE_MS = 8000, TRANS_PAUSE_MS = 30000 };
 
-static void sleep_ms(unsigned ms) {
-    uint64_t end = bd_mono_ms() + ms;
-    while (diag_running) {
-        uint64_t now = bd_mono_ms();
-        if (now >= end) break;
-        poll(0, 0, end - now > 100 ? 100 : (int)(end - now));
-    }
-}
-
 static int family = ENG_UNKNOWN;   /* engine_family.h: a diesel DDE has no OBD oil temperature (issue 26) */
 
 /* The third dial. A manual M car has no gearbox unit, but its M differential (GHAS, 0x0F) has an oil temperature:
@@ -180,7 +171,7 @@ int main(int argc, char **argv) {
         }
         (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);
         ++count;
-        if (!cycles || count < cycles) sleep_ms(CYCLE_MS);
+        if (!cycles || count < cycles) (void)diag_link_wait(&link, CYCLE_MS);
     }
     lost = diag_link_lost(&link);
     diag_link_close(&link);

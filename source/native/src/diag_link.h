@@ -49,6 +49,9 @@ int  diag_link_lost(const struct diag_link *);
 /* Session mode on HSFZ: 1 when the lease should go to a waiting worker; the link has then released it
    and backs off. 0 on MOST. */
 int  diag_link_should_yield(struct diag_link *, uint64_t now);
+/* Wait ms between requests; a held HSFZ link answers the gateway's alive checks meanwhile (issue 87).
+   -1 when the gateway closed the link (it is dropped). */
+int  diag_link_wait(struct diag_link *, unsigned ms);
 void diag_link_tick(struct diag_link *);       /* arms the 60 s loop alarm while on MOST */
 void diag_link_close(struct diag_link *);      /* bounded shutdown */
 /* Plain HSFZ, for workers that never use MOST: a connected fd or -1, and one request on it with
