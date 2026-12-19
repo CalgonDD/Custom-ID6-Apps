@@ -12,7 +12,7 @@
      430 effects: Off + 14 effects (680-694), Light / Medium / Heavy (695-697); knob places 80-97
          (tools/mtools_effects_page.py) -->
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="205" text="MTools" textModel="1">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="225" text="MTools" textModel="1">
     <entryButton id="10" action="11" model="1" previewModel="950"/>
     <actions>
       <hmiAction id="11" target="100"/>
