@@ -499,7 +499,8 @@ int main(int argc, char** argv) {
     sigaction(SIGHUP, &sa, 0);
     signal(SIGPIPE, SIG_IGN);
 
-    lock = take_lock();
+    /* The copy it replaces may still be letting go of the lock (a switch of effect): wait up to 2 s. */
+    for (i = 0; (lock = take_lock()) < 0 && i < 20; ++i) sleep_ms(100);
     if (lock < 0) { logf_("already running"); return 3; }
     if (!getenv("GRAPHICS_ROOT") || !*getenv("GRAPHICS_ROOT")) setenv("GRAPHICS_ROOT", "/lib/graphics/omap5430", 1);
     if (load_libraries() != 0) return 4;

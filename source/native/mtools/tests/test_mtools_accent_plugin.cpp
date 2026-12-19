@@ -568,6 +568,25 @@ int main() {
         pluginAppInfo.destroy(app);
     }
 
+    // Issue 83 (car 2026-12-19): an effect program that finds the one it replaces still holding the one-copy lock
+    // quits with 3. That is not a crash: it starts again within a second or two, not after the 30 s pause.
+    theme_code = 40;
+    write_file("MTools-snow.on", "1\n");
+    app = start_app();
+    run(app, 21000);
+    int fx = job("mtools-snow-qnx");
+    const unsigned fxStarts = jobs("mtools-snow-qnx");
+    CHECK(fx >= 0 && strstr(fake_jobs[fx].args, "--mode snow") != 0);
+    finish(fx, 3);
+    run(app, 1500);
+    CHECK(jobs("mtools-snow-qnx") == fxStarts + 1);
+    fx = job("mtools-snow-qnx");
+    finish(fx, 5);   // any other failure still waits the 30 s
+    run(app, 5000);
+    CHECK(jobs("mtools-snow-qnx") == fxStarts + 1);
+    pluginAppInfo.destroy(app);
+    remove_file("MTools-snow.on");
+
     printf("%s (%u program starts recorded)\n", failures ? "FAILED" : "all accent plugin checks passed", fake_job_count);
     return failures ? 1 : 0;
 }

@@ -328,7 +328,7 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-mtools
+test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-mtools build/test-mtools-plugin
 	./build/test-core
 	./build/test-engine-slot
 	./build/test-bm3-proto
@@ -386,10 +386,16 @@ test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns bui
 	$(PYTHON) -B tests/test_page_stills.py
 	$(PYTHON) -B tests/test_mtools_accent_pages.py
 	cd build/mt && ./picture_guard && ./hero_path && ./weather && ./mtools_reap
+	./build/test-mtools-plugin
 
 # MTools' own PC tests that need no zlib or car files (full review S15): the picture probation (the safety net that
 # brings the factory picture back), the M-car picture path, the weather effect and the effect-worker reaping.
 # png_check and accent_core need zlib, the .py tool tests need private car files: run those by hand (mtools/README.md).
+build/test-mtools-plugin: mtools/tests/test_mtools_accent_plugin.cpp mtools/src/mtools_plugin.cpp mtools/src/dash_models_MTools.h | build
+	g++ -O2 -std=gnu++98 -Wall -Wextra -Werror -Wno-subobject-linkage -Wno-format-truncation -Wno-restrict -fno-rtti \
+	  -fno-exceptions -Dclock_gettime=hmi_test_clock_gettime -Imtools/tests/host_include -Itests/stubs -Isrc -Imtools/src \
+	  mtools/tests/test_mtools_accent_plugin.cpp -o $@
+
 build/test-mtools: mtools/tests/test_picture_guard.c mtools/tests/test_hero_path.c mtools/tests/test_weather.c mtools/tests/test_mtools_reap.c $(wildcard mtools/src/*.h mtools/src/*.c mtools/include/*.h) | build
 	mkdir -p build/mt
 	for t in picture_guard hero_path weather mtools_reap; do $(CC) -O2 -std=gnu99 -Wall -Wextra -Werror -Imtools/src -Imtools/include mtools/tests/test_$$t.c -lm -o build/mt/$$t || exit 1; done

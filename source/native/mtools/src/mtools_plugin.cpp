@@ -79,7 +79,7 @@ const unsigned kDataUpdateMessage = 0x40000003u;
 const unsigned kTickMs = 250u;
 const unsigned kSettleMs = 1500u;              // after a page appears, before writing to it
 const unsigned kSnowStartDelayMs = 20000u;     // after iDrive starts, before snow comes back
-const unsigned kSnowRetryMs = 30000u;
+const unsigned kSnowRetryMs = 30000u, kSnowLockRetryMs = 1000u;
 const unsigned kSnowMaxRetries = 5u;
 const unsigned kDashTickMs = 100u;             // full-screen showing: the program hides after 1 s without "show"
 const unsigned kPageGoneMs = 200u;             // no MTools page this long: the picture goes (not between our pages)
@@ -633,10 +633,14 @@ class MTools : public bmw::PluginApp {
             {   // issue 83: 3 = another effect program still running, 4/5 = libraries or screen not ready
                 char line[64];
                 snprintf(line, sizeof line, "effect %s exit %d%s", kEffectMode[effectRunning_], code,
-                         switching_ ? " (switching)" : effectWanted_ ? " (retry in 30 s)" : "");
+                         switching_ ? " (switching)" : code == 3 ? " (lock busy, retry in 1 s)"
+                         : effectWanted_ ? " (retry in 30 s)" : "");
                 trace_event("MTools", line);
             }
-            if (effectWanted_ != kEffectNone && !switching_) snowNextTry_ = now + kSnowRetryMs;   // it died: pause
+            // 3: the program it replaced had not let go of the one-copy lock yet (car 2026-12-19: a switch then
+            // stopped all effects for 30 s). Not a crash: try again shortly.
+            if (effectWanted_ != kEffectNone && !switching_)
+                snowNextTry_ = now + (code == 3 ? kSnowLockRetryMs : kSnowRetryMs);
             switching_ = false;
         }
         if (snow_ > 0 && effectWanted_ != effectRunning_) {
