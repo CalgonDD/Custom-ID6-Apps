@@ -520,6 +520,7 @@ OPTION_LABEL = {
     ("MBoost", "MBoost settings"): "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
     ("MTemps", "Temperature units"): "MTemps: Temperature units (C / F)",
     ("MTemps", "Target temperatures"): "MTemps: Target temperatures",
+    ("MTemps", "Third dial: gearbox or M differential"): "MTemps: Third dial (gearbox / M differential)",
     ("MLaunch", "Units: mph"): "MLaunch: Units mph",
     ("MLaunch", "Units: km/h"): "MLaunch: Units km/h",
     ("MStrobe", "Button 1: choose pattern"): "MStrobe: Button 1, choose its pattern",

@@ -96,6 +96,10 @@ const unsigned kTargetsLabelModel = 56u;
 const unsigned kTargetLabelModel = 88u;                          // 88-90: the label next to each dial's mark
 const unsigned kTargetLabelC = 58740u, kTargetLabelF = 58760u;   // + (target - 30) / 5
 const char kTargetFile[] = "/var/opt/hmi/data/ID5/MTemps-targets";
+// Third dial (issue 52, OPTIONS > "Third dial", page 106, label model 57): gearbox (default) or the M differential,
+// for an M car whose gearbox unit answers (M2 DKG). Saved as "1\n" = differential; read by the worker from its start.
+const unsigned kThirdLabelModel = 57u, kThirdGearboxAction = 49u, kThirdDiffAction = 50u;
+const char kThirdFile[] = "/var/opt/hmi/data/ID5/MTemps-third-dial";
 
 bool validTarget(unsigned i, unsigned t) {
     return i < WARM_COUNT && t >= kTargetMin[i] && t <= kTargetMax[i] && t % 5u == 0u;
@@ -129,6 +133,7 @@ class MTemps : public bmw::PluginApp {
     unsigned shownBackground_;
     unsigned unit_;
     bool unit_save_pending_, settings_visible_, settings_focused_, units_label_dirty_;
+    bool third_diff_, third_save_pending_, third_label_dirty_;
     unsigned targets_[WARM_COUNT], shownLabel_[WARM_COUNT], settingsPages_;
     bool targets_save_pending_, targets_label_dirty_;
     uint64_t label_at_;
@@ -281,7 +286,7 @@ class MTemps : public bmw::PluginApp {
         if (!visible_ && dash_.available()) { ++generation_; postPoll(); }
         return true;
     }
-    // Settings pages (101-105) and their buttons: state only; the labels and the saved files are written by the
+    // Settings pages (101-106) and their buttons: state only; the labels and the saved files are written by the
     // tick. Moving between two settings pages can report the new page shown before the old one hidden, so each
     // page has its own bit.
     template <unsigned Page> bool settingsVisibility(const bmw::Parcel& event) {
@@ -294,7 +299,7 @@ class MTemps : public bmw::PluginApp {
         settings_visible_ = settingsPages_ != 0u;
         dash_.settings(settings_visible_);
         if (show) {
-            units_label_dirty_ = targets_label_dirty_ = true;   // a page's label is empty until written
+            units_label_dirty_ = targets_label_dirty_ = third_label_dirty_ = true;   // a page's label is empty until written
             label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kSettleMs);
             ++generation_;
             postPoll();
@@ -367,6 +372,26 @@ class MTemps : public bmw::PluginApp {
         label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kQuietMs);
         return true;
     }
+    template <bool Diff> bool setThird(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MTemps", "setThird", this, 0);
+        trace_event("MTemps", Diff ? "third_button=differential" : "third_button=gearbox");
+        if (third_diff_ != Diff) {
+            third_save_pending_ = true;
+            stopChild();   // a running worker asks the other unit: the next one starts with the new choice
+        }
+        third_diff_ = Diff;
+        third_label_dirty_ = true;
+        label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kQuietMs);
+        return true;
+    }
+    static bool loadThird() {
+        const int fd = open(kThirdFile, O_RDONLY);
+        if (fd < 0) return false;
+        char text[4] = {0};
+        const ssize_t n = read(fd, text, sizeof text - 1);
+        close(fd);
+        return n > 0 && text[0] == '1';
+    }
     static unsigned loadUnit() {
         const int fd = open(kUnitFile, O_RDONLY);
         if (fd < 0) return UNIT_C;
@@ -414,6 +439,17 @@ class MTemps : public bmw::PluginApp {
                          targets_[0], targets_[1], third, targets_[2]);
             trace_update(this, "MTemps", kTargetsLabelModel, bmw::BasicString<char>(text));
         }
+        if (third_save_pending_ && now >= label_at_) {
+            const char text[2] = {third_diff_ ? '1' : '0', '\n'};
+            if (!saveSmallFile(kThirdFile, reinterpret_cast<const unsigned char*>(text), sizeof text))
+                trace_event("MTemps", "third_not_saved");
+            third_save_pending_ = false;
+        }
+        if (settings_visible_ && settings_focused_ && third_label_dirty_ && now >= label_at_) {
+            third_label_dirty_ = false;
+            trace_update(this, "MTemps", kThirdLabelModel, bmw::BasicString<char>(
+                third_diff_ ? "Third dial shows: M differential" : "Third dial shows: gearbox"));
+        }
         if (settings_visible_ && settings_focused_ && units_label_dirty_ && now >= label_at_) {
             units_label_dirty_ = false;
             trace_update(this, "MTemps", kUnitsLabelModel, bmw::BasicString<char>(
@@ -447,7 +483,8 @@ class MTemps : public bmw::PluginApp {
         settingsTick(bd_mono_ms());
         if (!visible_) {
             dash_.tick();
-            if (child_ > 0 || settings_visible_ || unit_save_pending_ || targets_save_pending_ || dash_.wantsFastTick())
+            if (child_ > 0 || settings_visible_ || unit_save_pending_ || targets_save_pending_ || third_save_pending_ ||
+                dash_.wantsFastTick())
                 postPoll();
             return;
         }
@@ -456,7 +493,7 @@ class MTemps : public bmw::PluginApp {
         if ((dash_.available() || now >= settle_until_) && child_ <= 0 && now >= retry_at_) {
             char host[16];
             if (installed_gateway(kWorker, host)) {
-                const char* args[] = {kWorker, "--host", host, 0};
+                const char* args[] = {kWorker, "--host", host, third_diff_ ? "--third" : 0, "differential", 0};
                 child_ = trace_launch("MTemps", this, args, -1);
                 if (child_ > 0) backoff_.launched(now);
             }
@@ -483,8 +520,8 @@ public:
         : PluginApp(d, name, maj, min, version, cfg, res), socket_(-1), child_(-1), generation_(0),
           visible_(false), focused_(true), shown_at_(0), settle_until_(0), retry_at_(0), shownGuide_(kGuideNone),
           shownBackground_(kBackgroundC), unit_(UNIT_C), unit_save_pending_(false), settings_visible_(false),
-          settings_focused_(true), units_label_dirty_(true), settingsPages_(0u), targets_save_pending_(false),
-          targets_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
+          settings_focused_(true), units_label_dirty_(true), third_diff_(false), third_save_pending_(false),
+          third_label_dirty_(true), settingsPages_(0u), targets_save_pending_(false), targets_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the layout's defaults: the default targets in Celsius
             targets_[i] = static_cast<unsigned>(kWarmDefaultTarget[i]);
             shownLabel_[i] = kTargetLabelC + (targets_[i] - 30u) / 5u;
@@ -548,8 +585,14 @@ public:
         addHandler(104u, 11u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<105u> >;
         addHandler(105u, 11u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<106u> >;
+        addHandler(106u, 11u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsFocus>;
-        for (unsigned page = 101u; page <= 105u; ++page) addHandler(page, 1u, action);
+        for (unsigned page = 101u; page <= 106u; ++page) addHandler(page, 1u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::setThird<false> >;
+        addHandler(kThirdGearboxAction, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::setThird<true> >;
+        addHandler(kThirdDiffAction, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::defaultTargets>;
         addHandler(kTargetDefaultsAction, action);
         addTargetHandlers<200u>();
@@ -558,6 +601,7 @@ public:
         action.m_exec = &Action::execImpl<MTemps, &MTemps::setUnit<UNIT_F> >;
         addHandler(42u, action);
         unit_ = loadUnit();
+        third_diff_ = loadThird();
         loadTargets();
         const bool fullscreen = dash_.init(this, kDash);
         trace_event("MTemps", fullscreen ? "build fullscreen=1" : "build fullscreen=0");

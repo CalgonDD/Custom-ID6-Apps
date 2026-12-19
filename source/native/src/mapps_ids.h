@@ -9,11 +9,11 @@ static const unsigned kMAppsStripSelect0 = 5900u, kMAppsStripPress0 = 5510u;   /
 static const unsigned kMAppsPlainModel = 5991u;   // the page's picture: the active app's
 static const unsigned kMAppsPlainImage[kMAppsCount] = {50002, 50004, 50006, 50007, 50009};
 // The OPTION menu's act-at-once entries: {raAction, the entry's own action, app}
-static const unsigned kMAppsOptionAlias[][3] = {{5585, 8045, 3}, {5586, 8046, 3}, {5591, 9027, 4}, {5592, 9028, 4}, {5593, 9029, 4}, {5594, 9030, 4}, {5595, 9032, 4}, {5596, 9026, 4}, {5597, 9031, 4}};
+static const unsigned kMAppsOptionAlias[][3] = {{5586, 8045, 3}, {5587, 8046, 3}, {5592, 9027, 4}, {5593, 9028, 4}, {5594, 9029, 4}, {5595, 9030, 4}, {5596, 9032, 4}, {5597, 9026, 4}, {5598, 9031, 4}};
 // Its entries that open an app's own page and tell the app first: {raAction, the app's action, app}
-static const unsigned kMAppsPageAlias[][3] = {{5587, 9090, 4}, {5588, 9091, 4}, {5589, 9092, 4}, {5590, 9093, 4}};
+static const unsigned kMAppsPageAlias[][3] = {{5588, 9090, 4}, {5589, 9091, 4}, {5590, 9092, 4}, {5591, 9093, 4}};
 // Its settings entries' raActions (run just before iDrive opens the settings page)
-static const unsigned kMAppsSettingsAlias[] = {5580, 5581, 5582, 5583, 5584};
+static const unsigned kMAppsSettingsAlias[] = {5580, 5581, 5582, 5583, 5584, 5585};
 #define MAPPS_RING_MODEL0 7990u   // version-2 packs (src/dash_ctl.h); MShift's pack: 250
 #define MAPPS_STRIP_N 5u
 #define MAPPS_RING_ON 60001u
@@ -34,7 +34,7 @@ static const unsigned kMAppsMBoostButtons[] = {0};   // its own buttons on the p
 static const unsigned kMAppsMBoostPresses[] = {0};   // their actions
 static const unsigned char kMAppsMBoostButtonShown[] = {0};   // 1: shown when the app is; 0: the app shows it itself
 // MTemps: the models the merged pages have (writes to any other are dropped), its picture ids (old -> new) and the selectActions of its own main-page buttons (the strip ring goes off).
-static const unsigned kMAppsMTempsModels[] = {7053, 7055, 7056};
+static const unsigned kMAppsMTempsModels[] = {7053, 7055, 7056, 7057};
 static const unsigned kMAppsMTempsImages[][2] = {{0, 0}};
 static const unsigned kMAppsMTempsSelects[] = {0};
 static const unsigned kMAppsMTempsButtons[] = {0};   // its own buttons on the page (shown only while it is active; 0 = none)

@@ -37,10 +37,11 @@ static int family = ENG_UNKNOWN;   /* engine_family.h: a diesel DDE has no OBD o
 /* The third dial. A manual M car has no gearbox unit, but its M differential (GHAS, 0x0F) has an oil temperature:
  * 22 DC47, s16 degC (BMW's ghas10.prg TEMP_OEL; not tried on a car yet, issue 52). It is asked only when the gearbox
  * refuses every read, or has given no answer THIRD_MISSES times while the engine answered; then the two take turns
- * until one answers, and that one is kept for this process. */
+ * until one answers, and that one is kept for this process. --third differential (MTemps OPTIONS, an M car with a
+ * gearbox unit, e.g. M2 DKG) asks only the differential. */
 enum { THIRD_MISSES = 3 };
 static unsigned third_misses;
-static int differential;   /* 1: the differential answered */
+static int differential;   /* 1: the differential answered, or was chosen */
 
 static int third_is_gone(void) { return gearbox_kind == GB_NONE || third_misses > THIRD_MISSES; }
 
@@ -102,6 +103,11 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);
         else if (!strcmp(argv[i], "--cycles") && i + 1 < argc) cycles = (unsigned)strtoul(argv[++i], 0, 10);
+        else if (!strcmp(argv[i], "--third") && i + 1 < argc) {
+            ++i;
+            if (!strcmp(argv[i], "differential")) differential = 1;
+            else if (strcmp(argv[i], "gearbox")) return 2;
+        }
         else return 2;
     }
     if (!host || !port || port > 65535) return 2;
@@ -166,7 +172,7 @@ int main(int argc, char **argv) {
                 read_at = start + (all || ++rounds >= FIRST_ROUNDS ? READ_MS : CYCLE_MS) - CYCLE_MS / 2;
             }
             frame.via_most = on_most;
-            frame.differential = differential;
+            frame.differential = differential && !gearbox_dde;   /* a diesel reads its gearbox whatever was chosen */
             (void)diag_link_should_yield(&link, bd_mono_ms());
         }
         (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);
