@@ -1,20 +1,12 @@
 # Custom ID6 Apps
 
+**How to install:** [🖥️ Windows laptop guide](docs/WINDOWS_GUIDE.md) · [📱 Android phone guide](docs/PHONE_GUIDE.md)
+
 Native apps for the BMW **NBT Evo ID6** head unit, plus a Windows installer and an Android phone
 app that put them on the car over an ENET cable or a Wi-Fi ENET adapter (Wi-Fi is not tested on a car yet). The apps
 appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 
 **Find me here:** https://linktr.ee/CalgonDD
-
-## How to install
-
-Two step-by-step guides with pictures, including turning SSH on with the Bavarian app:
-
-- **[Windows laptop guide](docs/WINDOWS_GUIDE.md)**: ENET cable and a Windows 10 or 11 laptop.
-- **[Android phone guide](docs/PHONE_GUIDE.md)**: ENET cable and an Android phone (Android 10 or later).
-
-Download the installer from the [Releases](../../releases) page. With the Bavarian app, the temporary root SSH
-password is **`ts&SK412`**.
 
 > **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
 > and an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, open the
