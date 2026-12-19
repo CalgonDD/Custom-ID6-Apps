@@ -51,9 +51,9 @@ RING = (96, 170, 236)   # tools/fs_tiles.py RING
 
 # (app, file kind, picture, rule, twin): kind "zip", "pak", or one of M Apps' five packs by its app name; twin = the not-active picture for rule g.
 PICS = []
-for active, twin in ((55941, 55940), (55943, 55942), (55945, 55944)):
-    PICS.append(("MTools", "pak", active, "g", twin))
-for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009, 63024):
+for k in range(18):   # Effects page (tools/mtools_effects_page.py): chosen tile 63041 + 2k (orange bar) vs 63040 + 2k
+    PICS.append(("MTools", "pak", 63041 + 2 * k, "g", 63040 + 2 * k))
+for ring in (55930, 55931, 55932, 55933, 55934, 63002, 63004, 63005, 63007, 63008, 63009, 63024, 63031):
     PICS.append(("MTools", "pak", ring, "r", None))
 for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921), (56927, 56926)):
     PICS.append(("MCodes", "pak", active, "g", twin))

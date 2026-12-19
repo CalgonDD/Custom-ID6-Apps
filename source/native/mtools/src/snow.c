@@ -6,6 +6,9 @@
  * (owner-approved previews 2026-11-27), PC-tested by tests/test_weather.c.
  *
  *   --mode snow (default) | rain | meteor   rain / meteor shower (2026-11-27): 30 fps by default
+ *          | leaves | blossom | fireflies | warp | aurora | fog | fireworks | bubbles | confetti | lights | bats
+ *          (2026-12-18, weather_fx.h; each mode picks its own frame rate, wx_fps)
+ *   --level light | medium (default) | heavy   how much of the effect (2026-12-18)
  *
  * Safety:
  *  - it stays on over the reversing camera / PDC picture (owner 2026-11-27: the snow does not cover the whole screen);
@@ -15,7 +18,7 @@
  *  - the car's graphics libraries are loaded at run time, never linked or shipped.
  *
  * It shows while the flag file exists (the plugin's checkbox), or always with --force.
- *   --surface N (default 1444)  --fps N (5..30, default 20)  --flakes N (20..300, default 140)
+ *   --surface N (default 1444)  --fps N (5..30, default: the mode's)
  *   --flag PATH  --force  --seconds N (stop after N s; 0 = run until stopped)
  * Log lines go to stderr (the plugin points stderr at /dev/shmem/mtools-snow.log). */
 #define _QNX_SOURCE
@@ -39,7 +42,7 @@
 
 #include "weather.h"
 
-enum { LOCK_PORT = 39530, MAX_FLAKES = 300, Z_ORDER = 8998 };
+enum { LOCK_PORT = 39530, Z_ORDER = 8998 };
 static const char kDefaultFlag[] = "/var/opt/hmi/data/ID5/MTools-snow.on";
 
 /* QNX Screen property numbers on this head unit. */
@@ -473,23 +476,22 @@ static int arg_int(const char* s, int lo, int hi, int* out) {
 int main(int argc, char** argv) {
     Overlay o;
     const char* flag = kDefaultFlag;
-    int fps = 0, flakes = 140, seconds = 0, force = 0, surface = 1444, mode = WX_SNOW, i, lock;
+    int fps = 0, level = WX_MEDIUM, seconds = 0, force = 0, surface = 1444, mode = WX_SNOW, i, lock;
     uint64_t start, deadline, last;
     struct sigaction sa;
 
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--force")) force = 1;
-        else if (i + 1 < argc && !strcmp(argv[i], "--mode") && (!strcmp(argv[i + 1], "snow") ||
-                 !strcmp(argv[i + 1], "rain") || !strcmp(argv[i + 1], "meteor"))) {
-            ++i;
-            mode = !strcmp(argv[i], "rain") ? WX_RAIN : !strcmp(argv[i], "meteor") ? WX_METEOR : WX_SNOW;
-        }
+        else if (i + 1 < argc && !strcmp(argv[i], "--mode") && wx_mode_from_name(argv[i + 1]) >= 0)
+            mode = wx_mode_from_name(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--level") && wx_level_from_name(argv[i + 1]) >= 0)
+            level = wx_level_from_name(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--flag")) flag = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--surface") && arg_int(argv[i + 1], 0x200, 0xFFFF, &surface)) ++i;
         else if (i + 1 < argc && !strcmp(argv[i], "--fps") && arg_int(argv[i + 1], 5, 30, &fps)) ++i;
-        else if (i + 1 < argc && !strcmp(argv[i], "--flakes") && arg_int(argv[i + 1], 20, MAX_FLAKES, &flakes)) ++i;
         else if (i + 1 < argc && !strcmp(argv[i], "--seconds") && arg_int(argv[i + 1], 0, 86400, &seconds)) ++i;
-        else { fprintf(stderr, "usage: %s [--mode snow|rain|meteor] [--force] [--flag PATH] [--surface N] [--fps N] [--flakes N] [--seconds N]\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--mode snow|rain|meteor|leaves|blossom|fireflies|warp|aurora|fog|fireworks|bubbles|confetti|lights|bats]"
+                         " [--level light|medium|heavy] [--force] [--flag PATH] [--surface N] [--fps N] [--seconds N]\n", argv[0]); return 2; }
     }
 
     memset(&sa, 0, sizeof sa);
@@ -499,7 +501,7 @@ int main(int argc, char** argv) {
     sigaction(SIGHUP, &sa, 0);
     signal(SIGPIPE, SIG_IGN);
 
-    /* The copy it replaces may still be letting go of the lock (a switch of effect): wait up to 2 s. */
+    /* The copy it replaces may still be letting go of the lock (a switch of effect or level): wait up to 2 s. */
     for (i = 0; (lock = take_lock()) < 0 && i < 20; ++i) sleep_ms(100);
     if (lock < 0) { logf_("already running"); return 3; }
     if (!getenv("GRAPHICS_ROOT") || !*getenv("GRAPHICS_ROOT")) setenv("GRAPHICS_ROOT", "/lib/graphics/omap5430", 1);
@@ -511,11 +513,12 @@ int main(int argc, char** argv) {
     o.surf = EGL_NO_SURFACE;
     o.glctx = EGL_NO_CONTEXT;
     o.surface_id = (unsigned)surface;
-    o.what = mode == WX_RAIN ? "rain" : mode == WX_METEOR ? "meteors" : "snow";
+    o.what = wx_mode_name[mode];
     if (open_overlay(&o) != 0) { close_overlay(&o); return 5; }
-    if (!fps) fps = mode == WX_SNOW ? 20 : 30;   /* rain and meteors move fast: 30 frames a second keeps them smooth */
-    wx_init(&g_scene, mode, (float)o.width, (float)o.height, flakes, g_seed);
-    logf_("running: %s at %d fps (%d flakes, %d drops)", o.what, fps, g_scene.nflakes, g_scene.ndrops);
+    if (!fps) fps = wx_fps(mode);   /* fast movers 30 frames a second (smooth), the slow, soft ones 20 */
+    wx_init(&g_scene, mode, level, (float)o.width, (float)o.height, g_seed);
+    logf_("running: %s (%s) at %d fps (%d flakes, %d drops, %d pieces)", o.what, wx_level_name[level], fps,
+          g_scene.nflakes, g_scene.ndrops, g_scene.nbits);
 
     start = last = deadline = now_ms();
     while (!g_stop) {

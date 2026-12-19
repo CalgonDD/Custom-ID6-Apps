@@ -223,6 +223,10 @@ echo
 echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
 cat /dev/shmem/mtools-snow.log 2>&1
 echo
+echo '=== MTools effects (which are on, and the level) ==='
+ls -l /var/opt/hmi/data/ID5/MTools-*.on 2>&1
+cat /var/opt/hmi/data/ID5/MTools-effect-level 2>&1
+echo
 echo '=== MTools accent colour (saved colour, probation, last colour tool log) ==='
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1

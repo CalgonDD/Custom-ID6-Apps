@@ -28,6 +28,7 @@ import add_still_previews  # noqa: E402
 import fs_pack  # noqa: E402
 import fs_tiles  # noqa: E402
 import mtools_accent_pages as accent  # noqa: E402
+import mtools_effects_page as effects  # noqa: E402
 import mtools_theme_pages as theme  # noqa: E402
 import plain_page  # noqa: E402
 import preview  # noqa: E402
@@ -42,13 +43,12 @@ TILE_MODEL0, RING_MODEL0 = 660, 670
 BG_IMAGES = (55960, 55961, 55962)
 BLANK = 55929
 # The ten tile places: (x, y, w, h) - from tools/preview_fs_four.py mtools()
-PLACES = [(70 + i * 294, 90, 270, 160) for i in range(3)] + [(70 + i * 294, 310, 270, 120) for i in range(2)] + \
+# Place 0 is the Effects tile across the top row (2026-12-18; 1 and 2 were Rain and Meteor, now unused).
+PLACES = [(70, 90, 1152, 160)] + [(70 + i * 294, 90, 270, 160) for i in (1, 2)] + [(70 + i * 294, 310, 270, 120) for i in range(2)] + \
          [(100 + i * 370, 200, 340, 180) for i in range(3)] + [(330, 260, 290, 100), (660, 260, 290, 100)]
 # Tile pictures (id: (title, sub, badge, title size, place)): what each place can show
 TILES = {
-    55940: ("Snow", "Off", None, 30, 0), 55941: ("Snow", None, "On", 30, 0),
-    55942: ("Rain", "Off", None, 30, 1), 55943: ("Rain", None, "On", 30, 1),
-    55944: ("Meteor\nshower", "Off", None, 30, 2), 55945: ("Meteor\nshower", None, "On", 30, 2),
+    55940: ("Effects", None, None, 30, 0),   # drawn by pack(): the title high, the plugin's line (effects.MAIN_LINE) under it
     55946: ("Car picture", "install from USB / restore", None, 26, 3),
     55947: ("Restart iDrive", "asks first", None, 26, 4),
     55948: ("Install picture\nfrom USB", None, None, 26, 5), 55949: ("Restore factory\npicture", None, None, 26, 6),
@@ -57,7 +57,7 @@ TILES = {
     # first button) moves the way it turns. Before, Back was drawn on the right and turning right jumped left.
     55951: ("Back", None, None, 24, 8), 55952: ("Yes, restart now", None, None, 24, 9),
 }
-RINGS = {(270, 160): 55930, (270, 120): 55931, (340, 180): 55932, (290, 100): 55933}
+RINGS = {(1152, 160): 55934, (270, 160): 55930, (270, 120): 55931, (340, 180): 55932, (290, 100): 55933}
 STATUS_BOX = (70, 70, W - 140, 80)
 STATUS_STYLE = (19, False, TEXT, "lm")
 RESTART_STYLE = (21, False, DIM, "lm")
@@ -69,8 +69,6 @@ def background(page):
     if page == 0:
         d.text((70, 62), "SCREEN EFFECTS", font=fs_tiles.font(17), fill=DIM)
         d.text((70, 282), "CAR", font=fs_tiles.font(17), fill=DIM)
-        d.multiline_text((952, 140), "One effect at a time:\nchoosing one switches\nthe other off.", font=fs_tiles.font(18),
-                         fill=DIM)
     elif page == 1:
         d.text((W - 24, 22), "CAR PICTURE", font=fs_tiles.font(18), fill=DIM, anchor="rm")
         x, y, w, h = STATUS_BOX
@@ -99,13 +97,18 @@ def pack():
     for image_id, (title, sub, badge, size, place) in TILES.items():
         _, _, w, h = PLACES[place]
         images[image_id] = fs_tiles.tile(w, h, title, sub, badge, size)
+    x, y, w, h = PLACES[0]
+    images[55940] = fs_tiles.tile(w, h, "")
+    ImageDraw.Draw(images[55940]).text((w / 2, 58), "Effects", font=fs_tiles.font(30, True), fill=TEXT, anchor="mm")
     for (w, h), image_id in RINGS.items():
         images[image_id] = fs_tiles.ring(w, h)
     acc_models, acc_texts, acc_styles = accent.add(comps, defaults, images, BLANK)
     theme_models, theme_texts = theme.add(comps, defaults, images, BLANK, 1)   # 1 = STATUS_STYLE
     assert not set(theme_models) & (set(acc_models) | {c[0] for c in comps if c[0] not in theme_models})
-    acc_models += theme_models
-    acc_texts += theme_texts
+    fx_models, fx_texts = effects.add(comps, defaults, images, BLANK, PLACES[0])
+    assert not set(fx_models) & set(acc_models + theme_models)
+    acc_models += theme_models + fx_models
+    acc_texts += theme_texts + fx_texts
     models = list(dict.fromkeys([c[0] for c in comps if c[0] not in acc_models] + [8, 6] + acc_models))
     styles = {STATUS_STYLE: 1, RESTART_STYLE: 2, **acc_styles}
     x, y, w, h = STATUS_BOX
@@ -120,15 +123,15 @@ def pack():
         f"static const unsigned kDashModelCount = {len(models)}u;\n"
         f"static const unsigned kFsBgModel0 = {BG_MODELS[0]}u, kFsTileModel0 = {TILE_MODEL0}u, kFsRingModel0 = {RING_MODEL0}u;\n"
         f"static const unsigned kFsBgImage0 = {BG_IMAGES[0]}u, kFsBlank = {BLANK}u;\n"
-        "/* tile pictures: snow off/on, rain off/on, meteor off/on, car picture, restart (main), install, restore,\n"
-        " * restart (car picture page), back, yes restart */\n"
+        "/* tile pictures: Effects (place 0), then for place k >= 3 kFsTileImage0 + 3 + k: car picture, restart (main),\n"
+        " * install, restore, restart (car picture page), back, yes restart */\n"
         f"static const unsigned kFsTileImage0 = {min(TILES)}u;\n"
-        f"static const unsigned kFsRingImage[10] = {{{', '.join(str(r) for r in ring_of)}}};\n" + accent.header_lines() + theme.header_lines(), encoding="utf-8")
+        f"static const unsigned kFsRingImage[10] = {{{', '.join(str(r) for r in ring_of)}}};\n" + accent.header_lines() + theme.header_lines() + effects.header_lines(), encoding="utf-8")
     return path, kept
 
 
 def button(ind, bid, action, select, place):
-    x, y, w, h = PLACES[place] if place < accent.PLACE0 else (accent.PLACES + theme.PLACES)[place - accent.PLACE0]
+    x, y, w, h = PLACES[place] if place < accent.PLACE0 else (accent.PLACES + theme.PLACES + effects.PLACES)[place - accent.PLACE0]
     return (f'{ind}<button id="{bid}" action="{action}" selectAction="{select}" imageModel="17">\n'
             f'{ind}  <properties>\n{ind}    <property id="20" value="{x}" />\n{ind}    <property id="21" value="{y}" />\n'
             f'{ind}    <property id="9" value="{w}" />\n{ind}    <property id="10" value="{h}" />\n'
@@ -151,7 +154,7 @@ def xml():
     weight = re.search(r'applicationWeight="(\d+)"', old).group(1)
     i = " " * 10
     pages = {
-        100: ("1", None, [(101, 41, 500, 0), (104, 42, 501, 1), (105, 43, 502, 2), (102, 21, 503, 3), (103, 31, 504, 4),
+        100: ("1", None, [(101, 54, 500, 0), (102, 21, 503, 3), (103, 31, 504, 4),
                           (106, 51, 510, 10), (107, 53, 577, 77)]),
         200: ("4", "100", [(202, 22, 505, 5), (203, 23, 506, 6), (204, 24, 507, 7)]),
         300: ("5", "100", [(303, 35, 508, 8), (302, 32, 509, 9)]),
@@ -160,6 +163,7 @@ def xml():
         400: ("1", "100", [(1100 + k, 600 + k if k != 34 else 52, 500 + k, k) for k in range(11, 35)]),
         410: ("1", "400", [(1100 + k, 600 + k, 500 + k, k) for k in range(35, 77)]),
         420: ("1", "100", [(1178, 678, 578, 78), (1179, 679, 579, 79)]),   # iDrive theme
+        430: ("1", "100", [(1100 + k, 600 + k, 500 + k, k) for k in range(80, 98)]),   # Effects
     }
     states = ""
     for sid, (text_model, parent, buttons) in pages.items():
@@ -172,19 +176,21 @@ def xml():
                f'              <property id="10" value="{preview.HEIGHT}" />\n              <property id="20" value="0" />\n'
                '              <property id="21" value="0" />\n            </properties>\n          </image>\n'
                '        </components>\n      </hmiState>\n')
-    selects = "".join(f'      <raAction id="{a}"/>\n' for a in range(500, 580))
-    presses = "".join(f'      <raAction id="{a}"/>\n' for a in range(611, 680) if a not in (634, 677))
+    selects = "".join(f'      <raAction id="{a}"/>\n' for a in range(500, 598))
+    presses = "".join(f'      <raAction id="{a}"/>\n' for a in range(611, 698) if a not in (634, 677))
     text = f'''<?xml version="1.0" encoding="UTF-8"?>
 <!-- MTools pages, full-screen (2026-11-27, tools/make_mtools_fullscreen.py; the list version: MTools_list_pages.xml).
      Every page is the plain picture plus real buttons at the places of the tiles src/dash_screen.c draws over it;
      each button's selectAction (500-509) tells the plugin where the knob is.
-     100 main: Snow, Rain, Meteor shower (one at a time), Car picture, Restart iDrive
+     100 main: Effects (-> 430), Car picture, Restart iDrive, Accent colour, iDrive theme
      200 car picture: Install from USB, Restore factory picture, Restart iDrive
      300 / 310 restart confirmation (Back first, so the knob starts there; 310 goes back to the picture page)
      400 accent colour: Factory orange + 22 colours (raActions 611-633; one press sets it and restarts iDrive) and
          Custom... (-> 410); 410 custom colour: 36 hues (635-670), 5 strengths (671-675), Set this colour (676).
          Knob places 10-76 report selectActions 510-576 (tools/mtools_accent_pages.py)
-     420 iDrive theme: BMW (678), BMW M (679); knob places 77-79 (tools/mtools_theme_pages.py) -->
+     420 iDrive theme: BMW (678), BMW M (679); knob places 77-79 (tools/mtools_theme_pages.py)
+     430 effects: Off + 14 effects (680-694), Light / Medium / Heavy (695-697); knob places 80-97
+         (tools/mtools_effects_page.py) -->
 <pluginApps>
   <pluginApp applicationType="VehicleInformation" applicationWeight="{weight}" text="MTools" textModel="1">
     <entryButton id="10" action="11" model="1" previewModel="950"/>
@@ -198,9 +204,7 @@ def xml():
       <hmiAction id="51" target="400"/>
       <hmiAction id="52" target="410"/>
       <hmiAction id="53" target="420"/>
-      <raAction id="41"/>
-      <raAction id="42"/>
-      <raAction id="43"/>
+      <hmiAction id="54" target="430"/>
       <raAction id="22"/>
       <raAction id="23"/>
       <raAction id="32"/>

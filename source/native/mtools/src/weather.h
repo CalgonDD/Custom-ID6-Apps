@@ -12,16 +12,26 @@
  *            at the bottom (owner: no puddles or anything like that for the meteors).
  *
  * Every spot (mound / puddle) has its own clock: clear for a while, builds (2-3 min), stays (about 1 min), goes
- * (15-20 s), then starts again somewhere else along the bottom. Colours are written premultiplied (rgb * a). */
+ * (15-20 s), then starts again somewhere else along the bottom. Colours are written premultiplied (rgb * a).
+ *
+ * 2026-12-18 (owner, docs/superpowers/specs/2026-12-18-mtools-effects-design.md): a level (Light / Medium / Heavy;
+ * Medium is the look above), a snowman bottom-left in the snow, and eleven more effects in weather_fx.h. Nothing may
+ * flash: every brightness change takes about half a second or more. */
 #ifndef WEATHER_H
 #define WEATHER_H
 
 #include <math.h>
 #include <string.h>
 
-enum { WX_SNOW = 0, WX_RAIN = 1, WX_METEOR = 2 };
-enum { WX_MAX_METEORS = 7, WX_MAX_FLAKES = 300, WX_MAX_DROPS = 400, WX_MAX_SPLASH = 64, WX_SPOTS = 4, WX_SPOT_SEGS = 40,
-       WX_MAX_VERTS = 24000 };
+enum { WX_SNOW = 0, WX_RAIN = 1, WX_METEOR = 2, WX_LEAVES, WX_BLOSSOM, WX_FIREFLIES, WX_WARP, WX_AURORA, WX_FOG,
+       WX_FIREWORKS, WX_BUBBLES, WX_CONFETTI, WX_LIGHTS, WX_BATS, WX_MODES };
+enum { WX_LIGHT = 0, WX_MEDIUM = 1, WX_HEAVY = 2 };
+enum { WX_MAX_METEORS = 10, WX_MAX_FLAKES = 300, WX_MAX_DROPS = 600, WX_MAX_SPLASH = 64, WX_SPOTS = 4, WX_SPOT_SEGS = 40,
+       WX_MAX_BITS = 500, WX_MAX_VERTS = 24000 };
+/* The worker's --mode names, in WX_* order (the plugin's Effects page uses the same order). */
+static const char* const wx_mode_name[WX_MODES] = {"snow", "rain", "meteor", "leaves", "blossom", "fireflies", "warp",
+                                                   "aurora", "fog", "fireworks", "bubbles", "confetti", "lights", "bats"};
+static const char* const wx_level_name[3] = {"light", "medium", "heavy"};
 
 typedef struct { float x, y, r, g, b, a; } wx_vtx;            /* one triangle corner */
 typedef struct { float x, y, size, alpha; } wx_point;         /* one flake */
@@ -31,9 +41,14 @@ typedef struct { float x, y, len, speed, alpha; int layer; } wx_drop;
 typedef struct { float x, y, age; } wx_splash;
 typedef struct { float x, y, speed, tail, life, age, w, r, g, b; int big; } wx_meteor;
 typedef struct { float cx, hw, mh; int phase; float t, build, hold, go, gap; } wx_spot;   /* phase 0 clear 1 build 2 stay 3 go */
+/* One piece of the newer effects (a leaf, petal, firefly, star, spark, bulb...); each effect uses the fields it needs. */
+typedef struct { float x, y, vx, vy, size, spin, angle, phase, age, life, alpha, r, g, b, z; int state; } wx_bit;
+/* The snowman (snow only): stage 0..5 = nothing, base, body, head, eyes and buttons, carrot nose.
+   phase 0 waits (gap), 1 builds, 2 stays, 3 melts. */
+typedef struct { float x, stage, t, wait, build, melt; int phase; } wx_snowman;
 
 typedef struct {
-    int mode;
+    int mode, level;
     float w, h, time;
     unsigned seed;
     int nflakes, ndrops, nsplash;
@@ -47,7 +62,26 @@ typedef struct {
     int ntris;                                                /* vertices in tris (3 per triangle) */
     wx_point points[WX_MAX_FLAKES];
     int npoints;
+    wx_bit bits[WX_MAX_BITS];
+    int nbits;
+    wx_snowman snowman;
 } wx_scene;
+
+static int wx_mode_from_name(const char* name) {
+    int i;
+    for (i = 0; name && i < WX_MODES; ++i) if (!strcmp(name, wx_mode_name[i])) return i;
+    return -1;
+}
+static int wx_level_from_name(const char* name) {
+    int i;
+    for (i = 0; name && i < 3; ++i) if (!strcmp(name, wx_level_name[i])) return i;
+    return -1;
+}
+/* Frames a second: the slow, soft effects 20, the fast ones 30 (smooth motion). */
+static int wx_fps(int mode) {
+    return mode == WX_SNOW || mode == WX_LEAVES || mode == WX_BLOSSOM || mode == WX_FIREFLIES || mode == WX_AURORA ||
+           mode == WX_FOG || mode == WX_LIGHTS ? 20 : 30;
+}
 
 /* Rain depths: count, length range, width, speed range (px/s), alpha, softness (px). */
 static const struct { int count; float len0, len1, width, speed0, speed1, alpha, soft; } wx_layers[3] = {
@@ -72,9 +106,14 @@ static float wx_amount(const wx_spot* p) {
     default: return 0.0f;
     }
 }
+/* The snowman's place along the bottom (left edge to right edge, px). */
+#define WX_SNOWMAN_X 110.0f
+#define WX_SNOWMAN_LEFT (WX_SNOWMAN_X - 42.0f)
+#define WX_SNOWMAN_RIGHT (WX_SNOWMAN_X + 42.0f)
 static int wx_spot_fits(const wx_scene* s, int k, float cx, float hw) {
     int i;
     if (cx - hw < 0.0f || cx + hw > s->w) return 0;
+    if (s->mode == WX_SNOW && cx - hw < WX_SNOWMAN_RIGHT + 30.0f) return 0;   /* the snowman's corner stays its own */
     for (i = 0; i < WX_SPOTS; ++i)
         if (i != k && s->spots[i].phase != 0 && fabsf(s->spots[i].cx - cx) < s->spots[i].hw + hw + 30.0f) return 0;
     return 1;
@@ -97,7 +136,8 @@ static void wx_spot_step(wx_scene* s, int k, float dt) {
         wx_spot_place(s, k);
         p->t = 0.0f;
         if (p->hw <= 0.0f) { p->gap = wx_range(s, 10.0f, 30.0f); return; }
-        p->build = wx_range(s, 120.0f, 180.0f); p->hold = wx_range(s, 50.0f, 70.0f); p->go = wx_range(s, 15.0f, 20.0f);
+        p->build = wx_range(s, 120.0f, 180.0f) * (s->level == WX_HEAVY ? 0.7f : s->level == WX_LIGHT ? 1.4f : 1.0f);
+        p->hold = wx_range(s, 50.0f, 70.0f); p->go = wx_range(s, 15.0f, 20.0f);
         p->phase = 1;
         return;
     case 1: if (p->t >= p->build) { p->t = 0.0f; p->phase = 2; } return;
@@ -126,7 +166,8 @@ static float wx_ground(const wx_scene* s, float x) {   /* how far above the bott
     float best = 0.0f, v;
     int i;
     for (i = 0; i < WX_SPOTS; ++i) {
-        v = s->mode == WX_SNOW ? wx_mound(&s->spots[i], x) : wx_puddle(&s->spots[i], x);
+        if (s->mode != WX_SNOW && s->mode != WX_RAIN && s->mode != WX_LEAVES) return 0.0f;
+        v = s->mode == WX_RAIN ? wx_puddle(&s->spots[i], x) : wx_mound(&s->spots[i], x);
         if (v > best) best = v;
     }
     return best;
@@ -168,67 +209,7 @@ static void wx_new_meteor(wx_scene* s, wx_meteor* m, int first) {
     m->r = cols[c][0]; m->g = cols[c][1]; m->b = cols[c][2];
 }
 
-static void wx_init(wx_scene* s, int mode, float w, float h, int flakes, unsigned seed) {
-    int i, l, n = 0;
-    memset(s, 0, sizeof *s);
-    s->mode = mode; s->w = w; s->h = h; s->seed = seed ? seed : 12345u;
-    if (mode == WX_METEOR) {
-        s->nmeteors = WX_MAX_METEORS;
-        for (i = 0; i < s->nmeteors; ++i) wx_new_meteor(s, &s->meteors[i], 1);
-    } else if (mode == WX_SNOW) {
-        s->nflakes = flakes < 1 ? 1 : flakes > WX_MAX_FLAKES ? WX_MAX_FLAKES : flakes;
-        for (i = 0; i < s->nflakes; ++i) wx_new_flake(s, &s->flakes[i], 1);
-    } else {
-        for (l = 0; l < 3; ++l)
-            for (i = 0; i < wx_layers[l].count && n < WX_MAX_DROPS; ++i) wx_new_drop(s, &s->drops[n++], l, 1);
-        s->ndrops = n;
-    }
-    for (i = 0; i < WX_SPOTS; ++i) {   /* staggered: the first spots start within about a minute and a half */
-        s->spots[i].phase = 0;
-        s->spots[i].gap = wx_range(s, 5.0f, 90.0f);
-    }
-}
 
-static void wx_step(wx_scene* s, float dt) {
-    const float sx = sinf(WX_RAIN_ANGLE), sy = cosf(WX_RAIN_ANGLE);
-    int i;
-    s->time += dt;
-    if (s->mode != WX_METEOR)   /* meteors leave nothing at the bottom */
-        for (i = 0; i < WX_SPOTS; ++i) wx_spot_step(s, i, dt);
-    for (i = 0; i < s->nmeteors; ++i) {
-        wx_meteor* m = &s->meteors[i];
-        m->age += dt;
-        if (m->age > m->life) wx_new_meteor(s, m, 0);
-    }
-    for (i = 0; i < s->nflakes; ++i) {
-        wx_flake* f = &s->flakes[i];
-        float x = f->x + f->sway * sinf(s->time * 0.9f + f->phase);
-        f->y += f->speed * dt;
-        if (f->y > s->h + 12.0f || (f->y > s->h - wx_ground(s, x) + f->size * 0.3f && x >= 0.0f && x < s->w))
-            wx_new_flake(s, f, 0);   /* fell off the bottom, or landed on a mound */
-    }
-    for (i = 0; i < s->ndrops; ++i) {
-        wx_drop* d = &s->drops[i];
-        float hx, hy, g;
-        d->x += d->speed * dt * sx;
-        d->y += d->speed * dt * sy;
-        hx = d->x + sx * d->len;
-        hy = d->y + sy * d->len;
-        g = (hx >= 0.0f && hx < s->w) ? wx_ground(s, hx) : 0.0f;
-        if (hy > s->h - g) {
-            if (g > 3.0f && wx_rnd(s) < 0.6f && s->nsplash < WX_MAX_SPLASH) {
-                wx_splash* p = &s->splash[s->nsplash++];
-                p->x = hx; p->y = s->h - g; p->age = 0.0f;
-            }
-            wx_new_drop(s, d, d->layer, 0);
-        }
-    }
-    for (i = 0; i < s->nsplash;) {
-        s->splash[i].age += dt;
-        if (s->splash[i].age >= 0.2f) s->splash[i] = s->splash[--s->nsplash];
-        else ++i;
-    }
-}
 
 /* ---- geometry ---- */
 static void wx_v(wx_scene* s, float x, float y, float r, float g, float b, float a) {
@@ -367,15 +348,92 @@ static void wx_build_meteor(wx_scene* s, const wx_meteor* m) {
     wx_glow(s, hx, hy, m->w * 1.3f + 0.8f, white, bright);                              /* the white-hot head */
 }
 
+#include "weather_fx.h"   /* the snowman and the effects added 2026-12-18 */
+
+/* level: WX_LIGHT / WX_MEDIUM / WX_HEAVY (anything else is Medium). */
+static void wx_init(wx_scene* s, int mode, int level, float w, float h, unsigned seed) {
+    static const int flakes[3] = {70, 140, 260}, meteors[3] = {4, 7, 10};
+    static const float rain[3] = {0.5f, 1.0f, 1.6f};
+    int i, l, n = 0;
+    memset(s, 0, sizeof *s);
+    if (level < WX_LIGHT || level > WX_HEAVY) level = WX_MEDIUM;
+    s->mode = mode; s->level = level; s->w = w; s->h = h; s->seed = seed ? seed : 12345u;
+    if (mode == WX_METEOR) {
+        s->nmeteors = meteors[level];
+        for (i = 0; i < s->nmeteors; ++i) wx_new_meteor(s, &s->meteors[i], 1);
+    } else if (mode == WX_SNOW) {
+        s->nflakes = flakes[level];
+        for (i = 0; i < s->nflakes; ++i) wx_new_flake(s, &s->flakes[i], 1);
+        wx_snowman_init(s);
+    } else if (mode == WX_RAIN) {
+        for (l = 0; l < 3; ++l) {
+            const int count = (int)(wx_layers[l].count * rain[level] + 0.5f);
+            for (i = 0; i < count && n < WX_MAX_DROPS; ++i) wx_new_drop(s, &s->drops[n++], l, 1);
+        }
+        s->ndrops = n;
+    } else {
+        wx_fx_init(s);
+    }
+    for (i = 0; i < WX_SPOTS; ++i) {   /* staggered: the first spots start within about a minute and a half */
+        s->spots[i].phase = 0;
+        s->spots[i].gap = wx_range(s, 5.0f, 90.0f);
+    }
+}
+
+static void wx_step(wx_scene* s, float dt) {
+    const float sx = sinf(WX_RAIN_ANGLE), sy = cosf(WX_RAIN_ANGLE);
+    int i;
+    s->time += dt;
+    if (s->mode == WX_SNOW || s->mode == WX_RAIN || s->mode == WX_LEAVES)   /* the others leave nothing at the bottom */
+        for (i = 0; i < WX_SPOTS; ++i) wx_spot_step(s, i, dt);
+    if (s->mode == WX_SNOW) wx_snowman_step(s, dt);
+    if (s->mode >= WX_LEAVES) wx_fx_step(s, dt);
+    for (i = 0; i < s->nmeteors; ++i) {
+        wx_meteor* m = &s->meteors[i];
+        m->age += dt;
+        if (m->age > m->life) wx_new_meteor(s, m, 0);
+    }
+    for (i = 0; i < s->nflakes; ++i) {
+        wx_flake* f = &s->flakes[i];
+        float x = f->x + f->sway * sinf(s->time * 0.9f + f->phase);
+        f->y += f->speed * dt;
+        if (f->y > s->h + 12.0f || (f->y > s->h - wx_ground(s, x) + f->size * 0.3f && x >= 0.0f && x < s->w))
+            wx_new_flake(s, f, 0);   /* fell off the bottom, or landed on a mound */
+    }
+    for (i = 0; i < s->ndrops; ++i) {
+        wx_drop* d = &s->drops[i];
+        float hx, hy, g;
+        d->x += d->speed * dt * sx;
+        d->y += d->speed * dt * sy;
+        hx = d->x + sx * d->len;
+        hy = d->y + sy * d->len;
+        g = (hx >= 0.0f && hx < s->w) ? wx_ground(s, hx) : 0.0f;
+        if (hy > s->h - g) {
+            if (g > 3.0f && wx_rnd(s) < 0.6f && s->nsplash < WX_MAX_SPLASH) {
+                wx_splash* p = &s->splash[s->nsplash++];
+                p->x = hx; p->y = s->h - g; p->age = 0.0f;
+            }
+            wx_new_drop(s, d, d->layer, 0);
+        }
+    }
+    for (i = 0; i < s->nsplash;) {
+        s->splash[i].age += dt;
+        if (s->splash[i].age >= 0.2f) s->splash[i] = s->splash[--s->nsplash];
+        else ++i;
+    }
+}
+
 /* Builds this frame's triangles (and the snow's points). */
 static void wx_build(wx_scene* s) {
     int i;
     s->ntris = 0;
     s->npoints = 0;
+    if (s->mode >= WX_LEAVES) { wx_fx_build(s); return; }
     for (i = 0; s->mode != WX_METEOR && i < WX_SPOTS; ++i) {
         if (s->mode == WX_SNOW) wx_build_mound(s, &s->spots[i]);
         else wx_build_puddle(s, &s->spots[i]);
     }
+    if (s->mode == WX_SNOW) wx_build_snowman(s);
     for (i = 0; i < s->nmeteors; ++i) wx_build_meteor(s, &s->meteors[i]);
     for (i = 0; i < s->ndrops; ++i) wx_build_drop(s, &s->drops[i]);
     for (i = 0; i < s->nsplash; ++i) wx_build_splash(s, &s->splash[i]);

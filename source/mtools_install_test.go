@@ -33,7 +33,12 @@ func TestMToolsIsAnInstallerApp(t *testing.T) {
 			t.Fatalf("%s also uses connector 247", other.name)
 		}
 	}
-	for _, flag := range []string{"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"} {
+	flags := []string{"MTools-effect-level"}
+	for _, mode := range []string{"snow", "rain", "meteor", "leaves", "blossom", "fireflies", "warp", "aurora", "fog",
+		"fireworks", "bubbles", "confetti", "lights", "bats"} {
+		flags = append(flags, "MTools-"+mode+".on")
+	}
+	for _, flag := range flags {
 		if !slices.Contains(appExtraFiles["MTools"], flag) {
 			t.Fatalf("uninstalling MTools must take its %s flag away", flag)
 		}
@@ -249,5 +254,18 @@ func TestAccentStepCannotLeaveTheInstallLock(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(err) {
 		t.Fatalf("install lock left behind: %v", err)
+	}
+}
+
+// Effects (2026-12-18): a pull shows which effects are on and the level, read only.
+func TestMToolsDiagnosticsShowEffects(t *testing.T) {
+	var script string
+	for _, sec := range diagSections {
+		if sec.key == "processes" {
+			script = sec.script
+		}
+	}
+	if !strings.Contains(script, "MTools-*.on") || !strings.Contains(script, "MTools-effect-level") || strings.Contains(script, "rm ") {
+		t.Fatalf("processes section must list the MTools effect flags and level:\n%s", script)
 	}
 }

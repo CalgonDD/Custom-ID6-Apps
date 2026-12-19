@@ -149,12 +149,24 @@
       "mtools-theme-qnx"
     ],
     "display": {
-      "en": "MTools (snow, car picture, restart iDrive)"
+      "en": "MTools (screen effects, car picture, restart iDrive)"
     },
     "settings": [
       "MTools-snow.on",
       "MTools-rain.on",
-      "MTools-meteor.on"
+      "MTools-meteor.on",
+      "MTools-leaves.on",
+      "MTools-blossom.on",
+      "MTools-fireflies.on",
+      "MTools-warp.on",
+      "MTools-aurora.on",
+      "MTools-fog.on",
+      "MTools-fireworks.on",
+      "MTools-bubbles.on",
+      "MTools-confetti.on",
+      "MTools-lights.on",
+      "MTools-bats.on",
+      "MTools-effect-level"
     ],
     "accent": true
   },

@@ -1,4 +1,5 @@
-// The accent colour in the real MTools plugin (src/mtools_plugin.cpp, 2026-12-07), on the PC: the framework is the
+// The MTools plugin (src/mtools_plugin.cpp): the accent colour (2026-12-07), the iDrive theme and the Effects page
+// (2026-12-18), on the PC: the framework is the
 // shared stand-in (native/tests/stubs/bmw_list.h), programs are recorded instead of started (host_include/
 // mtools_spawn.h), /var/opt/hmi/data/ID5/... goes to a temp folder, and what the full-screen program would draw is
 // read from the plugin's real "show" packets on the loopback port. Checks:
@@ -8,11 +9,14 @@
 //   - the same colour again: the tool looks, nothing to do (4) = no restart; the custom page: hue + strength + Set gives the right colour;
 //   - never at the same time as the picture tool; Restart iDrive waits for the colour tool;
 //   - the probation: --started at the first tick when a probation file is there, --healthy after a minute,
-//     "put back" shown after an automatic restore.
+//     "put back" shown after an automatic restore;
+//   - Effects: a press starts mtools-snow-qnx --mode <name> --level <level> --flag <its flag>, one flag at a time;
+//     another effect or level restarts it at once; Off stops it and removes the flags; an old install's
+//     MTools-meteor.on comes back as Meteors; a damaged level file is Medium; the main tile says what is on.
 // Build and run (from native/, MSYS2 g++): g++ -O2 -std=gnu++98 -Wall -Wextra -Werror -Wno-subobject-linkage
 //   -Wno-format-truncation -Wno-restrict -fno-rtti -fno-exceptions -Dclock_gettime=hmi_test_clock_gettime
 //   -Imtools/tests/host_include -Itests/stubs -Isrc -Imtools/src mtools/tests/test_mtools_accent_plugin.cpp
-//   -o build/test-mtools-accent-plugin && build/test-mtools-accent-plugin
+//   -o build/test-mtools-plugin && build/test-mtools-plugin   (make build/test-mtools-plugin)
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -73,8 +77,6 @@ static void trace_event(const char*, const char* text) {
 }
 static void rescue_start() {}
 static void rescue_stop() {}
-static void rescue_write_begin() {}
-static void rescue_write_end() {}
 
 #include "../src/mtools_plugin.cpp"
 
@@ -183,6 +185,36 @@ static bmw::PluginApp* start_app() {
 
 static const unsigned kBlue = 12u, kRed = 1u;
 
+// The Effects page's flags: true when exactly `mode`'s flag is on the disk (0: none).
+static bool only_flag(const char* mode) {
+    for (int e = 1; e < kFxCount; ++e) {
+        char p[600];
+        struct stat st;
+        snprintf(p, sizeof p, "%s/MTools-%s.on", g_root, kFxMode[e]);
+        if ((stat(p, &st) == 0) != (mode && strcmp(mode, kFxMode[e]) == 0)) return false;
+    }
+    return true;
+}
+static void clear_effects() {
+    for (int e = 1; e < kFxCount; ++e) { char rel[64]; snprintf(rel, sizeof rel, "MTools-%s.on", kFxMode[e]); remove_file(rel); }
+    remove_file("MTools-effect-level");
+}
+static const char* read_file(const char* rel) {
+    static char out[64];
+    char p[600];
+    snprintf(p, sizeof p, "%s/%s", g_root, rel);
+    out[0] = 0;
+    FILE* f = fopen(p, "r");
+    if (f) { if (!fgets(out, sizeof out, f)) out[0] = 0; fclose(f); }
+    return out;
+}
+static const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-snow-qnx";
+static bool worker_args(int index, const char* mode, const char* level) {
+    char want[300];
+    snprintf(want, sizeof want, "%s --mode %s --level %s --flag /var/opt/hmi/data/ID5/MTools-%s.on", kWorker, mode, level, mode);
+    return index >= 0 && strcmp(fake_jobs[index].args, want) == 0;
+}
+
 int main() {
     snprintf(g_root, sizeof g_root, "%s", "build_host_mtools_accent");
     mkdir(g_root, 0755);
@@ -194,6 +226,7 @@ int main() {
     remove_file("MTools-accent/colour");
     remove_file("MTools-accent/probation");
     remove_file("MTools-accent/auto-restored");
+    clear_effects();
 
     sender = socket(AF_INET, SOCK_DGRAM, 0);
     control = socket(AF_INET, SOCK_DGRAM, 0);
@@ -568,25 +601,90 @@ int main() {
         pluginAppInfo.destroy(app);
     }
 
-    // Issue 83 (car 2026-12-19): an effect program that finds the one it replaces still holding the one-copy lock
-    // quits with 3. That is not a crash: it starts again within a second or two, not after the 30 s pause.
+    // ---- Effects (2026-12-18): page 430, Off + 14 effects (places 80-94), Light / Medium / Heavy (95-97) ----
     theme_code = 40;
-    write_file("MTools-snow.on", "1\n");
+    clear_effects();
+    CHECK(kFxCount == 15 && strcmp(kFxMode[2], "rain") == 0 && strcmp(kFxMode[13], "lights") == 0);
+    app = start_app();
+    run(app, 600);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kFxMainLine), "Off") == 0 && image(kFsTileModel0) == kFsTileImage0);
+    CHECK(image(kFsTileModel0 + 1) == kFsBlank && image(kFsTileModel0 + 2) == kFsBlank && image(kFxBgModel) == kFsBlank);
+    open_page(app, kMainPage, kEffectsPage);
+    run(app, 300);
+    shows();
+    CHECK(image(kFxBgModel) == kFxBgImage && image(kFsBgModel0) == kFsBlank && strcmp(text(kFxMainLine), "") == 0);
+    CHECK(image(kFxTileModel0) == kFxTileImage0 + 1u && image(kFxTileModel0 + 16) == kFxTileImage0 + 33u);   // Off, Medium
+    CHECK(image(kFxRingModel0) == kFxRingImage && image(kFxRingModel0 + 2) == kFsBlank);   // the knob starts on Off
+    app->event(0, 582u, true);   // the knob onto Rain, then a press
+    app->event(0, 682u, true);
+    CHECK(shows() >= 1 && image(kFxTileModel0 + 2) == kFxTileImage0 + 5u && image(kFxTileModel0) == kFxTileImage0);
+    CHECK(image(kFxRingModel0 + 2) == kFxRingImage && image(kFxRingModel0) == kFsBlank);
+    const unsigned workers = jobs(kWorker);
+    run(app, 21000);   // the worker waits 20 s after iDrive starts
+    int w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 1 && worker_args(w, "rain", "medium") && only_flag("rain"));
+    app->event(0, 693u, true);   // Fairy lights: the worker stops, then starts again at once with lights
+    run(app, 300);
+    CHECK(jobs(kWorker) == workers + 1 && only_flag("lights"));
+    finish(w, 0);
+    run(app, 300);
+    w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 2 && worker_args(w, "lights", "medium"));
+    app->event(0, 697u, true);   // Heavy: the level file, and a restart at once
+    run(app, 300);
+    CHECK(strcmp(read_file("MTools-effect-level"), "2\n") == 0 && jobs(kWorker) == workers + 2);
+    finish(w, 0);
+    run(app, 300);
+    w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 3 && worker_args(w, "lights", "heavy") && only_flag("lights"));
+    // car 2026-12-19: right after a switch the new program can find the old one's lock not yet free and quit with
+    // 3. That is not a crash: it starts again within a second or two, not after the 30 s pause.
+    finish(w, 3);
+    run(app, 1500);
+    w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 4 && worker_args(w, "lights", "heavy") && only_flag("lights"));
+    shows();
+    CHECK(image(kFxTileModel0 + 13) == kFxTileImage0 + 27u && image(kFxTileModel0 + 17) == kFxTileImage0 + 35u);
+    CHECK(image(kFxTileModel0 + 16) == kFxTileImage0 + 32u);
+    open_page(app, kEffectsPage, kMainPage);
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kFxMainLine), "Fairy lights - Heavy") == 0 && image(kFxBgModel) == kFsBlank);
+    open_page(app, kMainPage, kEffectsPage);
+    app->event(0, 680u, true);   // Off: the flags go, nothing starts again
+    run(app, 300);
+    CHECK(only_flag(0));
+    finish(w, 0);
+    run(app, 1000);
+    CHECK(jobs(kWorker) == workers + 4);
+    open_page(app, kEffectsPage, kMainPage);
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kFxMainLine), "Off") == 0);
+    pluginAppInfo.destroy(app);
+
+    // an old install (only MTools-meteor.on) with a damaged level file: Meteors at Medium, lit on the page
+    clear_effects();
+    write_file("MTools-meteor.on", "1\n");
+    write_file("MTools-effect-level", "x\n");
     app = start_app();
     run(app, 21000);
-    int fx = job("mtools-snow-qnx");
-    const unsigned fxStarts = jobs("mtools-snow-qnx");
-    CHECK(fx >= 0 && strstr(fake_jobs[fx].args, "--mode snow") != 0);
-    finish(fx, 3);
-    run(app, 1500);
-    CHECK(jobs("mtools-snow-qnx") == fxStarts + 1);
-    fx = job("mtools-snow-qnx");
-    finish(fx, 5);   // any other failure still waits the 30 s
-    run(app, 5000);
-    CHECK(jobs("mtools-snow-qnx") == fxStarts + 1);
+    w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 5 && worker_args(w, "meteor", "medium") && only_flag("meteor"));
+    open_page(app, 0, kEffectsPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(image(kFxTileModel0 + 3) == kFxTileImage0 + 7u && image(kFxTileModel0 + 16) == kFxTileImage0 + 33u);
     pluginAppInfo.destroy(app);
-    remove_file("MTools-snow.on");
+    clear_effects();
 
-    printf("%s (%u program starts recorded)\n", failures ? "FAILED" : "all accent plugin checks passed", fake_job_count);
+    printf("%s (%u program starts recorded)\n", failures ? "FAILED" : "all MTools plugin checks passed", fake_job_count);
     return failures ? 1 : 0;
 }
