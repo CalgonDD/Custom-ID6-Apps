@@ -102,7 +102,8 @@ def file_name(app, kind):
 # ---------- pictures ----------
 def pak_images(data):
     """{id: (ox, oy, w, h, {(x, y): (r, g, b, a)} straight colour)} - unpremultiplied round-to-nearest like C."""
-    words = struct.unpack(f"<{len(data) // 4}I", data)
+    import pack_index   # compressed pictures (2026-12-19): walk the plain layout (the listed ones are never compressed)
+    words = pack_index.plain(data)
     assert words[0] == 0x3150534D
     ncomp, nmod, nimg = words[3], words[4], words[5]
     at = 6 + 5 * ncomp + 2 * nmod

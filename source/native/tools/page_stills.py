@@ -115,8 +115,9 @@ def looks(app):
 @lru_cache(maxsize=2)
 def _pack(pak):
     """(background, components, defaults, {picture: (ox, oy, cw, ch, word offset)}, {model: slot}, words, raw)."""
-    raw = Path(pak).read_bytes()
-    w = struct.unpack(f"<{len(raw) // 4}I", raw[:len(raw) // 4 * 4])
+    import pack_index   # compressed pictures (2026-12-19): read the pack in the old, plain layout
+    w = pack_index.plain(Path(pak).read_bytes())
+    raw = struct.pack(f"<{len(w)}I", *w)
     assert w[1] in (1, 2), f"{pak}: not a screen file"
     background, ncomp, nmodels, nimages = w[2], w[3], w[4], w[5]
     at = 6

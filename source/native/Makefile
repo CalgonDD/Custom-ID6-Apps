@@ -221,10 +221,13 @@ build/test-gateway-selection: tests/test_gateway_selection.c src/gateway_selecti
 BUTTONS = src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c tests/fake_dsi.c tests/fake_most_buttons.c
 BUTTONS_IN = $(BUTTONS) src/memory_buttons.h src/most/dsi_client.h src/most/dsi_abi.h tests/fake_dsi.h
 SCREEN_CC = $(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests
+# The packs' pictures are zlib-compressed (src/screen_pack.h, 2026-12-19). MSYS2 without zlib-devel: its runtime
+# zlib with the ucrt64 header.
+ZLIB ?= $(if $(and $(wildcard /usr/bin/msys-z.dll),$(if $(wildcard /usr/include/zlib.h),,1)),-idirafter /ucrt64/include /usr/bin/msys-z.dll,-lz)
 
 # MShift full-screen (2026-11-26): the program (host build with src/screen_fake.h) and the plugin's control of it.
 build/mshift-screen: src/mshift_screen.c src/screen_pack.h src/screen_layer.h src/screen_fake.h src/shift_view.h src/screen_control.h src/shift_assets.h $(BUTTONS_IN) | build
-	$(SCREEN_CC) $< $(BUTTONS) -o $@
+	$(SCREEN_CC) $< $(BUTTONS) $(ZLIB) -o $@
 
 build/test-mshift-screen-control: tests/test_mshift_screen_control.cpp tests/stubs/bmw_list.h src/mshift.cpp src/screen_control.h src/shift_assets.h build/hmi-test-core.o build/mshift-screen | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) '-DMSHIFT_SCREEN_PROGRAM="build/mshift-screen$(EXE)"' '-DMSHIFT_SCREEN_PACK="plugin/MShift_screen.pak"' tests/test_mshift_screen_control.cpp -x none build/hmi-test-core.o -lm -o $@
@@ -232,7 +235,7 @@ build/test-mshift-screen-control: tests/test_mshift_screen_control.cpp tests/stu
 # MHDLive full-screen (2026-11-27): the program (host build with src/screen_fake.h) and the plugin's control of it.
 # Page 100 is the plain page now, so the plugin state test uses the Maps page (105) and Map 3 (23).
 build/mhd-screen: src/mhd_screen.c src/mhd_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
-	$(SCREEN_CC) $< $(BUTTONS) -o $@
+	$(SCREEN_CC) $< $(BUTTONS) $(ZLIB) -o $@
 
 # The V2 look (2026-12-11): the same plugin with the V2 pack installed and a stand-in worker.
 build/test-mhd-v2-control: tests/test_mhd_v2_control.cpp tests/stubs/bmw_list.h src/mhdlive.cpp src/screen_control.h build/hmi-test-core.o build/mhd-screen | build
@@ -252,14 +255,14 @@ build/test-carplay-handover: tests/test_carplay_handover.cpp src/carplay_handove
 # Full-screen MTemps / MBoost / MLaunch (2026-11-27): the program (host build) and each plugin's control of it.
 # M Apps v2 (2026-12-07): the one full-screen window for its five apps (host build with src/screen_fake.h).
 build/mapps-screen: src/mapps_screen.c src/dash_view.h src/shift_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h src/shift_assets.h $(BUTTONS_IN) | build
-	$(SCREEN_CC) $< $(BUTTONS) -o $@
+	$(SCREEN_CC) $< $(BUTTONS) $(ZLIB) -o $@
 
 build/test-screen-pack-index: tests/test_screen_pack_index.c src/screen_pack.h | build
-	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< -o $@
+	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< $(ZLIB) -o $@
 build/test-dash-view-fit: tests/test_dash_view_fit.c src/dash_view.h src/screen_pack.h | build
-	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< -o $@
+	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< $(ZLIB) -o $@
 build/dash-screen: src/dash_screen.c src/dash_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
-	$(SCREEN_CC) $< $(BUTTONS) -o $@
+	$(SCREEN_CC) $< $(BUTTONS) $(ZLIB) -o $@
 
 DASH_INPUTS = tests/test_dash_control.cpp tests/stubs/bmw_list.h src/dash_ctl.h src/screen_control.h build/hmi-test-core.o build/dash-screen
 build/test-dash-MTemps: $(DASH_INPUTS) src/mtemps.cpp src/dash_models_MTemps.h | build
@@ -363,7 +366,8 @@ test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns bui
 	./build/test-carplay-handover
 	./build/test-dash-view-fit
 	cp plugin/MTools_screen.pak build/index-check.pak && $(PYTHON) -B tools/pack_index.py build/index-check.pak
-	./build/test-screen-pack-index build/index-check.pak build
+	$(PYTHON) -B tools/pack_index.py --old build/index-check.pak build/index-check-old.pak
+	./build/test-screen-pack-index build/index-check.pak build build/index-check-old.pak
 	$(PYTHON) -B tests/test_dash_screen.py
 	$(PYTHON) -B tests/test_mapps_screen.py
 	$(PYTHON) -B tests/test_mapps_options.py

@@ -109,7 +109,7 @@ cxx -Isrc -Isdk -O2 -fno-strict-aliasing -fno-exceptions -fPIC -shared $apps_res
     out/launch_timer.o out/core.o "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMApps.so -o out/libMApps.so
 # The picture programs step aside for iDrive's memory button preview (src/memory_buttons.c, issue 49).
-screen() { c -Isrc -O2 "$@" src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c; }
+screen() { c -Isrc -O2 "$@" src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c -lz; }   # -lz: compressed packs (2026-12-19)
 # MShift full-screen (2026-11-26): draws the page over the whole panel; libscreen is opened at run time.
 screen src/mshift_screen.c -lsocket -o out/mshift-screen-qnx
 # MHDLive full-screen (2026-11-27): the nine MHD controls over the whole panel, same layer code as MShift.

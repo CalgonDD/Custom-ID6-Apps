@@ -133,9 +133,7 @@ def ring_picture():
 # ---- packs -----------------------------------------------------------------------------------------------------
 
 def read_words(path):
-    raw = path.read_bytes()
-    w = list(struct.unpack(f"<{len(raw) // 4}I", raw))
-    return w[:w[-3]] if w and w[-1] == pack_index.INDEX_MAGIC else w   # the pack without its index
+    return pack_index.plain(path.read_bytes())   # the pack without its index, every picture uncompressed
 
 
 def read_picture(w, at):
