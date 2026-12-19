@@ -102,7 +102,8 @@ def main(args):
         return
     for name in args:
         path = Path(name)
-        path.write_bytes(with_index(path.read_bytes()))
+        # AirPlay's receiver (a separate GPL program, third-party/) reads its pack with no inflate
+        path.write_bytes(with_index(path.read_bytes(), compress=path.name != "Airplay_screen.pak"))
 
 
 if __name__ == "__main__":

@@ -103,7 +103,8 @@ def write_pak():
            plain_page.MODEL, plain_page.IMAGE_ID,
            plain_page.IMAGE_ID, ox, oy, cw, ch] + words
     path = PLUG / "Airplay_screen.pak"
-    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
+    # uncompressed: the AirPlay receiver (separate GPL program) reads it with no inflate
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out), compress=False))
     return path
 
 

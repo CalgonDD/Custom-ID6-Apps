@@ -372,6 +372,8 @@ test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns bui
 	cp plugin/MTools_screen.pak build/index-check.pak && $(PYTHON) -B tools/pack_index.py build/index-check.pak
 	$(PYTHON) -B tools/pack_index.py --old build/index-check.pak build/index-check-old.pak
 	./build/test-screen-pack-index build/index-check.pak build build/index-check-old.pak
+	@# AirPlay's pack stays uncompressed: its receiver (a separate GPL program) has no inflate (emulator v17: black screen)
+	$(PYTHON) -B -c "import sys; sys.path.insert(0, 'tools'); import pack_index as P; d = open('plugin/Airplay_screen.pak', 'rb').read(); assert P.with_index(d, False) == d, 'Airplay_screen.pak is compressed'"
 	$(PYTHON) -B tests/test_dash_screen.py
 	$(PYTHON) -B tests/test_mapps_screen.py
 	$(PYTHON) -B tests/test_mapps_options.py
