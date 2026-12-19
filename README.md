@@ -37,7 +37,7 @@ password is **`ts&SK412`**.
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
-| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
+| **MTools** | 14 screen effects over iDrive (snow, rain, fairy lights and more), your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
@@ -356,7 +356,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MTools
 
-- **Snow, Rain, Meteor shower:** effects over the whole iDrive screen. One at a time; choose it again to turn it off.
+- **Effects:** 14 effects over the whole iDrive screen: Snow, Rain, Meteors, Leaves, Blossom, Fireflies, Warp speed,
+  Aurora, Fog, Fireworks, Bubbles, Confetti, Fairy lights and Bats, each Light, Medium or Heavy. One at a time;
+  choose **Off** to stop it.
   They hide while a camera view shows. The choice is kept: the effect comes back about 20 seconds after iDrive starts.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
 - **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
