@@ -1737,8 +1737,11 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 				return tx, fmt.Errorf("could not upload %s: %w", name, err)
 			}
 			read, err := r.run("cat "+path, nil, len(data)+1)
-			if err != nil || !bytes.Equal(read, data) {
-				return tx, fmt.Errorf("upload verification failed for %s", name)
+			if err != nil {
+				return tx, fmt.Errorf("upload verification failed for %s: reading it back failed after %d of %d bytes: %w", name, len(read), len(data), err)
+			}
+			if !bytes.Equal(read, data) {
+				return tx, fmt.Errorf("upload verification failed for %s: read back %d of %d bytes, not the same", name, len(read), len(data))
 			}
 			verifyFiles[live+"/"+name] = data
 		}

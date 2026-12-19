@@ -323,6 +323,7 @@ type shellFixture struct {
 	dir                   string
 	failMapRename         bool
 	corruptStagedRead     bool
+	failStagedRead        bool
 	failUninstallRename   bool
 	failUnlock            bool
 	failPluginRemoval     bool
@@ -346,6 +347,9 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 	}
 	if f.corruptStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-MBoost/MBoost.xml") {
 		return []byte("truncated upload"), nil
+	}
+	if f.failStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-MBoost/MBoost.xml") {
+		return []byte("trunc"), errors.New("remote command exited without exit status or exit signal")
 	}
 	if strings.HasPrefix(command, "find ") {
 		cmd += " | sed 's|" + shellDir + "|" + root + "|'"
@@ -463,6 +467,25 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The car's install message says why the read-back failed (owner's car 2026-12-19: no reason was shown).
+func TestUploadVerificationSaysWhy(t *testing.T) {
+	for _, c := range []struct {
+		fixture shellFixture
+		want    string
+	}{
+		{shellFixture{corruptStagedRead: true}, "read back 16 of "},
+		{shellFixture{failStagedRead: true}, "reading it back failed after 5 of "},
+		{shellFixture{failStagedRead: true}, "remote command exited without exit status"},
+	} {
+		dir := t.TempDir()
+		c.fixture.dir = dir
+		_, err := install(c.fixture, "169.254.21.3", panel{1280, 480}, false, separateApps)
+		if err == nil || !strings.Contains(err.Error(), "upload verification failed for MBoost.xml") || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("want %q in the reason, got %v", c.want, err)
+		}
 	}
 }
 
