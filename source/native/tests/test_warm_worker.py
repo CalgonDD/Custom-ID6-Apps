@@ -188,6 +188,12 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual((last[2], last[7]), (0, 1))
         self.assertNotIn(0x18, [e for e, _ in asked])
 
+    def test_differential_chosen_says_so_before_the_car_answers(self):
+        """Emulator v4: no car, so no engine family; the page must still name the third dial DIFFERENTIAL."""
+        last, proc = self.receive([str(BUILD / "mtemp"), "--host", "127.0.0.1", "--port", str(closed_port()),
+                                   "--third", "differential"], cycles=2)
+        self.assertEqual((last[2], last[7]), (0, 1), proc.stderr[-2000:])
+
     def test_gearbox_chosen_is_the_automatic_choice(self):
         last, asked = self.third_dial(0, "0055", 6, extra=["--third", "gearbox"])
         self.assertEqual((last[5], last[7]), (94, 0))

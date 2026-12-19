@@ -128,6 +128,7 @@ int main(int argc, char **argv) {
     config.any_ecu = 1;   /* the EGS on MOST */
     config.log_answers = 1;
     memset(&frame, 0, sizeof frame);
+    frame.differential = differential;   /* from the first frame: the page names the dial before the car answers */
     diag_link_signals();
     diag_link_init(&link, &config);
     parent = getppid();
