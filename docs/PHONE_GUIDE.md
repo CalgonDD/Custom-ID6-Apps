@@ -92,7 +92,7 @@ The log in the Bavarian app shows your car's VIN. Cover it before you post a scr
 
 ![The install part of our app](screenshots/phone/app-3-install.png)
 
-1. Type the **Root SSH password**. This is the one your unlock tool (the Bavarian app) gives you.
+1. Type the **Root SSH password**. With the Bavarian app it's **`ts&SK412`**.
 2. Type your **iDrive version** exactly as iDrive shows it, for example `NBTevo_N18092I`. It ends in a
    **letter**: the last character is usually a capital **I** (as in India), not the number 1.
 3. Pick your **screen size**. Most cars are **1280 × 480**. Wide screens, such as the 7 Series (G12) and the
@@ -142,7 +142,7 @@ If a cable and a Wi-Fi adapter are both connected, our app uses the cable.
 | Wrong address, or iDrive's files are not there | Change **Head unit SSH IP** to **169.254.199.119**. |
 | **Enter the full NBTevo code** | The iDrive version isn't typed right. Include `NBTevo_` and the letter at the end. |
 | Wrong screen size | Pick the size the message tells you, then tap **Check compatibility** again. |
-| Anything else | Open **Diagnostics** in our app, tap **Pull diagnostics**, then attach the zip from your **Downloads** folder to a [new issue](../../../issues). Say which car you have. Check the file first for anything you'd rather not share. |
+| Anything else | Open **Diagnostics** in our app, tap **Pull diagnostics**, then email the zip from your **Downloads** folder to calgondd@gmail.com. Say which car you have. Check the file first for anything you'd rather not share. |
 
 ## Changed your mind?
 

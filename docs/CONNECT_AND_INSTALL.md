@@ -33,8 +33,9 @@ once you have the parts.
 
 ## 3. Enable temporary SSH
 
-Run your SSH unlock tool with the same cable connected and follow its steps. Note the **root SSH password** it
-gives you. SSH stays on until iDrive restarts, so install before switching the car off.
+Run your SSH unlock tool with the same cable connected and follow its steps. With the Bavarian app, choose
+**Enable SSH** and wait for **SSH: enabled**; the temporary **root SSH password** is **`ts&SK412`**. The
+[Windows guide](WINDOWS_GUIDE.md) shows it with pictures. SSH stays on until iDrive restarts, so install before switching the car off.
 
 ## 4. Install the apps
 
@@ -91,7 +92,7 @@ You can do all of this from an Android phone (Android 10 or later) instead of a 
 | *The chosen resolution differs from the active iDrive resolution* | Pick the size the message names, then choose **Check compatibility** again. |
 | *An install is already in progress or left an unresolved lock* | Close any other installer windows, then choose **Clear lock and install**. |
 | Apps not full screen, or the picture is the wrong size | Install again with the right **iDrive display resolution**. |
-| Anything else | Tick every box under **Diagnostics**, choose **Pull diagnostics**, zip the folder it saves on your Desktop and attach it to a new [GitHub issue](../../../issues) with your car model and a photo. Check the report first and remove anything you would rather not share. |
+| Anything else | Tick every box under **Diagnostics**, choose **Pull diagnostics**, zip the folder it saves on your Desktop and email it to calgondd@gmail.com with your car model and a photo. Check the report first and remove anything you would rather not share. |
 
 ## Removing the apps
 

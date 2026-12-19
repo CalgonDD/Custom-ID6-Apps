@@ -6,10 +6,20 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 
 **Find me here:** https://linktr.ee/CalgonDD
 
+## How to install
+
+Two step-by-step guides with pictures, including turning SSH on with the Bavarian app:
+
+- **[Windows laptop guide](docs/WINDOWS_GUIDE.md)**: ENET cable and a Windows 10 or 11 laptop.
+- **[Android phone guide](docs/PHONE_GUIDE.md)**: ENET cable and an Android phone (Android 10 or later).
+
+Download the installer from the [Releases](../../releases) page. With the Bavarian app, the temporary root SSH
+password is **`ts&SK412`**.
+
 > **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
 > and an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, open the
-> installer, tick every box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue on
-> this repository's [Issues](https://github.com/CalgonDD/Custom-ID6-Apps/issues) page, and I will try to resolve it.
+> installer, tick every box under **Pull diagnostics**, zip the folder it saves and email the zip to calgondd@gmail.com,
+> and I will try to resolve it.
 
 > **Works alongside NBT-AAD:** users have confirmed that these apps and NBT-AAD (Android Auto for NBT Evo) run side by
 > side on the same head unit ([#35](https://github.com/CalgonDD/Custom-ID6-Apps/issues/35)).
@@ -203,8 +213,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     sends the setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
   - Only the B58 command has been tested in a car. The commands for other engines (S55, S58, N20, N55, N63TU,
     S63TU and other DME 8 cars) are **untested**. If you try the flap on one of those, whether it worked or not,
-    please use **Pull diagnostics** in the installer (tick every box), zip the folder it saves and attach it to a
-    [GitHub issue](https://github.com/CalgonDD/Custom-ID6-Apps/issues).
+    please use **Pull diagnostics** in the installer (tick every box), zip the folder it saves and email it to
+    calgondd@gmail.com.
 
 ### MService
 
@@ -310,7 +320,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   available on FRM3 cars.
 - **Only the FEM + REM setup (an F22 M240i) has been tested in a car.** BDC and FRM3 are untested. If MStrobe
   does something wrong on your car, tick every box under **Pull diagnostics** in the installer, zip the folder it
-  saves and attach it to a new [issue](../../issues) with your car model, year and iDrive version.
+  saves and email it to calgondd@gmail.com with your car model, year and iDrive version.
 
 ### MTemps
 
