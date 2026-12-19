@@ -39,6 +39,13 @@ Thank you to everyone below. Every diagnostics zip, tip and report has helped fi
 - [Rezeke](https://github.com/Rezeke): confirmed installing over Wi-Fi ENET with the Android app
 - [Vortecsz](https://github.com/Vortecsz): compared the oil temperature readings with a diagnostic tool
 
+## Pull requests
+
+- [joshk326](https://github.com/joshk326): built a Mac installer and tested it on his M2
+- [zelnkup](https://github.com/zelnkup): brake pads and brake fluid entries for MService, tested on a car
+- [Rezeke](https://github.com/Rezeke): exhaust flap restart and resend options for MCodes
+- [hermesagentemails](https://github.com/hermesagentemails): a Linux install script
+
 ## Reported problems
 
 - [125b47](https://github.com/125b47)
