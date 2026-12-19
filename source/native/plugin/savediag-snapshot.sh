@@ -384,7 +384,8 @@ for f in /var/opt/hmi/data/ID5/MCodes-scan.txt /var/opt/hmi/data/ID5/MCodes-clea
 done
 # Exhaust flap state: who holds it (0 car, 1 open, 2 closed) and which DME format worked
 # (1 = 60FD x100, 2 = 60FD with hold time (S55 family), 3 = 611E regulated, 0 = none / vacuum).
-for f in /var/opt/hmi/data/ID5/MCodes-flap-mode /var/opt/hmi/data/ID5/MCodes-flap-variant; do
+# MCodes-flap-revs: 1 = "Opens with revs" chosen. MCodes-wheel: the taught steering-wheel button.
+for f in /var/opt/hmi/data/ID5/MCodes-flap-mode /var/opt/hmi/data/ID5/MCodes-flap-variant /var/opt/hmi/data/ID5/MCodes-flap-revs /var/opt/hmi/data/ID5/MCodes-wheel; do
     test -f "$f" || { echo "($f not present)"; continue; }
     v=; read -r v < "$f"; echo "-- $f: $v --"
 done
