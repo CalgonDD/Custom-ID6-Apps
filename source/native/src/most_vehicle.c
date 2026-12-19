@@ -20,6 +20,7 @@
 #include "most/dsi_abi.h"
 #include "most/dsi_client.h"
 #include "most_vehicle.h"
+#include "tyre_frame.h"
 
 #define VP_ROLE        "MOSTSubSystem"
 #define VP_VEHICLE_KEY 0x0500
@@ -60,7 +61,25 @@ static struct {
     int cd0_have;
     uint16_t cd0;
     uint64_t cd0_ms;
+    int tyres;            /* 1 tyre probe (print TYRE lines), 2 tyre_watch (record only) */
+    int tyre[3];          /* C01, C02, C09: 0 not heard, 1 Status, 2 Error only */
+    uint8_t tyre_raw[3][8];   /* latest Status payload (first 8 bytes) */
+    uint64_t tyre_ok_ms[3];   /* when the latest Status arrived; 0 never */
+    uint64_t tyre_err_ms[3];  /* when the latest Error arrived; 0 never */
+    wheel_fn wheel;           /* wheel_listen(): every non-05.00 message */
+    void *wheel_u;
+    int wheel_print;
+    unsigned wheel_lines;
 } vp;
+
+static const uint16_t vp_tyre_fkt[3] = {0xC01, 0xC02, 0xC09};
+
+size_t vp_tyre_words(const uint8_t *p, size_t n, uint16_t out[4])
+{
+    size_t k;
+    for (k = 0; k < 4 && 2 * k + 1 < n; ++k) out[k] = (uint16_t)((p[2 * k] << 8) | p[2 * k + 1]);
+    return k;
+}
 
 static unsigned since(uint64_t ms) { return (unsigned)(ms - vp.t0); }
 
@@ -91,11 +110,13 @@ static void h_registry(void *u, const uint16_t *pairs, int n)
     pthread_mutex_lock(&vp.mu);
     vp.registry_n = (unsigned)n;
     vp.have_registry = 1;
-    for (i = 0; i < n; ++i)
+    for (i = 0; i < n; ++i) {
+        if (vp.wheel_print) printf("WHEEL registry %04X key %04X\n", pairs[2 * i], pairs[2 * i + 1]);
         if (pairs[2 * i + 1] == VP_VEHICLE_KEY) {
             vp.vehicle_found = 1;
             vp.vehicle_addr = pairs[2 * i];
         }
+    }
     pthread_mutex_unlock(&vp.mu);
 }
 
@@ -129,6 +150,29 @@ static void h_message(void *u, uint16_t src, uint16_t dst, uint8_t fb, uint8_t i
             s->last_n = (uint8_t)(n < sizeof s->last ? n : sizeof s->last);
             memcpy(s->last, p, s->last_n);
         }
+        for (i = 0; vp.tyres && i < 3; ++i) {
+            char h[2 * 16 + 3], line[160];
+            uint16_t w[4];
+            size_t k, nw;
+            int at;
+            if (fkt != vp_tyre_fkt[i] || (op != 0xC && op != 0xF)) continue;
+            if (op == 0xC) {
+                vp.tyre[i] = 1;
+                memset(vp.tyre_raw[i], 0, sizeof vp.tyre_raw[i]);
+                memcpy(vp.tyre_raw[i], p, n < sizeof vp.tyre_raw[i] ? n : sizeof vp.tyre_raw[i]);
+                vp.tyre_ok_ms[i] = now;
+            } else {
+                if (!vp.tyre[i]) vp.tyre[i] = 2;
+                vp.tyre_err_ms[i] = now;
+            }
+            if (vp.tyres != 1) continue;
+            hex(h, p, n, 16);
+            at = snprintf(line, sizeof line, "TYRE 05.00.%03X op %X len %u raw %s", fkt, op, (unsigned)n, h);
+            nw = op == 0xC && fkt != 0xC01 ? vp_tyre_words(p, n, w) : 0;
+            if (nw) at += snprintf(line + at, sizeof line - (size_t)at, " words");
+            for (k = 0; k < nw; ++k) at += snprintf(line + at, sizeof line - (size_t)at, " %u", w[k]);
+            printf("%s\n", line);
+        }
         if (fkt == 0xCD0 && op == 0xC && n >= 2) {
             vp.cd0 = (uint16_t)((p[0] << 8) | p[1]);
             vp.cd0_ms = now;
@@ -157,6 +201,14 @@ static void h_message(void *u, uint16_t src, uint16_t dst, uint8_t fb, uint8_t i
             vp.other_full++;
         }
         if (o) o->count++;
+        if (vp.wheel_print && vp.wheel_lines < VP_MAX_LINES) {
+            char h[2 * 16 + 3];
+            hex(h, p, n, 16);
+            printf("WHEEL +%u ms %02X.%02X.%03X op %X src %04X len %u %s\n", since(now), fb, inst, fkt, op, src,
+                   (unsigned)n, h);
+            vp.wheel_lines++;
+        }
+        if (vp.wheel) vp.wheel(fb, inst, fkt, op, p, n, now, vp.wheel_u);
     }
     pthread_mutex_unlock(&vp.mu);
 }
@@ -264,6 +316,191 @@ static void report(const struct vp_ratio *ratio)
                ratio->sum / ratio->n, ratio->min, ratio->max);
     else
         printf("CD0 vs OBD rpm: no pairs (CD0 not seen, or no OBD reading)\n");
+}
+
+static const char *tyre_word(int state) { return state == 1 ? "seen" : state == 2 ? "error" : "none"; }
+
+/* Starts the DSI client for the tyre readers (tyres: 1 probe, 2 watch). Returns 1 with the thread running and
+   *found / *vehicle set (0 when the server never answered), 0 when nothing could start (message printed). */
+static int tyre_start(int tyres, const char *name, const char *tag, pthread_t *thr, int *found, uint16_t *vehicle,
+                      const volatile sig_atomic_t *stop)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    if (!vp.inited) { pthread_mutex_init(&vp.mu, NULL); vp.inited = 1; }
+    pthread_mutex_lock(&vp.mu);
+    vp.have_client = vp.have_registry = vp.exited = vp.vehicle_found = 0;
+    vp.nst = vp.st_full = vp.nother = vp.other_total = vp.other_full = vp.lines = vp.lines_dropped = 0;
+    if (tyres != 1) vp.lines = VP_MAX_LINES;   /* only the tyre probe prints 05.00 lines */
+    vp.wheel_lines = 0;
+    vp.cd0_have = 0;
+    vp.tyres = tyres;
+    memset(vp.tyre, 0, sizeof vp.tyre);
+    memset(vp.tyre_ok_ms, 0, sizeof vp.tyre_ok_ms);
+    memset(vp.tyre_err_ms, 0, sizeof vp.tyre_err_ms);
+    vp.t0 = bd_mono_ms();
+    pthread_mutex_unlock(&vp.mu);
+    *found = 0;
+    *vehicle = 0;
+    if (most_dsi_bind() != 0) {
+        printf("%s no DSI library: %s\n", tag, most_dsi_error());
+        vp.tyres = 0;
+        return 0;
+    }
+    dsi_client_set_name(name);
+    if (pthread_create(thr, NULL, vp_thread, NULL) != 0) {
+        printf("%s could not start the DSI thread\n", tag);
+        vp.tyres = 0;
+        return 0;
+    }
+    if (!wait_flag(&vp.have_client, 5000, stop)) {
+        printf("%s no answer from DSYSMOSTServer (no MOST client id within 5 s)\n", tag);
+        return 1;
+    }
+    wait_flag(&vp.have_registry, 2000, stop);
+    pthread_mutex_lock(&vp.mu);
+    *found = vp.vehicle_found;
+    *vehicle = vp.vehicle_addr;
+    pthread_mutex_unlock(&vp.mu);
+    if (tyres) printf("%s Vehicle 05.00 %s\n", tag, *found ? "listed" : "NOT listed (nothing will be asked)");
+    return 1;
+}
+
+static void tyre_end(pthread_t thr, const char *tag)
+{
+    unsigned waited;
+    int exited = 0;
+    pthread_mutex_lock(&vp.mu);
+    vp.tyres = 0;
+    pthread_mutex_unlock(&vp.mu);
+    dsi_unregister_client();
+    for (waited = 0; waited < VP_JOIN_MS; waited += 50) {
+        pthread_mutex_lock(&vp.mu);
+        exited = vp.exited;
+        pthread_mutex_unlock(&vp.mu);
+        if (exited) break;
+        dsi_client_stop();
+        nap(50);
+    }
+    if (exited) pthread_join(thr, NULL);
+    printf("%s done%s\n", tag, exited ? "" : " (DSI thread did not stop; the process exits anyway)");
+    fflush(stdout);
+}
+
+/* MTyres step 1 (docs/superpowers/specs/2026-12-15-mtyres-design.md): listen, then one plain Get for each tyre
+   function not heard yet, listen again. Never a Notification Set (issue 24). */
+int tyre_probe(unsigned listen_s, unsigned get_wait_s, const volatile sig_atomic_t *stop)
+{
+    pthread_t thr;
+    int found, gets = 0, k, state[3];
+    uint16_t vehicle;
+    uint64_t end;
+
+    printf("TYRE Tyre data on MOST (05.00.C01 status, C02 pressure, C09 temperature; read-only)\n");
+    if (!tyre_start(1, "id6tyreprobe", "TYRE", &thr, &found, &vehicle, stop)) return -1;
+    if (vp.have_client) {
+        printf("TYRE phase listen: %u s\n", listen_s);
+        for (end = bd_mono_ms() + listen_s * 1000u; !stopped(stop) && bd_mono_ms() < end;) nap(50);
+        if (found && !stopped(stop)) {
+            pthread_mutex_lock(&vp.mu);
+            memcpy(state, vp.tyre, sizeof state);
+            pthread_mutex_unlock(&vp.mu);
+            for (k = 0; k < 3; ++k) {
+                int rc;
+                if (state[k]) continue;
+                rc = dsi_send_to(vehicle, 0x05, 0x00, vp_tyre_fkt[k], 0x1, NULL, 0);
+                if (rc == 0) gets++;
+                printf("TYRE Get 05.00.%03X -> %s\n", vp_tyre_fkt[k], rc == 0 ? "sent" : "not sent");
+            }
+            printf("TYRE phase after Get: %u s\n", get_wait_s);
+            for (end = bd_mono_ms() + get_wait_s * 1000u; !stopped(stop) && bd_mono_ms() < end;) nap(50);
+        }
+    }
+    pthread_mutex_lock(&vp.mu);
+    printf("TYRE result: status %s pressure %s temperature %s, Gets sent %d\n", tyre_word(vp.tyre[0]),
+           tyre_word(vp.tyre[1]), tyre_word(vp.tyre[2]), gets);
+    pthread_mutex_unlock(&vp.mu);
+    tyre_end(thr, "TYRE");
+    return 0;
+}
+
+/* MTyres app: every period, one plain Get for each tyre function that sent no Status in the last period (never a
+   Notification Set, issue 24), then a frame from the latest values. */
+int tyre_watch(unsigned period_ms, tyre_fn fn, void *u, const volatile sig_atomic_t *stop)
+{
+    pthread_t thr;
+    int found, k;
+    uint16_t vehicle;
+    uint32_t seq = 0;
+    uint64_t since_ms = bd_mono_ms();
+
+    if (!tyre_start(2, "mtyres", "TYRE", &thr, &found, &vehicle, stop)) return -1;
+    while (!stopped(stop)) {
+        struct tyre_frame f;
+        uint64_t end, now;
+        int32_t *have[3];
+        if (found) {
+            uint64_t ok[3];
+            pthread_mutex_lock(&vp.mu);
+            memcpy(ok, vp.tyre_ok_ms, sizeof ok);
+            pthread_mutex_unlock(&vp.mu);
+            for (k = 0; k < 3; ++k)
+                if (ok[k] < since_ms) dsi_send_to(vehicle, 0x05, 0x00, vp_tyre_fkt[k], 0x1, NULL, 0);
+        }
+        since_ms = bd_mono_ms();
+        for (end = since_ms + period_ms; !stopped(stop) && bd_mono_ms() < end;) nap(20);
+        if (stopped(stop)) break;
+        now = bd_mono_ms();
+        memset(&f, 0, sizeof f);
+        f.magic = TYRE_FRAME_MAGIC;
+        f.seq = ++seq;
+        have[0] = &f.have_status; have[1] = &f.have_press; have[2] = &f.have_temp;
+        pthread_mutex_lock(&vp.mu);
+        for (k = 0; k < 3; ++k) {
+            /* fresh: a Status within the last three periods. Our own answer skips the next Get, so a value is up to
+               two periods plus the answer time old; two periods blanked the page every other frame (car 2026-12-18). */
+            if (vp.tyre_ok_ms[k] && now - vp.tyre_ok_ms[k] <= 3u * period_ms) *have[k] = 1;
+            else if (vp.tyre_err_ms[k] && now - vp.tyre_err_ms[k] <= 3u * period_ms) *have[k] = 2;
+        }
+        memcpy(f.status, vp.tyre_raw[0], sizeof f.status);
+        vp_tyre_words(vp.tyre_raw[1], 8, f.press);
+        vp_tyre_words(vp.tyre_raw[2], 8, f.temp);
+        pthread_mutex_unlock(&vp.mu);
+        fn(&f, u);
+    }
+    tyre_end(thr, "TYRE");
+    return 0;
+}
+
+int wheel_listen(unsigned seconds, wheel_fn fn, void *u, int print, const volatile sig_atomic_t *stop)
+{
+    pthread_t thr;
+    int found, ran;
+    uint16_t vehicle;
+    const uint64_t end = bd_mono_ms() + seconds * 1000u;
+    if (!vp.inited) { pthread_mutex_init(&vp.mu, NULL); vp.inited = 1; }
+    pthread_mutex_lock(&vp.mu);
+    vp.wheel = fn;
+    vp.wheel_u = u;
+    vp.wheel_print = print;
+    pthread_mutex_unlock(&vp.mu);
+    ran = tyre_start(0, "id6wheel", "WHEEL", &thr, &found, &vehicle, stop);
+    if (ran) {
+        int gone = !vp.have_client;
+        while (!gone && !stopped(stop) && (!seconds || bd_mono_ms() < end)) {
+            nap(100);
+            pthread_mutex_lock(&vp.mu);
+            gone = vp.exited;
+            if (!gone) fn(0, 0, 0, 0, NULL, 0, bd_mono_ms(), u);
+            pthread_mutex_unlock(&vp.mu);
+        }
+        if (!vp.have_client) ran = 0;
+        tyre_end(thr, "WHEEL");
+    }
+    pthread_mutex_lock(&vp.mu);
+    vp.wheel = NULL;
+    vp.wheel_print = 0;
+    pthread_mutex_unlock(&vp.mu);
+    return ran ? 0 : -1;
 }
 
 int vehicle_probe(unsigned listen_s, vp_rpm_fn rpm, void *rpm_u, const volatile sig_atomic_t *stop)

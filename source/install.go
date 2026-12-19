@@ -315,7 +315,8 @@ for f in ` + root + `/MCodes-scan.txt ` + root + `/MCodes-clear.txt ` + root + `
 done
 # Exhaust flap state: who holds it (0 car, 1 open, 2 closed) and which DME format worked
 # (1 = 60FD x100, 2 = 60FD with hold time (S55 family), 3 = 611E regulated, 0 = none / vacuum).
-for f in ` + root + `/MCodes-flap-mode ` + root + `/MCodes-flap-variant; do
+# MCodes-flap-revs: 1 = "Opens with revs" chosen. MCodes-wheel: the taught steering-wheel button.
+for f in ` + root + `/MCodes-flap-mode ` + root + `/MCodes-flap-variant ` + root + `/MCodes-flap-revs ` + root + `/MCodes-wheel; do
     test -f "$f" || { echo "($f not present)"; continue; }
     v=; read -r v < "$f"; echo "-- $f: $v --"
 done
@@ -505,6 +506,21 @@ else
     # The DSI library's dependencies live in /opt/sys/lib, which the SSH shell lacks (see the lighting section).
     LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" "$@" --vehicle-probe 2>&1
     echo "(probe exit status $?)"
+fi
+echo
+`},
+	// Steering-wheel button step 1 (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): which presses
+	// reach our process. mcodes-qnx --wheel-probe lists the MOST registry and every message but Vehicle 05.00 for
+	// 40 s; it sends nothing. Installer only (not in saveDiagPass2): someone has to press the buttons.
+	{"wheel", "Steering-wheel buttons (car on, parked; about 40 s): press volume up, volume down, skip forward, skip back, phone, voice and the diamond button, each once, a few seconds apart; then hold the diamond button 2 s", `echo '=== Steering-wheel buttons on MOST (every message but 05.00; listen only) ==='
+dir="` + root + `/Plugins/MCodes"
+worker="$dir/mcodes-qnx"
+if ! test -x "$worker"; then
+    echo "(MCodes is not installed or its worker is missing: install MCodes, then pull this section again)"
+else
+    # The DSI library's dependencies live in /opt/sys/lib, which the SSH shell lacks (see the lighting section).
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --wheel-probe 2>&1
+    echo "(wheel probe exit status $?)"
 fi
 echo
 `},

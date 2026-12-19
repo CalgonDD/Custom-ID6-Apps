@@ -55,9 +55,9 @@ for active, twin in ((55941, 55940), (55943, 55942), (55945, 55944)):
     PICS.append(("MTools", "pak", active, "g", twin))
 for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009, 63024):
     PICS.append(("MTools", "pak", ring, "r", None))
-for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921)):
+for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921), (56927, 56926)):
     PICS.append(("MCodes", "pak", active, "g", twin))
-for ring in range(56940, 56945):
+for ring in range(56940, 56946):
     PICS.append(("MCodes", "pak", ring, "r", None))
 for active, twin in ((57010, 57011), (57011, 57012), (57012, 57010)):
     PICS.append(("MCodes", "zip", active, "g", twin))

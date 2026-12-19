@@ -28,6 +28,11 @@
       <raAction id="649" />
       <raAction id="650" />
       <raAction id="651" />
+      <raAction id="652" />
+      <raAction id="653" />
+      <raAction id="29" />
+      <raAction id="34" />
+      <raAction id="35" />
       <hmiAction id="30" target="101" />
       <hmiAction id="31" target="102" />
       <hmiAction id="32" target="103" />
@@ -43,6 +48,7 @@
       <raDataModel id="75" modelType="Richtext" />
       <raDataModel id="77" modelType="Richtext" />
       <raDataModel id="78" modelType="Richtext" />
+      <raDataModel id="79" modelType="Richtext" />
       <raDataModel id="84" modelType="Richtext" />
       <raDataModel id="85" modelType="Richtext" />
       <raDataModel id="86" modelType="Richtext" />
@@ -110,6 +116,7 @@
           <button id="312" action="23" text="Next page" />
           <button id="313" action="24" text="Previous page" />
           <button id="314" action="31" text="Clear fault codes..." />
+          <button id="316" action="29" text="Read all modules" />
         </optionComponents>
         <components>
           <image id="298" model="1261">
@@ -214,26 +221,42 @@
           </image>
           <button id="509" action="26" selectAction="649" imageModel="81">
             <properties>
-              <property id="20" value="255" />
-              <property id="21" value="80" />
+              <property id="20" value="120" />
+              <property id="21" value="60" />
               <property id="9" value="230" />
               <property id="10" value="230" />
             </properties>
           </button>
           <button id="510" action="27" selectAction="650" imageModel="81">
             <properties>
-              <property id="20" value="525" />
-              <property id="21" value="80" />
+              <property id="20" value="390" />
+              <property id="21" value="60" />
               <property id="9" value="230" />
               <property id="10" value="230" />
             </properties>
           </button>
           <button id="511" action="28" selectAction="651" imageModel="81">
             <properties>
-              <property id="20" value="795" />
-              <property id="21" value="80" />
+              <property id="20" value="660" />
+              <property id="21" value="60" />
               <property id="9" value="230" />
               <property id="10" value="230" />
+            </properties>
+          </button>
+          <button id="512" action="35" selectAction="652" imageModel="81">
+            <properties>
+              <property id="20" value="930" />
+              <property id="21" value="60" />
+              <property id="9" value="230" />
+              <property id="10" value="230" />
+            </properties>
+          </button>
+          <button id="513" action="34" selectAction="653" imageModel="81">
+            <properties>
+              <property id="20" value="390" />
+              <property id="21" value="362" />
+              <property id="9" value="500" />
+              <property id="10" value="96" />
             </properties>
           </button>
         </components>

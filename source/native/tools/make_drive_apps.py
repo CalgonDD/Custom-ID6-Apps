@@ -310,12 +310,12 @@ def fault_app():
     doc, actions, models, states, page = entry(name,"MCodes",218,105,100,images=True)
     # 50 header, 84-89 code/status column, 90-95 description column, 70/74/75 clear page, 71-73 battery,
     # 77/78 flap
-    for model in [50,70,71,72,73,74,75,77,78]+list(range(84,96)):
+    for model in [50,70,71,72,73,74,75,77,78,79]+list(range(84,96)):   # 79: the wheel button's state
         ET.SubElement(models,"raDataModel",id=str(model),modelType="Richtext")
     ET.SubElement(models,"imageIdModel",id="80",imageId="57010")   # flap tiles, "Disabled" Active
     ET.SubElement(models,"imageIdModel",id="81",imageId="57002")   # invisible button image
     ET.SubElement(models,"imageIdModel",id="82",imageId=str(FAULT_PANEL))
-    for action in range(21,29):
+    for action in list(range(21,30))+[34,35]:   # 34: the wheel button, 35: opens with revs
         ET.SubElement(actions,"raAction",id=str(action))
     for action, target in ((30,101),(31,102),(32,103),(33,104)):
         ET.SubElement(actions,"hmiAction",id=str(action),target=str(target))
@@ -336,6 +336,7 @@ def fault_app():
     button(options,312,23,"Next page")
     button(options,313,24,"Previous page")
     button(options,314,31,"Clear fault codes...")
+    button(options,316,29,"Read all modules")
     content=ET.SubElement(codes,"components")
     panel=ET.SubElement(content,"image",id="328",model="82")
     position(panel,FAULT_PANEL_X,FAULT_PANEL_Y,FAULT_PANEL_W,FAULT_PANEL_H)

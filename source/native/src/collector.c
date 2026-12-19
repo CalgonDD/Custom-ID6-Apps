@@ -29,6 +29,8 @@ static uint64_t job_deadline;
    (status and writes alike), since diag_link_request() tracks the link's
    own health instead. */
 #if defined(DIAG_ONLY)
+#include "most_vehicle.h"
+#include "wheel_hold.h"
 static int stream_failed;
 static const char *connection_host;
 static unsigned connection_port;
@@ -340,7 +342,7 @@ static unsigned number(const char *s, unsigned lo, unsigned hi) {
 /* MCodes app worker (mcodes-qnx): one job per run. Method from the
    MHD capture on this car and the BMW apps studied in
    Reference\Diagnostic_apps\Analysis (BMW_diagnostic_apps_comparison_2026-11-12.md).
-   Scan and clear cover the engine (DME 0x12, and 0x13 on a V8/V12) only - see clear_dme().
+   Scan and clear cover the engine (DME 0x12, and 0x13 on a V8/V12) only - see clear_dme(); scan-all reads every module and never clears.
    Output lines, read by the iDrive app (addresses hex, counts decimal):
      M <addr> <faults> <info>          module answered
      X <addr>                          module listed by the gateway but silent
@@ -510,33 +512,66 @@ static int diag_request(int *fd, unsigned ecu, const unsigned char *uds, unsigne
     }
     return -1;
 }
-/* Fault memory (19 02 0C: pending or confirmed, as every BMW app reads it) and
-   info memory (22 20 00) of one module. Returns faults + info entries, or -1 if
-   the module did not answer. print = 0 counts only. */
-static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int print) {
+/* Fault memory (19 02 0C: pending or confirmed, as every BMW app reads it) and, with want_info, the
+   info memory (22 20 00, trace only) of one module. Returns the fault count, or -1 if the module did not answer. */
+static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int want_info) {
     const unsigned char faults_req[]={0x19,0x02,0x0c}, info_req[]={0x22,0x20,0x00};
-    unsigned char reply[4094]; unsigned nrc; int n,i,faults=0,info=-1;
+    unsigned char reply[4094]; unsigned nrc; int n,i,faults=0;
     n=diag_request(fd,addr,faults_req,sizeof faults_req,reply,sizeof reply,timeout_ms,&nrc);
     if (n<3 || reply[1]!=0x02 || (n-3)%4) {
-        if (print) printf("X %02X\n",addr);
+        printf("X %02X\n",addr);
         return -1;
     }
     for (i=3;i+4<=n;i+=4) {
         if (!(reply[i+3] & reply[2] & 0x0c)) continue;
         ++faults;
-        if (print) {
-            if (printed_codes++<160)
-                printf("F %02X %02X%02X%02X %02X -1\n",addr,reply[i],reply[i+1],reply[i+2],reply[i+3]);
-            else truncated_codes=1;
-        }
+        if (printed_codes++<160)
+            printf("F %02X %02X%02X%02X %02X -1\n",addr,reply[i],reply[i+1],reply[i+2],reply[i+3]);
+        else truncated_codes=1;
     }
     // 22 20 00 is manufacturer-specific. Its record layout has not been
     // validated against this car's raw replies; preserve it in the trace,
     // rather than guessing four-byte records and reporting them as codes.
-    diag_request(fd,addr,info_req,sizeof info_req,reply,sizeof reply,timeout_ms,&nrc);
+    if (want_info) diag_request(fd,addr,info_req,sizeof info_req,reply,sizeof reply,timeout_ms,&nrc);
     // -1 means info memory is unverified, independently of valid fault data.
-    if (print) printf("M %02X %d %d\n",addr,faults,info);
-    return faults+(info>0 ? info : 0);
+    printf("M %02X %d -1\n",addr,faults);
+    return faults;
+}
+
+/* Every module the gateway says is in this car (22 3F 07 to 0x10: 62 3F 07, a 16-bit count, then one address each),
+   engine first. Returns the count; *from_gateway=0 when there is no usable list and the usual F/G-series addresses
+   (BMW app tables and issue 34's F90 scan) stand in. */
+static int module_list(int *fd, unsigned char *list, int size, int *from_gateway) {
+    static const unsigned char usual[]={
+        0x13,0x10,0x18,0x29,0x40,0x60,0x63,0x01,0x30,0x72,0x78,0x5e,0x1c,0x56,0x61,0x67,0x20,0x21,0x2a,0x35,0x37,0x3f,
+        0x64,0x39,0x38,0x19,0x0d,0x0f,0x06,0x08,0x22,0x28,0x2c,0x43,0x44,0x50,0x53,0x59,0x5d,0x6d,0x6e,0x76};
+    static const unsigned char list_req[]={0x22,0x3f,0x07};
+    static unsigned char reply[4094];
+    const unsigned char *from=usual;
+    unsigned nrc;
+    int i, j, count=1, n=diag_request(fd,0x10,list_req,sizeof list_req,reply,sizeof reply,2500,&nrc), m=(int)sizeof usual;
+    *from_gateway = n>5 && reply[3]*256+reply[4]==n-5;
+    if (*from_gateway) { from=reply+5; m=n-5; }
+    list[0]=0x12;
+    for (i=0;i<m && count<size;++i) {
+        if (!from[i] || from[i]>=0xdf) continue;   /* DF/EF broadcast, F1-F5 testers: never asked */
+        for (j=0;j<count && list[j]!=from[i];++j) {}
+        if (j==count) list[count++]=from[i];
+    }
+    return count;
+}
+/* Issue 34: each module's fault memory, read only (19 02 0C); nothing is cleared. Unlike engine_job(), a silent module
+   does not make the pass incomplete - it has its own X line. Returns 1 if every module was asked. */
+static int scan_all(int *fd) {
+    unsigned char list[64];
+    int i, answered=0, from_gateway, count=module_list(fd,list,(int)sizeof list,&from_gateway);
+    for (i=0;i<count && running;++i) {
+        if (job_deadline && bd_mono_ms()>=job_deadline) break;
+        if (read_module(fd,list[i],from_gateway ? 2500 : 1000,0)>=0) ++answered;
+        fflush(stdout);
+    }
+    printf("R %d %d %d\n",count,answered,from_gateway);
+    return running && i==count;
 }
 
 /* Engine only (DME 0x12, and 0x13 on a V8/V12 with two) - the owner's choice (2026-11-18):
@@ -784,8 +819,52 @@ static void flap(int *fd, unsigned mode) {
     flap_result(type, n, nrc);
 }
 
+/* The steering-wheel button (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): listening only, no
+   gateway. --wheel-probe: 40 s of every non-05.00 MOST message (Save Diagnostics). --wheel-learn: 20 s, prints
+   "LEARNED <key>" for the first held button, else "NOTHING". --wheel <key>: until stopped (or the app is gone),
+   "HOLD" for each hold of 1.5 s; the app moves the flap. */
+struct wheel_run { int mode, learned; pid_t parent; struct wheel_learn learn; struct wheel_watch watch; };
+static void on_wheel(uint8_t fb, uint8_t inst, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n, uint64_t ms,
+                     void *u) {
+    struct wheel_run *r = u;
+    struct wheel_key k;
+    char text[64];
+    if (!p) {   /* the listener's 100 ms tick */
+        if (r->mode == 2 && wheel_watch_poll(&r->watch, ms)) { puts("HOLD"); fflush(stdout); }
+        if (r->parent && getppid() != r->parent) running = 0;
+    } else if (r->mode == 1 && !r->learned && wheel_learn_msg(&r->learn, fb, inst, fkt, op, p, n, ms, &k) &&
+               wheel_key_format(&k, text, sizeof text)) {
+        printf("LEARNED %s\n", text);
+        fflush(stdout);
+        r->learned = 1;
+        running = 0;
+    } else if (r->mode == 2 && wheel_watch_msg(&r->watch, fb, inst, fkt, op, p, n, ms)) {
+        puts("HOLD");
+        fflush(stdout);
+    }
+}
+static int wheel_main(int argc, char **argv) {
+    static struct wheel_run r;
+    struct wheel_key k;
+    int rc;
+    memset(&r, 0, sizeof r);
+    if (argc == 2 && !strcmp(argv[1], "--wheel-probe")) r.mode = 0;
+    else if (argc == 2 && !strcmp(argv[1], "--wheel-learn")) { r.mode = 1; wheel_learn_init(&r.learn); }
+    else if (argc == 3 && !strcmp(argv[1], "--wheel") && wheel_key_parse(argv[2], &k)) {
+        r.mode = 2;
+        wheel_watch_init(&r.watch, &k);
+        r.parent = getppid();
+    } else return 2;
+    signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
+    if (r.mode == 0) puts("WHEEL Steering-wheel buttons on MOST: every message but Vehicle 05.00 for 40 s (listen only)");
+    rc = wheel_listen(r.mode == 0 ? 40u : r.mode == 1 ? 20u : 0u, on_wheel, &r, r.mode == 0, &running);
+    if (r.mode == 1 && !r.learned) puts("NOTHING");
+    return rc == 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
     if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+    if (argc>=2 && !strncmp(argv[1],"--wheel",7)) return wheel_main(argc,argv);
     const char *host = 0, *job = 0;
     char path[96], fresh[16];
     unsigned port = 6801, flap_mode = 0;
@@ -793,14 +872,14 @@ int main(int argc, char **argv) {
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc && !host) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = number(argv[++i], 1, 65535);
-        else if (!job && (!strcmp(argv[i], "--scan") || !strcmp(argv[i], "--clear") || !strcmp(argv[i], "--battery"))) job = argv[i] + 2;
+        else if (!job && (!strcmp(argv[i], "--scan") || !strcmp(argv[i], "--scan-all") || !strcmp(argv[i], "--clear") || !strcmp(argv[i], "--battery"))) job = argv[i] + 2;
         else if (!job && !strcmp(argv[i], "--release")) { job="flap"; release_only=1; }
         else if (!job && !strcmp(argv[i], "--flap") && i + 1 < argc) { job = "flap"; flap_mode = number(argv[++i], 0, 2); }
         else return 2;
     }
     if (!host || !job) return 2;
     signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
-    job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 55000u : release_only ? 20000u : 12000u);
+    job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 55000u : !strcmp(job,"scan-all") ? 120000u : release_only ? 20000u : 12000u);
     snprintf(path, sizeof path, "/var/opt/hmi/data/ID5/MCodes-%s.txt", job);
     { char previous[112];
       snprintf(previous,sizeof previous,"%s.previous",path);
@@ -853,7 +932,7 @@ int main(int argc, char **argv) {
         /* Every request to a silent module costs the tunnel's 2 s minimum, so a 21-module pass alone
            can take ~45 s; scan/clear get 90 s from here instead of 55 s from the start. The app
            itself has no timeout; it only stops the worker when its page closes. */
-        job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 90000u :
+        job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 90000u : !strcmp(job,"scan-all") ? 150000u :
                                    release_only || !strcmp(job,"battery") ? 20000u : 12000u);
         diag_link_event(&most_link,"MCodes %s job over the MOST tunnel",release_only ? "release" : job);
         /* "N MOST": the app notes "via MOST" on the Fault Codes page; older app builds ignore the line. */
@@ -863,6 +942,7 @@ int main(int argc, char **argv) {
     } else if (trace_file) { fprintf(trace_file,"# connected gateway: %s:%u\n",host,port); fflush(trace_file); }
     if (!strcmp(job, "battery")) battery(&fd);
     else if (!strcmp(job, "flap")) flap(&fd, flap_mode);
+    else if (!strcmp(job, "scan-all")) { if (!scan_all(&fd)) puts("T"); }
     else {
         /* T marks a scan/clear that did not finish. Without it the app could not tell "came back clean" from
            "we gave up partway". */

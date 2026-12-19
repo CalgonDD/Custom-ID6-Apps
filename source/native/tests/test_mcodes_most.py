@@ -65,6 +65,16 @@ class MCodesMostTest(unittest.TestCase):
         self.assertNotIn("T", out)
         self.assertEqual(out[-1], "DONE")
 
+    def test_scan_all_over_most_reports_silent_modules_and_finishes(self):
+        # The fake DME answers for 12 only; every other module is silent (2 s each), and the pass still completes.
+        out, _ = self.run_job(["--scan-all"], timeout=200)
+        self.assertIn("F 12 123456 2F -1", out)
+        self.assertIn("X 29", out)
+        silent = [line for line in out if line.startswith("X ")]
+        self.assertIn(f"R {len(silent) + 1} 1 0", out)
+        self.assertNotIn("T", out)
+        self.assertEqual(out[-1], "DONE")
+
     def test_clear_erases_the_engine_only_over_most(self):
         out, _ = self.run_job(["--clear"])
         self.assertIn("N MOST", out)

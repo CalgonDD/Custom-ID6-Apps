@@ -41,6 +41,10 @@ FAKE_MOST_STROBE = tests/fake_most_mstrobe.c tests/fake_dsi.c tests/fake_dme.c t
 build/mstrobe-most: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE) $(TRANSPORT) $(FAKE_MOST_STROBE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -DMSTROBE_TIME_DIV=20 -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
+# The steering-wheel flap button's learn and hold rules (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md).
+build/test-wheel-hold: tests/test_wheel_hold.c src/wheel_hold.c src/wheel_hold.h | build
+	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -o $@
+
 # The Vehicle-data probe and the DSI client's guard against the fake DSI (tests/test_most_vehicle.c).
 build/test-most-vehicle: tests/test_most_vehicle.c src/most_vehicle.c src/most_vehicle.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
@@ -59,8 +63,8 @@ build/test-mstrobe-patterns: tests/test_mstrobe_patterns.c src/dash_models_MStro
 build/mstrobe-gated: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DMSTROBE_GATES=1 -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/mcodes: src/collector.c $(CORE) $(TRANSPORT) $(HEADERS) | build
-	$(CC) $(CFLAGS) -Isrc -DDIAG_ONLY -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
+build/mcodes: src/collector.c src/most_vehicle.c src/wheel_hold.c $(CORE) $(TRANSPORT) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -Isrc -DDIAG_ONLY -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
 # MCodes with the fake DSI library and fake DME (tests/fake_d*.c) in place of the head unit's
 # MOST tunnel; tests/fake_most_mcodes.c chooses what the fake DME answers (ID6_FAKE_MOST=up).
@@ -78,7 +82,7 @@ build/test-engine-slot: tests/test_engine_slot.c tests/fake_dsi.c tests/fake_dme
 build/mtemp-most: src/warm_worker.c src/warm_frame.h $(CORE) $(TRANSPORT) $(FAKE_MOST_BOOST) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/mcodes-most: src/collector.c $(CORE) $(TRANSPORT) $(FAKE_MOST) $(HEADERS) | build
+build/mcodes-most: src/collector.c src/most_vehicle.c src/wheel_hold.c $(CORE) $(TRANSPORT) $(FAKE_MOST) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DDIAG_ONLY -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
 
@@ -331,7 +335,7 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-mtools build/test-mtools-plugin
+test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
 	./build/test-core
 	./build/test-engine-slot
 	./build/test-bm3-proto
@@ -375,6 +379,7 @@ test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns bui
 	$(PYTHON) -B tests/test_mhd_screen.py
 	$(PYTHON) -B tests/test_mhd_v2_screen.py
 	./build/test-most-vehicle
+	./build/test-wheel-hold
 	./build/test-hmi-deadline
 	./build/test-gateway-selection
 	"$(TRANSPORT_PYTHON)" -B tests/test_transport.py

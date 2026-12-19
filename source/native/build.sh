@@ -64,7 +64,7 @@ worker -DMSHIFT_ONLY src/collector.c out/core.o -o out/mshift-qnx
 cxx -Isrc -Iprivate -Idata -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mcodes.cpp \
     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMCodes.so -o out/libMCodes.so
-worker -DDIAG_ONLY src/collector.c src/gauge_core.c -o out/mcodes-qnx
+worker -DDIAG_ONLY src/collector.c src/most_vehicle.c src/wheel_hold.c src/gauge_core.c -o out/mcodes-qnx
 # MService (2026-12-08, approved design v2): the plugin draws full-screen only; mservice-qnx does all the slow work
 # (the history file, its copies, the km over MOST, the ADD / ERASE requests to 0x63). sh_request.c is C: built once.
 c -Isrc -O2 -fPIC -c src/sh_request.c -o out/sh_request.o
