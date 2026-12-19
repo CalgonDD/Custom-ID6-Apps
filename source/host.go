@@ -12,8 +12,8 @@ type uiHost interface {
 
 // hostEvent is one item for the Android app: a page event, or "quit" / "busy" / "idle" for the app itself.
 type hostEvent struct {
-	Kind    string
-	Payload json.RawMessage
+	Kind    string          `json:"kind"`
+	Payload json.RawMessage `json:"payload"`
 }
 
 type queueHost struct{ events chan hostEvent }

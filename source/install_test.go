@@ -71,7 +71,7 @@ func loadTestPayload() error {
 	for _, app := range apps {
 		prefix := "payload/" + app.name + "/"
 		for _, name := range []string{app.name + ".manifest", app.name + ".xml"} {
-			data, err := os.ReadFile(filepath.Join("native", "plugin", name))
+			data, err := fs.ReadFile(embeddedPayload, prefix+name)
 			if err != nil {
 				return err
 			}
