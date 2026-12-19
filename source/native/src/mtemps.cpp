@@ -134,6 +134,7 @@ class MTemps : public bmw::PluginApp {
     unsigned unit_;
     bool unit_save_pending_, settings_visible_, settings_focused_, units_label_dirty_;
     bool third_diff_, third_save_pending_, third_label_dirty_;
+    bool frame_seen_;   // a frame came from the worker since the choice: it says which unit answers (a diesel: gearbox)
     unsigned targets_[WARM_COUNT], shownLabel_[WARM_COUNT], settingsPages_;
     bool targets_save_pending_, targets_label_dirty_;
     uint64_t label_at_;
@@ -213,13 +214,14 @@ class MTemps : public bmw::PluginApp {
             }
         }
         const int eta = progress_.update(frame_, valid);
+        const bool diff = frame_seen_ ? frame_.differential != 0 : third_diff_;   // the choice until the car answers
         char status[64];
         if (!valid) {
             snprintf(status, sizeof status, "%s",
                      now >= settle_until_ + 4000u ? "WAITING FOR TEMPERATURE READINGS" : "");
         } else if (valid != (1u << WARM_COUNT) - 1u) {
             snprintf(status, sizeof status, "%s", (valid & 3u) == 3u && !(valid & 4u) ?
-                     (frame_.differential ? "DIFFERENTIAL TEMPERATURE UNAVAILABLE" : "GEARBOX TEMPERATURE UNAVAILABLE") :
+                     (diff ? "DIFFERENTIAL TEMPERATURE UNAVAILABLE" : "GEARBOX TEMPERATURE UNAVAILABLE") :
                      "WAITING FOR ALL THREE TEMPERATURES");
         } else if (!eta) {
             snprintf(status, sizeof status, "TEMPERATURE TARGETS REACHED");
@@ -231,7 +233,7 @@ class MTemps : public bmw::PluginApp {
         const unsigned guide = (valid & 1u) && eta != 0 ?
                                (frame_.celsius[WARM_OIL] < 60 ? kGuide2500 : kGuide3500) : kGuideNone;
         putImage(kBackgroundModel, shownBackground_,
-                 frame_.differential ? kBackgroundDiff : unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
+                 diff ? kBackgroundDiff : unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the digits and the unit, centred in the 4 cells
             unsigned glyph[kCells + 1], n = 0;
             for (const char* c = value[i]; *c && n < kCells - 1; ++c)
@@ -495,7 +497,12 @@ class MTemps : public bmw::PluginApp {
             if (installed_gateway(kWorker, host)) {
                 const char* args[] = {kWorker, "--host", host, third_diff_ ? "--third" : 0, "differential", 0};
                 child_ = trace_launch("MTemps", this, args, -1);
-                if (child_ > 0) backoff_.launched(now);
+                if (child_ > 0) {
+                    backoff_.launched(now);
+                    warm_frame old;   // frames from the worker before: this one may ask the other unit
+                    while (recv(socket_, &old, sizeof old, 0) > 0) {}
+                    frame_seen_ = false;
+                }
             }
             retry_at_ = now + backoff_.pause(kWorkerRetryMs);
         }
@@ -503,7 +510,7 @@ class MTemps : public bmw::PluginApp {
             warm_frame next;
             const ssize_t n = recv(socket_, &next, sizeof next, 0);
             if (n <= 0) break;
-            if (n == static_cast<ssize_t>(sizeof next)) frame_ = next;
+            if (n == static_cast<ssize_t>(sizeof next)) frame_ = next, frame_seen_ = true;
         }
         if (dash_.available()) {   // full-screen: every tick, no write budget (nothing goes to iDrive)
             if (focused_) flush(now, 0u);
@@ -521,7 +528,7 @@ public:
           visible_(false), focused_(true), shown_at_(0), settle_until_(0), retry_at_(0), shownGuide_(kGuideNone),
           shownBackground_(kBackgroundC), unit_(UNIT_C), unit_save_pending_(false), settings_visible_(false),
           settings_focused_(true), units_label_dirty_(true), third_diff_(false), third_save_pending_(false),
-          third_label_dirty_(true), settingsPages_(0u), targets_save_pending_(false), targets_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
+          third_label_dirty_(true), frame_seen_(false), settingsPages_(0u), targets_save_pending_(false), targets_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the layout's defaults: the default targets in Celsius
             targets_[i] = static_cast<unsigned>(kWarmDefaultTarget[i]);
             shownLabel_[i] = kTargetLabelC + (targets_[i] - 30u) / 5u;

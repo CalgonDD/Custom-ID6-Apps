@@ -239,11 +239,15 @@ int main(){
     warm(app,hmi_test_now+1000,90,70,40);
     assert(!strcmp(shown_label[57],"Third dial shows: M differential"));
     app->event(106,11,false);app->event(100,11,true);app->event(100,1,true);
+    before=hmi_test_write_count;
+    app->advance(hmi_test_now+6000);   // no answer yet (no car, emulator v3): the dial is named by the choice at once
+    assert(last(before,65)==58152);
     warm(app,hmi_test_now+6000,90,70,40);
     assert(worker_starts>starts && strstr(worker_args,"--third differential"));
     starts=worker_starts;
     app->event(0,49,false);                                // gearbox again: the running worker is stopped, restarted
     warm(app,hmi_test_now+6000,90,70,40);
+    assert(last(0,65)==58150);
     assert(worker_starts>starts && !strstr(worker_args,"--third"));
     // Hidden: nothing.
     app->event(100,11,false);before=hmi_test_write_count;
