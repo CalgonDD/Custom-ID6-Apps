@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf8"><title>Design export</title>
+<body style="background:#222;color:#ddd;font:14px sans-serif;margin:12px"><pre id="log">loading…</pre>
+<script>
+// window.NOM must be set before the design's pages load: they draw the version without M branding from it.
+const Q = new URLSearchParams(location.search);
+window.NOM = Q.get("nom") === "1";
+const DESIGN_APPS = {};
+for (const f of ["kit.js", "pages.js", "pages2.js", "pages3.js"]) document.write(`<script src="/design/${f}"><\/script>`);
+document.write(`<script src="/tool/export.js"><\/script>`);
+document.write(`<script src="/tool/apps/${encodeURIComponent(Q.get("app") || "")}.js"><\/script>`);
+</script>
+<script>window.addEventListener("load", () => exportApp(Q.get("app")));</script>

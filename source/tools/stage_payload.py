@@ -115,6 +115,9 @@ CARS = ("M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Compe
 # installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
 V2_DIR = "mhdlive-v2"
 V2_FILES = ("MHDLive.xml", "MHDLive_screen.pak")
+# Looks (2026-12-20; native/tools/make_design_pack.py, make_nom_current.py): plugin/looks/<App>/<Look>/<file> are
+# the files the installer swaps in for the look and the M branding chosen (install.go payloadPath).
+LOOKS_DIR = "looks"
 
 
 def source_of(native, folder, name):
@@ -155,6 +158,8 @@ def stale_files(payload, copies):
         folder = payload / app
         if folder.is_dir():
             stale += [path for path in sorted(folder.iterdir()) if path.is_file() and path not in wanted]
+    looks = payload / LOOKS_DIR
+    stale += [path for path in sorted(looks.rglob("*")) if path.is_file() and path not in wanted] if looks.is_dir() else []
     return stale
 
 
@@ -240,6 +245,15 @@ def main():
         if name.endswith(".xml"):
             ElementTree.parse(built)
         copies.append((built, payload / V2_DIR / name))
+    looks = payload / LOOKS_DIR if args.check else native / "plugin" / LOOKS_DIR
+    for built in sorted(looks.glob("*/*/*")) if looks.is_dir() else []:
+        if built.suffix == ".pak" and built.read_bytes()[:4] != PACK_MAGIC:
+            raise ValueError(f"{built}: not a full-screen picture pack")
+        if built.suffix == ".zip":
+            with ZipFile(built) as archive:
+                if archive.testzip() is not None:
+                    raise ValueError(f"{built}: damaged archive")
+        copies.append((built, payload / LOOKS_DIR / built.parent.parent.name / built.parent.name / built.name))
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
@@ -257,6 +271,8 @@ def main():
                 current = native / "plugin" / "mstrobe_cars" / staged.parent.name / staged.name
             if staged.parent.name == V2_DIR:
                 current = source_of(native, "plugin/" + V2_DIR, staged.name) / staged.name
+            if len(staged.parts) > 3 and staged.parts[-4] == LOOKS_DIR:
+                current = native / "plugin" / LOOKS_DIR / staged.parent.parent.name / staged.parent.name / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
     if not args.check:

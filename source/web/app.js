@@ -43,6 +43,7 @@ const state = {
 };
 
 const el = (id) => document.getElementById(id);
+const GUIDE_URL = "https://github.com/CalgonDD/Custom-ID6-Apps/blob/main/docs/";
 
 // ---------------- i18n ----------------
 
@@ -74,8 +75,14 @@ async function applyLanguage(code) {
   document.querySelectorAll("[data-i18n-title]").forEach((node) => {
     node.title = t(node.getAttribute("data-i18n-title"));
   });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+    node.placeholder = t(node.getAttribute("data-i18n-placeholder"));
+  });
+  // Each installer links its own guide (owner 2026-12-20).
+  el("guide-link").href = GUIDE_URL + (window.ID6Native ? "PHONE_GUIDE.md" : "WINDOWS_GUIDE.md");
   el("check-remember").title = t("rememberTooltip");
   renderLanguageMenu();
+  setCarConnected(state.car || null);
   renderAppLists();
   renderDiagSections();
 }
@@ -242,10 +249,21 @@ const MSTROBE_CARS = [
   ["7_Series_750i", "7 Series (750i)"],
 ];
 const MSTROBE_CAR_KEY = "mstrobeCar";
-// MHDLive's look (owner 2026-12-11; install.go mhdliveLooks): Classic (the default) or V2. Shown while MHDLive is
-// ticked; the last choice is remembered.
-const MHDLIVE_LOOKS = ["Classic", "V2"];
-const MHDLIVE_LOOK_KEY = "mhdliveLook";
+// An app's looks (bootstrap appInfo.Looks, first is the default; MHDLive: install.go mhdliveLooks). The picker shows
+// for an app with two or more; the last choice is remembered (MHDLive keeps its old key).
+const lookKey = (name) => (name === "MHDLive" ? "mhdliveLook" : "look:" + name);
+function appLooks(name) {
+  return appList.find((a) => a.Name === name)?.Looks || [];
+}
+function chosenLook(name) {
+  const looks = appLooks(name);
+  let look = "";
+  try { look = localStorage.getItem(lookKey(name)) || ""; } catch (e) { look = ""; }
+  return looks.includes(look) ? look : looks[0] || "";
+}
+function setLook(name, look) {
+  try { localStorage.setItem(lookKey(name), look); } catch (e) { /* not remembered */ }
+}
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -285,7 +303,7 @@ function renderAppLists() {
     }
   }
   renderMStrobeCars();
-  renderMHDLiveLooks();
+  renderRows();
   el("field-tune-confirm").onchange = updateButtonStates;
 }
 
@@ -306,25 +324,6 @@ function renderMStrobeCars() {
   select.value = MSTROBE_CARS.some(([id]) => id === chosen) ? chosen : MSTROBE_CARS[0][0];
   select.onchange = () => {
     try { localStorage.setItem(MSTROBE_CAR_KEY, select.value); } catch (e) { /* not remembered */ }
-  };
-}
-
-function renderMHDLiveLooks() {
-  const select = el("field-mhdlive-look");
-  let chosen = select.value;
-  if (!chosen) {
-    try { chosen = localStorage.getItem(MHDLIVE_LOOK_KEY) || ""; } catch (e) { chosen = ""; }
-  }
-  select.innerHTML = "";
-  MHDLIVE_LOOKS.forEach((id, i) => {
-    const option = document.createElement("option");
-    option.value = id;
-    option.textContent = i === 0 ? `${id} - ${t("mstrobeCarDefault")}` : id;
-    select.appendChild(option);
-  });
-  select.value = MHDLIVE_LOOKS.includes(chosen) ? chosen : MHDLIVE_LOOKS[0];
-  select.onchange = () => {
-    try { localStorage.setItem(MHDLIVE_LOOK_KEY, select.value); } catch (e) { /* not remembered */ }
   };
 }
 
@@ -352,8 +351,16 @@ function onInstallTick(event) {
   updateButtonStates();
 }
 function appDisplay(name) {
-  return appList.find((a) => a.Name === name)?.Display || name;
+  return plainName(appList.find((a) => a.Name === name)?.Display || name);
 }
+// The M branding switch (owner 2026-12-20): off installs every app without the M logo and with plain names
+// (MBoost -> Boost, as install.go noMBrandingXML renames them in iDrive); the installer shows the same names.
+const M_BRANDING_KEY = "mBranding";
+function mBranding() {
+  try { return localStorage.getItem(M_BRANDING_KEY) !== "off"; } catch (e) { return true; }
+}
+const M_NAMES = /\bM(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b/g;
+const plainName = (text) => (mBranding() ? text : text.replace(M_NAMES, "$1"));
 // The pop-up before an install that replaces the other side, or null when nothing on the car is replaced.
 function swapQuestion(ticked) {
   if (!installedSwapApps) return null;
@@ -410,13 +417,13 @@ function setBusy(busy) {
 function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
-  el("panel-mhdlive-look").hidden = !mhdliveLookWanted();
   el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
+  const adding = checkedApps("install").length, removing = checkedApps("uninstall").length;
+  el("apps-summary").textContent = (adding + removing ? t("appsSummary", { add: adding, remove: removing }) : "") +
+    (adding && !mBranding() ? " · " + t("mBrandingOffShort") : "");
   if (!busy) {
-    el("action-install").disabled = checkedApps("install").length === 0 ||
-      (tuneWanted() && !el("field-tune-confirm").checked);
-    el("action-uninstall-selected").disabled = checkedApps("uninstall").length === 0;
+    el("action-install").disabled = adding + removing === 0 || (tuneWanted() && !el("field-tune-confirm").checked);
   }
 }
 
@@ -434,7 +441,10 @@ function buildInput() {
     Apps: checkedApps("install"),
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
-    MHDLiveLook: mhdliveLookWanted() ? el("field-mhdlive-look").value : "",
+    MHDLiveLook: mhdliveLookWanted() ? chosenLook("MHDLive") : "",
+    Looks: Object.fromEntries(checkedApps("install").filter((n) => n !== "MHDLive" && appLooks(n).length > 1)
+      .map((n) => [n, chosenLook(n)])),
+    NoMBranding: !mBranding(),
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,
@@ -444,6 +454,7 @@ function buildInput() {
 }
 
 function resetConnectionState() {
+  setCarConnected(null);
   state.fingerprint = "";
   state.pendingFingerprint = "";
   state.pendingAction = null;
@@ -460,6 +471,7 @@ function applyInspection(result) {
   if (Array.isArray(result.Installed)) installedSwapApps = result.Installed;
   el("panel-recover").hidden = !result.CanRecover;
   el("action-restart-now").hidden = !result.OfferRestart;
+  showDetected(result);
   const lines = [];
   if (result.Version) lines.push(result.Version);
   if (result.Display) lines.push(t("statusDisplay", { value: result.Display }));
@@ -473,6 +485,21 @@ function applyInspection(result) {
   }
   setStatus(lines.join("\n"));
   updateButtonStates();
+}
+
+// What the car reported fills the boxes, so nobody has to type the version or pick the screen size.
+function showDetected(result) {
+  if (result.Version) el("field-version").value = result.Version;
+  if (!result.Resolution) return;
+  const radio = document.querySelector(`input[name="res"][value="${result.Resolution}"]`) ||
+    document.querySelector('input[name="res"][value="custom"]');
+  radio.checked = true;
+  el("custom-size").hidden = radio.value !== "custom";
+  if (radio.value === "custom") {
+    const [w, h] = result.Resolution.split("x");
+    el("field-width").value = w;
+    el("field-height").value = h;
+  }
 }
 
 // ---------------- action wiring ----------------
@@ -613,11 +640,7 @@ function wireCoreActions() {
   };
   el("action-connect").onclick = () => ACTIONS.connect();
   el("action-inspect").onclick = () => ACTIONS.inspect();
-  el("action-install").onclick = () => {
-    const question = swapQuestion(checkedApps("install"));
-    if (!question) return ACTIONS.install();
-    confirmModal(question.title, question.body, question.vars, () => ACTIONS.install());
-  };
+  el("action-install").onclick = startChanges;
   el("action-recover").onclick = () => ACTIONS.recover();
   el("action-trust").onclick = () => {
     state.fingerprint = state.pendingFingerprint;
@@ -693,11 +716,6 @@ function wireUninstallAndBackups() {
   };
   el("action-uninstall-all").onclick = () => {
     confirmModal("uninstallAllTitle", "uninstallAllBody", null, () => ACTIONS.uninstall());
-  };
-  el("action-uninstall-selected").onclick = () => {
-    if (checkedApps("uninstall").length === 0) return;
-    confirmModal("uninstallSelectedTitle", "uninstallSelectedBody",
-      { apps: uninstallSelectedNames() }, () => ACTIONS.uninstallselected());
   };
   el("action-delete-backups").onclick = () => {
     confirmModal("deleteBackupsTitle", "deleteBackupsBody", null, () => ACTIONS.deletebackups());
@@ -789,11 +807,252 @@ window.__ipcEvent = function (kind, payload) {
     case "restartidrive":
       setBusy(false);
       applyInspection(payload);
+      afterAction(kind, payload);
       break;
     default:
       break;
   }
 };
+
+// ---------------- new look: steps, car panel, app rows, looks (owner 2026-12-20) ----------------
+
+state.onCar = null;  // apps on the car, from the last check (result.Installed); null = not checked
+state.flow = null;   // the changes being made: { adds, removes, removing }
+
+const narrow = () => !!window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
+
+function goStep(n) {
+  document.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = Number(p.dataset.pane) !== n));
+  document.querySelectorAll("#stepper li").forEach((li) => {
+    const s = Number(li.dataset.step);
+    li.classList.toggle("done", s < n);
+    li.classList.toggle("current", s === n);
+  });
+  state.step = n;
+}
+
+// The car panel: what the last good check found, or "Not connected".
+function setCarConnected(result) {
+  state.car = result;
+  const pill = el("car-state");
+  pill.textContent = t(result ? "carConnected" : "carNotConnected");
+  pill.classList.toggle("ok", !!result);
+  el("car-empty").hidden = !!result;
+  el("car-facts").hidden = !result;
+  if (result) {
+    el("car-version").textContent = result.Version || "";
+    el("car-screen").textContent = result.Display || "";
+  }
+}
+
+function box(prefix, name) {
+  return document.querySelector(`#${prefix}-apps input[data-app="${name}"]`);
+}
+
+// Add/Update ticks the install box (with M Apps and tune rules), Remove the uninstall box; never both.
+function choose(name, prefix, on) {
+  const b = box(prefix, name);
+  if (!b || b.disabled) return;
+  b.checked = on;
+  const other = box(prefix === "install" ? "uninstall" : "install", name);
+  if (on && other) other.checked = false;
+  if (prefix === "install") onInstallTick({ target: b });
+  renderRows();
+  updateButtonStates();
+}
+
+const iconText = (name) => (name.length > 2 && name[0] === "M" ? name.slice(1, 3) : name.slice(0, 2));
+
+function rowButton(label, on, onclick) {
+  const b = document.createElement("button");
+  b.className = "btn" + (on ? " on" : "");
+  b.textContent = t(label);
+  b.onclick = onclick;
+  return b;
+}
+
+function renderRows() {
+  const onCarRows = el("oncar-rows"), addRows = el("add-rows");
+  if (!onCarRows) return;
+  const toggle = el("m-branding");
+  toggle.checked = mBranding();
+  el("m-branding-state").textContent = t(toggle.checked ? "switchOn" : "switchOff");
+  onCarRows.innerHTML = addRows.innerHTML = "";
+  const onCar = state.onCar || [];
+  for (const app of appList) {
+    const here = onCar.includes(app.Name);
+    const adding = !!box("install", app.Name)?.checked, removing = !!box("uninstall", app.Name)?.checked;
+    const looks = app.Looks || [];
+    const row = document.createElement("div");
+    row.className = "app-row" + (adding && looks.length > 1 && !narrow() ? " picked" : "") + (app.Needs ? " disabled" : "");
+    row.innerHTML = '<div class="app-icon"></div><div class="app-text"><div class="app-name"></div><div class="app-sub"></div></div>';
+    row.querySelector(".app-icon").textContent = iconText(app.Name);
+    row.querySelector(".app-name").textContent = appDisplay(app.Name);
+    const sub = row.querySelector(".app-sub");
+    if (app.Needs) sub.textContent = t("appsNeedsNewerApp");
+    else if (adding && looks.length > 1) {
+      sub.textContent = t("lookLabel", { look: chosenLook(app.Name) }) + (narrow() ? "  ›" : "");
+      sub.classList.add("accent");
+      if (narrow()) sub.onclick = () => openLookSheet(app.Name);
+    } else if (adding || removing) {
+      sub.textContent = t(removing ? "willRemove" : here ? "willUpdate" : "willInstall");
+      sub.classList.add("accent");
+    } else if (here) sub.textContent = t("onCarSub");
+    else if (looks.length > 1) sub.textContent = t("lookSub", { look: chosenLook(app.Name), count: looks.length });
+    if (!app.Needs) {
+      if (here) {
+        row.appendChild(rowButton("updateBtn", adding, () => {
+          if (!adding && looks.length > 1 && narrow()) return openLookSheet(app.Name);
+          choose(app.Name, "install", !adding);
+        }));
+        row.appendChild(rowButton("removeBtn", removing, () => choose(app.Name, "uninstall", !removing)));
+      } else {
+        row.appendChild(rowButton(adding ? "addedBtn" : "addBtn", adding, () => {
+          if (!adding && looks.length > 1 && narrow()) return openLookSheet(app.Name);
+          choose(app.Name, "install", !adding);
+        }));
+      }
+    }
+    const list = here ? onCarRows : addRows;
+    list.appendChild(row);
+    if (adding && looks.length > 1) list.appendChild(lookInline(app.Name));
+  }
+  el("oncar-title").hidden = onCarRows.children.length === 0;
+  el("add-title").hidden = addRows.children.length === 0;
+}
+
+function lookCards(name, current, onpick) {
+  const cards = document.createElement("div");
+  cards.className = "look-cards";
+  appLooks(name).forEach((look, i) => {
+    const card = document.createElement("button");
+    card.className = "look-card" + (look === current ? " on" : "");
+    card.innerHTML = `<div class="look-preview v${i % 2}"><i></i><i></i><i></i></div><span></span>`;
+    const pic = new Image();
+    pic.className = "look-pic";
+    pic.alt = "";
+    pic.onload = () => card.querySelector(".look-preview").replaceWith(pic);
+    pic.src = `looks/${name}-${look}${mBranding() ? "" : "-noM"}.jpg`;
+    card.querySelector("span").textContent = look;
+    card.onclick = () => onpick(look);
+    cards.appendChild(card);
+  });
+  return cards;
+}
+
+function lookInline(name) {
+  const wrap = document.createElement("div");
+  wrap.className = "look-inline";
+  wrap.appendChild(lookCards(name, chosenLook(name), (look) => { setLook(name, look); renderRows(); }));
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = t("lookChangeLater");
+  wrap.appendChild(note);
+  return wrap;
+}
+
+// Phone: the looks slide up from the bottom; the button adds the app with the picked look.
+function openLookSheet(name) {
+  let picked = chosenLook(name);
+  const draw = () => {
+    el("look-sheet-title").textContent = appDisplay(name);
+    const cards = el("look-sheet-cards");
+    cards.replaceChildren(...lookCards(name, picked, (look) => { picked = look; draw(); }).children);
+    el("look-sheet-ok").textContent = t("lookAddWith", { look: picked });
+  };
+  draw();
+  el("look-sheet").hidden = false;
+  el("look-sheet-ok").onclick = () => {
+    el("look-sheet").hidden = true;
+    setLook(name, picked);
+    if (!box("install", name)?.checked) choose(name, "install", true);
+    else renderRows();
+  };
+  el("look-sheet").onclick = (e) => { if (e.target === el("look-sheet")) el("look-sheet").hidden = true; };
+}
+
+// Next: install — installs first, then removals, asking before anything on the car is replaced or removed.
+function startChanges() {
+  const adds = checkedApps("install"), removes = checkedApps("uninstall");
+  if (adds.length + removes.length === 0) return;
+  const go = () => {
+    state.flow = { adds, removes, removing: adds.length === 0, onCar: state.onCar || [] };
+    goStep(3);
+    if (adds.length) ACTIONS.install();
+    else ACTIONS.uninstallselected();
+  };
+  const askRemove = () => removes.length
+    ? confirmModal("uninstallSelectedTitle", "uninstallSelectedBody", { apps: uninstallSelectedNames() }, go)
+    : go();
+  const question = swapQuestion(adds);
+  if (question) confirmModal(question.title, question.body, question.vars, askRemove);
+  else askRemove();
+}
+
+function afterAction(kind, result) {
+  if (kind === "inspect" && result.Ready) {
+    state.onCar = Array.isArray(result.Installed) ? result.Installed : null;
+    setCarConnected(result);
+    renderAppLists();
+    goStep(2);
+    return;
+  }
+  const flow = state.flow;
+  if (!flow || (kind !== "install" && kind !== "uninstallselected")) return;
+  if (!result.OfferRestart) {
+    if (!state.pendingFingerprint) { state.flow = null; goStep(2); } // the reason is in the status box
+    return;
+  }
+  if (kind === "install" && flow.removes.length && !flow.removing) {
+    flow.removing = true;
+    ACTIONS.uninstallselected();
+    return;
+  }
+  showDone(flow);
+}
+
+function showDone(flow) {
+  state.flow = null;
+  const list = el("done-list");
+  list.innerHTML = "";
+  const line = (name, what) => {
+    const li = document.createElement("li");
+    li.innerHTML = "<b></b><span></span>";
+    li.querySelector("b").textContent = appDisplay(name);
+    li.querySelector("span").textContent = what;
+    list.appendChild(li);
+  };
+  for (const name of flow.adds) {
+    const looks = appLooks(name);
+    line(name, t(flow.onCar.includes(name) ? "doneUpdated" : "doneAdded") + (looks.length > 1 ? " · " + t("lookLabel", { look: chosenLook(name) }) : ""));
+  }
+  for (const name of flow.removes) line(name, t("doneRemoved"));
+  el("done-mtools").hidden = !flow.adds.includes("MTools");
+  document.querySelectorAll("#install-apps input, #uninstall-apps input").forEach((b) => (b.checked = false));
+  goStep(4);
+}
+
+function openDiagnostics() {
+  el("car-panel").classList.add("show-tools");
+  el("diag-details").open = true;
+  el("diag-details").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function wireSteps() {
+  el("action-back").onclick = () => goStep(1);
+  el("m-branding").onchange = (e) => {
+    try { localStorage.setItem(M_BRANDING_KEY, e.target.checked ? "on" : "off"); } catch (err) { /* not remembered */ }
+    renderRows();
+    updateButtonStates();
+  };
+  el("car-tools-toggle").onclick = () => el("car-panel").classList.toggle("show-tools");
+  el("action-more").onclick = () => ACTIONS.inspect(); // a fresh check refreshes "On your car"
+  el("action-open-diag").onclick = openDiagnostics;
+  el("action-done-diag").onclick = openDiagnostics;
+  if (window.matchMedia) window.matchMedia("(max-width: 760px)").addEventListener("change", renderRows);
+  goStep(1);
+  setCarConnected(null);
+}
 
 // ---------------- boot ----------------
 
@@ -805,6 +1064,7 @@ async function boot() {
   wireUninstallAndBackups();
   wireRestart();
   wireDiagnostics();
+  wireSteps();
 
   const data = await window.goBootstrap();
   appList = data.Apps || [];
@@ -813,10 +1073,10 @@ async function boot() {
   applyTheme(data.Theme);
 
   el("field-head").value = data.Head || ""; // the usual address when nothing is remembered (#50)
+  el("field-password").value = data.Password || ""; // the Bavarian default when nothing is remembered
   if (data.Remembered) {
     el("field-gateway").value = data.Gateway || "";
     el("field-version").value = data.Version || "";
-    el("field-password").value = data.Password || "";
     el("field-remember").checked = true;
     const res = data.Display || "";
     const radio = document.querySelector(`input[name="res"][value="${res}"]`);

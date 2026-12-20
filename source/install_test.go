@@ -299,7 +299,6 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 		{"", "1280x480", "Enter the full NBTevo code"},
 		{"NBTevo_N180921", "1280x480", "Enter the full NBTevo code"},
 		{"N18092I", "1280x480", "Enter the full NBTevo code"},
-		{"NBTevo_N18092I", "", "Choose the iDrive display resolution"},
 	} {
 		in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: c.version, DisplayResolution: c.display}
 		if got := inspect(fixture, in, reportsHead); got.Ready || !strings.Contains(got.Result, c.want) {
@@ -309,6 +308,26 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 	in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "nbtevo_n18092i", DisplayResolution: "1280x480"}
 	if got := inspect(fixture, in, reportsHead); !got.Ready || got.Version != "NBTevo_N18092I" {
 		t.Fatalf("typed version refused: %+v", got)
+	}
+}
+
+// The installer fills in what the car reports: the version from nbt_version.txt and one of the three tested
+// screen sizes, so nobody has to type them (owner 2026-12-20). A typed version still has to match the car.
+func TestVersionAndScreenAreDetected(t *testing.T) {
+	pair := profiles["NBTevo_N18092I"]
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
+	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	reportsHead := func(_, _ string) (string, error) { return "169.254.21.10", nil }
+	in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3"}
+	got := inspect(fixture, in, reportsHead)
+	if !got.Ready || got.Version != "NBTevo_N18092I" || got.screen != (panel{1280, 480}) || got.Resolution != "1280x480" {
+		t.Fatalf("not detected: %+v", got)
+	}
+	in.Version = "NBTevo_M17345I"
+	if got := inspect(fixture, in, reportsHead); got.Ready || !strings.Contains(got.Result, "differs from the version reported") {
+		t.Fatalf("typed mismatch accepted: %+v", got)
 	}
 }
 
@@ -730,7 +749,7 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck || cmd == installedCheck || cmd == installLockCheck {
+	if cmd == writableCheck || cmd == installedCheck() || cmd == installLockCheck {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)

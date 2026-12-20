@@ -82,7 +82,7 @@ func TestCheckConnectorsOnlySelected(t *testing.T) {
 	if err := checkConnectors(car, []plugin{appNamed(t, "MCodes")}); err != nil {
 		t.Fatalf("MCodes alone refused: %v", err)
 	}
-	if err := checkConnectors(car, []plugin{mboost}); err == nil || !strings.Contains(err.Error(), "already used") {
+	if err := checkConnectors(car, []plugin{mboost}); err == nil || !strings.Contains(err.Error(), "already uses its iDrive slot") {
 		t.Fatalf("MBoost next to a plugin with its connector: %v", err)
 	}
 }

@@ -78,7 +78,8 @@ type diagSectionInfo struct {
 
 type appInfo struct {
 	Name, Display string
-	Needs         string // the installer version this app needs, when newer than this one (greyed out)
+	Needs         string   // the installer version this app needs, when newer than this one (greyed out)
+	Looks         []string // the looks to pick from, first is the default; empty when the app has one look
 }
 
 type bootstrapData struct {
@@ -93,9 +94,12 @@ type bootstrapData struct {
 	AppsVersion            string // the app files installs use (built in or downloaded), "" when unstamped
 }
 
+const bavarianPassword = "ts&SK412"
+
 func (a *app) bootstrap() (bootstrapData, error) {
 	// #50: the main processor is 169.254.199.119 on every car seen so far; people mistyped it (.199.199, .99).
-	data := bootstrapData{Theme: "dark", Head: mainHead}
+	// The Bavarian app's temporary root password (public in both guides) works for most people; it can be changed.
+	data := bootstrapData{Theme: "dark", Head: mainHead, Password: bavarianPassword}
 	if saved, ok := loadSavedConnection(); ok {
 		if saved.Theme != "" {
 			data.Theme = saved.Theme
@@ -120,6 +124,7 @@ func (a *app) bootstrap() (bootstrapData, error) {
 	a.apps.mu.Lock()
 	for _, p := range apps {
 		info := appInfo{Name: p.name, Display: appLabel(p, data.Language)}
+		info.Looks = appLooks(p.name)
 		if p.needsNewerInstaller() {
 			info.Needs = p.needs
 		}
@@ -164,6 +169,8 @@ type actionInput struct {
 	Remount                                              bool
 	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
 	MHDLiveLook                                          string // MHDLive's look (install.go mhdliveLooks)
+	Looks                                                map[string]string // each app's look (install.go appLooks)
+	NoMBranding                                          bool              // the M branding switch off
 	TuneConfirmed                                        bool   // the BM3 / MGFlasher warning ticked (install.go tuneApps)
 }
 
@@ -185,6 +192,8 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		UninstallApps: in.UninstallApps,
 		MStrobeCar:    in.MStrobeCar,
 		MHDLiveLook:   in.MHDLiveLook,
+		Looks:         in.Looks,
+		NoMBranding:   in.NoMBranding,
 		TuneConfirmed: in.TuneConfirmed,
 	}
 	out.DisplayResolution = in.Display

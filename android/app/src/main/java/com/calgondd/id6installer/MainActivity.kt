@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,9 +39,14 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(request.url)
 
-            // The page never leaves the app's own address.
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                request.url.host != Uri.parse(PAGE).host
+            // The page never leaves the app's own address; the guide links (GitHub) open in the phone's browser.
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.url.host == Uri.parse(PAGE).host) return false
+                if (request.url.scheme == "https" && request.url.host == "github.com") {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                }
+                return true
+            }
         }
         web.addJavascriptInterface(NativeCalls(), "ID6Native")
 

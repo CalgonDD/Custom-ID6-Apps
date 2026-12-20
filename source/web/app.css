@@ -158,33 +158,6 @@ h2 {
 .menu-item .dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--text-faint); flex: none; }
 .menu-item.selected .dot { background: var(--accent); border-color: var(--accent); }
 
-/* ---- layout grid ---- */
-.layout {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(300px, 1fr));
-  gap: 14px;
-  padding: 14px;
-  align-items: start;
-}
-@media (max-width: 1180px) {
-  .layout { grid-template-columns: repeat(2, minmax(300px, 1fr)); }
-  .col-stack { grid-column: span 2; flex-direction: row; align-items: flex-start; }
-  .col-stack > .card { flex: 1; }
-}
-@media (max-width: 760px) {
-  .layout { grid-template-columns: 1fr; }
-  .col-stack { grid-column: span 1; flex-direction: column; }
-}
-.col-stack { display: flex; flex-direction: column; gap: 14px; }
-.card {
-  background: var(--card);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  box-shadow: var(--shadow);
-}
-.card-status { grid-column: 1 / -1; }
-
 /* ---- form controls ---- */
 .field-grid {
   display: grid;
@@ -248,7 +221,6 @@ input[readonly] { color: var(--text-muted); }
 .btn-primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .btn-danger { background: var(--danger); color: var(--danger-text); border-color: transparent; }
 .btn-accent { background: var(--accent); color: var(--accent-text); border-color: transparent; }
-#card-uninstall .btn, #card-diagnostics .btn { margin-bottom: 10px; width: 100%; }
 
 /* ---- status ---- */
 .status-text {
@@ -291,21 +263,124 @@ input[readonly] { color: var(--text-muted); }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* ---- wide screens (owner, 2026-11-19): everything on one page in a maximised 1920 x 1080 window with the
-   taskbar showing (about 1920 x 1000 inside). Four columns - connect, install, uninstall, diagnostics - and
-   the status underneath, filling whatever height is left and scrolling inside itself. Narrower windows keep
-   the layouts above. ---- */
-@media (min-width: 1500px) {
-  body { display: flex; flex-direction: column; }
-  .layout {
-    flex: 1 0 auto;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: auto minmax(110px, 1fr);
-  }
-  .col-stack { display: contents; }
-  .card-status { display: flex; flex-direction: column; min-height: 110px; align-self: stretch; }
-  .status-text { flex: 1 1 0; max-height: none; min-height: 0; }
-  /* Two columns for the short lists, so it also fits at 125% Windows scaling (about 1536 x 800). */
-  .radio-list, #install-apps, #uninstall-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
-}
 .check.needs-newer { opacity: 0.55; }
+
+/* ---- new look (owner 2026-12-20): the car on the left, four steps on the right ---- */
+body { display: flex; flex-direction: column; }
+.shell { flex: 1 0 auto; display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: stretch; }
+.car-panel { background: var(--bg-elevated); border-right: 1px solid var(--card-border); padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; }
+.car-panel h2 { font-size: 20px; margin: 0; }
+.car-head { display: flex; align-items: center; justify-content: space-between; }
+.tools-toggle { display: none; }
+.pill { align-self: flex-start; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 8px; background: var(--hover); color: var(--text-muted); }
+.pill.ok { background: rgba(60, 170, 110, .18); color: #3caa6e; }
+.car-facts { margin: 0; display: grid; gap: 2px; }
+.car-facts dt { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+.car-facts dd { margin: 0; font-size: 15px; font-weight: 600; }
+.car-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.car-actions .btn, .more .btn { width: 100%; text-align: left; padding: 10px 14px; }
+.more > summary, .advanced > summary { list-style: none; cursor: pointer; color: var(--text-muted); font-weight: 600; padding: 6px 0; }
+.more > summary::-webkit-details-marker, .advanced > summary::-webkit-details-marker { display: none; }
+.more > summary::before, .advanced > summary::before { content: "\203A  "; }
+.more[open] > summary::before, .advanced[open] > summary::before { content: "\2304  "; }
+.more .btn { margin-bottom: 10px; }
+
+.steps-area { padding: 18px 28px 22px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: step; }
+.stepper li { counter-increment: step; border-top: 5px solid var(--card-border); padding-top: 8px; color: var(--text-muted); font-size: 13px; border-radius: 3px 3px 0 0; }
+.stepper li::before { content: counter(step) "  "; }
+.stepper li.done, .stepper li.current { border-top-color: var(--accent); color: var(--text); }
+.stepper li.current { font-weight: 600; }
+.pane h1 { font-size: 24px; margin: 6px 0 14px; }
+.pane h3 { font-size: 16px; margin: 14px 0 6px; }
+.numbered { list-style: none; counter-reset: n; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 12px; }
+.numbered li { counter-increment: n; display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.numbered li::before { content: counter(n); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.btn-row { align-items: center; }
+.btn-big { padding: 11px 34px; font-size: 14px; }
+.link { color: var(--accent); font-weight: 600; text-decoration: none; margin-left: 8px; }
+.advanced { margin-top: 18px; border: 1px solid var(--card-border); border-radius: var(--radius); padding: 8px 14px; background: var(--card); }
+.advanced[open] { padding-bottom: 14px; }
+.pane-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.pane-foot .hint { margin: 0 auto 0 0; font-size: 13px; }
+.pane-foot.sticky { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; border-top: 1px solid var(--card-border); }
+
+.app-rows { display: flex; flex-direction: column; }
+.app-row { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--card-border); }
+.app-row.picked { background: var(--card); border-radius: var(--radius) var(--radius) 0 0; padding-left: 10px; padding-right: 10px; }
+.app-icon { flex: none; width: 40px; height: 40px; border-radius: 9px; background: var(--hover); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.app-text { flex: 1; min-width: 0; }
+.app-name { font-weight: 700; font-size: 14.5px; }
+.app-sub { color: var(--text-muted); font-size: 12px; }
+.app-sub.accent, .app-note { color: var(--accent); }
+.app-note { font-size: 12.5px; }
+.app-row .btn { min-width: 110px; }
+.app-row .btn.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.app-row.disabled { opacity: .55; }
+
+.look-inline { background: var(--card); border: 1px solid var(--accent); border-top: none; border-radius: 0 0 var(--radius) var(--radius); padding: 12px; display: flex; gap: 16px; align-items: center; margin-bottom: 6px; }
+.look-cards { display: flex; gap: 12px; flex-wrap: wrap; }
+.look-card { width: 170px; background: var(--bg-elevated); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 8px; cursor: pointer; color: var(--text-muted); font: inherit; text-align: center; }
+.look-card.on { border: 2px solid var(--accent); color: var(--text); font-weight: 600; }
+.look-preview { height: 64px; border-radius: 6px; background: #0b0c0f; margin-bottom: 6px; display: grid; gap: 4px; padding: 6px; }
+.look-preview i { background: #2a2e38; border-radius: 3px; }
+.look-preview.v0 { grid-template-columns: repeat(3, 1fr); }
+.look-preview.v1 { grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr; }
+.look-preview.v1 i { background: repeating-linear-gradient(#2a2e38 0 6px, transparent 6px 12px); }
+.look-preview.v1 i:nth-child(2) { background: repeating-linear-gradient(var(--accent) 0 6px, transparent 6px 12px); }
+
+.done { text-align: left; }
+.tick { width: 72px; height: 72px; border-radius: 50%; background: rgba(60, 170, 110, .2); position: relative; margin: 8px 0 4px; }
+.tick::after { content: ""; position: absolute; left: 26px; top: 14px; width: 16px; height: 32px; border: solid #3caa6e; border-width: 0 7px 7px 0; transform: rotate(45deg); }
+.done-list { list-style: none; padding: 12px 16px; margin: 0 0 8px; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.done-list li { display: flex; gap: 16px; }
+.done-list b { min-width: 120px; }
+.warn { color: #e6a532; }
+
+.status-box { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 12px 14px; }
+
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 90; display: flex; align-items: flex-end; }
+.sheet { width: 100%; background: var(--bg-elevated); border-radius: 22px 22px 0 0; padding: 12px 20px 24px; }
+.sheet-grip { width: 56px; height: 6px; border-radius: 3px; background: var(--card-border); margin: 0 auto 12px; }
+.sheet .look-card { flex: 1; width: auto; }
+.sheet .btn-big { width: 100%; margin-top: 8px; }
+
+/* Phone and narrow windows: the car becomes a card on top, the looks open in the sheet. */
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; align-content: start; }
+  .car-panel { border-right: none; border-bottom: 1px solid var(--card-border); padding: 14px 16px; gap: 8px; }
+  .car-panel h2 { font-size: 17px; }
+  .tools-toggle { display: inline-block; padding: 5px 12px; }
+  .car-panel:not(.show-tools) .car-actions, .car-panel:not(.show-tools) .more { display: none; }
+  .car-facts { grid-template-columns: auto 1fr; gap: 2px 10px; }
+  .car-facts dt { margin-top: 0; }
+  .car-facts dd { font-size: 13px; }
+  .steps-area { padding: 12px 14px 18px; }
+  .stepper { gap: 8px; }
+  .stepper li { font-size: 12px; }
+  .stepper li::before { content: ""; }
+  .btn-row .btn-big { width: 100%; }
+  .link { margin: 6px auto 0; }
+  .look-inline { display: none; }
+  .app-row { gap: 10px; }
+  .app-row .btn { min-width: 0; padding: 7px 10px; }
+  .app-name { font-size: 13.5px; }
+  .pane-foot.sticky { flex-wrap: wrap; }
+  .pane-foot.sticky .hint { width: 100%; text-align: center; }
+  .pane-foot.sticky .btn-primary { flex: 1; padding: 12px; }
+}
+
+/* The M branding switch on Choose apps (owner 2026-12-20). */
+.switch-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin: 0 0 16px;
+  background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; cursor: pointer; }
+.switch-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.switch-text small { color: var(--text-muted); }
+.switch-state { color: var(--text-muted); font-weight: 600; }
+.switch { appearance: none; width: 46px; height: 26px; border-radius: 13px; background: #2a2f37; border: 1px solid #3a404a;
+  position: relative; cursor: pointer; flex: none; margin: 0; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: #e8ecf1; transition: left .15s; }
+.switch:checked { background: var(--accent); border-color: transparent; }
+.switch:checked::after { left: 22px; }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.look-pic { width: 100%; aspect-ratio: 8 / 3; object-fit: cover; border-radius: 6px; display: block; }

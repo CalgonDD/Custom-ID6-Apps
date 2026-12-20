@@ -95,8 +95,34 @@ python3 native/tools/make_drive_apps.py
 # QNX_HOST, QNX_TARGET, QNX_CONFIGURATION set and C:/QNX650/host/win32/x86/usr/bin first on PATH, then copy its
 # out/* back into native/out
 python3 tools/stage_payload.py
+python3 native/tools/make_nom_current.py   # every app without M branding (plugin/looks/<App>/Current-noM)
+python3 tools/stage_payload.py             # again: copies plugin/looks to payload/looks
 python3 tools/stage_payload.py --check
 ```
+
+## Looks and the M branding switch
+
+The installer offers a look per app ("Current" first) and an M branding switch (install.go `appLooks`, `payloadPath`,
+`noMBrandingXML`). A look is a folder `native/plugin/looks/<App>/<Look>/` with the files it swaps in; `<Look>-noM/`
+is the same without M branding. `Current-noM/` is made by `native/tools/make_nom_current.py` from the staged payload
+(not kept in git). With M branding off the installer also drops the M from our app names in iDrive (MBoost -> Boost).
+
+Looks from a design (the design-to-screen tool):
+
+```sh
+# 1. draw the app with the design kit in a browser (needs the internet for the design font)
+python3 native/tools/design/serve.py <design>/source <export folder>
+#    open http://127.0.0.1:8790/tool/export.html?app=MTemps and again with &nom=1 (the version without M)
+# 2. check against the car's limits and write the screen pack
+python3 native/tools/make_design_pack.py <export folder> MTemps Clean
+python3 native/tools/make_design_pack.py <export folder> MTemps Clean --nom
+# 3. see it as the car draws it (the PC build of the screen program, build/dash-screen.exe)
+python3 native/tools/design/render_pack.py native/plugin/looks/MTemps/Clean/MTemps_screen.pak MTemps out.png '{"texts": {"53": "Ready"}}'
+```
+
+What an app shows on the car is in `native/tools/design/apps/<App>.js`: which model ids the app sends and how each
+picture is drawn with the design's own parts. A new design for an app that has such a file only needs a new design
+folder; a new app needs its file. `web/looks/<App>-<Look>[-noM].jpg` is the picture the installer shows for a look.
 
 `native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
 

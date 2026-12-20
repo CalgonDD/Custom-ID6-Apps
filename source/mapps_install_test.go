@@ -212,14 +212,15 @@ func TestUninstallingMAppsAloneTakesTheSharedSettings(t *testing.T) {
 type installedFixture string
 
 func (r installedFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
-	if cmd != installedCheck {
+	if cmd != installedCheck() {
 		return nil, os.ErrInvalid
 	}
 	return []byte(r), nil
 }
 
 func TestInstalledApps(t *testing.T) {
-	if got := installedApps(installedFixture("MApps\nMShift\nMCodes\n")); strings.Join(got, " ") != "MApps MShift" {
+	// Every app on the car is listed (the new look's "On your car"), only names from the app list.
+	if got := installedApps(installedFixture("MApps\nMShift\nMCodes\nNotAnApp\n")); strings.Join(got, " ") != "MApps MShift MCodes" {
 		t.Fatal(got)
 	}
 	if got := installedApps(installedFixture("")); got == nil || len(got) != 0 {
@@ -228,7 +229,7 @@ func TestInstalledApps(t *testing.T) {
 	dir := t.TempDir()
 	testPlugin(t, dir, "MTemps")
 	testPlugin(t, dir, "MCodes")
-	if got := installedApps(shellFixture{dir: dir}); strings.Join(got, " ") != "MTemps" {
+	if got := installedApps(shellFixture{dir: dir}); !slices.Contains(got, "MTemps") || !slices.Contains(got, "MCodes") || len(got) != 2 {
 		t.Fatal(got)
 	}
 }

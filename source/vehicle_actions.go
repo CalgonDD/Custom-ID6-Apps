@@ -55,9 +55,14 @@ func (l *carLink) runLong(cmd string, input []byte, limit int) ([]byte, error) {
 	return l.do(cmd, input, limit, true)
 }
 
+// errLostCar: the link dropped mid-action and one reconnect failed. The action log has the failing command and its timing.
+var errLostCar = errors.New("lost the SSH connection to the head unit and could not reconnect. Usual causes: the " +
+	"ignition or iDrive went off, iDrive restarted, or the ENET cable / Wi-Fi adapter dropped. Check those, press Find " +
+	"car, then run the same action again: an interrupted install is rolled back or offered for recovery")
+
 func (l *carLink) do(cmd string, input []byte, limit int, long bool) ([]byte, error) {
 	if l.dead {
-		return nil, errors.New("lost the SSH connection to the head unit and could not reconnect")
+		return nil, errLostCar
 	}
 	if l.broken {
 		if l.progress != nil {
@@ -67,7 +72,7 @@ func (l *carLink) do(cmd string, input []byte, limit int, long bool) ([]byte, er
 		next, ok := l.dial()
 		if !ok {
 			l.dead = true
-			return nil, errors.New("lost the SSH connection to the head unit and could not reconnect")
+			return nil, errLostCar
 		}
 		l.current, l.broken = next, false
 	}
@@ -388,8 +393,15 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			checked.Ready = false
 			return checked
 		}
-		backup, err := installWithChoices(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
-			in.MHDLiveLook)
+		looks := map[string]string{}
+		for app, look := range in.Looks {
+			looks[app] = look
+		}
+		if in.MHDLiveLook != "" {
+			looks["MHDLive"] = in.MHDLiveLook
+		}
+		backup, err := installWithLooks(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
+			looks, in.NoMBranding)
 		if err != nil {
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
 			var published *publishedUnchecked
