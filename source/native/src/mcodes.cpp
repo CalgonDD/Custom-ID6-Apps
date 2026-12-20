@@ -29,6 +29,7 @@
 #include "dme_descriptions.h"
 #include "dash_models_MCodes.h"
 #include "dash_ctl.h"
+#include "flap_settings.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,9 +56,12 @@ const unsigned kQuietMs = 400u;          // no screen writes this long after a b
 const unsigned kSettleMs = 1500u;        // after a page opens or gets the focus back
 const unsigned kWritesPerTick = 2u;
 const unsigned kReleaseRetryMs = 1000u; // pace between automatic flap-release retries
-// Some DMEs drop a forced flap after about 20 s (DME 8 / S58 owners' reports; the owner's B58 holds it until
-// ignition off), so while the Exhaust flap page holds it forced the same command is sent again this often.
-const unsigned kFlapResendMs = 15000u;
+// The car can drop a forced flap, so the command is re-sent every 15 s by default.
+// A failed re-send never waits longer than this, even with an advanced override.
+const unsigned kFlapRetryMs = 15000u;
+#ifndef MCODES_DATA_DIR
+#define MCODES_DATA_DIR "/var/opt/hmi/data/ID5"
+#endif
 const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MCodes/mcodes-qnx";
 const unsigned kFirstText = 50u, kLastText = 95u;
 // Room for the longest official DME fault title (181 bytes) - the screen may
@@ -85,18 +89,20 @@ const unsigned kMaxNotes = 14u, kNoteChars = 150u;
 // kFlapModeFile is ours for MHDLive to check the same way: 0 Disabled,
 // 1 Force Open, 2 Force Closed. The worker publishes this while holding the
 // diagnostic lease; startup retains it until a release is confirmed.
-const char kMhdExhaustFile[] = "/var/opt/hmi/data/ID5/MHDLive-exhaust";
-const char kFlapModeFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
+const char kMhdExhaustFile[] = MCODES_DATA_DIR "/MHDLive-exhaust";
+const char kFlapModeFile[] = MCODES_DATA_DIR "/MCodes-flap-mode";
+const char kFlapResendFile[] = MCODES_DATA_DIR "/MCodes-flap-resend";
+const char kFlapRestartFile[] = MCODES_DATA_DIR "/MCodes-flap-restart";
 // The steering-wheel button (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): the taught button,
 // one line "fb inst fkt op len idle" (empty or missing: off). The listener starts kWheelStartMs after iDrive starts.
-const char kWheelFile[] = "/var/opt/hmi/data/ID5/MCodes-wheel";
+const char kWheelFile[] = MCODES_DATA_DIR "/MCodes-wheel";
 const unsigned kWheelStartMs = 5000u, kWheelRestartMs = 10000u;
 // "Opens with revs" (docs/superpowers/specs/2026-12-16-flap-with-revs-design.md, issue 62): "1" = chosen.
-const char kRevsFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-revs";
+const char kRevsFile[] = MCODES_DATA_DIR "/MCodes-flap-revs";
 const int kRevsOpen = 2800, kRevsClose = 2300;
 const unsigned kRevsCloseMs = 3000u;   // this long under kRevsClose before closing
 const unsigned kRevsStaleMs = 5000u;   // no believable engine speed for this long: back to the car
-const unsigned kRevsRetryMs = 2000u;   // a job that could not run; a refusal waits kFlapResendMs
+const unsigned kRevsRetryMs = 2000u;   // a job that could not run; a refusal waits kFlapRetryMs
 
 unsigned loadDigit(const char* path, unsigned maximum) {
     int fd=open(path,O_RDONLY);
@@ -106,6 +112,30 @@ unsigned loadDigit(const char* path, unsigned maximum) {
     if (read(fd,&c,1)==1 && c>='1' && c<=static_cast<char>('0'+maximum)) value=static_cast<unsigned>(c-'0');
     close(fd);
     return value;
+}
+
+flap_settings loadFlapSettings(const char* path) {
+    char text[128];
+    ssize_t n=-1;
+    int fd=open(path,O_RDONLY);
+    if (fd>=0) { n=read(fd,text,sizeof text-1); close(fd); }
+    text[n>0 && n<static_cast<ssize_t>(sizeof text-1) ? n : 0]=0;
+    flap_settings settings;
+    flap_settings_parse(&settings,text);
+    return settings;
+}
+
+bool saveFlapRestart(bool release) {
+    char tmp[] = MCODES_DATA_DIR "/MCodes-flap-restart.XXXXXX";
+    int fd=mkstemp(tmp);
+    if (fd<0) return false;
+    const char* text=release ? "restart=release\n" : "restart=keep\n";
+    const size_t len=strlen(text);
+    const bool written=write(fd,text,len)==static_cast<ssize_t>(len);
+    const bool closed=close(fd)==0;
+    if (written && closed && rename(tmp,kFlapRestartFile)==0) return true;
+    unlink(tmp);
+    return false;
 }
 
 enum Job { kNone, kScan, kScanAll, kClear, kBattery, kFlap };
@@ -175,15 +205,15 @@ class MCodes : public bmw::PluginApp {
     unsigned expectedModules_;
     int millivolts_;
     unsigned flapMode_, flapShown_;
-    // A forced flap position stays until the user chooses Disabled (owner 2026-12-14, issue 40): leaving the page or
-    // closing the app keeps it, and iDrive starting puts the saved choice back. One owner's car kept whining the
-    // whole time a flap was left forced; that is now the user's choice. Pending releases are retried each tick.
+    // A forced flap stays while the app is closed or on another page. At iDrive startup, the saved choice is either
+    // restored or released, according to the restart preference. Pending releases are retried.
     // Only cleared once a release is actually *confirmed* (see finish()) -
     // launching the worker is not enough, since the DME can still refuse or
     // the connection can still fail after that.
     bool releaseFlapPending_;
     uint64_t releaseRetryAt_;  // backoff between release attempts once one fails
     uint64_t resendAt_;        // next re-send of the forced flap (0 = none), on or off its page
+    unsigned flapResendMs_;    // MCodes-flap-resend, read at start
     // The steering-wheel button: 0 off, 1 learning (mcodes-qnx --wheel-learn), 2 on (mcodes-qnx --wheel <key>, its
     // own child and pipe, running with no page open). A HOLD line toggles Force open <-> car controls.
     unsigned wheelState_;
@@ -691,11 +721,12 @@ class MCodes : public bmw::PluginApp {
                 // release attempt, tick() must still keep retrying, paced
                 // the same way, not spin with no backoff at all.
                 if (releaseFlapPending_) releaseRetryAt_=nowMs()+kReleaseRetryMs;
-                revsRetryAt_=nowMs()+(jobArg_ ? kRevsRetryMs : kFlapResendMs);
+                resendAt_=flapMode_ ? nowMs()+kFlapRetryMs : 0;
+                revsRetryAt_=nowMs()+(jobArg_ ? kRevsRetryMs : kFlapRetryMs);
             }
             else if (sawDone && !resultsOverflow_ && (flapType=='E' || flapType=='P') && !strcmp(flapResult,"OK")) {
                 flapMode_=jobArg_;
-                resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
+                resendAt_=flapMode_ ? nowMs()+flapResendMs_ : 0;
                 revsRetryAt_=0;
                 showFlap(0);
                 // Confirmed, not just attempted: this is the only place that
@@ -708,8 +739,8 @@ class MCodes : public bmw::PluginApp {
                 // keep retrying, paced by releaseRetryAt_ below.
                 if (releaseFlapPending_) releaseRetryAt_=nowMs()+kReleaseRetryMs;
                 // Still forced as before (a failed re-send or switch): keep re-sending.
-                resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
-                revsRetryAt_=nowMs()+(jobArg_ && strcmp(flapResult,"NRC") ? kRevsRetryMs : kFlapResendMs);
+                resendAt_=flapMode_ ? nowMs()+kFlapRetryMs : 0;
+                revsRetryAt_=nowMs()+(jobArg_ && strcmp(flapResult,"NRC") ? kRevsRetryMs : kFlapRetryMs);
                 if (flapType=='-' && revs_) setRevs(false);
                 if (flapType=='-') showFlap("No flap control on this car");
                 else if (!strcmp(flapResult,"NRC")) {
@@ -784,6 +815,18 @@ class MCodes : public bmw::PluginApp {
         showFaultPage();
         return true;
     }
+    template <bool Release> bool setFlapRestart(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MCodes","setFlapRestart",this,0);
+        quiet();
+        if (!saveFlapRestart(Release)) {
+            trace_event("MCodes","flap_restart_save_failed");
+            showFlap("Could not save flap restart preference");
+            return false;
+        }
+        trace_event("MCodes",Release ? "flap_restart=release" : "flap_restart=keep");
+        showFlap(Release ? "After iDrive restart: release to car" : "After iDrive restart: restore forced flap");
+        return true;
+    }
     template <unsigned Mode> bool selectFlap(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MCodes","selectFlap",this,0);
         char trace_name[24];
@@ -829,10 +872,9 @@ class MCodes : public bmw::PluginApp {
         revsRetryAt_=0;
         rpmAt_=nowMs();   // kRevsStaleMs for the first engine speed to arrive
         const int fd=open(kRevsFile,O_WRONLY|O_CREAT|O_TRUNC,0644);
-        if (fd>=0) {
-            if (on && ::write(fd,"1\n",2)<0) {}
-            close(fd);
-        }
+        const bool written=fd>=0 && (!on || ::write(fd,"1\n",2)==2);
+        const bool closed=fd>=0 && close(fd)==0;
+        if (!written || !closed) trace_event("MCodes","flap_revs_save_failed");
         if (page_==104u) text(78u,kMhdNote);
     }
     bool selectRevs(const bmw::Parcel&) {
@@ -885,7 +927,7 @@ class MCodes : public bmw::PluginApp {
         else if (rpm_>=kRevsOpen) want=1u;
         else if (rpmLowAt_ && now-rpmLowAt_>=kRevsCloseMs) want=2u;
         if (want==flapMode_ || busy() || releaseFlapPending_ || now<revsRetryAt_) return;
-        revsRetryAt_=now+(want ? kRevsRetryMs : kFlapResendMs);   // finish() sets it by the answer
+        revsRetryAt_=now+(want ? kRevsRetryMs : kFlapRetryMs);   // finish() sets it by the answer
         if (want && mhdForces()) return;
         char event[48];
         snprintf(event,sizeof event,"flap_revs rpm=%d flap=%u",live ? rpm_ : 0,want);
@@ -1095,9 +1137,8 @@ class MCodes : public bmw::PluginApp {
         if (revs_) revsTick(now);
         // Keep a forced flap forced, on or off its page: the same command again, no text change.
         if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && !busy()) {
-            resendAt_=now+kFlapResendMs;
             jobArg_=flapMode_;
-            (void)startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2");
+            resendAt_=now+(startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2") ? flapResendMs_ : kFlapRetryMs);
         }
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
@@ -1133,6 +1174,7 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),
           job_(kNone),jobArg_(0),moduleCount_(0),codeCount_(0),noteCount_(0),allModules_(false),codePage_(0),codesEverRead_(false),scanComplete_(false),resultsOverflow_(false),viaMost_(false),expectedModules_(0),millivolts_(-2),
           flapMode_(0),flapShown_(0),releaseFlapPending_(false),releaseRetryAt_(0),resendAt_(0),
+          flapResendMs_(FLAP_RESEND_DEFAULT_S*1000u),
           wheelState_(0),wheelChild_(-1),wheelPipe_(-1),wheelUsed_(0),wheelStartAt_(0),
           revs_(false),revsListening_(false),rpm_(0),rpmAt_(0),rpmLowAt_(0),revsRetryAt_(0),
           page_(0),focused_(true),tickRunning_(false),quietUntil_(0),
@@ -1205,6 +1247,10 @@ public:
         addHandler(34u,action);
         action.m_exec=&Action::execImpl<MCodes,&MCodes::selectRevs>;
         addHandler(35u,action);
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::setFlapRestart<false> >;
+        addHandler(36u,action);
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::setFlapRestart<true> >;
+        addHandler(37u,action);
         // Event 11 = page shown/hidden, event 1 = focus (lost while OPTION is open).
 #define FC_PAGE(id) \
         action.m_exec=&Action::execImpl<MCodes,&MCodes::pageVisibility<id> >; addHandler(id,11u,action); \
@@ -1222,16 +1268,23 @@ public:
             trace_event("MCodes",fullscreen ? "build fullscreen=1" : "build fullscreen=0");
             if (fullscreen) ensureTick();   // car data subscriptions from the first tick
         }
-        // iDrive starting (the car started): put the saved choice back, retried every 15 s until the DMEs take it.
-        // Not while MHDLive forces the exhaust (same rule as the buttons); the saved file then waits for the next start.
+        flapResendMs_=loadFlapSettings(kFlapResendFile).resend_s*1000u;
+        const bool releaseOnStart=loadFlapSettings(kFlapRestartFile).release_on_start;
         flapMode_=loadDigit(kFlapModeFile,2u);
+        // Leave MHDLive in control if it owns the flap; do not touch the saved forced mode in that case.
         if (mhdForces()) flapMode_=0;
-        if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
+        releaseFlapPending_=releaseOnStart && flapMode_!=0u;
+        if (flapMode_) {
+            if (!releaseFlapPending_) resendAt_=nowMs();
+            ensureTick();
+        }
         revs_=loadDigit(kRevsFile,1u)!=0u;
         rpm_=0;
         rpmLowAt_=0;
         revsRetryAt_=0;
         rpmAt_=nowMs();
+        // Do not let the RPM listener force the flap again after releasing it at startup.
+        if (releaseOnStart && revs_) setRevs(false);
         if (revs_) ensureTick();
         // A taught wheel button listens from iDrive's start, with no page open; a few seconds later, so the start
         // itself is not slowed.

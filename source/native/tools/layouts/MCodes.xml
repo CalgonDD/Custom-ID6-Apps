@@ -19,6 +19,8 @@
       <raAction id="29" />
       <raAction id="34" />
       <raAction id="35" />
+      <raAction id="36" />
+      <raAction id="37" />
       <hmiAction id="30" target="101" />
       <hmiAction id="31" target="102" />
       <hmiAction id="32" target="103" />
@@ -55,6 +57,10 @@
     </models>
     <hmiStates>
       <hmiState id="100" text="MCodes">
+        <optionComponents>
+          <button id="318" action="36" text="Restore forced flap after restart" />
+          <button id="319" action="37" text="Release flap after restart" />
+        </optionComponents>
         <components>
           <button id="400" action="30" text="Engine Fault Codes">
             <properties>
@@ -247,6 +253,10 @@
         </components>
       </hmiState>
       <hmiState id="104" parentId="100" text="Exhaust flap">
+        <optionComponents>
+          <button id="320" action="36" text="Restore forced flap after restart" />
+          <button id="321" action="37" text="Release flap after restart" />
+        </optionComponents>
         <components>
           <image id="460" model="80">
             <properties>

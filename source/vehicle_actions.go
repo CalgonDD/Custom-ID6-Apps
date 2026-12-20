@@ -449,8 +449,8 @@ func runVehicleAction(action string, in vehicleInput, remount bool) inspection {
 		if in.MHDLiveLook != "" {
 			looks["MHDLive"] = in.MHDLiveLook
 		}
-		backup, err := installWithLooks(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
-			looks, in.NoMBranding)
+		backup, err := installWithOptions(target, in.Gateway, checked.screen, recoverLock, selected, installChoices{
+			Car: in.MStrobeCar, Looks: looks, NoMBranding: in.NoMBranding, FlapRestart: in.MCodesFlapRestart})
 		if err != nil {
 			checked.fail(err)
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()

@@ -177,6 +177,7 @@ type actionInput struct {
 	MHDLiveLook                                          string            // MHDLive's look (install.go mhdliveLooks)
 	Looks                                                map[string]string // each app's look (install.go appLooks)
 	NoMBranding                                          bool              // the M branding switch off
+	MCodesFlapRestart                                    string            // MCodes' flap at iDrive start
 	TuneConfirmed                                        bool              // the BM3 / MGFlasher warning ticked (install.go tuneApps)
 }
 
@@ -188,19 +189,20 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		return vehicleInput{}, "err_need_ips"
 	}
 	out := vehicleInput{
-		Head:          in.Head,
-		Gateway:       in.Gateway,
-		Local:         in.Local,
-		Version:       in.Version,
-		Fingerprint:   in.Fingerprint,
-		Password:      in.Password,
-		Apps:          in.Apps,
-		UninstallApps: in.UninstallApps,
-		MStrobeCar:    in.MStrobeCar,
-		MHDLiveLook:   in.MHDLiveLook,
-		Looks:         in.Looks,
-		NoMBranding:   in.NoMBranding,
-		TuneConfirmed: in.TuneConfirmed,
+		Head:              in.Head,
+		Gateway:           in.Gateway,
+		Local:             in.Local,
+		Version:           in.Version,
+		Fingerprint:       in.Fingerprint,
+		Password:          in.Password,
+		Apps:              in.Apps,
+		UninstallApps:     in.UninstallApps,
+		MStrobeCar:        in.MStrobeCar,
+		MHDLiveLook:       in.MHDLiveLook,
+		Looks:             in.Looks,
+		NoMBranding:       in.NoMBranding,
+		MCodesFlapRestart: in.MCodesFlapRestart,
+		TuneConfirmed:     in.TuneConfirmed,
 	}
 	out.DisplayResolution = in.Display
 	if in.Display == "custom" {

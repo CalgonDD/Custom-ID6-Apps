@@ -283,6 +283,8 @@ function sameLook() {
 function setSameLook(look) {
   try { look ? localStorage.setItem(SAME_LOOK_KEY, look) : localStorage.removeItem(SAME_LOOK_KEY); } catch (e) { /* not remembered */ }
 }
+const MCODES_FLAP_RESTARTS = [["keep", "mcodesFlapKeep"], ["release", "mcodesFlapRelease"]];
+const MCODES_FLAP_RESTART_KEY = "mcodesFlapRestart";
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
@@ -322,8 +324,32 @@ function renderAppLists() {
     }
   }
   renderMStrobeCars();
+  renderFlapRestartChoice();
   renderRows();
   el("field-tune-confirm").onchange = updateButtonStates;
+}
+
+function renderFlapRestartChoice() {
+  const select = el("field-mcodes-flap-restart");
+  let chosen = select.value;
+  if (!chosen) {
+    try { chosen = localStorage.getItem(MCODES_FLAP_RESTART_KEY) || ""; } catch (e) { chosen = ""; }
+  }
+  select.innerHTML = "";
+  MCODES_FLAP_RESTARTS.forEach(([value, key], i) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = i === 0 ? `${t(key)} - ${t("mstrobeCarDefault")}` : t(key);
+    select.appendChild(option);
+  });
+  select.value = MCODES_FLAP_RESTARTS.some(([value]) => value === chosen) ? chosen : MCODES_FLAP_RESTARTS[0][0];
+  select.onchange = () => {
+    try { localStorage.setItem(MCODES_FLAP_RESTART_KEY, select.value); } catch (e) { /* not remembered */ }
+  };
+}
+
+function mcodesFlapWanted() {
+  return checkedApps("install").includes("MCodes");
 }
 
 // renderMStrobeCars (re)builds the car-picture list, keeping the choice (or the remembered one on first render).
@@ -451,6 +477,7 @@ function setBusy(busy) {
 function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
+  el("panel-mcodes-flap").hidden = !mcodesFlapWanted();
   el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   const adding = checkedApps("install").length, removing = checkedApps("uninstall").length;
@@ -479,6 +506,7 @@ function buildInput() {
     Looks: Object.fromEntries(checkedApps("install").filter((n) => n !== "MHDLive" && appLooks(n).length > 1)
       .map((n) => [n, chosenLook(n)])),
     NoMBranding: !mBranding(),
+    MCodesFlapRestart: mcodesFlapWanted() ? el("field-mcodes-flap-restart").value : "",
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,

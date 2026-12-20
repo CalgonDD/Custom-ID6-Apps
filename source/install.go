@@ -861,6 +861,7 @@ type vehicleInput struct {
 	MHDLiveLook                                                             string            // mhdliveLooks; "" = Classic
 	Looks                                                                   map[string]string // app -> look (appLooks)
 	NoMBranding                                                             bool              // every app without M branding
+	MCodesFlapRestart                                                       string            // mcodesFlapRestarts; "" leaves the preference alone
 	TuneConfirmed                                                           bool              // the BM3 / MGFlasher warning ticked
 }
 
@@ -1766,10 +1767,28 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	return installWithLooks(r, gateway, screen, recoverLock, selected, car, map[string]string{"MHDLive": look}, false)
 }
 
+// mcodesFlapRestarts are what iDrive starting does with a forced flap: keep (put it back, as built) or release it.
+var mcodesFlapRestarts = []string{"keep", "release"}
+
+// installChoices are the installer's per-app options; empty choices use each app's default.
+type installChoices struct {
+	Car         string
+	Looks       map[string]string
+	NoMBranding bool
+	FlapRestart string
+}
+
 // installWithLooks is install with MStrobe's car picture, each app's look (appLooks; "" = the first) and, with noM,
 // every app without M branding.
 func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car string, looks map[string]string, noM bool) (string, error) {
+	return installWithOptions(r, gateway, screen, recoverLock, selected, installChoices{
+		Car: car, Looks: looks, NoMBranding: noM})
+}
+
+func installWithOptions(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	choices installChoices) (string, error) {
+	car, looks, noM := choices.Car, choices.Looks, choices.NoMBranding
 	if car != "" && !slices.Contains(mstrobeCars, car) {
 		return "", errors.New("unknown MStrobe car picture: " + car)
 	}
@@ -1778,6 +1797,9 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 			return "", fmt.Errorf("unknown %s look: %q (this installer has %s)", app, look,
 				strings.Join(append([]string{"none"}, appLooks(app)...), ", "))
 		}
+	}
+	if choices.FlapRestart != "" && !slices.Contains(mcodesFlapRestarts, choices.FlapRestart) {
+		return "", errors.New("unknown MCodes flap restart choice: " + choices.FlapRestart)
 	}
 	if gateway != "" {
 		if _, err := carAddr(gateway); err != nil {
@@ -1910,6 +1932,12 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 		}
 		if app.name == "MStrobe" || app.name == "MApps" {
 			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
+		}
+		if app.name == "MCodes" && choices.FlapRestart != "" {
+			if _, err := r.run("umask 022; set -C; cat > "+tx+"/mcodes-restart-seed",
+				[]byte("restart="+choices.FlapRestart+"\n"), 512); err != nil {
+				return tx, fmt.Errorf("could not stage the MCodes restart preference: %w", err)
+			}
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
@@ -2247,6 +2275,14 @@ for entry in $apps; do
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
     test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
 done
+# Publish the initial preference without replacing a preference set by iDrive or an earlier installer.
+if test -f "$tx/mcodes-restart-seed"; then
+    pref="$root/MCodes-flap-restart"
+    if ! test -e "$pref" && ! test -L "$pref"; then
+        "$ops" link "$tx/mcodes-restart-seed" "$pref" ||
+            test -f "$pref" || fail 'Could not save the MCodes restart preference.'
+    fi
+fi
 `)
 	script.WriteString(forget + "done_ok=1\n")
 	return script.Bytes()
