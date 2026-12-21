@@ -89,6 +89,22 @@ check(run("--opened") == 0 and [run("--started") for _ in range(4)] == [41] * 4 
 fresh(); run("--on"); run("--started"); run("--started")
 check(run("--started", ACCENT_TEST_FAIL_WRITE=1) == 15 and has("probation") and run("--started") == 20 and is_off(), "a failed put-back is tried again at the next start")
 check(run("--on") == 0 and not has("auto-restored"), "on again clears the note")
+# car 2026-12-20: the theme went back although every start was fine. A start that ran for five minutes (--long) counts half,
+# one in which the owner also used iDrive (--used) not at all, and two of those keep the theme.
+fresh(); run("--on")
+n = 0
+while n < 9 and run("--started") == 41: run("--long"); n += 1
+check(n == 4 and is_off() and has("auto-restored"), "long starts without anyone at the controls: back after four, not %d" % n)
+fresh(); run("--on"); run("--started"); run("--long")
+check([run("--started"), run("--started"), run("--started")] == [41, 41, 20], "a black screen restarted again and again: still back by itself")
+fresh(); run("--on"); run("--started")
+check(run("--used") == 1 and has("probation"), "one start in use: not proof enough")
+check(run("--started") == 41 and run("--long") == 1 and run("--used") == 0 and not has("probation"), "a second start in use: kept")
+check([run("--started") for _ in range(5)] == [41] * 5 and is_on(), "and it stays")
+fresh(); run("--on"); run("--started"); run("--used")
+check([run("--started") for _ in range(3)] == [41, 41, 20] and is_off(), "in use once, then only short starts: back")
+fresh()
+check(run("--long") == 0 and run("--used") == 0 and not has("probation"), "no trial: nothing to count")
 
 # the owner's requirement: the colour and the theme never touch each other's files
 if accent:

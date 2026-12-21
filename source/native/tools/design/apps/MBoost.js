@@ -7,8 +7,8 @@
 //             g/s L/h), 58400 none    328  its bar: 56100 + palette * 16 + step (palette 8: the blue-to-red
 //             gradient)               361  its arc beside the number: not in this look (always drawn as nothing)
 //   119       the status line
-// Not in this look yet: the design's "Last 20 seconds" graph (the app sends no history); the tall tile's bar is
-// drawn bigger in its place. Slots 0-3 are the left column, 4-7 the right (the app's top / bottom rows).
+//   400-447   "Last 20 seconds" of the tall tile, oldest first: 57000 nothing, 57001-57020 the column's height
+// Slots 0-3 are the left column, 4-7 the right (the app's top / bottom rows).
 DESIGN_APPS.MBoost = async X => {
   const PAL = { 0: C.amber, 1: C.cyan, 3: "#C3CCD8", 7: C.red };
   const GRAD = ["#2F6FD6", "#2F6FD6", "#3D8BFF", "#3D8BFF", "#3D8BFF", "#AFC3D6", "#AFC3D6", "#C3CCD8", "#C3CCD8",
@@ -17,10 +17,14 @@ DESIGN_APPS.MBoost = async X => {
        "#F28C00": C.amber, "#E4002B": C.red })[c]);
   const slotTile = s => { const i = s < 4 ? s * 2 : (s - 4) * 2 + 1; return [i % 2 ? 890 : 516, 58 + (i >> 1) * 88]; };
   const SB = (x, y) => [x + 20, y + 68, 326, 6];           // small tile bar
-  const HB = [48, 300, 432, 26];                          // the tall tile's bar
+  const HB = [48, 366, 432, 14];                          // the tall tile's bar
+  const TR = [48, 268, 432, 78], COLS = 48, HIGH = 20;    // its last 20 seconds
+  const graph = vals => trace(...TR, vals, HIGH, C.cyan);
   const backdrop = () => {
     head("Boost", "");
     tile(24, 58, 480, 346);
+    L(48, 254, "Last 20 seconds", { w: 500, z: 20, c: C.label });
+    graph(Array(COLS));                                   // no readings: only its lines
     bar(...HB, 44, 0, C.cyan, 3);
     for (let s = 0; s < 8; s++) { const [x, y] = slotTile(s); tile(x, y, 366, 82); bar(...SB(x, y), 16, 0, C.cyan, 2); }
   };
@@ -67,6 +71,10 @@ DESIGN_APPS.MBoost = async X => {
       await X.picture(56100 + p * 16 + step, HB, () => bar(...HB, 44, Math.round(step * 44 / 16),
         p === 8 ? i => GRAD[Math.min(15, Math.floor(i * 16 / 44))] : PAL[p], 3));
   X.comp(328, HB, 56100);
+  X.blank(57000);
+  for (let high = 1; high <= HIGH; high++)
+    await X.picture(57000 + high, [TR[0], TR[1], 7, TR[3]], () => { const v = Array(COLS); v[0] = high / HIGH; graph(v); });
+  for (let c = 0; c < COLS; c++) X.comp(400 + c, [Math.round(TR[0] + c * (TR[2] + 2) / COLS), TR[1], 7, TR[3]], 57000);
   X.blank(55300);
   for (const p of [0, 1, 3, 7, 8]) for (let step = 1; step <= 16; step++) X.blank(55300 + p * 16 + step);
   X.comp(361, [48, 112, 1, 1], 55300);

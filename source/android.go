@@ -59,6 +59,7 @@ func ID6Init(filesDir, keyHex *C.char) {
 		return append([]net.Addr(nil), addrs...), nil
 	}
 	socketControl = tieToConnection
+	noInternet = func(netip.Addr) bool { return true } // EnetNetwork.kt lists no others
 	androidApp.useStartupApps() // needs XDG_CONFIG_HOME: the downloaded apps live in <filesDir>/ID6AppInstaller/apps
 }
 

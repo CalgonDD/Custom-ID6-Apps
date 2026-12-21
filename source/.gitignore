@@ -11,6 +11,7 @@
 /native/plugin/mstrobe_cars/*/*_ALL_Images.zip
 # The current look without M branding: made from the staged payload (native/tools/make_nom_current.py).
 /native/plugin/looks/*/Current-noM/
+/native/plugin/looks/mstrobe-cars/
 __pycache__/
 .venv/
 .DS_Store

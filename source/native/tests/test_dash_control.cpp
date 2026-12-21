@@ -119,7 +119,7 @@ static bool last_show_has(unsigned model){
     }
     return false;
 }
-#ifdef DASH_KNOB_RING
+#if defined(DASH_KNOB_RING) || DASH_APP==2
 // The image a model shows in the last "show" (0 if absent).
 static unsigned last_show_image(unsigned model){
     for(unsigned at=4,i=0;i<last_packet[3] && at+3<=last_words;++i){
@@ -140,6 +140,26 @@ static void run(bmw::PluginApp* app,uint64_t ms){
     const uint64_t until=hmi_test_now+ms;
     while(hmi_test_now<until){usleep(200);app->advance(hmi_test_now+50<until ? hmi_test_now+50 : until);}
 }
+#if DASH_APP==2
+// Live readings for `ms`, every one at `part` of 1000 of its gauge.
+static void boost_frames(bmw::PluginApp* app,uint64_t ms,int part){
+    const uint64_t until=hmi_test_now+ms;
+    double value=-1000;
+    while(bd_bar(BD_BOOST,value)<part)value+=1;
+    while(hmi_test_now<until){
+        bd_frame f;memset(&f,0,sizeof f);
+        f.sent_ms=hmi_test_now;f.valid=BD_ALL;
+        for(unsigned i=0;i<BD_COUNT;++i)f.value[i]=10;
+        f.value[BD_BOOST]=value;
+        char packet[BD_MAX_PACKET];const int n=bd_encode(&f,packet,sizeof packet);assert(n>0);
+        struct sockaddr_in to;memset(&to,0,sizeof to);
+        to.sin_family=AF_INET;to.sin_port=htons(BD_UDP_PORT);to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        assert(sendto(sender,packet,n,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==n);
+        usleep(200);
+        app->advance(hmi_test_now+100);count(1);   // read as they come: the socket holds few of them
+    }
+}
+#endif
 static bool wrote_main_page(unsigned begin){
     for(unsigned i=begin;i<hmi_test_write_count;++i)
         for(unsigned k=0;k<kDashModelCount;++k)
@@ -359,6 +379,30 @@ int main(){
         app->event(0,kMainAction[4],true);run(app,3000);
         assert(count(1)>=usual+kMainTiles+kPvPlaces);
         app->event(0,kPvAction[kPvBack],true);run(app,3000);count(1);
+        app->event(kMainPage,1,false);app->event(kMainPage,11,false);
+    }
+#endif
+#if DASH_APP==2
+    // "Last 20 seconds" (Clean look): 48 columns of the tall tile's reading, the newest on the right, 20 heights.
+    {
+        app->event(kMainPage,11,true);app->event(kMainPage,1,true);
+        run(app,3000);count(1);
+        for(unsigned c=0;c<48;++c)assert(last_show_image(400+c)==57000u);          // no reading: nothing drawn
+        boost_frames(app,10000,1000);count(1);                                      // full scale for ten seconds
+        assert(last_show_image(447)==57020u && last_show_image(426)==57020u && last_show_image(420)==57000u);
+        boost_frames(app,5000,0);count(1);                                          // then the lowest reading
+        assert(last_show_image(447)==57001u && last_show_image(434)==57020u && last_show_image(405)==57000u);
+        for(unsigned s=0;s<8;++s){run(app,1000);count(1);}                                                     // the reading stops: a gap, not a line
+        assert(last_show_image(447)==57000u && last_show_image(424)==57001u);
+        boost_frames(app,3000,1000);count(1);
+        assert(last_show_image(447)==57020u);
+        app->event(kMainPage+418,11,true);                                          // gauge 9's list: another signal
+        app->event(0,600u+BD_BATTERY,true);
+        run(app,300);count(1);
+        app->event(kMainPage+418,11,false);
+        app->event(kMainPage,1,false);app->event(kMainPage,1,true);
+        run(app,600);count(1);
+        for(unsigned c=0;c<48;++c)assert(last_show_image(400+c)==57000u);          // another reading starts afresh
         app->event(kMainPage,1,false);app->event(kMainPage,11,false);
     }
 #endif

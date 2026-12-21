@@ -36,7 +36,7 @@ from pathlib import Path
 
 import plain_page
 from png_small import check_size, small_png
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 ZIP = ROOT / "plugin" / "MShift_ALL_Images.zip"
@@ -55,9 +55,10 @@ LIGHTS = (380, 37, 460, 72)   # room round the lights for their glow
 FLAG = (460, 189, 300, 90)
 STATUS = (460, 380, 300, 32)
 GLYPH_W, GLYPH_H = 62, 116
-GEAR = (560, 140, 160, 170)   # the gear readout in the centre (full-screen only)
+GEAR = (530, 140, 160, 170)   # the gear readout, in the middle of the centre panel (610) like FLAG and STATUS (full-screen only)
 GEAR_MODEL, GEAR_BASE, GEAR_WARN, STATUS_SHIFT = 76, 55764, 55776, 55788
 GEAR_CHARS = "12345678PRN-"
+SCREEN_DX = 30   # full-screen: the page's middle (610) on the screen's (640) (owner 2026-12-21: more black on the right)
 RPM_DIGITS_X, DIGITS_Y = 852, 160
 SPEED_DIGITS_X = 158   # speed is centred in its three slots, over the legend
 DIGIT_HALF = 55817
@@ -647,6 +648,9 @@ def gear_picture(c, colour):
     big, d = canvas(w, h)
     d.text((w / 2 * SS, 74 * SS), "–" if c == "-" else c, font=ImageFont.truetype(str(FONTS / "ARIALNB.TTF"), 120 * SS),
            fill=colour + (255,), anchor="mm")
+    left, _, right, _ = big.getbbox()   # centre what is seen: 1 and R sit off-centre in the font
+    big = ImageChops.offset(big, round((w * SS - left - right) / 2), 0)
+    d = ImageDraw.Draw(big)
     d.text((w / 2 * SS, 150 * SS), "GEAR", font=font(22 * SS, False), fill=DIM + (255,), anchor="mm")
     return done(big, w, h)
 
@@ -895,6 +899,7 @@ if __name__ == "__main__":
     gear_none = GEAR_BASE + GEAR_CHARS.index("-")   # the gear model's default: no gear yet
     pack, count, ncomp = make_screen_pack.build(
         "MShift", 0x08090B, pictures={k: v for k, v in extra.items() if k != gear_none},
-        extras=[fs_header.pack_extra("Shift"), (GEAR_MODEL,) + GEAR + (gear_none, extra[gear_none])])
+        extras=[fs_header.pack_extra("Shift"), (GEAR_MODEL, GEAR[0] + SCREEN_DX) + GEAR[1:] + (gear_none, extra[gear_none])],
+        dx=SCREEN_DX)
     plain_page.write_plugin_xml("MShift")   # installed XML: page 100 = the plain picture, after the pack is built
     print(f"MShift art: {len(imgs)} images, layout updated; target label at {TARGET_LABEL}; {pack.name} {count} pictures")

@@ -578,6 +578,70 @@ int main() {
     CHECK(strcmp(text(kThemeTextName), "BMW (put back)") == 0);
     pluginAppInfo.destroy(app);
 
+    // the explanation stays until MTools has been opened: the start above was the one that opened it
+    app = start_app();
+    run(app, 600);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kThemeTextName), "BMW") == 0);
+    pluginAppInfo.destroy(app);
+    write_file("MTools-theme/auto-restored", "1\n");
+    app = start_app();   // MTools not opened in this start
+    run(app, 5000);
+    pluginAppInfo.destroy(app);
+    app = start_app();
+    run(app, 600);
+    open_page(app, 0, kMainPage);
+    run(app, 600);
+    status_up();
+    run(app, 300);
+    shows();
+    CHECK(strcmp(text(kThemeTextName), "BMW (put back)") == 0);
+    open_page(app, kMainPage, kThemePage);
+    run(app, 300);
+    shows();
+    CHECK(strstr(text(kThemeTextLine0), "put back by itself") != 0 && strstr(text(kThemeTextLine0 + 1u), "Press BMW M") != 0);
+    pluginAppInfo.destroy(app);
+
+    // a start in use keeps the theme without MTools being opened (car 2026-12-20): five minutes, and the knob moved in
+    // two different minutes. What the car does by itself (the reversing camera) and one short try are no proof.
+    static const char list[] = "{\"graphicalContext\":{\"visibleContext\":3,\"focusIndex\":7599,\"listIndex\":%u,"
+                               "\"widgetType\":\"LT_Table_ID6L_Pad_Title\",\"enabled\":\"1\"}}";
+    static const char camera[] = "{\"graphicalContext\":{\"visibleContext\":692,\"focusIndex\":0,\"listIndex\":0,"
+                                 "\"widgetType\":\"GFXIDENTIFIER_INVALID\",\"enabled\":\"0\"}}";
+    theme_code = 41;
+    for (unsigned turns = 0; turns < 3; ++turns) {
+        write_file("MTools-theme/probation", "pending=2 healthy=0\n");
+        const unsigned used = jobs("mtools-theme-qnx --used"), longs = jobs("mtools-theme-qnx --long");
+        app = start_app();
+        run(app, 600); app->advance(hmi_test_now + 39400);
+        for (unsigned minute = 1; minute < 5; ++minute) {
+            char now[300];
+            snprintf(now, sizeof now, list, 1u);
+            app->cds("hmi.graphicalContext", now);
+            if (minute <= turns) {
+                snprintf(now, sizeof now, list, 2u);
+                app->cds("hmi.graphicalContext", now);
+            }
+            app->cds("hmi.graphicalContext", camera);
+            app->advance(hmi_test_now + 62000);
+        }
+        CHECK(jobs("mtools-theme-qnx --long") == longs && jobs("mtools-theme-qnx --used") == used);
+        app->advance(hmi_test_now + 18000); run(app, 2000);
+        CHECK(jobs("mtools-theme-qnx --used") == used + (turns == 2u ? 1u : 0u));
+        CHECK(jobs("mtools-theme-qnx --long") == longs + (turns == 2u ? 0u : 1u));
+        app->advance(hmi_test_now + 600000); run(app, 300);   // once per start
+        CHECK(jobs("mtools-theme-qnx --used") + jobs("mtools-theme-qnx --long") == used + longs + 1u);
+        CHECK(jobs("mtools-theme-qnx --opened") == 1);
+        pluginAppInfo.destroy(app);
+    }
+    remove_file("MTools-theme/probation");
+    CHECK(strstr(all_traces, "theme trial pending=2") != 0);
+    theme_code = 40;
+
     static const struct { int code; const char* name; const char* line; } others[] = {
         {42, "BMW M", "already has"}, {43, "not available", "can't change"}};
     for (unsigned i = 0; i < 2; ++i) {   // a factory M car, another iDrive version: shown, never changed

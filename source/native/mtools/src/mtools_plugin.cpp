@@ -82,6 +82,7 @@ const unsigned kSnowRetryMs = 30000u, kSnowLockRetryMs = 1000u;
 const unsigned kSnowMaxRetries = 5u;
 const unsigned kDashTickMs = 100u;             // full-screen showing: the program hides after 1 s without "show"
 const unsigned kPageGoneMs = 200u;             // no MTools page this long: the picture goes (not between our pages)
+const unsigned kThemeLongMs = 300000u, kThemeUsedMinutes = 2u;   // a new theme's trial: a long start, one in use
 const unsigned kFocusGoneMs = 200u;            // no MTools page focused this long: it steps aside
 const DashConfig kDash = {"MTools", "/var/opt/hmi/data/ID5/Plugins/MTools/dash-screen-qnx",
                           "/var/opt/hmi/data/ID5/Plugins/MTools/MTools_screen.pak", MTOOLS_SCREEN_CONTROL_PORT,
@@ -263,7 +264,7 @@ class MTools : public bmw::PluginApp {
     char accentMsg_[128];
 
     // iDrive theme (src/theme_tool.c).
-    enum { kThemeJobUser, kThemeJobStart, kThemeJobOpened };
+    enum { kThemeJobUser, kThemeJobStart, kThemeJobOpened, kThemeJobLong, kThemeJobUsed };
     int theme_;                        // kTheme*: what the car's files said at this start
     int themeAsked_;                   // a press waiting for the tick: -1 none, 0 BMW, 1 BMW M
     int themeTarget_;
@@ -272,6 +273,9 @@ class MTools : public bmw::PluginApp {
     bool themeRestartPending_, themeRestarting_, themeShowWorking_, themePutBack_;
     bool themeStartDone_, themeOpenedDone_, userThemeThisRun_;
     bool themeProbationAtStart_;       // this start tests a new theme: not counted against the colour or the picture
+    bool themeLongDone_;               // this start has been reported as long or in use
+    int themeFocus_[3];                // the last highlighted item (screen, item, line); -1 none
+    unsigned themeUsedMinutes_, themeUsedMinute_;   // different minutes in which the knob moved, and the last of them
     char themeTitle_[80];
     char themeMsg_[128];
 
@@ -477,12 +481,15 @@ class MTools : public bmw::PluginApp {
         char kept[64];
         snprintf(kept, sizeof kept, "%s - kept in both themes", name);
         dash_.text(kThemeTextColour, themes ? kept : "");
+        const bool back = themePutBack_ && theme_ == kThemeBmw;
         dash_.text(kThemeTextLine0, !themes ? ""
+                   : back ? "BMW was put back by itself: MTools was not opened after BMW M was set, and iDrive was hardly used."
                    : can ? "Press the knob on a theme: MTools sets it and restarts iDrive by itself."
                    : theme_ == kThemeFactoryM ? "Your car already has the BMW M theme, so there is nothing to change here."
                    : "MTools can't change the theme on this iDrive version yet.");
-        dash_.text(kThemeTextLine0 + 1u, themes && can
-                   ? "After choosing BMW M, open MTools once to keep it. Otherwise the normal theme comes back by itself." : "");
+        dash_.text(kThemeTextLine0 + 1u, !themes || !can ? ""
+                   : back ? "Press BMW M to set it again. After the restart, open MTools once and it stays."
+                   : "After choosing BMW M, open MTools once to keep it. If the screen stays black, BMW comes back by itself.");
         dash_.text(kThemeTextLine0 + 2u, themes && can
                    ? "Your car's coding is not changed. Choose BMW to go back at any time." : "");
     }
@@ -545,7 +552,26 @@ class MTools : public bmw::PluginApp {
     // Car data for full-screen's step-aside rules (as MTemps; registered from a tick, not onInit()).
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
-    bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); themeUse(t); return true; }
+    // A new theme on trial: is the owner using iDrive? Only the highlight moving on one and the same screen counts: the
+    // car changes screens by itself (the reversing camera, car log 2026-12-20).
+    void themeUse(const char* text) {
+        if (!themeProbationAtStart_ || userThemeThisRun_ || themeOpenedDone_ || themeLongDone_) return;
+        static const char* const names[3] = {"\"visibleContext\":", "\"focusIndex\":", "\"listIndex\":"};
+        int now[3];
+        bool good = strstr(text, "GFXIDENTIFIER_INVALID") == 0;
+        for (unsigned i = 0; i < 3u; ++i) {
+            const char* at = strstr(text, names[i]);
+            now[i] = at ? atoi(at + strlen(names[i])) : -1;
+            good = good && now[i] >= 0;
+        }
+        const bool moved = good && now[0] == themeFocus_[0] && (now[1] != themeFocus_[1] || now[2] != themeFocus_[2]);
+        for (unsigned i = 0; i < 3u; ++i) themeFocus_[i] = good ? now[i] : -1;
+        const unsigned minute = static_cast<unsigned>((nowMs() - started_) / 60000u) + 1u;
+        if (!moved || minute == themeUsedMinute_) return;
+        themeUsedMinute_ = minute;
+        ++themeUsedMinutes_;
+    }
     // Issue 84: iDrive's own unit choices, logged as iDrive sends them so the apps can follow them once the format is known.
     bool onUnits(const bmw::BasicString<unsigned short>& value) {
         char t[200], line[230];
@@ -840,7 +866,8 @@ class MTools : public bmw::PluginApp {
 
     // The theme tool: which theme is on (at each start), a pressed theme, its probation, and the restart after a change.
     // One tool at a time, as tickAccent(). Opening MTools ends the probation: with a blank screen nobody can do that.
-    void tickTheme() {
+    // So do two starts in which the owner used iDrive (theme_tool.c, --used).
+    void tickTheme(uint64_t now) {
         int code;
         if (theme_job_ > 0) {
             if (!mtools_reap(theme_job_, &code)) return;
@@ -848,8 +875,18 @@ class MTools : public bmw::PluginApp {
             {
                 char line[48];
                 snprintf(line, sizeof line, "theme %s exit %d", themeJobKind_ == kThemeJobStart ? "start"
-                         : themeJobKind_ == kThemeJobOpened ? "opened" : themeTarget_ == 1 ? "on" : "off", code);
+                         : themeJobKind_ == kThemeJobOpened ? "opened" : themeJobKind_ == kThemeJobLong ? "long start"
+                         : themeJobKind_ == kThemeJobUsed ? "used" : themeTarget_ == 1 ? "on" : "off", code);
                 trace_event("MTools", line);
+                char trial[64] = "";
+                FILE* f = fopen(kThemeProbation, "r");
+                if (f) { if (!fgets(trial, sizeof trial, f)) trial[0] = 0; fclose(f); }
+                trial[strcspn(trial, "\r\n")] = 0;
+                char state[120];
+                if (trial[0]) snprintf(state, sizeof state, "theme trial %s (put back at pending=4, kept at healthy=2)", trial);
+                else if (code == 0 && themeJobKind_ > kThemeJobStart) snprintf(state, sizeof state, "%s", "theme kept");
+                else state[0] = 0;
+                if (state[0]) trace_event("MTools", state);
             }
             if (themeJobKind_ == kThemeJobStart) {
                 if (code >= kThemeBmw && code <= kThemeOtherVersion) theme_ = code;
@@ -886,19 +923,28 @@ class MTools : public bmw::PluginApp {
         const char* mode = 0;
         if (!themeStartDone_) {
             themeStartDone_ = true;
-            if (fileExists(kThemeAutoRestored)) { themePutBack_ = true; unlink(kThemeAutoRestored); }
+            themePutBack_ = fileExists(kThemeAutoRestored);   // said until MTools has been opened
             mode = fileExists(kThemeProbation) ? "--started" : "--status";
             themeJobKind_ = kThemeJobStart;
         } else if (themeAsked_ >= 0) {
             mode = themeAsked_ == 1 ? "--on" : "--off";
             themeAsked_ = -1;
             userThemeThisRun_ = true;
+            themePutBack_ = false;
             themeJobKind_ = kThemeJobUser;
         } else if (!themeOpenedDone_ && !userThemeThisRun_ && anyVisible()) {
             themeOpenedDone_ = true;
+            unlink(kThemeAutoRestored);
             if (!fileExists(kThemeProbation)) return;
             mode = "--opened";
             themeJobKind_ = kThemeJobOpened;
+        } else if (themeProbationAtStart_ && !themeLongDone_ && !themeOpenedDone_ && !userThemeThisRun_ &&
+                   now - started_ >= kThemeLongMs) {
+            themeLongDone_ = true;
+            if (!fileExists(kThemeProbation)) return;
+            const bool used = themeUsedMinutes_ >= kThemeUsedMinutes;
+            mode = used ? "--used" : "--long";
+            themeJobKind_ = used ? kThemeJobUsed : kThemeJobLong;
         }
         if (!mode) return;
         const char* argv[] = {kThemeWorker, mode, "--brand", brand_, 0};
@@ -972,7 +1018,9 @@ public:
           accentGuardHealthyDone_(false), accentProbationAtStart_(false), userAccentThisRun_(false), selHue_(0),
           selStrength_(kAccStrengths - 1u), theme_(kThemeUnknown), themeAsked_(-1), themeTarget_(0), theme_job_(-1),
           themeJobKind_(kThemeJobStart), themeRestartPending_(false), themeRestarting_(false), themeShowWorking_(false),
-          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false), themeProbationAtStart_(false) {
+          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false), themeProbationAtStart_(false),
+          themeLongDone_(false), themeUsedMinutes_(0), themeUsedMinute_(0) {
+        themeFocus_[0] = themeFocus_[1] = themeFocus_[2] = -1;
         memset(pageKnob_, 0, sizeof pageKnob_);
         pageKnob_[kViewMain] = 0u;
         pageKnob_[kViewPicture] = 5u;
@@ -1072,7 +1120,7 @@ public:
         const uint64_t now = nowMs();
         tickSnow(now);
         tickAccent(now);
-        tickTheme();
+        tickTheme(now);
         tickPicture();
         tickGuard(now);
         tickRestart();

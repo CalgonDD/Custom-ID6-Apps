@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -66,10 +67,60 @@ func TestFindCarFindsTheHeadUnitBySSH(t *testing.T) {
 	}
 }
 
-func TestBigNetworksAreNotScanned(t *testing.T) {
+// A network larger than 254 addresses: the ones around this device's own are tried.
+func TestOnBigNetworksTheNearestAddressesAreTried(t *testing.T) {
+	onNetworks(t, "10.20.30.5/8")
+	tried := carPorts(t, nil, map[string]string{"10.20.30.116:22": carSSH})
+	if got, err := discover(); err != nil || !slices.Equal(got, []endpoint{{"", "10.20.30.116", "10.20.30.5", false}}) {
+		t.Fatal(got, err)
+	}
+	for _, at := range *tried {
+		if !strings.HasPrefix(at, "10.20.30.") {
+			t.Fatal("tried ", at)
+		}
+	}
+}
+
+func TestOtherPeoplesComputersOnAVPNAreNotTried(t *testing.T) {
+	onNetworks(t, "25.25.86.174/8")
+	noInternet = func(netip.Addr) bool { return true }
 	tried := carPorts(t, nil, nil)
-	if head := sshHead(enetLink{netip.MustParseAddr("10.0.0.5"), netip.MustParsePrefix("10.0.0.0/8")}, nil, true); head != "" || len(*tried) != 0 {
-		t.Fatal(head, len(*tried))
+	if _, err := discover(); err != errNoReply || len(*tried) != 0 {
+		t.Fatal(err, *tried)
+	}
+}
+
+// An adapter that passes on connections but not the search (or a firewall that stops the replies): the gateway is
+// found on its own port, and only when it speaks the car's protocol there.
+func TestAGatewayThatDoesNotHearTheSearchIsFoundOnItsPort(t *testing.T) {
+	onNetworks(t, "192.168.4.20/24")
+	carPorts(t, nil, nil)
+	dialCar = func(_, host, port string, _ time.Duration) (net.Conn, error) {
+		answer := map[string][]byte{"192.168.4.2:6801": {0, 0, 0, 5, 0, 2, 0xf4, 0x63, 0x22, 0x17, 0x2a},
+			"192.168.4.9:6801": []byte("HTTP/1.1 400 Bad Request")}[host+":"+port]
+		if answer == nil {
+			return nil, errors.New("refused")
+		}
+		ours, theirs := net.Pipe()
+		go func() {
+			defer theirs.Close()
+			_, _ = theirs.Read(make([]byte, 64))
+			_, _ = theirs.Write(answer)
+		}()
+		return ours, nil
+	}
+	if got, err := discover(); err != nil || !slices.Equal(got, []endpoint{{"192.168.4.2", "", "192.168.4.20", true}}) {
+		t.Fatal(got, err)
+	}
+}
+
+// The head unit told the search its address: that one is tried too, wherever it is on the cable.
+func TestAHeadUnitThatAnswersElsewhereOnTheCableIsTried(t *testing.T) {
+	onNetworks(t, "169.254.1.2/16")
+	carPorts(t, nil, map[string]string{"169.254.88.7:22": carSSH})
+	askCar = func(enetLink) (_, _, _ []string) { return []string{"169.254.78.76"}, []string{"169.254.88.7", "169.254.88.8"}, nil }
+	if got, err := discover(); err != nil || !slices.Equal(got, []endpoint{{"169.254.78.76", "169.254.88.7", "169.254.1.2", false}}) {
+		t.Fatal(got, err)
 	}
 }
 

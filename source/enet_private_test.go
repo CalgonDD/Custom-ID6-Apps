@@ -17,7 +17,14 @@ func onNetworks(t *testing.T, cidrs ...string) *int {
 	t.Helper()
 	shortWaits(t)
 	oldAddrs, oldControl, oldDial := localAddrs, socketControl, dialCar
-	t.Cleanup(func() { localAddrs, socketControl, dialCar = oldAddrs, oldControl, oldDial })
+	oldReady, oldWaiting, oldNoInternet := addressReady, waitingForAddress, noInternet
+	t.Cleanup(func() {
+		localAddrs, socketControl, dialCar = oldAddrs, oldControl, oldDial
+		addressReady, waitingForAddress, noInternet = oldReady, oldWaiting, oldNoInternet
+	})
+	addressReady = func(netip.Addr) bool { return true }
+	waitingForAddress = func() bool { return false }
+	noInternet = func(netip.Addr) bool { return false }
 	dialCar = func(_, _, _ string, _ time.Duration) (net.Conn, error) { return nil, errors.New("no car") }
 	localAddrs = func() ([]net.Addr, error) {
 		var list []net.Addr

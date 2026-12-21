@@ -4,6 +4,9 @@ the app names so yes MBoost goes to Boost"). For each app this writes plugin/loo
   - the app's pictures zip with its plain iDrive page (55998, tools/plain_page.py) redrawn the same way, and its My
     Vehicle hover picture (the one its XML's StatePreview page shows) redrawn as the carbon with the name alone, the
     style the owner chose for Airplay (owner 2026-12-21: M branding off must also drop the M from that picture)
+  - M Apps: also its side strip (picture 60002) and its five plain pages with the plain names
+MStrobe's other car pictures (plugin/mstrobe_cars) get the same, into plugin/looks/mstrobe-cars/<car>/ (install.go
+mstrobeCarFiles).
 The installer renames the apps in iDrive itself (install.go noMBrandingXML). Read from the staged payload, so run it
 after tools/stage_payload.py, then stage again (stage_payload copies plugin/looks to payload/looks).
 Airplay (no M anywhere) and MHDLive (owner, untouched) are left out; BM3 and MGFlasher only get the hover picture. Pictures drawn with M stripes inside the page itself (MShift's tray) are not changed here.
@@ -21,6 +24,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import add_still_previews  # noqa: E402
 import fs_header  # noqa: E402
+import make_mapps  # noqa: E402
 import make_screen_pack  # noqa: E402
 import pack_index  # noqa: E402
 import plain_page  # noqa: E402
@@ -82,39 +86,91 @@ def plain_page_nom(old_png, name):
     return buf.getvalue()
 
 
+def nom_pack(data, name):
+    """A screen pack without the M: its title, and in M Apps' packs the side strip (None: it has no title of ours)."""
+    in_mapps = name.startswith("MApps_")
+    app = name[len("MApps_") if in_mapps else 0:-len("_screen.pak")]
+    data = swap_picture(data, fs_header.IMAGE_ID, fs_header.name_header(NAMES[app]))
+    if in_mapps:
+        data = swap_picture(data, make_mapps.STRIP_IMAGE, mapps_strip(make_mapps.APPS.index(app)))
+    return data
+
+
+def mapps_strip(k):
+    return make_mapps.strip_picture(k, [NAMES[a] for a in make_mapps.APPS])
+
+
+def mapps_plain_pages():
+    """{file name: which of the five apps} of M Apps' plain iDrive pages (src/mapps_ids.h, written by make_mapps.py)."""
+    ids = (NATIVE / "src" / "mapps_ids.h").read_text(encoding="utf-8")
+    listed = re.search(r"kMAppsPlainImage\[kMAppsCount\] = \{([^}]*)\}", ids).group(1)
+    return {f"{int(i)}.png": k for k, i in enumerate(listed.split(","))}
+
+
+def mapps_plain_nom(old_png, k):
+    """One of them: the title band and the strip redrawn, the page itself kept."""
+    img = Image.open(io.BytesIO(old_png)).convert("RGBA")
+    img.paste(img.getpixel((img.width - 10, 20)), (0, 0, img.width, make_mapps.BAND))
+    img.alpha_composite(fs_header.name_header(NAMES[make_mapps.APPS[k]]), (0, 0))
+    img.alpha_composite(mapps_strip(k), (0, make_mapps.BAND))
+    return make_mapps.png(img)
+
+
+def build_zip(app, old_path, hover, out):
+    """The app's pictures zip without the M; False when it has no such picture."""
+    page = f"{plain_page.IMAGE_ID}.png" if app in NAMES else None
+    plains = mapps_plain_pages() if app == "MApps" else {}
+    with zipfile.ZipFile(old_path) as old:
+        if not {page, hover, *plains} & set(old.namelist()):
+            return False
+        out.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(out / f"{app}_ALL_Images.zip", "w", zipfile.ZIP_DEFLATED) as new:
+            for info in old.infolist():
+                data = old.read(info.filename)
+                if info.filename == page:
+                    data = plain_page_nom(data, NAMES[app])
+                elif info.filename == hover:
+                    data = preview_nom(PREVIEW_WORDS[app])
+                elif info.filename in plains:
+                    data = mapps_plain_nom(data, plains[info.filename])
+                new.writestr(info, data)
+    return True
+
+
+def hover_picture(app):
+    hover = preview_image_id((PAYLOAD / app / f"{app}.xml").read_text(encoding="utf-8", errors="replace"))
+    return f"{hover}.png" if hover is not None and app in PREVIEW_WORDS else None
+
+
 def build(app):
     """[written file names] for one app (MApps: each of its five packs with that app's name)."""
     src, out = PAYLOAD / app, NATIVE / "plugin" / "looks" / app / "Current-noM"
     written = []
     packs = sorted(src.glob("*_screen.pak")) if app in NAMES or app == "MApps" else []   # BM3, MGFlasher: own titles
     for pack in packs:
-        part = pack.name[len("MApps_"):-len("_screen.pak")] if app == "MApps" else app
-        new = swap_picture(pack.read_bytes(), fs_header.IMAGE_ID, fs_header.name_header(NAMES.get(part, part)))
+        new = nom_pack(pack.read_bytes(), pack.name)
         if new:
             out.mkdir(parents=True, exist_ok=True)
             (out / pack.name).write_bytes(new)
             written.append(pack.name)
-    zip_path = src / f"{app}_ALL_Images.zip"
-    page = f"{plain_page.IMAGE_ID}.png" if app in NAMES else None
-    hover = preview_image_id((src / f"{app}.xml").read_text(encoding="utf-8", errors="replace"))
-    hover = f"{hover}.png" if hover is not None and app in PREVIEW_WORDS else None
-    with zipfile.ZipFile(zip_path) as old:
-        names = old.namelist()
-        if (page and page in names) or (hover and hover in names):
-            out.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(out / zip_path.name, "w", zipfile.ZIP_DEFLATED) as new:
-                for info in old.infolist():
-                    data = old.read(info.filename)
-                    if info.filename == page:
-                        data = plain_page_nom(data, NAMES[app])
-                    elif info.filename == hover:
-                        data = preview_nom(PREVIEW_WORDS[app])
-                    new.writestr(info, data)
-            written.append(zip_path.name)
+    if build_zip(app, src / f"{app}_ALL_Images.zip", hover_picture(app), out):
+        written.append(f"{app}_ALL_Images.zip")
     return written
+
+
+def build_cars():
+    """MStrobe's other car pictures: the installer swaps these in last, so they need their own files without the M."""
+    for car in sorted(p for p in (PAYLOAD / "mstrobe-cars").iterdir() if p.is_dir()):
+        out = NATIVE / "plugin" / "looks" / "mstrobe-cars" / car.name
+        out.mkdir(parents=True, exist_ok=True)
+        for pack in car.glob("*_screen.pak"):
+            (out / pack.name).write_bytes(nom_pack(pack.read_bytes(), pack.name))
+        build_zip("MStrobe", car / "MStrobe_ALL_Images.zip", hover_picture("MStrobe"), out)
+        print(f"MStrobe {car.name}: {len(list(out.iterdir()))} files")
 
 
 if __name__ == "__main__":
     for app in PREVIEW_WORDS:
         files = build(app)
         print(f"{app}: {', '.join(files) or 'nothing with the M logo'}")
+    build_cars()

@@ -366,8 +366,10 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   changes nothing. There, **Pull diagnostics** in the installer
   also saves the files we need to add your version (folder `theme`).
   - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
-  - After choosing BMW M, **open MTools once to keep it**. If you don't (for example because the screen stays
-    blank), the normal theme comes back by itself at the third iDrive start.
+  - After choosing BMW M, **open MTools once to keep it**. It is also kept once you have used iDrive in two starts of
+    five minutes or more. Otherwise (for example because the screen stays blank) the normal theme comes back by itself:
+    at the third iDrive start if the first two were short, at the fifth if they were all longer than five minutes.
+    MTools' theme page then says so, and one press sets BMW M again.
   - Uninstalling MTools puts the normal theme back first; restart iDrive afterwards.
 - **Restart iDrive:** restarts the head unit after a confirmation page (it starts on **Back**).
 

@@ -11,6 +11,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import fs_header  # noqa: E402
+import make_mapps  # noqa: E402
 import make_design_pack  # noqa: E402
 import make_nom_current  # noqa: E402
 import pack_index  # noqa: E402
@@ -54,6 +55,19 @@ class NoMCurrentTest(unittest.TestCase):
         pack = (NATIVE / "plugin" / "MTemps_screen.pak").read_bytes()
         self.assertIsNone(make_nom_current.swap_picture(pack, 1, Image.new("RGBA", (4, 4))))
 
+    def test_m_apps_side_strip_has_the_plain_names(self):
+        """Owner 2026-12-21: with M branding off the five buttons still said MShift, MBoost..."""
+        plain = make_mapps.strip_picture(1, ["Shift", "Boost", "Temps", "Launch", "Strobe"])
+        self.assertNotEqual(plain.tobytes(), make_mapps.strip_picture(1).tobytes())
+        pack = (NATIVE / "plugin" / "MApps_MBoost_screen.pak").read_bytes()
+        new = pack_index.plain(make_nom_current.nom_pack(pack, "MApps_MBoost_screen.pak"))
+        want = pack_index.plain(make_nom_current.swap_picture(pack, make_mapps.STRIP_IMAGE, plain))
+        strip = lambda w: next(w[s:e] for s, e in pack_index._records(w)[1] if w[s] == make_mapps.STRIP_IMAGE)
+        self.assertEqual(strip(new), strip(want))
+        old = pack_index.plain(pack)
+        changed = {old[s] for (s, e), (s2, e2) in zip(pack_index._records(old)[1], pack_index._records(new)[1])
+                   if old[s:e] != new[s2:e2]}
+        self.assertEqual(changed, {fs_header.IMAGE_ID, make_mapps.STRIP_IMAGE})
 
     def test_finds_the_my_vehicle_hover_picture(self):
         xml = ('<entryButton id="1" action="10" previewModel="950"/><models>'

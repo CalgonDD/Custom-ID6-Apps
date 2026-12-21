@@ -1603,8 +1603,8 @@ func mstrobeBadge(car string) string {
 const mstrobeCarsDir = "payload/mstrobe-cars"
 
 // mstrobeCarFiles swaps the chosen car's pictures into an app's files: MStrobe's images zip and pack, or M Apps'
-// MStrobe pack. Other apps, and the default car ("" or "M240i"), are left as they are.
-func mstrobeCarFiles(app, car string, files map[string][]byte) error {
+// MStrobe pack; with noM the same car's files without the M (native/tools/make_nom_current.py). Other apps, and the default car ("" or "M240i"), are left as they are.
+func mstrobeCarFiles(app, car string, noM bool, files map[string][]byte) error {
 	if car == "" || car == mstrobeCars[0] {
 		return nil
 	}
@@ -1620,11 +1620,15 @@ func mstrobeCarFiles(app, car string, files map[string][]byte) error {
 	default:
 		return nil
 	}
+	dir := mstrobeCarsDir
+	if noM {
+		dir = looksDir + "mstrobe-cars"
+	}
 	for _, name := range names {
 		if _, ok := files[name]; !ok {
 			return fmt.Errorf("MStrobe's %s is missing from this installer; download the installer again", name)
 		}
-		data, err := fs.ReadFile(bundled, mstrobeCarsDir+"/"+car+"/"+name)
+		data, err := fs.ReadFile(bundled, dir+"/"+car+"/"+name)
 		if err != nil {
 			return fmt.Errorf("MStrobe car picture %s: %w", car, err)
 		}
@@ -1865,7 +1869,7 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 			return tx, fmt.Errorf("%s: this installer has %d of its %d files; nothing was published. Download the "+
 				"installer again", app.name, len(filesData)-1, 6+len(app.extras))
 		}
-		if err := mstrobeCarFiles(app.name, car, filesData); err != nil {
+		if err := mstrobeCarFiles(app.name, car, noM, filesData); err != nil {
 			return tx, err
 		}
 		if app.name == "MStrobe" || app.name == "MApps" {

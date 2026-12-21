@@ -210,3 +210,71 @@ func TestSocketsAreToldWhichConnectionTheyAreFor(t *testing.T) {
 		}
 	}
 }
+
+// Owner 2026-12-21: every connection without internet is asked, whatever its addresses; one with internet only when
+// its addresses are private (home Wi-Fi: nothing there answers).
+func TestEveryRangeWithoutInternetIsAsked(t *testing.T) {
+	for _, c := range []struct {
+		on      string
+		offline bool
+		asks    bool
+	}{
+		{"11.0.0.5/24", true, true}, {"100.64.0.5/24", true, true}, {"172.40.1.5/16", true, true}, {"25.25.86.174/8", true, true},
+		{"11.0.0.5/24", false, false}, {"100.64.0.5/24", false, false}, {"8.8.8.9/24", false, false},
+		{"192.168.1.5/24", false, true}, {"10.1.2.3/8", false, true}, {"169.254.1.2/16", false, true},
+		{"100.101.102.103/32", true, false}, {"127.0.0.1/8", true, false}, {"0.0.0.0/8", true, false}, {"224.0.0.5/24", true, false},
+	} {
+		onNetworks(t, c.on)
+		noInternet = func(netip.Addr) bool { return c.offline }
+		carPorts(t, nil, nil)
+		asked := false
+		askCar = func(enetLink) (_, _, _ []string) { asked = true; return nil, nil, nil }
+		if _, _ = discover(); asked != c.asks {
+			t.Errorf("%s, no internet %v: asked %v", c.on, c.offline, asked)
+		}
+	}
+}
+
+func TestACarInAnyRangeCanBeUsedOnlyOnItsOwnNetwork(t *testing.T) {
+	sockets := onNetworks(t, "11.0.0.5/24")
+	noInternet = func(netip.Addr) bool { return true }
+	if _, err := enetDial("11.0.0.5", "11.0.0.100", "22", time.Second); err == nil || *sockets != 1 {
+		t.Fatal(err, *sockets)
+	}
+	for _, host := range []string{"11.0.1.100", "8.8.8.8", "11.0.0.5", "11.0.0.255"} {
+		if _, err := enetDial("", host, "22", time.Second); err == nil || *sockets != 1 {
+			t.Errorf("%s: %v, %d sockets", host, err, *sockets)
+		}
+	}
+}
+
+// Windows lists a new address seconds before it can be used, and the addresses of unplugged adapters all the time.
+func TestAnAddressThatIsNotReadyIsTriedAgainLater(t *testing.T) {
+	onNetworks(t, "169.254.1.2/16")
+	carPorts(t, []string{"169.254.78.76"}, nil)
+	linkWait, askEvery = 5*time.Second, 10*time.Millisecond
+	looks := 0
+	addressReady = func(netip.Addr) bool { looks++; return looks > 3 }
+	if got, err := discover(); err != nil || len(got) != 1 {
+		t.Fatal(got, err)
+	}
+	linkWait = 0
+	addressReady = func(netip.Addr) bool { return false }
+	if _, err := discover(); err != errNoLink {
+		t.Fatal(err)
+	}
+}
+
+// A plugged-in cable that has no address yet: Windows can need half a minute to give up on DHCP.
+func TestFindCarWaitsLongerWhileACableHasNoAddressYet(t *testing.T) {
+	onNetworks(t)
+	linkWait, askEvery = 50*time.Millisecond, 10*time.Millisecond
+	took := func() time.Duration { start := time.Now(); _, _ = discover(); return time.Since(start) }
+	if d := took(); d > 140*time.Millisecond {
+		t.Fatal("waited for nothing: ", d)
+	}
+	waitingForAddress = func() bool { return true }
+	if d := took(); d < 145*time.Millisecond {
+		t.Fatal("gave up after ", d)
+	}
+}

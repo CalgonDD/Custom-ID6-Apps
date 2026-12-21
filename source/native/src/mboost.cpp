@@ -106,6 +106,9 @@ unsigned unitPicture(const char* unit) {
     return 58400u;   // no unit (AFR, lambda): transparent
 }
 const unsigned kBannerImage = 58399u, kTransparent = 58400u, kDialFirst = 58401u, kCircularSteps = 12u;
+// "Last 20 seconds" of the tall tile, for the looks that draw it (Clean): one column every 417 ms, the newest on the
+// right, each a picture of one of 20 heights (kTrendFirst = nothing). Full-screen only, never written to iDrive.
+const unsigned kTrendModel = 400u, kTrendColumns = 48u, kTrendFirst = 57000u, kTrendHeights = 20u, kTrendMs = 417u;
 const unsigned kChimeGapMs = 12000u;
 // Fresh install (no MBoost.signals): top row oil temp, coolant, gearbox, intake air; bottom row oil pressure, rail
 // pressure, timing, AFR; boost in the tall tile. Slots 0-3 are the top row, 4-7 the bottom row, 8 the tall tile.
@@ -196,6 +199,9 @@ class MBoost : public bmw::PluginApp {
     // hold for two ticks, two steps or more go at once), and the Range zone. -1 = none yet.
     int step_[kGauges], candidate_[kGauges], zone_[kGauges];
     unsigned candidateTicks_[kGauges], stepScale_;
+    unsigned char trend_[kTrendColumns];   // the tall tile's last 20 seconds: 0 no reading, else 1-20
+    unsigned trendSignal_;                 // the reading they are of
+    uint64_t trendAt_;                     // when the next column is due
     DashCtl dash_;            // full-screen (src/dash_ctl.h)
     bool cdsRegistered_, fuelRegistered_;
     unsigned fuel_;               // litres in the tank as iDrive shows it, 0 = not known
@@ -323,6 +329,7 @@ class MBoost : public bmw::PluginApp {
             stopTone();
             received_ = 0;
             memset(&frame_, 0, sizeof frame_);
+            trendSignal_ = BD_COUNT;   // the next opening starts a new graph
         }
         if (!before && visible_) { ++generation_; postPoll(); }
         return true;
@@ -578,6 +585,25 @@ class MBoost : public bmw::PluginApp {
             zone_[i] = zone;
         }
     }
+    void updateTrend(uint64_t now, uint64_t elapsed) {
+        const unsigned signal = signals_[kVerticalSlot];
+        if (signal != trendSignal_ || now > trendAt_ + kTrendColumns * kTrendMs) {
+            memset(trend_, 0, sizeof trend_);
+            trendSignal_ = signal;
+            trendAt_ = now;
+        }
+        unsigned char height = 0;
+        if (fromIdrive(signal) || (received_ && bd_is_fresh(&frame_, signal, elapsed))) {
+            const int bar = bd_bar(signal, fromIdrive(signal) ? fuelBar(fuel_) : frame_.value[signal]);
+            height = static_cast<unsigned char>((bar * static_cast<int>(kTrendHeights) + 500) / 1000);
+            if (!height) height = 1;
+        }
+        for (; now >= trendAt_; trendAt_ += kTrendMs) {
+            memmove(trend_, trend_ + 1, kTrendColumns - 1);
+            trend_[kTrendColumns - 1] = height;
+        }
+        for (unsigned c = 0; c < kTrendColumns; ++c) dash_.image(kTrendModel + c, kTrendFirst + trend_[c]);
+    }
     void flushGauges(uint64_t now, unsigned& budget) {
         const uint64_t elapsed = received_ ? now - received_ : static_cast<uint64_t>(BD_STALE_MS);
         char banner[64];
@@ -697,7 +723,7 @@ class MBoost : public bmw::PluginApp {
             // Full-screen: the gauges every tick with no write budget (recorded, nothing goes to iDrive); the
             // settings pages are still iDrive pages, written as before.
             unsigned all = 1000u;
-            if (pageVisible(100u)) flushGauges(now, all);
+            if (pageVisible(100u)) { updateTrend(now, elapsed); flushGauges(now, all); }
             if (focused_ && now >= settleUntil_ && now >= quietUntil_) {
                 unsigned budget = kMaxUpdatesPerTick;
                 flushSettings(budget);
@@ -718,6 +744,7 @@ public:
           tone_(-1), retryAt_(0), settleUntil_(0), quietUntil_(0), lastTone_(0), visible_(0), focused_(true),
           restartWanted_(false), workerMask_(0), alertMask_(0), chimeWanted_(false), editing_(kGauges), cursor_(0),
           pendingColor_(-1), pendingRow_(-1), pendingChoice_(0), pendingSignal_(-1), pendingSlot_(-1), stepScale_(0),
+          trendSignal_(BD_COUNT), trendAt_(0),
           cdsRegistered_(false), fuelRegistered_(false), fuel_(0) {
         memset(&frame_, 0, sizeof frame_);
         memset(value_, 0, sizeof value_); memset(caption_, 0, sizeof caption_); memset(name_, 0, sizeof name_);

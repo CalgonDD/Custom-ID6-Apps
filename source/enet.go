@@ -40,18 +40,28 @@ func usableIP(text string) (netip.Addr, error) {
 
 var linkLocalNet = netip.MustParsePrefix("169.254.0.0/16")
 
-// carAddr accepts an address the car can have: 169.254.x.x on a cable, or a private one when a Wi-Fi ENET adapter
-// runs its own network (issue 66: 192.168.16.x). Never a public address.
+// carAddr accepts an address the car can have: 169.254.x.x on a cable, a private one when a Wi-Fi ENET adapter runs its
+// own network (issue 66: 192.168.16.x), or any other on a network without internet this device is on. Never an address
+// on the internet.
 func carAddr(text string) (netip.Addr, error) {
-	if ip, err := netip.ParseAddr(text); err == nil && ip.Is4() && ip.IsPrivate() {
+	if ip, err := usableIP(text); err == nil {
 		return ip, nil
 	}
-	ip, err := usableIP(text)
-	if err != nil {
-		return netip.Addr{}, errors.New("use the car's ENET IPv4 address: 169.254.x.x, or the private address a Wi-Fi ENET adapter gives it")
+	if ip, err := netip.ParseAddr(text); err == nil && ip.Is4() && !ip.IsLinkLocalUnicast() {
+		if ip.IsPrivate() {
+			return ip, nil
+		}
+		_, others, _ := enetLinks()
+		if slices.ContainsFunc(others, func(l enetLink) bool { return l.net.Contains(ip) }) {
+			return ip, nil
+		}
 	}
-	return ip, nil
+	return netip.Addr{}, errors.New("use the car's ENET IPv4 address: 169.254.x.x, or the address a Wi-Fi ENET adapter gives it")
 }
+
+// noInternet reports whether the network this device's address ip is on is known to reach no internet
+// (internet_windows.go; the Android app lists only such networks).
+var noInternet = func(netip.Addr) bool { return false }
 
 // enetLink is this device's side of a network the car can be on. ip is empty when no adapter was looked up.
 type enetLink struct {
@@ -74,8 +84,24 @@ func (l enetLink) broadcast() netip.Addr {
 	return netip.AddrFrom4(b)
 }
 
-// enetLinks lists the networks this device is on that a car can be on too: 169.254 ones, and private ones.
-func enetLinks() (cable, private []enetLink, err error) {
+// near lists the addresses to try one by one: the link's own, at most the 254 around this device's. None on a large
+// network outside the private ranges: that is a VPN (Hamachi: 25.0.0.0/8) with other people's computers.
+func (l enetLink) near() (hosts []string) {
+	if l.net.Bits() < 24 && !l.ip.IsPrivate() {
+		return nil
+	}
+	block, _ := l.ip.Prefix(max(l.net.Bits(), 24))
+	for ip := block.Addr(); block.Contains(ip); ip = ip.Next() {
+		if l.has(ip) {
+			hosts = append(hosts, ip.String())
+		}
+	}
+	return hosts
+}
+
+// enetLinks lists the networks this device is on that a car can be on too: 169.254 ones, and the others: private ones,
+// and any other range without internet.
+func enetLinks() (cable, others []enetLink, err error) {
 	addrs, err := localAddrs()
 	if err != nil {
 		return nil, nil, err
@@ -86,22 +112,22 @@ func enetLinks() (cable, private []enetLink, err error) {
 		if e != nil {
 			continue
 		}
-		ip, e := carAddr(prefix.Addr().String())
-		if e != nil || seen[ip] {
+		ip := prefix.Addr().Unmap()
+		if seen[ip] || !ip.Is4() {
 			continue
 		}
 		seen[ip] = true
-		if ip.IsLinkLocalUnicast() {
+		if _, e := usableIP(ip.String()); e == nil {
 			cable = append(cable, enetLink{ip, linkLocalNet})
-		} else {
-			private = append(private, enetLink{ip, prefix})
+		} else if ip.IsGlobalUnicast() && prefix.Bits() <= 30 && (ip.IsPrivate() || noInternet(ip)) {
+			others = append(others, enetLink{ip, prefix})
 		}
 	}
-	return cable, private, nil
+	return cable, others, nil
 }
 
-// linkTo finds the link host is on. A private address counts only on a network this device is itself on, so nothing
-// for the car is ever routed further.
+// linkTo finds the link host is on. Outside 169.254 an address counts only on a network this device is itself on, so
+// nothing for the car is ever routed further.
 func linkTo(host string) (enetLink, error) {
 	ip, err := carAddr(host)
 	if err != nil {
@@ -110,11 +136,11 @@ func linkTo(host string) (enetLink, error) {
 	if ip.IsLinkLocalUnicast() {
 		return enetLink{net: linkLocalNet}, nil
 	}
-	_, private, err := enetLinks()
+	_, others, err := enetLinks()
 	if err != nil {
 		return enetLink{}, err
 	}
-	for _, l := range private {
+	for _, l := range others {
 		if l.has(ip) {
 			return l, nil
 		}
@@ -152,34 +178,65 @@ var (
 
 const askTimes = 3
 
+// addressReady reports whether ip can be used yet. Windows also lists an address it is still checking, and those of
+// unplugged adapters. Tests replace this and the next one.
+var addressReady = func(ip netip.Addr) bool {
+	c, err := net.ListenPacket("udp4", ip.String()+":0")
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+// waitingForAddress reports whether a connected adapter has no usable address yet. A cable to a car gets one only once
+// Windows gives up on DHCP.
+var waitingForAddress = func() bool {
+	adapters, _ := net.Interfaces()
+	for _, adapter := range adapters {
+		if adapter.Flags&net.FlagRunning == 0 || adapter.Flags&net.FlagLoopback != 0 || len(adapter.HardwareAddr) == 0 {
+			continue
+		}
+		addrs, err := adapter.Addrs()
+		if err == nil && !slices.ContainsFunc(addrs, func(a net.Addr) bool {
+			p, err := netip.ParsePrefix(a.String())
+			return err == nil && p.Addr().Is4() && addressReady(p.Addr())
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
 // discover asks for the car on every connection it could be on, cables first; the car is the only thing that answers,
-// so the connection it answers on is the car's. Connections that appear within linkWait are asked too.
+// so the connection it answers on is the car's. Connections that appear within linkWait are asked too, or within three
+// times that while a connected adapter has no address yet.
 func discover() ([]endpoint, error) {
 	asked := map[netip.Addr]bool{}
 	fresh := func(links []enetLink) (out []enetLink) {
 		for _, l := range links {
-			if !asked[l.ip] {
+			if !asked[l.ip] && addressReady(l.ip) {
 				asked[l.ip] = true
 				out = append(out, l)
 			}
 		}
 		return out
 	}
-	for deadline := time.Now().Add(linkWait); ; time.Sleep(askEvery / 2) {
-		cable, private, err := enetLinks()
+	for start := time.Now(); ; time.Sleep(askEvery / 2) {
+		cable, others, err := enetLinks()
 		if err != nil {
 			return nil, err
 		}
 		results := discoverOn(fresh(cable))
 		if len(results) == 0 {
-			// Issue 66: a Wi-Fi ENET adapter can have its own range. Only a car answers this broadcast, so asking on
+			// Issue 66: a Wi-Fi ENET adapter can have its own range. Only a car answers these questions, so asking on
 			// home Wi-Fi too finds nothing there.
-			results = discoverOn(fresh(private))
+			results = discoverOn(fresh(others))
 		}
 		if len(results) > 0 {
 			return results, nil
 		}
-		if !time.Now().Before(deadline) {
+		if waited := time.Since(start); waited >= 3*linkWait || waited >= linkWait && !waitingForAddress() {
 			if len(asked) == 0 {
 				return nil, errNoLink
 			}
@@ -206,8 +263,11 @@ func discoverOn(links []enetLink) []endpoint {
 					gateways = append(gateways, ip)
 				}
 			}
+			if len(gateways)+len(heads)+len(doip) == 0 && link.net != linkLocalNet {
+				gateways = gatewaysByPort(link)
+			}
 			carHere := len(gateways)+len(heads)+len(doip) > 0
-			bySSH := sshHead(link, gateways, carHere)
+			bySSH := sshHead(link, gateways, heads, carHere)
 			if len(gateways) == 0 && (bySSH != "" || carHere) {
 				gateways = []string{""} // the head unit alone is enough to connect and install
 			}
@@ -220,7 +280,7 @@ func discoverOn(links []enetLink) []endpoint {
 					head = heads[0]
 				}
 				lock.Lock()
-				results = append(results, endpoint{gateway, head, local, bySSH == "" && looksForSSH(link)})
+				results = append(results, endpoint{gateway, head, local, bySSH == ""})
 				lock.Unlock()
 			}
 		})
@@ -442,47 +502,81 @@ func headIP(local, gateway string) string {
 // a Wi-Fi adapter gives the head unit another one (it runs a DHCP client).
 const mainHead = "169.254.199.119"
 
-// looksForSSH: sshHead can look on this link (a cable, or a network small enough to try every address).
-func looksForSSH(link enetLink) bool { return link.net == linkLocalNet || link.net.Bits() >= 24 }
-
-// sshHead finds the head unit by its SSH port, which answers once the user's SSH tool has opened it. No car has told
-// Find car this address any other way yet (0 of 166 saved results). It looks at mainHead on a cable, else at every
-// address of a small network.
-func sshHead(link enetLink, gateways []string, carHere bool) string {
-	if !looksForSSH(link) {
-		return ""
-	}
-	hosts := []string{mainHead}
-	if link.net != linkLocalNet {
-		hosts = nil
-		for ip := link.net.Masked().Addr(); link.net.Contains(ip); ip = ip.Next() {
-			if link.has(ip) && !slices.Contains(gateways, ip.String()) {
-				hosts = append(hosts, ip.String())
-			}
-		}
-	}
-	carHere = carHere || link.net == linkLocalNet
-	local := link.ip.String()
-	rank := make([]int, len(hosts))
-	slots := make(chan struct{}, 64)
+// each runs try for every host, many at a time.
+func each(hosts []string, try func(i int, host string)) {
+	slots := make(chan struct{}, 128)
 	var wg sync.WaitGroup
 	for i, host := range hosts {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			if !carSSHAnswers(local, host, carHere) {
-				return
-			}
-			// Both of the head unit's processors answer SSH. The J5 also serves diagnostics on 6801, the main one doesn't.
-			// A wrong guess is stopped by j5Refusal before anything changes.
-			rank[i] = 2
-			if c, err := dialCar(local, host, "6801", time.Second); err == nil {
-				c.Close()
-				rank[i] = 1
-			}
+			try(i, host)
 		})
 	}
 	wg.Wait()
+}
+
+// gatewaysByPort finds the gateway on port 6801 when nothing answered the search: an adapter can pass on connections but
+// not broadcasts, and a firewall can stop the replies.
+func gatewaysByPort(link enetLink) (gateways []string) {
+	hosts := link.near()
+	found := make([]bool, len(hosts))
+	each(hosts, func(i int, host string) { found[i] = isGateway(link.ip.String(), host) })
+	for i, host := range hosts {
+		if found[i] {
+			gateways = append(gateways, host)
+		}
+	}
+	return gateways
+}
+
+// isGateway asks for the head unit's address as readDID does. A car's gateway repeats the question (type 2) or answers.
+func isGateway(local, host string) bool {
+	c, err := dialCar(local, host, "6801", time.Second)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(2500 * time.Millisecond))
+	if _, err := c.Write([]byte{0, 0, 0, 5, 0, 1, 0xf4, 0x63, 0x22, 0x17, 0x2a}); err != nil {
+		return false
+	}
+	var header [6]byte
+	if _, err := io.ReadFull(c, header[:]); err != nil {
+		return false
+	}
+	n, kind := binary.BigEndian.Uint32(header[:4]), binary.BigEndian.Uint16(header[4:])
+	return n >= 2 && n <= 4096 && (kind == 1 || kind == 2)
+}
+
+// sshHead finds the head unit by its SSH port, which answers once the user's SSH tool has opened it. No car has told
+// Find car this address any other way yet (0 of 166 saved results). It looks at mainHead on a cable, else at every
+// address near this device's, and at any head unit that answered the search.
+func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
+	hosts := []string{mainHead}
+	if link.net != linkLocalNet {
+		hosts = slices.DeleteFunc(link.near(), func(h string) bool { return slices.Contains(gateways, h) })
+	}
+	for _, h := range heads {
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	carHere = carHere || link.net == linkLocalNet
+	local := link.ip.String()
+	rank := make([]int, len(hosts))
+	each(hosts, func(i int, host string) {
+		if !carSSHAnswers(local, host, carHere) {
+			return
+		}
+		// Both of the head unit's processors answer SSH. The J5 also serves diagnostics on 6801, the main one doesn't.
+		// A wrong guess is stopped by j5Refusal before anything changes.
+		rank[i] = 2
+		if c, err := dialCar(local, host, "6801", time.Second); err == nil {
+			c.Close()
+			rank[i] = 1
+		}
+	})
 	for want := 2; want > 0; want-- {
 		if i := slices.Index(rank, want); i >= 0 {
 			return hosts[i]

@@ -79,3 +79,41 @@ func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 		}
 	}
 }
+
+// M branding off with another MStrobe car picture than the default: the car's own files must be the ones without the M
+// too (they are swapped in last), and the originals when it is back on.
+func TestMBrandingOffKeepsTheChosenStrobeCarWithoutTheM(t *testing.T) {
+	old := bundled
+	t.Cleanup(func() { bundled = old })
+	bundled = realPayload{old}
+	for app, names := range map[string][]string{
+		"MStrobe": {"MStrobe_ALL_Images.zip", "MStrobe_screen.pak"},
+		"MApps":   {"MApps_MStrobe_screen.pak"},
+	} {
+		selected, err := selectedApps([]string{app})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, car := range mstrobeCars[1:] {
+			dir := t.TempDir()
+			for _, noM := range []bool{true, false} {
+				if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, selected, car, nil, noM); err != nil {
+					t.Fatal(app, car, noM, err)
+				}
+				for _, name := range names {
+					want := embedded(t, mstrobeCarsDir+"/"+car+"/"+name)
+					got := installedFile(t, dir, app, name)
+					if noM {
+						if bytes.Equal(got, want) {
+							t.Errorf("%s with the %s still has its M in %s", app, car, name)
+						}
+						want = embedded(t, looksDir+"mstrobe-cars/"+car+"/"+name)
+					}
+					if !bytes.Equal(got, want) {
+						t.Errorf("%s with the %s, M off %v: wrong %s", app, car, noM, name)
+					}
+				}
+			}
+		}
+	}
+}

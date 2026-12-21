@@ -5,6 +5,8 @@
  *   mtools-theme-qnx --status    which theme is on; changes nothing
  *   mtools-theme-qnx --started   iDrive started: the status, and the probation below
  *   mtools-theme-qnx --opened    the owner opened MTools: the screen works, the theme stays
+ *   mtools-theme-qnx --long      this start has run for five minutes
+ *   mtools-theme-qnx --used      as --long, and the owner used iDrive's controls meanwhile
  *   options: --brand <HMI_BRAND> the car's coded brand: 00 BMW (default), 04 BMW M (has the theme already)
  *
  * Two files, never the accent colour's:
@@ -17,11 +19,13 @@
  * every other is refused. The originals are saved first; without those copies they can still be made from the changed
  * files. Copies an iDrive update left behind are of another version: never used.
  *
- * Probation: opening MTools after the change ends it. After two iDrive starts without that, the third puts the normal
- * theme back, so a blank screen ends by itself if iDrive still loads MTools. Over SSH --off works without a screen.
+ * Probation: opening MTools after the change ends it, and so do two starts in which the owner used iDrive. Otherwise the
+ * normal theme goes back by itself, so a blank screen ends if iDrive still loads MTools: at the third start after two
+ * short ones, at the fifth after four long ones (car 2026-12-20: a healthy theme went back after two good drives). The
+ * controls alone in one start are no proof: people also turn the knob of a black screen. Over SSH --off works without one.
  *
  * Exit codes:
- *   0 done        2 bad arguments        4 already so, nothing written
+ *   0 done (--long, --used: no probation any more)   1 --long, --used: counted, still on probation   2 bad arguments        4 already so, nothing written
  *   12 --on: not a normal BMW (the coded brand)        30 files MTools doesn't know (or missing), nothing changed
  *   13 saving the originals failed        22 the probation could not be written        14 partition not writable: nothing changed
  *   15 a write failed / 16 a file did not read back: as it was before        19 as 15/16 and putting back failed too
@@ -32,7 +36,8 @@
 #include "system_file.h"
 #include "picture_guard.h"
 
-enum { THEME_STARTS = 2, MREG_STOCK_N = 14160 };
+/* A start costs THEME_START, a long one gives back half of it, a used one clears it (guard_state.pending). */
+enum { THEME_START = 2, THEME_LIMIT = 4, THEME_USED_STARTS = 2, MREG_STOCK_N = 14160 };
 static const char kRegStock[] = "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f";   /* every version's */
 /* The iDrive versions MTools can change (source/theme_files.go has them too). To add one: theme_version_facts.py of
  * Handoffs/2026-12-17_MTools_M_theme_versions_ANSWERS on its library and both lists, then start it on the emulator.
@@ -231,12 +236,21 @@ int main(int argc, char** argv) {
 
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--on") || !strcmp(argv[i], "--off") || !strcmp(argv[i], "--status") ||
-            !strcmp(argv[i], "--started") || !strcmp(argv[i], "--opened")) mode = argv[i];
+            !strcmp(argv[i], "--started") || !strcmp(argv[i], "--opened") || !strcmp(argv[i], "--long") ||
+            !strcmp(argv[i], "--used")) mode = argv[i];
         else if (!strcmp(argv[i], "--brand") && i + 1 < argc) brand = argv[++i];
         else return 2;
     }
     if (!mode) return 2;
     if (!strcmp(mode, "--opened")) { remove(kProbation); return 0; }
+    if (!strcmp(mode, "--long") || !strcmp(mode, "--used")) {
+        if (!guard_read(kProbation, &guard)) return 0;
+        if (!strcmp(mode, "--used")) { guard.pending = 0; ++guard.healthy; }
+        else if (guard.pending > 0) --guard.pending;
+        if (guard.healthy >= THEME_USED_STARTS) { remove(kProbation); return 0; }
+        guard_write(kProbation, &guard);
+        return 1;
+    }
 
     lib = load(kLib);
     reg = load(kReg);
@@ -251,12 +265,12 @@ int main(int argc, char** argv) {
     status = known(lib, V->libM) ? 41 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
     if (!strcmp(mode, "--started") && lib.p && status != 41) remove(kProbation);   /* an iDrive update took the M theme away */
     if (!strcmp(mode, "--started") && guard_read(kProbation, &guard)) {
-        if (guard.pending < THEME_STARTS) {
-            ++guard.pending;
+        if (guard.pending < THEME_LIMIT) {
+            guard.pending += THEME_START;
             guard_write(kProbation, &guard);
             return status;
         }
-        fprintf(stderr, "%d iDrive starts without MTools opened: the normal theme goes back\n", guard.pending);
+        fprintf(stderr, "MTools not opened and iDrive hardly used since the theme was set: the normal theme goes back\n");
         result = theme_off(lib, reg);
         if (result != 0 && result != 17) return result;
         {
