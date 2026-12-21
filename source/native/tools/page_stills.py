@@ -90,7 +90,10 @@ def _mservice():
 
 def _mcodes():
     import make_mcodes_fullscreen as m
-    return _paged(m.PAGES, m.PLACE_PAGE)
+
+    def tile(k):   # as fsImages() in src/mcodes.cpp: the last two exhaust tiles have pictures of their own
+        return m.TILE_MODEL0 + k, {m.REVS_PLACE: m.REVS_IMAGE, m.WHEEL_PLACE: m.WHEEL_IMAGE}.get(k, m.TILE_IMAGE0 + k)
+    return _paged(m.PAGES, m.PLACE_PAGE, tile)
 
 
 # app -> its pages' looks {page: {model: picture}} ({} = what the screen file shows before any value)

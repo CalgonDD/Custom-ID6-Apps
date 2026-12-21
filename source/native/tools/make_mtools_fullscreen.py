@@ -35,7 +35,7 @@ import preview  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 PACKAGE = NATIVE / "mtools" / "package"
-BG = 0x08090B
+BG = fs_tiles.BG
 W, H = 1280, 480
 DIM, TEXT = fs_tiles.DIM, fs_tiles.TEXT
 BG_MODELS = (650, 651, 652)                    # main, car picture, restart
@@ -72,7 +72,7 @@ def background(page):
     elif page == 1:
         d.text((W - 24, 22), "CAR PICTURE", font=fs_tiles.font(18), fill=DIM, anchor="rm")
         x, y, w, h = STATUS_BOX
-        d.rounded_rectangle([x, y, x + w, y + h], 10, fill=(26, 30, 38))
+        fs_tiles.panel(im, [x, y, x + w, y + h], "status")
     else:
         d.text((W - 24, 22), "RESTART IDRIVE", font=fs_tiles.font(18), fill=DIM, anchor="rm")
         d.text((W // 2, 150), "Restart iDrive now?", font=fs_tiles.font(34, True), fill=TEXT, anchor="mm")

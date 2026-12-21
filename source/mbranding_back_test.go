@@ -59,6 +59,10 @@ func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 						want := embedded(t, payloadPath(app.name, name, looks[app.name], false))
 						if strings.HasSuffix(name, ".xml") {
 							want = scaleLayout(want, app.name, screen)
+						} else if stills, err := fs.ReadFile(bundled, looksDir+app.name+"/"+look+"/"+app.name+"_stills.zip"); err == nil && looks[app.name] != "" {
+							if want, err = swapStills(want, stills); err != nil { // the look's own page pictures
+								t.Fatal(err)
+							}
 						}
 						same := bytes.Equal(installedFile(t, dir, app.name, name), want)
 						if noM && same && strings.HasSuffix(name, ".zip") && app.name != "Airplay" && app.name != "MHDLive" {

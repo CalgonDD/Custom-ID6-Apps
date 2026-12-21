@@ -57,7 +57,7 @@ M_DETAIL_BG, M_BAR0, M_DIAL = 760, 740, 750   # 760: 735 was the Celsius tile (i
 I_DETAIL_BG, I_BAR_GREEN0, I_BAR_BLUE0, I_DIAL0, I_DIAL_EMPTY = 57300, 57310, 57330, 57350, 57391
 BAR_STEPS, BAR_W, BAR_H = 16, TILE_W - 40, 12
 DIAL_STEPS, DIAL_MIN, DIAL_STEP = 41, -20.0, 1.5   # segment i stands for DIAL_MIN + i * DIAL_STEP kW
-GREEN, BLUE, AMBER, OFF = T["on"], (90, 160, 230), T["warn"], (55, 62, 72)
+GREEN, BLUE, AMBER, OFF = T["on"], T["blue"], T["warn"], T["off"]
 
 # Text models (src/mhybrid.cpp)
 T_STATUS, T_WARN, T_MOST, T_BUTTON = 60, 61, 62, 63
@@ -82,18 +82,14 @@ for _i, (_v, _u, _l) in enumerate([("78", "%", "CHARGE"), ("96", "%", "BATTERY H
     EXAMPLE[(100, T_VALUE0 + _i)], EXAMPLE[(100, T_UNIT0 + _i)], EXAMPLE[(100, T_LABEL0 + _i)] = _v, _u, _l
 
 
-def box(d, x, y, w, h):
-    d.rounded_rectangle([x, y, x + w - 1, y + h - 1], 10, fill=T["card"], outline=(70, 78, 90))
-
-
 def background(page):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if page == 100:
         for x, y in MAIN:
-            box(d, x, y, TILE_W, TILE_H)
+            tune_page.box(im, x, y, TILE_W, TILE_H)
         x, y, w, h = DIAL_BOX
-        box(d, x, y, w, h)
+        tune_page.box(im, x, y, w, h)
         d.text((x + w // 2, y + 190), "kW", font=fs_tiles.font(22), fill=T["dim"], anchor="mm")
         d.text((x + 20, y + h - 62), "charging  /  using", font=fs_tiles.font(15), fill=T["dim"], anchor="lm")
         d.text((x + 20, y + h - 30), "POWER", font=fs_tiles.font(19), fill=T["dim"], anchor="lm")
@@ -102,17 +98,17 @@ def background(page):
     else:
         d.text((W // 2, 160), "Temperatures in", font=fs_tiles.font(26, True), fill=T["text"], anchor="mm")
     if page == 100:
-        d.line([(0, 418), (W, 418)], fill=(45, 52, 62))
+        d.line([(0, 418), (W, 418)], fill=T["line"])
     return im
 
 
 def detail_background():
-    im = Image.new("RGBA", (W, H), tune_page.rgb(KIND) + (255,))
+    im = tune_page.page(KIND)
     d = ImageDraw.Draw(im)
     for (x, y), label in zip(DETAIL, DETAIL_LABELS):
-        box(d, x, y, DETAIL_W, DETAIL_H)
+        tune_page.box(im, x, y, DETAIL_W, DETAIL_H)
         d.text((x + 18, y + DETAIL_H - 24), label, font=fs_tiles.font(18), fill=T["dim"], anchor="lm")
-    d.line([(0, 418), (W, 418)], fill=(45, 52, 62))
+    d.line([(0, 418), (W, 418)], fill=T["line"])
     return im
 
 

@@ -65,6 +65,22 @@ class LooksAreCompleteTest(unittest.TestCase):
                         if app == "MShift":
                             self.assertEqual(self.MSHIFT - self.images(app, look + nom), set())
 
+    def test_the_menu_apps_have_every_look_with_and_without_the_m(self):
+        """Made by tools/menu_look.py, not kept in git."""
+        looks, web = NATIVE / "plugin" / "looks", NATIVE.parent / "web" / "looks"
+        if not (looks / "MCodes" / "Track").is_dir():
+            self.skipTest("run tools/menu_look.py first (docs/BUILD.md)")
+        records = lambda path: {w[s] for w in [pack_index.plain(path.read_bytes())] for s, _ in pack_index._records(w)[1]}
+        for app in ("MCodes", "MTools", "MService", "MHybrid", "MStrobe", "SaveDiag"):
+            want = records(NATIVE / "plugin" / f"{app}_screen.pak")
+            for look in self.LOOKS:
+                with self.subTest(app=app, look=look):
+                    self.assertEqual(want - self.images(app, look), set())
+                    self.assertEqual(records(looks / app / f"{look}-noM" / f"{app}_patch.pak"), {fs_header.IMAGE_ID})
+                    for nom in ("", "-noM"):
+                        self.assertTrue((looks / app / (look + nom) / f"{app}_stills.zip").is_file())
+                        self.assertTrue((web / f"{app}-{look}{nom}.jpg").is_file())
+
 
 class NoMCurrentTest(unittest.TestCase):
     def test_swaps_the_header_and_keeps_the_rest(self):

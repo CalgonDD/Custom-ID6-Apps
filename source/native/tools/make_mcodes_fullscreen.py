@@ -31,7 +31,7 @@ import plain_page  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 APP = "MCodes"
-BG = 0x08090B
+BG = fs_tiles.BG
 W, H = 1280, 480
 DIM, TEXT = fs_tiles.DIM, fs_tiles.TEXT
 PAGES = (100, 101, 102, 103, 104)
@@ -69,9 +69,9 @@ def background(page):
     if page == 100:
         d.text((W // 2, 420), "Turn the knob to choose, push to open", font=fs_tiles.font(18), fill=DIM, anchor="mm")
     elif page == 101:
-        d.rounded_rectangle([40, 56, W - 40, 92], 8, fill=(26, 30, 38))
+        fs_tiles.panel(im, [40, 56, W - 40, 92], "bar")
         for i, y in enumerate(ROWS_Y):
-            d.rounded_rectangle([40, y, W - 40, y + 40], 6, fill=(20, 23, 29) if i % 2 == 0 else (16, 18, 23))
+            fs_tiles.panel(im, [40, y, W - 40, y + 40], f"row{i % 2}")
     elif page == 102:
         d.text((W // 2, 130), "Clear engine fault codes?", font=fs_tiles.font(34, True), fill=TEXT, anchor="mm")
     elif page == 103:

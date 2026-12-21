@@ -124,6 +124,18 @@ What an app shows on the car is in `native/tools/design/apps/<App>.js`: which mo
 picture is drawn with the design's own parts. A new design for an app that has such a file only needs a new design
 folder; a new app needs its file. `web/looks/<App>-<Look>[-noM].jpg` is the picture the installer shows for a look.
 
+The menu apps (MCodes, MTools, MService, MHybrid, MStrobe, SaveDiag) are drawn by their own page makers in each look's
+colours, font and buttons; their looks are not kept in git (needs the internet once, for the fonts):
+
+```sh
+cd native
+python3 tools/menu_look.py Neon MCodes    # each look, each app: the screen, and a patch with the title without the M
+python3 tools/menu_look.py Neon cars      # each look: MStrobe's other car pictures, as patches
+python3 tools/menu_look.py Neon stills    # each look and Clean, last: iDrive's own pages behind the screen, every app
+```
+
+`look_pictures.go` puts the patches and the page pictures into the look's files while installing.
+
 `native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
 
 ## Airplay receiver

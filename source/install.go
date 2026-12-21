@@ -1631,8 +1631,9 @@ func mstrobeBadge(car string) string {
 const mstrobeCarsDir = "payload/mstrobe-cars"
 
 // mstrobeCarFiles swaps the chosen car's pictures into an app's files: MStrobe's images zip and pack, or M Apps'
-// MStrobe pack; with noM the same car's files without the M (native/tools/make_nom_current.py). Other apps, and the default car ("" or "M240i"), are left as they are.
-func mstrobeCarFiles(app, car string, noM bool, files map[string][]byte) error {
+// MStrobe pack; with noM the same car's files without the M (native/tools/make_nom_current.py). In another look only
+// the car's pictures change, in the look's own pack. Other apps, and the default car ("" or "M240i"), are left as they are.
+func mstrobeCarFiles(app, car, look string, noM bool, files map[string][]byte) error {
 	if car == "" || car == mstrobeCars[0] {
 		return nil
 	}
@@ -1643,6 +1644,16 @@ func mstrobeCarFiles(app, car string, noM bool, files map[string][]byte) error {
 	switch app {
 	case "MStrobe":
 		names = []string{"MStrobe_ALL_Images.zip", "MStrobe_screen.pak"}
+		if customLook(look) {
+			names = names[:1]
+			patch, err := fs.ReadFile(bundled, looksDir+"mstrobe-cars/"+car+"/"+look+"_patch.pak")
+			if err == nil {
+				files["MStrobe_screen.pak"], err = swapPictures(files["MStrobe_screen.pak"], patch)
+			}
+			if err != nil {
+				return because("badinstaller", fmt.Errorf("MStrobe: the %s car picture for the %s look is missing or damaged in this installer (%w); download the installer again", car, look, err))
+			}
+		}
 	case "MApps":
 		names = []string{"MApps_MStrobe_screen.pak"}
 	default:
@@ -1706,11 +1717,11 @@ func payloadPath(app, name, look string, noM bool) string {
 	if custom && noM {
 		dirs = append(dirs, look+"-noM")
 	}
+	if custom {
+		dirs = append(dirs, look) // before Current-noM: a menu app's -noM folder only has a patch for the look's screen
+	}
 	if noM {
 		dirs = append(dirs, "Current-noM")
-	}
-	if custom {
-		dirs = append(dirs, look)
 	}
 	for _, d := range dirs {
 		if _, err := fs.Stat(bundled, looksDir+app+"/"+d+"/"+name); err == nil {
@@ -1897,7 +1908,10 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 			return tx, because("badinstaller", fmt.Errorf("%s: this installer has %d of its %d files; nothing was published. Download the "+
 				"installer again", app.name, len(filesData)-1, 6+len(app.extras)), "app", displayName(app.name))
 		}
-		if err := mstrobeCarFiles(app.name, car, noM, filesData); err != nil {
+		if err := mstrobeCarFiles(app.name, car, looks[app.name], noM, filesData); err != nil {
+			return tx, because("", err, "app", displayName(app.name))
+		}
+		if err := lookPictures(app.name, looks[app.name], noM, filesData); err != nil {
 			return tx, because("", err, "app", displayName(app.name))
 		}
 		if app.name == "MStrobe" || app.name == "MApps" {

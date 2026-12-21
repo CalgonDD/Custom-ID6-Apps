@@ -46,7 +46,7 @@ import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12
 
 NATIVE = Path(__file__).resolve().parents[1]
 APP = "MStrobe"
-BG = 0x08090B
+BG = fs_tiles.BG
 BG_RGB = (8, 9, 11)
 PANEL = (23, 27, 30)
 CAR_MODEL, LAYERS, STATUS_MODEL, HINT_MODEL = 50, range(70, 86), 51, 66
@@ -158,9 +158,17 @@ def no_border(pic):
     return pic
 
 
-def build(images_zip=None, pack=None, header=True):
+def lamp(pic):   # tools/menu_look.py has the looks' own lamp glow and hint
+    return pic
+
+
+hint = lamp
+
+
+def build(images_zip=None, pack=None, header=True, behind=None):
     """images_zip / pack: another car's pictures (tools/make_mstrobe_cars.py); header=False leaves
-    src/dash_models_MStrobe.h alone (it is the same for every car)."""
+    src/dash_models_MStrobe.h alone (it is the same for every car); behind: (model, picture number, picture) drawn
+    under everything (tools/menu_look.py)."""
     root = make_dash_pack.ET.parse(plain_page.design_xml(APP)).getroot().find("pluginApp")
     defaults = {int(m.get("id")): int(m.get("imageId")) for m in root.find("models") if m.tag == "imageIdModel"}
     archive = zipfile.ZipFile(images_zip or NATIVE / "plugin" / f"{APP}_ALL_Images.zip")
@@ -183,6 +191,8 @@ def build(images_zip=None, pack=None, header=True):
         x, y, w, h = pv_box(k)
         p = fs_tiles.RING_PAD
         comps.append((PV_RING_MODEL0 + k, x - p, y - p, w + 2 * p, h + 2 * p))
+    if behind:
+        comps.insert(0, (behind[0], 0, 0, 1280, 480))
     slots = {}
     for c in comps:
         slots.setdefault(c[0], len(slots))
@@ -197,9 +207,9 @@ def build(images_zip=None, pack=None, header=True):
         if i == defaults[CAR_MODEL]:
             images[i] = no_border(p).resize((CAR_W, CAR_H), Image.LANCZOS)
         elif p.size == (CAR_PAGE[2], CAR_PAGE[3]):
-            images[i] = p.resize((CAR_W, CAR_H), Image.LANCZOS)
+            images[i] = lamp(p).resize((CAR_W, CAR_H), Image.LANCZOS)
         elif p.size == (320, 24):
-            images[i] = p
+            images[i] = hint(p)
         elif p.size == (1, 1):
             images[i] = None
     names = pattern_names()
@@ -222,6 +232,9 @@ def build(images_zip=None, pack=None, header=True):
     images[fs_header.IMAGE_ID] = fs_header.header_for(APP, "Strobe")
 
     image_defaults = {slots[m]: defaults[m] for m in (CAR_MODEL, HINT_MODEL, *LAYERS)}
+    if behind:
+        images[behind[1]] = behind[2]
+        image_defaults[slots[behind[0]]] = behind[1]
     main_images = [MAIN_PATTERN_IMAGE0 + b for b in DEFAULT_BUTTONS] + [PATTERNS_IMAGE, STOP_IMAGE]
     for i in range(len(MAIN_ACTIONS)):
         image_defaults[slots[TILE_MODELS[i]]] = MAIN_BG

@@ -42,10 +42,7 @@ def background():
 
 
 def tile(name, lit):
-    t = fs_tiles.tile(TW, TH, name, None, None, 22)
-    if lit:   # chosen: a solid bar along the bottom (car 2026-12-19: a frame looked like the knob ring)
-        ImageDraw.Draw(t).rounded_rectangle([16, TH - 13, TW - 17, TH - 7], 3, fill=ORANGE)
-    return t
+    return fs_tiles.chosen(TW, TH, name, 22) if lit else fs_tiles.tile(TW, TH, name, None, None, 22)
 
 
 def add(comps, defaults, images, blank, main_tile):
