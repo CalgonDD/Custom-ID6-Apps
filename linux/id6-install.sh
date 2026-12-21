@@ -3,13 +3,16 @@
 # ID6-Apps installer for Linux (replaces the Windows installer over ENET/Wi-Fi).
 #
 # What this does:
-#   1. Verifies the car over ENET (port 6801) and enables temporary SSH
-#      (the installer itself needs SSH enabled first, by the Bavarian SSH
-#      client or another unlock tool that supports your firmware).
-#   2. Uploads the chosen app payload from ID6-App-Files.zip to the head
-#      unit and publishes it exactly the way the official installer does
-#      (backup, lock, swap of MApps vs the five, verify, unlock).
-#   3. Restarts iDrive.
+#   1. Verifies the car over ENET (port 6801) and talks to the head unit
+#      over SSH (the unlock tool - Bavarian SSH client, the Android APK,
+#      or https://ssh.bavarian-aa.uk - must have enabled SSH first; SSH
+#      is temporary and dies when iDrive restarts).
+#   2. Installs or uninstalls apps exactly the way the official installer
+#      does: upload the payload, stage the file-operations helper, take the
+#      install lock, back up and swap plugin folders, release the lock,
+#      restart iDrive.
+#   3. Uninstall keeps everything (plugin folder + settings files) in a
+#      transaction backup dir; nothing is deleted outright.
 #
 # Prereqs:
 #   - bash, curl, python3, ssh (sshpass optional but makes it smoother)
@@ -18,89 +21,273 @@
 #   - the car's head unit is the NBT Evo ID6 with supported firmware
 #     (source/installer-profiles.json)
 #   - ignition ON, iDrive started, car parked
-#   - root SSH password from the unlock tool (see below)
+#   - SSH enabled by an unlock tool; root password below
 #
 # Usage:
-#   ./id6-install.sh --apps MShift,MBoost,MTemps,MLaunch,MStrobe \
-#       [--head 169.254.199.119] [--rootpw '...'] \
-#       [--payload id6-app-files.zip] [--screen 1280x480] \
-#       [--restart] [--no-verify]
+#   Interactive menu (default):  ./id6-install.sh
+#     (auto-finds ID6-App-Files.zip next to the script, or prompts)
+#   Explicit:
+#     ./id6-install.sh --apps MShift,MBoost --payload ID6-App-Files.zip
+#     ./id6-install.sh --uninstall MShift,MBoost --payload ID6-App-Files.zip
+#     ./id6-install.sh --uninstall                      (menu picker)
+#
+# Flags:
+#   --apps LIST        comma-separated apps to install
+#   --uninstall [LIST] remove apps (no list = interactive picker)
+#   --payload FILE     the release ID6-App-Files.zip
+#   --head IP          head unit SSH address (default 169.254.199.119)
+#   --rootpw PASS      root SSH password (default: community password)
+#   --restart          restart iDrive over SSH after the action (default)
+#   --no-restart       don't restart iDrive (hold the knob ~30 s yourself)
+#   --no-verify        skip the byte-for-byte read-back check
+#   --force            override the firmware gate when the version is unlisted
+#   -h, --help         print this help
 #
 # How to get the root SSH password on Linux (no Windows needed):
-#   The Bavarian tool has a web app: https://ssh.bavarian-aa.uk
-#   Open it on a phone or on this laptop (any browser), connect to the car
-#   over the ENET cable, and it will enable SSH and hand you the root
-#   password. (The Android installer APK from the release page does the
-#   same thing on a phone. There is no Windows-free desktop unlock tool,
-#   which is why this script pairs with the phone/browser unlock step.)
+#   Open https://ssh.bavarian-aa.uk on a phone or laptop (any browser),
+#   connect to the car over the ENET cable, and it will enable SSH and
+#   hand you the root password. (The Android installer APK from the
+#   release page does the same thing on a phone.)
 #
 # Notes:
 #   - The head unit's SSH is QNX: only very old algorithms work
 #     (ssh-rsa host keys, 3des/aes cbc, hmac-sha1). OpenSSH >= 9.x
 #     disables some of them by default; this script passes them explicitly.
-#   - If your distro's ssh rejects ssh-rsa host keys ("server host key
-#     verification failed"), add   HostKeyAlgorithms +ssh-rsa
-#   and   PubkeyAcceptedAlgorithms +ssh-rsa to your config or env.
 
 set -euo pipefail
 
 # ---------- defaults / args ----------
 HEAD="169.254.199.119"
-ROOTPW=""
+ROOTPW="ts&SK412"        # community unlock password (override with --rootpw)
 PAYLOAD=""
 APPS=""
-SCREEN="1280x480"
-RESTART=0
+UNAPPS=""
+RESTART=1
 VERIFY=1
+FORCE=0
+
+# The app list mirrors source/apps.json (release v2.0.1). MApps and its
+# five are mutually exclusive (the five are contained in MApps); BM3 and
+# MGFlasher are too (a car runs one tune). The menu enforces that by
+# clearing the other side when you tick one.
+APPS_LIST="MApps MShift MBoost MTemps MLaunch MStrobe MHDLive MCodes MService MTools Airplay BM3 MGFlasher MHybrid SaveDiag"
+FIVE="MShift MBoost MTemps MLaunch MStrobe"
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --head)    HEAD="$2"; shift 2 ;;
-    --rootpw)  ROOTPW="$2"; shift 2 ;;
-    --payload) PAYLOAD="$2"; shift 2 ;;
-    --apps)    APPS="$2"; shift 2 ;;
-    --screen)  SCREEN="$2"; shift 2 ;;
-    --restart) RESTART=1; shift ;;
-    --no-verify) VERIFY=0; shift ;;
-    --force)   FORCE=1; shift ;;
-    -h|--help) grep -n '^#' "$0" | sed -n '1,150p' | cut -d: -f2-; exit 0 ;;
-    *) echo "unknown arg: $1" >&2; exit 2 ;;
+    --head)      HEAD="$2"; shift 2 ;;
+    --rootpw)    ROOTPW="$2"; shift 2 ;;
+    --payload)   PAYLOAD="$2"; shift 2 ;;
+    --apps)      APPS="$2"; shift 2 ;;
+    --uninstall)
+      # optional list argument: --uninstall MCodes,MTools (a bare
+      # --uninstall starts the menu picker)
+      if [ -n "${2:-}" ] && [ "${2#--}" = "$2" ] && [ "${2#-}" = "$2" ]; then
+        UNAPPS="$2"; shift 2
+      else
+        shift
+      fi
+      ;;
+    --restart)    RESTART=1; shift ;;
+    --no-restart) RESTART=0; shift ;;
+    --no-verify)  VERIFY=0; shift ;;
+    --force)      FORCE=1; shift ;;
+    -h|--help)    grep -n '^#' "$0" | sed -n '1,40p' | cut -d: -f2-; exit 0 ;;
+    *) echo "unknown arg: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
+APPS="${APPS//,/ }"
+UNAPPS="${UNAPPS//,/ }"
 
-[ -n "$APPS" ]    || { echo "need --apps"      >&2; exit 2; }
-[ -n "$PAYLOAD" ] || { echo "need --payload"    >&2; exit 2; }
-
-# MApps exclusion: the official installer refuses to mix MApps with any of
-# its five constituent apps in one run (MApps contains MShift, MBoost,
-# MTemps, MLaunch, MStrobe; installing both sets would duplicate them in
-# iDrive). Pick one side only:
-#   --apps MApps
-#   --apps MShift,MBoost,MTemps,MLaunch,MStrobe
-# Settings are shared between the two, so a later swap keeps them.
-FIVE="MShift MBoost MTemps MLaunch MStrobe"
-has_mapps=0; has_five=0
-for a in $(echo "$APPS" | tr ',' ' '); do
-  if [ "$a" = "MApps" ]; then has_mapps=1; fi
-  case " MShift MBoost MTemps MLaunch MStrobe " in
-    *" $a "*) has_five=1 ;;
+# ---------- helper: look up a value in a "Key: value" table ----------
+settings_for() { # settings_for <App> -> the settings line for <App>
+  case "$1" in
+    MBoost)    echo "MBoost-color MBoost-units MBoost.prefs MBoost.signals" ;;
+    MShift)    echo "MShift-shift-light MShift-shift-rpm MShift-speed-unit" ;;
+    MHDLive)   echo "MHDLive-current-map MHDLive-exhaust MHDLive-cooling MHDLive-untrusted MHD-current-map" ;;
+    MCodes)    echo "MCodes-scan.txt MCodes-clear.txt MCodes-battery.txt MCodes-flap.txt MCodes-flap-mode MCodes-flap-variant MCodes-scan.txt.previous MCodes-clear.txt.previous MCodes-battery.txt.previous MCodes-flap.txt.previous" ;;
+    MStrobe)   echo "MStrobe-light-family MStrobe-light-family.tmp" ;;
+    MTemps)    echo "MTemps-temperature-unit MTemps-targets" ;;
+    MLaunch)   echo "MLaunch.records MLaunch.60-130 MLaunch.0-100 MLaunch.100-200 MLaunch.mode MLaunch.0-100mph MLaunch.100-200mph MLaunch.0-60kmh MLaunch.0-200kmh" ;;
+    MTools)    echo "MTools-snow.on MTools-rain.on MTools-meteor.on" ;;
+    MService)  echo "MService-log.txt MService-log.txt.previous" ;;
+    Airplay)   echo "" ;;
+    BM3)       echo "BM3-confirmed BM3-last BM3-confirmed.tmp BM3-last.tmp BM3-log.txt BM3-log.txt.previous" ;;
+    MGFlasher) echo "MGFlasher-profile MGFlasher-last MGFlasher-profile.tmp MGFlasher-last.tmp MGFlasher-log.txt MGFlasher-log.txt.previous" ;;
+    MHybrid)   echo "MHybrid-tiles MHybrid-units MHybrid-poll MHybrid-tiles.tmp MHybrid-units.tmp MHybrid-poll.tmp" ;;
+    SaveDiag)  echo "SaveDiag" ;;
+    MApps)     echo "" ;;
+    *)         echo "" ;;
   esac
-done
-if [ "$has_mapps" = "1" ] && [ "$has_five" = "1" ]; then
-  echo "ERROR: MApps and its constituent apps cannot be installed together." >&2
-  echo "MApps contains MShift, MBoost, MTemps, MLaunch and MStrobe." >&2
-  echo "Install MApps alone, or the five alone (matching the official installer's rule)." >&2
-  exit 2
+}
+
+worker_for() { # worker_for <App> -> the worker binary that must exist after publish
+  case "$1" in
+    MApps)     echo "mshift-qnx" ;;
+    MBoost)    echo "mboost-collector-qnx" ;;
+    MShift)    echo "mshift-qnx" ;;
+    MHDLive)   echo "mhdlive-qnx" ;;
+    MCodes)    echo "mcodes-qnx" ;;
+    MStrobe)   echo "mstrobe-qnx" ;;
+    MTemps)    echo "mtemp-qnx" ;;
+    MLaunch)   echo "mlaunch-qnx" ;;
+    MService)  echo "mservice-qnx" ;;
+    MTools)    echo "mtools-snow-qnx" ;;
+    Airplay)   echo "airplay-receiver-qnx" ;;
+    BM3)       echo "bm3-qnx" ;;
+    MGFlasher) echo "mgflasher-qnx" ;;
+    MHybrid)   echo "mhybrid-qnx" ;;
+    SaveDiag)  echo "savediag-snapshot.sh" ;;
+  esac
+}
+
+# ---------- interactive menu (frontend) ----------
+in_list() { # in_list <item> <space-separated-list>
+  case " $2 " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+sel_install() { # sel_install <App> -> true if in the install selection
+  in_list "$1" "$APPS_MENU"
+}
+sel_uninstall() {
+  in_list "$1" "$UN_MENU"
+}
+toggle_install() { # toggle $1 in the install selection, enforcing exclusions
+  local a="$1"
+  if sel_install "$a"; then
+    APPS_MENU="${APPS_MENU// $a/}"
+  else
+    APPS_MENU="$APPS_MENU $a"
+    # MApps vs the five
+    if [ "$a" = "MApps" ]; then
+      for x in $FIVE; do APPS_MENU="${APPS_MENU// $x/}"; done
+    elif in_list "$a" "$FIVE"; then
+      APPS_MENU="${APPS_MENU// MApps/}"
+    fi
+    # BM3 vs MGFlasher
+    if [ "$a" = "BM3" ]; then APPS_MENU="${APPS_MENU// MGFlasher/}"; fi
+    if [ "$a" = "MGFlasher" ]; then APPS_MENU="${APPS_MENU// BM3/}"; fi
+  fi
+}
+toggle_uninstall() {
+  local a="$1"
+  if sel_uninstall "$a"; then
+    UN_MENU="${UN_MENU// $a/}"
+  else
+    UN_MENU="$UN_MENU $a"
+  fi
+}
+
+if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
+  # ---------------- interactive mode ----------------
+  [ -t 0 ] || { echo "menu needs a terminal; use the flags instead" >&2; exit 1; }
+  APPS_MENU=""
+  UN_MENU=""
+
+  echo "ID6 Apps - Linux installer"
+  echo "Car: parked, ignition on, iDrive started, ENET cable connected, SSH enabled."
+  echo
+  read -r -p "Head unit SSH IP [${HEAD}]: " H_IN
+  [ -n "${H_IN:-}" ] && HEAD="$H_IN"
+
+  # gateway check first so we don't bother the user with SSH if there's no link
+  if ! timeout 3 curl -s -o /dev/null "http://$HEAD:6801/" 2>/dev/null; then
+    echo "WARNING: $HEAD:6801 not reachable. Check the ENET cable, ignition and iDrive."
+    echo "You can still pick apps; the install will stop at the SSH step."
+  fi
+
+  # ---- app picker (numbered, tick to install AND tick to uninstall) ----
+  echo
+  echo "  [i] install   [u] uninstall"
+  n=0
+  for a in $APPS_LIST; do
+    n=$((n+1))
+    im=" "; um=""
+    sel_install "$a" && im="i"
+    sel_uninstall "$a" && um="u"
+    printf "  [%s|%s] %2d. %-12s\n" "$im" "$um" "$n" "$a"
+  done
+  echo
+  echo "M Apps and its five clear each other; BM3 and MG Flasher clear each other."
+  read -r -p "Apps to install (numbers/names, blank=none): " I_IN
+  for tok in ${I_IN//,/ }; do
+    if [[ "$tok" =~ ^[0-9]+$ ]]; then
+      i=0; for a in $APPS_LIST; do i=$((i+1)); [ "$i" = "$tok" ] && { toggle_install "$a"; break; }; done
+    elif in_list "$tok" "$APPS_LIST"; then toggle_install "$tok"; fi
+  done
+  read -r -p "Apps to uninstall (numbers/names, blank=none): " U_IN
+  for tok in ${U_IN//,/ }; do
+    if [[ "$tok" =~ ^[0-9]+$ ]]; then
+      i=0; for a in $APPS_LIST; do i=$((i+1)); [ "$i" = "$tok" ] && { toggle_uninstall "$a"; break; }; done
+    elif in_list "$tok" "$APPS_LIST"; then toggle_uninstall "$a"; fi
+  done
+  APPS_MENU="$(echo $APPS_MENU | xargs)"
+  UN_MENU="$(echo $UN_MENU | xargs)"
+
+  # ---- options ----
+  echo
+  read -r -p "Restart iDrive afterwards? [Y/n] " R_IN
+  case "${R_IN:-Y}" in n|N|no|No) RESTART=0 ;; esac
+  read -r -p "Verify every uploaded file byte-for-byte? [Y/n] " V_IN
+  case "${V_IN:-Y}" in n|N|no|No) VERIFY=0 ;; esac
+  read -r -p "Override the firmware gate if the car's version is unlisted? [y/N] " F_IN
+  case "${F_IN:-N}" in y|Y|yes|Yes) FORCE=1 ;; esac
+
+  # ---- root password ----
+  echo
+  echo "Using the community root password '${ROOTPW:0:4}***'; type a different one to override:"
+  read -r -s -p "Root SSH password [default]: " RP_IN
+  [ -n "${RP_IN:-}" ] && ROOTPW="$RP_IN"
+  echo
+
+  # payload
+  if [ -z "$PAYLOAD" ]; then
+    for c in "$(dirname "$0")/ID6-App-Files.zip" "ID6-App-Files.zip" "../ID6-App-Files.zip" \
+             "$(dirname "$0")/id6-app-files.zip" "id6-app-files.zip"; do
+      [ -f "$c" ] && { PAYLOAD="$c"; break; }
+    done
+  fi
+  if [ -z "$PAYLOAD" ]; then
+    read -r -p "Payload zip path: " PAYLOAD
+  fi
+
+  APPS="$(echo $APPS_MENU | xargs)"
+  UNAPPS="$(echo $UN_MENU | xargs)"
+  if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
+    echo "Nothing to do. Exit."
+    exit 0
+  fi
+  echo
+  echo "== selected: install '${APPS:-none}'  uninstall '${UNAPPS:-none}'"
+  echo
 fi
 
-SSH_OPTS="-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
-  -o PubkeyAcceptedAlgorithms=+ssh-rsa -o HostKeyAlgorithms=+ssh-rsa"
+# ---------- validate ----------
+if [ -n "$APPS" ]; then
+  has_mapps=0; has_five=0
+  for a in $APPS; do
+    [ "$a" = "MApps" ] && has_mapps=1
+    in_list "$a" "$FIVE" && has_five=1
+  done
+  if [ "$has_mapps" = "1" ] && [ "$has_five" = "1" ]; then
+    echo "ERROR: MApps and its constituent apps cannot be installed together." >&2
+    echo "Install MApps alone, or the five alone (matching the official installer's rule)." >&2
+    exit 2
+  fi
+fi
+for a in $APPS $UNAPPS; do
+  in_list "$a" "$APPS_LIST" || { echo "unknown app: $a" >&2; exit 2; }
+done
 
-# ---------- 0. local checks ----------
+# ---------- local checks ----------
 for c in curl python3 ssh; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }; done
-[ -f "$PAYLOAD" ] || { echo "payload not found: $PAYLOAD" >&2; exit 1; }
+if [ -n "$APPS" ]; then
+  if [ -z "$PAYLOAD" ] || [ ! -f "$PAYLOAD" ]; then
+    echo "payload zip not found: '${PAYLOAD:-<none>}' (pass --payload)" >&2; exit 1
+  fi
+fi
 
-# ---------- 1. check the car's ENET gateway ----------
+# ---------- 1. ENET gateway check ----------
 echo "== ENET check: gateway $HEAD:6801"
 if timeout 3 curl -s -o /dev/null "http://$HEAD:6801/"; then
   echo "   gateway reachable."
@@ -109,327 +296,492 @@ else
   echo "If the gateway IP differs, pass --head <ip>."
 fi
 
-# ---------- 2. payload ----------
+# ---------- 2. payload extract + verify (install only) ----------
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-echo "== extracting payload"
-python3 -c 'import sys, zipfile, os
+PAYLOAD_DIR=""
+if [ -n "$APPS" ]; then
+  echo "== extracting payload"
+  python3 -c 'import sys, zipfile, os
 src, dst = sys.argv[1], sys.argv[2]
 os.makedirs(dst, exist_ok=True)
 with zipfile.ZipFile(src) as z:
     for i in z.infolist():
         if i.filename.startswith("payload/"):
             z.extract(i, dst)' "$PAYLOAD" "$TMP/extract"
-# The release zip's entries start with "payload/", so extract() yields
-# <extract>/payload/<App>. Resolve either layout so the upload loop below
-# can simply cd into the directory that holds the <App> folders:
-if [ -d "$TMP/extract/payload/$(echo "$APPS" | cut -d, -f1)" ]; then
-  PAYLOAD_DIR="$TMP/extract/payload"
-else
-  PAYLOAD_DIR="$TMP/extract"
-fi
-
-# Verify every extracted file against the release's signed file list
-# (SHA256SUMS.json, which is itself covered by the release's .sig).
-# This protects against a damaged or tampered download.
-echo "== verifying payload against SHA256SUMS.json"
-# The release ships SHA256SUMS.json (itself covered by the release's .sig);
-# checking every payload file against it protects against a damaged or
-# tampered download.
-RELEASE_TAG=""
-# Auto-detect the release tag: the SHA256SUMS.json is downloaded per
-# release; try the payload zip's version metadata if present, else use
-# the latest known release (bump this when a new release ships).
-EMBEDDED_TAG=$(python3 - "$PAYLOAD" 2>/dev/null <<'PY2'
-import sys, zipfile, json
-try:
-    with zipfile.ZipFile(sys.argv[1]) as z:
-        for n in z.namelist():
-            if n.split("/")[-1] == "ID6-App-Files.json":
-                d = json.loads(z.read(n))
-                for k in ("release", "tag", "version"):
-                    v = d.get(k, "")
-                    if isinstance(v, str) and v:
-                        print(v)
-                        sys.exit(0)
-except Exception:
-    pass
-PY2
-)
-[ -n "$EMBEDDED_TAG" ] && RELEASE_TAG="$EMBEDDED_TAG"
-[ -z "$RELEASE_TAG" ] && RELEASE_TAG="v2.0.1"
-SHA_URL="https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/${RELEASE_TAG}/SHA256SUMS.json"
-SHA_JSON=$(curl -sL "$SHA_URL" 2>/dev/null || true)
-if [ -z "$SHA_JSON" ]; then
-  echo "WARNING: could not download $SHA_URL"
-  echo "Re-run with a network connection to get the full guarantee,"
-  echo "or pass --force to continue without the check."
-  if [ "${FORCE:-0}" != "1" ]; then
-    exit 1
+  # The release zip entries start with "payload/", so extract() yields
+  # <extract>/payload/<App>. Resolve either layout so the upload loop can
+  # cd into the directory that holds the <App> folders:
+  first_app="$(echo "$APPS" | cut -d' ' -f1)"
+  if [ -d "$TMP/extract/payload/$first_app" ]; then
+    PAYLOAD_DIR="$TMP/extract/payload"
+  else
+    PAYLOAD_DIR="$TMP/extract"
   fi
-else
-  BAD=$(python3 - "$SHA_JSON" "$PAYLOAD_DIR" <<'PYV'
+
+  # Verify every extracted file against the release's signed file list
+  # (SHA256SUMS.json, which is itself covered by the release's .sig).
+  echo "== verifying payload against SHA256SUMS.json"
+  RELEASE_TAG="v2.0.1"   # bump when a new release ships
+  SHA_URL="https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/${RELEASE_TAG}/SHA256SUMS.json"
+  SHA_JSON=$(curl -sL "$SHA_URL" 2>/dev/null || true)
+  if [ -z "$SHA_JSON" ]; then
+    echo "WARNING: could not download $SHA_URL"
+    echo "Re-run with a network connection to get the full guarantee, or pass --force."
+    [ "$FORCE" != "1" ] && exit 1
+  else
+    BAD=$(echo "$SHA_JSON" | python3 -c '
 import sys, json, os, hashlib
-sha = json.loads(sys.argv[1])
-root = sys.argv[2]
+sha = json.load(sys.stdin)
+root = sys.argv[1]
 bad = 0
-prefix = ""
-# SHA256SUMS.json keys are repo-relative ("payload/..."); the extracted
-# tree may live in <root>/payload/<App> or flat. Probe to pick.
-probe = "payload/Airplay/Airplay.manifest"
-if os.path.exists(os.path.join(root, probe)):
-    prefix = ""
-elif os.path.exists(os.path.join(root, "payload", probe)):
-    prefix = "payload/"
 for rel, expected in sha.items():
     if not rel.startswith("payload/"):
         continue
-    # key "payload/X" maps to <root>/X when the tree is flat, or
-    # <root>/payload/X when it is nested (both layouts can occur)
-    path = os.path.join(root, rel[len("payload/"):])
+    path = os.path.join(root, rel)
     if not os.path.exists(path):
-        alt = os.path.join(root, rel)
+        # extracted tree may be flat (<root>/<rel>) rather than nested
+        # (<root>/payload/<App>); try without the payload/ prefix
+        alt = os.path.join(root, rel[len("payload/"):])
         if os.path.exists(alt):
             path = alt
         else:
-            print(f"MISSING  {rel}", file=sys.stderr)
-            bad += 1
-            continue
-    if not os.path.exists(path):
-        print(f"MISSING  {rel}", file=sys.stderr)
-        bad += 1
-        continue
+            print(f"MISSING  {rel}", file=sys.stderr); bad += 1; continue
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     if h.hexdigest() != expected:
-        print(f"MISMATCH {rel}", file=sys.stderr)
-        bad += 1
+        print(f"MISMATCH {rel}", file=sys.stderr); bad += 1
 print(bad)
-PYV
-) || BAD=999
-  if [ "$BAD" != "0" ]; then
-    cat "$TMP/verify-stderr.txt" >&2
-    echo "ERROR: payload verification failed ($BAD file(s))." >&2
-    echo "Re-download ID6-App-Files.zip and try again." >&2
-    exit 1
+' "$PAYLOAD_DIR" 2>"$TMP/verify-stderr.txt") || BAD=999
+    if [ "$BAD" != "0" ]; then
+      cat "$TMP/verify-stderr.txt" >&2
+      echo "ERROR: payload verification failed ($BAD file(s))." >&2
+      echo "Re-download ID6-App-Files.zip and try again." >&2
+      exit 1
+    fi
+    echo "All payload files match SHA256SUMS.json."
   fi
-  echo "All payload files match SHA256SUMS.json."
 fi
 
-# ---------- 3. root password ----------
-# Default: the community root password (commonly shared for these units).
-# Override with --rootpw if your unlock tool gives a different one.
-if [ -z "$ROOTPW" ]; then
-  ROOTPW='ts&SK412'
-  echo "Using default root password (override with --rootpw)."
-  if ! command -v sshpass >/dev/null; then
-    echo "(sshpass not installed; ssh will prompt per command. 'sudo apt install sshpass' for smoother runs)"
-  fi
-fi
+# ---------- 3. SSH preflight ----------
+command -v sshpass >/dev/null || \
+  echo "(sshpass not installed; ssh will prompt per command. 'sudo apt install sshpass' for smoother runs)"
+
+SSH_OPTS="-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+  -o PubkeyAcceptedAlgorithms=+ssh-rsa -o HostKeyAlgorithms=+ssh-rsa -o ConnectTimeout=10"
 
 run_ssh() { # run_ssh <remote-command> [stdin-file]
   if command -v sshpass >/dev/null; then
-    if [ -n "${3:-}" ]; then
-      sshpass -p "$ROOTPW" ssh $SSH_OPTS root@"$HEAD" "$1" < "$3"
-    else
-      sshpass -p "$ROOTPW" ssh $SSH_OPTS root@"$HEAD" "$1"
-    fi
+    if [ -n "${3:-}" ]; then sshpass -p "$ROOTPW" ssh $SSH_OPTS root@"$HEAD" "$1" < "$3";
+    else sshpass -p "$ROOTPW" ssh $SSH_OPTS root@"$HEAD" "$1"; fi
   else
-    if [ -n "${3:-}" ]; then ssh $SSH_OPTS root@"$HEAD" "$1" < "$3"; else ssh $SSH_OPTS root@"$HEAD" "$1"; fi
+    if [ -n "${3:-}" ]; then ssh $SSH_OPTS root@"$HEAD" "$1" < "$3";
+    else ssh $SSH_OPTS root@"$HEAD" "$1"; fi
   fi
 }
 
-# ---------- 4. preflight over SSH ----------
 echo "== SSH preflight"
 run_ssh "cat /opt/sys/etc/nbt_version.txt 2>&1 | sed -n '1,2p'; echo '---'; ls /var/opt/hmi/data/ID5 2>&1 | sed -n '1,10p'"
-echo
 echo "(If SSH was refused, re-run the unlock tool: SSH only lasts until iDrive restarts.)"
 
-# ---------- 4b. firmware gate (matches the official installer's rule) ----------
-# The official installer reads /opt/sys/etc/nbt_version.txt and refuses
-# firmwares not in source/installer-profiles.json. Do the same: if the
-# car's version is not in the supported list, abort before touching anything.
-# (Wider screens, e.g. G12/F13 1440x540, are also covered: those cars run
-# a different firmware than the 1280x480 default, and their XML layouts
-# are rescaled by the official installer — this script ships the 1280x480
-# payload, so refuse anything not on the tested list.)
-PROFILES_JSON=$(curl -sL https://raw.githubusercontent.com/CalgonDD/Custom-ID6-Apps/main/source/installer-profiles.json 2>/dev/null || true)
-if [ -z "$PROFILES_JSON" ]; then
-  echo "WARNING: could not download installer-profiles.json; skipping the firmware gate."
-  echo "The official installer refuses unknown firmware. Check your version manually against"
-  echo "https://github.com/CalgonDD/Custom-ID6-Apps/blob/main/source/installer-profiles.json"
-  echo "and re-run with --force to continue."
-  if [ "${FORCE:-0}" != "1" ]; then
-    echo "(pass --force to override this check at your own risk)"
-    exit 1
-  fi
-else
-  FW=$(run_ssh "cat /opt/sys/etc/nbt_version.txt 2>/dev/null | sed -n '1p'" | tr -d '\r' | tr -d '\n' | tr -d '[:space:]')
-  if [ -z "$FW" ]; then
-    echo "ERROR: could not read the head unit's firmware version (/opt/sys/etc/nbt_version.txt)." >&2
-    echo "Cannot verify compatibility; aborting." >&2
-    exit 1
-  fi
-  # installer-profiles.json is a dict: firmware -> {app, core, ...}
-  SUPPORTED=$(echo "$PROFILES_JSON" | python3 -c '
+# ---------- 4. firmware gate (install only) ----------
+if [ -n "$APPS" ]; then
+  PROFILES_JSON=$(curl -sL https://raw.githubusercontent.com/CalgonDD/Custom-ID6-Apps/main/source/installer-profiles.json 2>/dev/null || true)
+  if [ -z "$PROFILES_JSON" ]; then
+    echo "WARNING: could not download installer-profiles.json; skipping the firmware gate."
+    echo "The official installer refuses unknown firmware. Check your version manually and"
+    echo "re-run with --force to continue."
+    [ "$FORCE" != "1" ] && { echo "(pass --force to override this check at your own risk)"; exit 1; }
+  else
+    FW=$(run_ssh "cat /opt/sys/etc/nbt_version.txt 2>/dev/null | sed -n '1p'" | tr -d '\r' | tr -d '\n' | tr -d '[:space:]')
+    if [ -z "$FW" ]; then
+      echo "ERROR: could not read the head unit's firmware version (/opt/sys/etc/nbt_version.txt)." >&2
+      exit 1
+    fi
+    SUPPORTED=$(echo "$PROFILES_JSON" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
 for fw in d:
     print(fw)
 ' 2>/dev/null)
-  if ! echo "$SUPPORTED" | grep -qxF "$FW"; then
-    echo "ERROR: firmware '$FW' is not in installer-profiles.json." >&2
-    echo "The official installer would refuse to install. Stopping." >&2
-    echo "Supported versions:" >&2
-    echo "$SUPPORTED" | sed 's/^/  /' >&2
-    exit 1
+    if ! echo "$SUPPORTED" | grep -qxF "$FW"; then
+      echo "ERROR: firmware '$FW' is not in installer-profiles.json." >&2
+      echo "The official installer would refuse to install. Stopping." >&2
+      echo "Supported versions:" >&2
+      echo "$SUPPORTED" | sed 's/^/  /' >&2
+      exit 1
+    fi
+    echo "Firmware $FW is supported."
   fi
-  echo "Firmware $FW is supported."
 fi
 
-# ---------- 5. upload & publish ----------
+# ---------- shared: stage the file-operations helper + take the lock ----------
+# Mirrors the official installer: the helper (payload/tools/appinstaller-fileops)
+# is uploaded and self-checked, then a directory lock is taken. Rollback and
+# the lock's release happen inside the remote script (the official design:
+# "no follow-up SSH call needed to finish a successful removal/swap").
+FILEOPS="appinstaller-fileops"
 ROOT="/var/opt/hmi/data/ID5"
 LOCK="$ROOT/AppInstaller-install-lock"
 TX="$ROOT/AppInstaller-Backup-$(python3 -c 'import secrets;print(secrets.token_hex(8))')"
 
-cd "$PAYLOAD_DIR"
-APPS_CLEAN=$(echo "$APPS" | tr ',' ' ')
-echo "== uploading payload dirs: $APPS_CLEAN"
+stage_fileops() { # stage_fileops <payload-dir>
+  local dir="$1"
+  [ -f "$dir/tools/$FILEOPS" ] || { echo "ERROR: payload is missing tools/$FILEOPS" >&2; exit 1; }
+  echo "== staging the file-operations helper"
+  h1=$(cksum "$dir/tools/$FILEOPS" | cut -d' ' -f1-2)
+  run_ssh "umask 077; set -C; cat > '$TX/$FILEOPS'" < "$dir/tools/$FILEOPS"
+  h2=$(run_ssh "cksum '$TX/$FILEOPS'" | cut -d' ' -f1-2)
+  [ "$h1" = "$h2" ] || { echo "ERROR: the file-operations helper differs after upload" >&2; exit 1; }
+  # make it runnable and self-test it (the official installer does both)
+  run_ssh "chmod 700 '$TX/$FILEOPS' && '$TX/$FILEOPS' check"
+  echo "   helper staged."
+}
 
-for app in $APPS_CLEAN; do
-  [ -d "$app" ] || { echo "payload dir missing: $app" >&2; exit 1; }
-  run_ssh "umask 022; mkdir -p '$TX/new-$app'"
-  # stream each file; verify byte-identical read-back
-  # (use cksum — POSIX, present on QNX — rather than sha1sum, which
-  # the head unit's shell may not have)
-  for f in "$app"/*; do
-    name=$(basename "$f")
-    h1=$(cksum "$f" | cut -d' ' -f1-2)
-    run_ssh "cat > '$TX/new-$app/$name'" < "$f"
-    if [ "$VERIFY" = "1" ]; then
-      h2=$(run_ssh "cksum '$TX/new-$app/$name'" | cut -d' ' -f1-2)
-      [ "$h1" = "$h2" ] || { echo "VERIFY FAILED for $app/$name" >&2; exit 1; }
-    fi
-    # The worker binary and its -qnx extras must be executable on the
-    # head unit, or iDrive loads the plugin but the app page stays empty
-    # or hangs (QNX does not run non-executable files).
-    case "$name" in
-      *-qnx) run_ssh "chmod 755 '$TX/new-$app/$name'" ;;
-    esac
-    echo "   up $app/$name"
+# ---------- 5. INSTALL ----------
+if [ -n "$APPS" ]; then
+  # displacement: moving the conflicting set aside (its settings stay in place)
+  SWAP=""
+  if echo " $APPS " | grep -q ' MApps '; then SWAP="$FIVE"; fi
+  for a in $APPS; do
+    if [ "$a" = "BM3" ]; then SWAP="$SWAP MGFlasher"; fi
+    if [ "$a" = "MGFlasher" ]; then SWAP="$SWAP BM3"; fi
   done
-done
+  SWAP="$(echo $SWAP | xargs)"
 
-# fileops helper: the official installer copies a small tool that moves
-# directories without data loss. Reproduce with plain mv (safe here:
-# we only move whole app folders, no overwrite of live data).
-#
-# Also enforces the official installer's displacement rules:
-#   - MApps and its five (MShift, MBoost, MTemps, MLaunch, MStrobe) are
-#     never live together: whatever set is installed but not selected is
-#     moved aside into this transaction's backup folder.
-#   - BM3 and MGFlasher are mutually exclusive: the non-selected one is
-#     moved aside the same way.
-# (Both sets share their settings files, so a later swap keeps them.)
-cat > "$TMP/publish.sh" <<EOF
+  cd "$PAYLOAD_DIR"
+  echo "== uploading payload dirs: $APPS"
+  for app in $APPS; do
+    [ -d "$app" ] || { echo "payload dir missing: $app" >&2; exit 1; }
+    run_ssh "umask 022; mkdir -p '$TX/new-$app'"
+    for f in "$app"/*; do
+      name=$(basename "$f")
+      h1=$(cksum "$f" | cut -d' ' -f1-2)
+      run_ssh "cat > '$TX/new-$app/$name'" < "$f"
+      if [ "$VERIFY" = "1" ]; then
+        h2=$(run_ssh "cksum '$TX/new-$app/$name'" | cut -d' ' -f1-2)
+        [ "$h1" = "$h2" ] || { echo "VERIFY FAILED for $app/$name" >&2; exit 1; }
+      fi
+      # the worker binary and its -qnx extras must be executable on the
+      # head unit, or iDrive loads the plugin but the app page stays empty
+      # or hangs (QNX does not run non-executable files)
+      case "$name" in *-qnx|*.sh) run_ssh "chmod 755 '$TX/new-$app/$name'" ;; esac
+      echo "   up $app/$name"
+    done
+  done
+
+  stage_fileops "$PAYLOAD_DIR"
+
+  # name:worker pairs, as in the official installer's publication script
+  APPS_PAIRS=""
+  for app in $APPS; do APPS_PAIRS="$APPS_PAIRS $app:$(worker_for "$app")"; done
+
+  # publish script: take the lock, move the displaced set aside, back up and
+  # swap each app, verify manifest + executable worker, record fresh installs,
+  # prune superseded backups, release the lock (with rollback on failure).
+  cat > "$TMP/publish.sh" <<EOF
 #!/bin/sh
-set -e
 root=$ROOT
-lock=$LOCK
 tx=$TX
-apps='$APPS_CLEAN'
-mapps='$([ $(echo "$APPS_CLEAN" | tr ' ' '\n' | grep -cx MApps) -eq 1 ] && echo 1 || echo 0)'
-bm3sel='$([ $(echo "$APPS_CLEAN" | tr ' ' '\n' | grep -cx BM3) -eq 1 ] && echo 1 || echo 0)'
-mgfsel='$([ $(echo "$APPS_CLEAN" | tr ' ' '\n' | grep -cx MGFlasher) -eq 1 ] && echo 1 || echo 0)'
-FIVELIST='MShift MBoost MTemps MLaunch MStrobe'
-locked=0
+ops="\$tx/$FILEOPS"
+lock=$LOCK
+apps='$APPS_PAIRS'
+swap='$SWAP'
 fail() { echo "\$1" >&2; exit 1; }
-if test -e "\$lock" -o -L "\$lock"; then echo "INSTALL LOCK PRESENT: check for an active/interrupted install" >&2; exit 1; fi
-mkdir "\$lock"; locked=1
-trap 'if test "\$locked" = 1; then rm -rf "\$lock" 2>/dev/null || echo "WARNING: install lock could not be removed (rm -rf "\$lock" by hand, or clear it with the official installer); iDrive may refuse the next install until it is." >&2; fi' EXIT
-for app in \$apps; do
-  live="\$root/Plugins/\$app"
-  stage="\$tx/new-\$app"
-  old="\$tx/old-\$app"
-  test -d "\$stage" || fail "stage missing: \$stage"
-  if test -e "\$live"; then
-    test -d "\$live" || fail "\$live is not a directory"
-    test -f "\$live/\$app.manifest" || fail "no manifest in \$live"
-    [ -e "\$old" ] && fail "old backup exists: \$old"
-    mv "\$live" "\$old" || fail "could not back up \$app"
-  fi
-  mv "\$stage" "\$live" || fail "could not publish \$app"
-  test -f "\$live/\$app.manifest" || fail "published \$app is missing its manifest"
-  echo "published \$app"
-done
-# Displacement: move the conflicting installed set aside (backup kept).
-if test "\$mapps" = 1; then
-  for app in \$FIVELIST; do
-    live="\$root/Plugins/\$app"; old="\$tx/old-\$app"
-    if test -e "\$live"; then
-      test -d "\$live" || fail "\$live is not a directory (MApps displacement)"
-      [ -e "\$old" ] && fail "old backup exists: \$old"
-      mv "\$live" "\$old" || fail "could not displace \$app for MApps"
-      echo "displaced \$app (MApps selected)"
+paths() {
+    live="\$root/Plugins/\$app"
+    old="\$tx/old-\$app"
+    stage="\$tx/new-\$app"
+    fresh="\$tx/fresh-\$app"
+}
+rollback_failed=0
+cleanup() {
+    test "\$locked" = 1 || return
+    if test "\$done_ok" = 0; then
+        for entry in \$apps; do
+            app=\${entry%%:*}; paths
+            if test -d "\$old" || test -f "\$fresh"; then
+                if test ! -e "\$stage" && test -d "\$live"; then
+                    "\$ops" move "\$live" "\$stage" || rollback_failed=1
+                fi
+                if test -d "\$old"; then
+                    if test -e "\$live" || test -L "\$live"; then rollback_failed=1
+                    else "\$ops" move "\$old" "\$live" || rollback_failed=1; fi
+                fi
+            fi
+        done
+        for app in \$swap; do paths
+            if test -d "\$old"; then
+                if test -e "\$live" -o -L "\$live"; then rollback_failed=1
+                else "\$ops" move "\$old" "\$live" || rollback_failed=1; fi
+            fi
+        done
     fi
-  done
-fi
-for app in \$FIVELIST; do
-  if test -e "\$root/Plugins/\$app" && [ "\$mapps" = 0 ]; then
-    : # one of the five is selected: MApps displacement
-    live="\$root/Plugins/MApps"; old="\$tx/old-MApps"
-    if test -e "\$live"; then
-      test -d "\$live" || fail "\$live is not a directory (five-apps displacement)"
-      [ -e "\$old" ] && fail "old backup exists: \$old"
-      mv "\$live" "\$old" || fail "could not displace MApps"
-      echo "displaced MApps (\$app selected)"
-      break
+    if test "\$rollback_failed" = 1; then
+        echo 'Rollback needs inspection. The install lock and backups were kept.' >&2
+    else
+        "\$ops" unlock "\$lock" || { trap - 0; fail 'Could not release the install lock.'; }
     fi
-  fi
+}
+locked=0; done_ok=0
+trap cleanup 0
+trap 'fail "Publication received a stop signal."' HUP INT TERM
+if test -e "\$lock" -o -L "\$lock"; then
+    fail 'The install lock already exists. Check for an active or interrupted install before retrying.'
+fi
+mkdir "\$lock" || fail 'Could not create the install lock.'
+locked=1
+# M Apps and its five / the tune pair are never live together: move the other
+# side aside first (its settings stay in place).
+for app in \$swap; do
+    paths
+    test ! -L "\$live" || fail "\$app plugin path is a symbolic link."
+    if test -e "\$live"; then
+        test -d "\$live" || fail "\$app plugin path cannot be moved aside."
+        "\$ops" move "\$live" "\$old" || fail "Could not move \$app aside."
+        echo "displaced \$app"
+    fi
 done
-if test "\$bm3sel" = 1 && test -e "\$root/Plugins/MGFlasher"; then
-  live="\$root/Plugins/MGFlasher"; old="\$tx/old-MGFlasher"
-  test -d "\$live" || fail "\$live is not a directory"
-  [ -e "\$old" ] && fail "old backup exists: \$old"
-  mv "\$live" "\$old" || fail "could not displace MGFlasher for BM3"
-  echo "displaced MGFlasher (BM3 selected)"
-fi
-if test "\$mgfsel" = 1 && test -e "\$root/Plugins/BM3"; then
-  live="\$root/Plugins/BM3"; old="\$tx/old-BM3"
-  test -d "\$live" || fail "\$live is not a directory"
-  [ -e "\$old" ] && fail "old backup exists: \$old"
-  mv "\$live" "\$old" || fail "could not displace BM3 for MGFlasher"
-  echo "displaced BM3 (MGFlasher selected)"
-fi
-rm -rf "\$lock"; locked=0
-echo "DONE: $APPS_CLEAN"
+for entry in \$apps; do
+    app=\${entry%%:*}; worker=\${entry#*:}; paths
+    test ! -L "\$live" || fail "\$app plugin path is a symbolic link."
+    if test -e "\$live"; then
+        test -d "\$live" && test -f "\$live/\$app.manifest" || fail "\$app plugin path cannot be replaced."
+        "\$ops" move "\$live" "\$old" || fail "Could not back up \$app."
+    else
+        : > "\$fresh" || fail "Could not record the new \$app install."
+    fi
+    "\$ops" move "\$stage" "\$live" || fail "Could not publish \$app."
+    test -f "\$live/\$app.manifest" && test -x "\$live/\$worker" || fail "Published \$app is missing its manifest or executable worker."
+    echo "published \$app"
+done
+done_ok=1
+: > "\$tx/complete" || fail 'Could not mark the transaction complete.'
+# prune older backups superseded by this transaction (their old-*/removed-*/
+# settings-<app> entries that this one replaces); in-progress transactions
+# have no complete marker and are never cleanup candidates
+for d in \$root/AppInstaller-Backup-????????????????; do
+    test "\$d" = "\$tx" && continue
+    test -d "\$d" && test ! -L "\$d" && test -f "\$d/complete" || continue
+    for entry in \$apps; do
+        app=\${entry%%:*}
+        if test -d "\$tx/old-\$app" || test -d "\$tx/removed-\$app"; then
+            rm -rf "\$d/old-\$app" "\$d/removed-\$app" "\$d/settings-\$app"
+        fi
+    done
+    keep=0
+    for p in "\$d"/old-* "\$d"/removed-* "\$d"/settings-*; do
+        if test -e "\$p" || test -L "\$p"; then keep=1; fi
+    done
+    if test "\$keep" = 0; then rm -rf "\$d"; fi
+done
 EOF
 
-echo "== publishing"
-run_ssh "cat > '$TX/publish.sh'" < "$TMP/publish.sh"
-run_ssh "sh '$TX/publish.sh'"
+  echo "== publishing"
+  run_ssh "cat > '$TX/publish.sh'" < "$TMP/publish.sh"
+  run_ssh "sh '$TX/publish.sh'"
 
-# ---------- 6. verify ----------
-if [ "$VERIFY" = "1" ]; then
-  echo "== verify"
-  for app in $APPS_CLEAN; do
-    run_ssh "test -f '$ROOT/Plugins/$app/$app.manifest' && echo 'OK $app'"
+  # ---------- 6. verify ----------
+  if [ "$VERIFY" = "1" ]; then
+    echo "== verify"
+    for app in $APPS; do
+      run_ssh "test -f '$ROOT/Plugins/$app/$app.manifest' && echo 'OK $app'"
+    done
+  fi
+fi
+
+# ---------- 5b. UNINSTALL ----------
+if [ -n "$UNAPPS" ]; then
+  # the fileops helper must already be in the payload (upload it if we
+  # have a payload; otherwise download it from the release)
+  if [ -n "$PAYLOAD" ] && [ -f "$PAYLOAD" ]; then
+    [ -z "$PAYLOAD_DIR" ] && {
+      python3 -c 'import sys, zipfile, os
+src, dst = sys.argv[1], sys.argv[2]
+os.makedirs(dst, exist_ok=True)
+with zipfile.ZipFile(src) as z:
+    for i in z.infolist():
+        if i.filename.startswith("payload/tools/"):
+            z.extract(i, dst)' "$PAYLOAD" "$TMP/extract"
+      if [ -d "$TMP/extract/payload/tools" ]; then PAYLOAD_DIR="$TMP/extract/payload"; else PAYLOAD_DIR="$TMP/extract"; fi
+    }
+    stage_fileops "$PAYLOAD_DIR"
+  else
+    echo "== downloading the file-operations helper from the release"
+    curl -sL "https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/v2.0.1/ID6-App-Files.zip" -o "$TMP/tools.zip" 2>/dev/null || \
+      { echo "ERROR: could not download the payload to get $FILEOPS; pass --payload instead." >&2; exit 1; }
+    python3 -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+os.makedirs = __import__("os").makedirs
+z.extract("payload/tools/'$FILEOPS'", sys.argv[2])' "$TMP/tools.zip" "$TMP/extract" 2>/dev/null || true
+    PAYLOAD_DIR="$TMP/extract/payload"
+    [ -f "$PAYLOAD_DIR/tools/$FILEOPS" ] || PAYLOAD_DIR="$TMP/extract"
+    stage_fileops "$PAYLOAD_DIR"
+  fi
+
+  # uninstall script: move any stuck lock aside (recovery, not deletion),
+  # take a fresh lock, run the per-app special cases (MCodes flap release,
+  # MTools factory restores), back up the plugin folder + the app's own
+  # settings files, verify it is gone, prune superseded older backups,
+  # release the lock (with rollback).
+  cat > "$TMP/uninstall.sh" <<EOF
+#!/bin/sh
+root=$ROOT
+tx=$TX
+ops="\$tx/$FILEOPS"
+lock=$LOCK
+apps='$UNAPPS'
+fail() { echo "\$1" >&2; exit 1; }
+paths() { live="\$root/Plugins/\$app"; }
+rollback_failed=0
+cleanup() {
+    test "\$locked" = 1 || return
+    if test "\$done_ok" = 0; then
+        for app in \$apps; do
+            paths
+            if test -d "\$tx/removed-\$app"; then
+                if test -e "\$live" -o -L "\$live"; then rollback_failed=1
+                else "\$ops" move "\$tx/removed-\$app" "\$live" || rollback_failed=1; fi
+            fi
+            for f in \$tx/settings-\$app/*; do
+                test -e "\$f" || continue
+                "\$ops" move "\$f" "\$root/\${f##*/}" || rollback_failed=1
+            done
+        done
+    fi
+    if test "\$rollback_failed" = 1; then
+        echo 'Rollback incomplete; lock and backups retained.' >&2
+    else
+        "\$ops" unlock "\$lock" || { trap - 0; fail 'Could not release the uninstall lock; retained for inspection.'; }
+    fi
+}
+locked=0; done_ok=0
+trap cleanup 0
+trap 'fail "Uninstall received a stop signal."' HUP INT TERM
+# Uninstall always works whatever lock is on the car (a car with every app
+# installed could neither reinstall nor uninstall): a stuck lock is moved
+# into this backup folder as stale-lock (recovery, not deletion), then a
+# fresh lock is taken.
+if test -e "\$lock" -o -L "\$lock"; then
+    "\$ops" move "\$lock" "\$tx/stale-lock" || fail 'Could not move the old install lock aside.'
+    echo "moved a stuck install lock aside (\$tx/stale-lock)"
+fi
+mkdir "\$lock" || fail 'Could not create the install lock.'
+locked=1
+# MCodes: if an exhaust-flap override is armed, release it first - a stuck
+# flap on an armed car is the one uninstall step that can matter.
+case " \$apps " in
+    *" MCodes "*)
+        mode="\$root/MCodes-flap-mode"
+        if test -f "\$mode" && test "\$(cat "\$mode")" != 0; then
+            worker="\$root/Plugins/MCodes/mcodes-qnx"
+            test -x "\$worker" || fail 'Disable the MCodes flap override before uninstalling: its release worker is missing.'
+            gateway=\$(cat "\$root/Plugins/MCodes/gateway-ip.txt" 2>/dev/null)
+            if ! released=\$("\$worker" --host "\$gateway" --release); then
+                released=\$("\$worker" --host "\$gateway" --flap 0) || fail 'The flap release worker failed; MCodes was kept installed.'
+            fi
+            echo "\$released" | grep '^P [EP] OK\$' >/dev/null || fail 'Flap release was not confirmed; disable it in MCodes before uninstalling.'
+        fi
+        ;;
+esac
+# MTools: put the factory car picture / accent colour / iDrive theme back
+# BEFORE the plugin goes, or nothing would be left to undo it.
+case " \$apps " in
+    *" MTools "*)
+        for pair in "MTools-picture mtools-picture-qnx --restore" \
+                    "MTools-accent mtools-accent-qnx --restore" \
+                    "MTools-theme mtools-theme-qnx --off"; do
+            d="\$root/\$(echo "\$pair" | cut -d' ' -f1)"
+            tool="\$root/Plugins/MTools/\$(echo "\$pair" | cut -d' ' -f2)"
+            args="\$(echo "\$pair" | cut -d' ' -f3)"
+            test -d "\$d" || continue
+            test -x "\$tool" || fail "MTools changed \$(echo "\$d" | sed 's/^MTools-//') but its tool is missing; MTools was kept installed."
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "\$tool" "\$args" --brand "\${HMI_BRAND:-00}"
+            code=\$?
+            case \$code in
+                0|17|18) ;;
+                *) fail "MTools could not restore \$(echo "\$d" | sed 's/^MTools-//') (code \$code); MTools was kept installed." ;;
+            esac
+        done
+        ;;
+esac
+for app in \$apps; do
+    live="\$root/Plugins/\$app"
+    test ! -L "\$live" || fail "\$app plugin path is a symbolic link."
+    if test -e "\$live"; then
+        test -d "\$live" || fail "\$app plugin path is not a directory."
+        "\$ops" move "\$live" "\$tx/removed-\$app" || fail "Could not remove \$app."
+        echo "removed \$app (backup: \$tx/removed-\$app)"
+    else
+        echo "not installed: \$app"
+    fi
+done
+# back up each app's own settings files (kept outside Plugins/ by iDrive)
+# so a later reinstall starts from the same state
+for app in \$apps; do
+    mkdir "\$tx/settings-\$app" || fail 'Could not back up settings.'
+done
+EOF
+  # append the per-app settings moves (from the settings_for table); each
+  # line is guarded by test -e, so files the car does not have are skipped
+  for uapp in $UNAPPS; do
+    for s in $(settings_for "$uapp"); do
+      printf 'if test -e "$root/%s" || test -L "$root/%s"; then\n' "$s" "$s"
+      printf '    test ! -L "$root/%s" || fail "Settings path is a symlink."\n' "$s"
+      printf '    "$ops" move "$root/%s" "$tx/settings-%s/%s" || fail "Could not back up settings."\n' "$s" "$uapp" "$s"
+      printf 'fi\n'
+    done
   done
+  cat >> "$TMP/uninstall.sh" <<EOF
+# verify every removed app is really gone
+for app in \$apps; do
+    live="\$root/Plugins/\$app"
+    test -e "\$live" -o -L "\$live" && fail "\$app is still present after uninstall."
+done
+done_ok=1
+# prune older backups superseded by this transaction (only their
+# old-*/removed-*/settings-<app> entries that this one replaces)
+: > "\$tx/complete"
+for d in \$root/AppInstaller-Backup-????????????????; do
+    test "\$d" = "\$tx" && continue
+    test -d "\$d" && test ! -L "\$d" && test -f "\$d/complete" || continue
+    for app in \$apps; do
+        if test -d "\$tx/old-\$app" || test -d "\$tx/removed-\$app"; then
+            rm -rf "\$d/old-\$app" "\$d/removed-\$app" "\$d/settings-\$app"
+        fi
+    done
+    keep=0
+    for p in "\$d"/old-* "\$d"/removed-* "\$d"/settings-*; do
+        test -e "\$p" -o -L "\$p" && keep=1
+    done
+    test "\$keep" = 0 && rm -rf "\$d"
+done
+echo "uninstall DONE: $UNAPPS"
+EOF
+
+  echo "== running uninstall"
+  run_ssh "cat > '$TX/uninstall.sh'" < "$TMP/uninstall.sh"
+  run_ssh "sh '$TX/uninstall.sh'"
+
+  echo
+  echo "Backups kept in: $TX  (removed-<App> folders + settings-<App> copies)."
+  echo "To reinstall an app later, just install it again: its settings files stay in place."
 fi
 
 # ---------- 7. restart iDrive ----------
-if [ "$RESTART" = "1" ]; then
-  echo "== restarting iDrive"
-  run_ssh "LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib:/lib/graphics/omap5430 \
-    GRAPHICS_ROOT=/lib/graphics/omap5430 \
-    /opt/car/bin/OnOffDSICommander appreset >/dev/null 2>&1 </dev/null; echo restart-rc=\$?"
+if [ -n "$APPS" ] || [ -n "$UNAPPS" ]; then
+  if [ "$RESTART" = "1" ]; then
+    echo "== restarting iDrive"
+    run_ssh "LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib:/lib/graphics/omap5430 \
+      GRAPHICS_ROOT=/lib/graphics/omap5430 \
+      /opt/car/bin/OnOffDSICommander appreset >/dev/null 2>&1 </dev/null; echo restart-rc=\$?"
+  else
+    echo
+    echo "(Not restarting iDrive. Hold the iDrive knob for ~30 s (parked) to restart it.)"
+  fi
 fi
 
 echo
 echo "== done."
-echo "Apps live under: $ROOT/Plugins/"
-echo "If you did NOT pass --restart: hold the iDrive knob for ~30 s (parked) to restart iDrive,"
-echo "then open the apps from My Vehicle."
-echo "Backups are kept in: $TX  (old-<App> folders)."

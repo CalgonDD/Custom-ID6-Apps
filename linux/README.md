@@ -72,19 +72,32 @@ five, not both").
 curl -LO https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/v2.0.1/ID6-App-Files.zip
 
 # 2. enable SSH on the car (Bavarian tool / Android APK), then:
-./id6-install.sh --apps MShift,MBoost,MTemps,MLaunch,MStrobe \
-    --payload ID6-App-Files.zip \
-    --restart
+
+# interactive menu (install + uninstall + options in one pass)
+./id6-install.sh
+
+# or explicitly:
+./id6-install.sh --apps MShift,MBoost --payload ID6-App-Files.zip --restart
+./id6-install.sh --uninstall MTools,MStrobe --payload ID6-App-Files.zip
 ```
+
+The menu (the default when no `--apps`/`--uninstall` list is given) asks
+for the SSH IP, lets you tick apps to **install** and apps to
+**uninstall** (M Apps clears its five and vice versa; BM3 clears MG
+Flasher and vice versa), offers `--no-verify`/`--force`/restart
+toggles, and auto-finds `ID6-App-Files.zip` next to the script.
 
 | Flag | Meaning |
 | --- | --- |
-| `--apps LIST` | Comma-separated app names, e.g. `MApps`, `MBoost`, `MHDLive`, `MCodes`, `MService`, `MStrobe`, `MTemps`, `MLaunch`, `MTools`, `Airplay`, `BM3`, `MGFlasher`, `MHybrid`, `SaveDiagnostics`. `MApps` and its five constituent apps are mutually exclusive — the script refuses a mixed selection. |
-| `--payload FILE` | The release `ID6-App-Files.zip`. |
+| `--apps LIST` | Comma-separated app names, e.g. `MApps`, `MBoost`, `MHDLive`, `MCodes`, `MService`, `MStrobe`, `MTemps`, `MLaunch`, `MTools`, `Airplay`, `BM3`, `MGFlasher`, `MHybrid`, `SaveDiag`. `MApps` and its five constituent apps are mutually exclusive — the script refuses a mixed selection. |
+| `--uninstall [LIST]` | Remove apps, keeping their plugin folder **and** settings files in the transaction backup dir (nothing is deleted; a later reinstall restores them). A bare `--uninstall` opens the menu picker. MCodes with an armed exhaust-flap override is released first (a stuck flap is the one removal step that matters); MTools restores the factory car picture / accent colour / iDrive theme before its plugin goes. |
+| `--payload FILE` | The release `ID6-App-Files.zip`. Needed for install; for uninstall it supplies the file-operations helper (otherwise it is downloaded from the release). |
 | `--head IP` | Head unit SSH address. Default `169.254.199.119` (main processor). `169.254.199.99` is the J5 co-processor and has no plugins. |
 | `--rootpw PASS` | Root SSH password from the unlock tool. Defaults to the community password printed by the Bavarian tool; pass it explicitly if yours differs. |
-| `--restart` | Restart iDrive over SSH after publishing. Otherwise hold the iDrive knob ~30 s. |
-| `--no-verify` | Skip the SHA-1 read-back (default is to verify every file). |
+| `--restart` | Restart iDrive over SSH after the action (default). Otherwise hold the iDrive knob ~30 s. |
+| `--no-restart` | Don't restart iDrive over SSH. |
+| `--no-verify` | Skip the byte-for-byte read-back (default is to verify every file). |
+| `--force` | Override the firmware gate when the car's version is not in `installer-profiles.json` (at your own risk). |
 
 Example session (ENET not connected in this box, so it stops at SSH):
 
@@ -92,23 +105,19 @@ Example session (ENET not connected in this box, so it stops at SSH):
 == ENET check: gateway 169.254.199.119:6801
    gateway reachable.
 == extracting payload
-Using default root password (override with --rootpw).
+== verifying payload against SHA256SUMS.json
+All payload files match SHA256SUMS.json.
 == SSH preflight
 NBTevo_V20153I
----
-MApps  MBoost  ...
+== staging the file-operations helper
 == uploading payload dirs: MShift MBoost
    up MBoost/MBoost.manifest
-   up MBoost/MBoost.xml
    ...
 == publishing
-published MBoost
 published MShift
-== verify
-OK MBoost
-OK MShift
+published MBoost
 == restarting iDrive
-restart-rc=0
+== done.
 ```
 
 ## What the script does not do (differences from the Windows installer)
@@ -119,8 +128,8 @@ restart-rc=0
   as-is. On a wide screen, use the Android installer or open an issue.
 - **No MStrobe car-picture selection** (the Windows installer offers a
   dropdown). The v2.0.1 payload ships the M240i by default.
-- **No uninstall / pull-diagnostics / crash-dump retrieval** — those
-  remain in the Windows and Android installers.
+- **No pull-diagnostics / crash-dump retrieval** — those remain in the
+  Windows and Android installers.
 
 What the script **does** check, matching the official installer:
 
@@ -132,6 +141,11 @@ What the script **does** check, matching the official installer:
 - **Signed file-list check:** every payload file is verified against the
   release's `SHA256SUMS.json` before anything is uploaded, protecting
   against a damaged or tampered download.
+- **File-operations helper:** the release's `appinstaller-fileops`
+  worker is staged into the transaction and byte-verified, then used for
+  every plugin/lock move — the same safe-move + rollback design the
+  official installer uses, so an interrupted run can be recovered and a
+  stuck lock is moved aside (not deleted) on uninstall.
 - **Displacement rules:** installing MApps moves the five separate apps
   aside (and vice versa), and installing BM3 moves MGFlasher aside
   (and vice versa) — both kept as backups, never deleted.
@@ -139,10 +153,10 @@ What the script **does** check, matching the official installer:
   head unit after upload; without it the app page would open but stay
   empty or hang.
 - **Install lock:** created as a directory (like the official
-  installer); after publishing it is removed with `rm -rf` — the lock
-  is an empty marker directory, so this can't touch any real data. A
-  lock left behind would make the official installer refuse to run
-  until cleared by hand, so the trap also warns if removal fails.
+  installer); released through the file-ops helper on success, kept for
+  inspection on rollback. A lock left behind would make the official
+  installer refuse to run until cleared by hand, so the helper moves it
+  into the backup dir (`stale-lock`) rather than deleting it.
 
 ## Safety
 
