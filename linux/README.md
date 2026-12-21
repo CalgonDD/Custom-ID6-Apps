@@ -139,9 +139,10 @@ What the script **does** check, matching the official installer:
   head unit after upload; without it the app page would open but stay
   empty or hang.
 - **Install lock:** created as a directory (like the official
-  installer) and removed with `rmdir`, so it can't be left behind by a
-  plain `rm -f` — a stray lock would make the official installer refuse
-  to run until cleared by hand.
+  installer); after publishing it is removed with `rm -rf` — the lock
+  is an empty marker directory, so this can't touch any real data. A
+  lock left behind would make the official installer refuse to run
+  until cleared by hand, so the trap also warns if removal fails.
 
 ## Safety
 
@@ -157,5 +158,12 @@ the saved folder and attach it to an issue on this repository.
   combinations (mixed → exit 2, `MApps` alone → passes, the five alone →
   passes, `MApps` + non-constituent apps like `MTools` → passes).
 - Payload handling: run against the real v2.0.1 `ID6-App-Files.zip`
-  (extraction, directory listing, per-file upload path verified; the
-  SSH side needs a car on the network).
+  (extraction, per-file upload path verified).
+- **Car test (v2.0.1, one app):** installed a single app successfully
+  over an ENET cable from a Linux laptop. Four QNX quirks found during
+  that test are now handled in the script:
+  - QNX's `/bin/sh` has no `head`/`sha1sum` — line limiting uses
+    `sed -n 'Np'` and the read-back check uses POSIX `cksum`.
+  - The install lock is an empty marker directory, removed with
+    `rm -rf` (and the exit trap warns if it can't be cleared).
+  - Worker binaries get `chmod 755` on the head unit after upload.

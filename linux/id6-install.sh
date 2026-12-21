@@ -217,7 +217,7 @@ run_ssh() { # run_ssh <remote-command> [stdin-file]
 
 # ---------- 4. preflight over SSH ----------
 echo "== SSH preflight"
-run_ssh "cat /opt/sys/etc/nbt_version.txt 2>&1 | head -2; echo '---'; ls /var/opt/hmi/data/ID5 2>&1 | head"
+run_ssh "cat /opt/sys/etc/nbt_version.txt 2>&1 | sed -n '1,2p'; echo '---'; ls /var/opt/hmi/data/ID5 2>&1 | sed -n '1,10p'"
 echo
 echo "(If SSH was refused, re-run the unlock tool: SSH only lasts until iDrive restarts.)"
 
@@ -240,7 +240,7 @@ if [ -z "$PROFILES_JSON" ]; then
     exit 1
   fi
 else
-  FW=$(run_ssh "cat /opt/sys/etc/nbt_version.txt 2>/dev/null | head -1" | tr -d '\r' | tr -d '\n' | tr -d '[:space:]')
+  FW=$(run_ssh "cat /opt/sys/etc/nbt_version.txt 2>/dev/null | sed -n '1p'" | tr -d '\r' | tr -d '\n' | tr -d '[:space:]')
   if [ -z "$FW" ]; then
     echo "ERROR: could not read the head unit's firmware version (/opt/sys/etc/nbt_version.txt)." >&2
     echo "Cannot verify compatibility; aborting." >&2
@@ -268,20 +268,22 @@ ROOT="/var/opt/hmi/data/ID5"
 LOCK="$ROOT/AppInstaller-install-lock"
 TX="$ROOT/AppInstaller-Backup-$(python3 -c 'import secrets;print(secrets.token_hex(8))')"
 
-cd "$TMP/payload"
+cd "$TMP/payload/payload" 2>/dev/null || cd "$TMP/payload"
 APPS_CLEAN=$(echo "$APPS" | tr ',' ' ')
 echo "== uploading payload dirs: $APPS_CLEAN"
 
 for app in $APPS_CLEAN; do
   [ -d "$app" ] || { echo "payload dir missing: $app" >&2; exit 1; }
   run_ssh "umask 022; mkdir -p '$TX/new-$app'"
-  # stream each file; verify byte-identical read-back (sha1, available on QNX)
+  # stream each file; verify byte-identical read-back
+  # (use cksum — POSIX, present on QNX — rather than sha1sum, which
+  # the head unit's shell may not have)
   for f in "$app"/*; do
     name=$(basename "$f")
-    h1=$(sha1sum "$f" | cut -d' ' -f1)
+    h1=$(cksum "$f" | cut -d' ' -f1-2)
     run_ssh "cat > '$TX/new-$app/$name'" < "$f"
     if [ "$VERIFY" = "1" ]; then
-      h2=$(run_ssh "sha1sum '$TX/new-$app/$name' | cut -d' ' -f1")
+      h2=$(run_ssh "cksum '$TX/new-$app/$name'" | cut -d' ' -f1-2)
       [ "$h1" = "$h2" ] || { echo "VERIFY FAILED for $app/$name" >&2; exit 1; }
     fi
     # The worker binary and its -qnx extras must be executable on the
@@ -320,7 +322,7 @@ locked=0
 fail() { echo "\$1" >&2; exit 1; }
 if test -e "\$lock" -o -L "\$lock"; then echo "INSTALL LOCK PRESENT: check for an active/interrupted install" >&2; exit 1; fi
 mkdir "\$lock"; locked=1
-trap 'if test "\$locked" = 1; then rmdir "\$lock" 2>/dev/null || echo "WARNING: install lock could not be removed (rmdir "\$lock" by hand, or clear it with the official installer); iDrive may refuse the next install until it is." >&2; fi' EXIT
+trap 'if test "\$locked" = 1; then rm -rf "\$lock" 2>/dev/null || echo "WARNING: install lock could not be removed (rm -rf "\$lock" by hand, or clear it with the official installer); iDrive may refuse the next install until it is." >&2; fi' EXIT
 for app in \$apps; do
   live="\$root/Plugins/\$app"
   stage="\$tx/new-\$app"
@@ -375,7 +377,7 @@ if test "\$mgfsel" = 1 && test -e "\$root/Plugins/BM3"; then
   mv "\$live" "\$old" || fail "could not displace BM3 for MGFlasher"
   echo "displaced BM3 (MGFlasher selected)"
 fi
-rmdir "\$lock"; locked=0
+rm -rf "\$lock"; locked=0
 echo "DONE: $APPS_CLEAN"
 EOF
 
