@@ -35,7 +35,7 @@ PERFORMANCE". The installer picture in the post lists all fifteen of our apps by
 MStrobe, M Apps, MCodes, MService, MTools, MHDLive, MHybrid, BM3, MGFlasher, Airplay and Save Diagnostics. The app
 pictures carry an INTERTINI logo beside our app names.
 
-The same list has names from iDriveDeck, another free project, such as BoostDeck, ShiftDeck, WarmDeck
+The same list has names from [iDriveDeck](https://github.com/inotbarnacle/iDriveDeck), another free project, such as BoostDeck, ShiftDeck, WarmDeck
 and LaunchDeck. The post does not mention either project, or that the apps can be downloaded for free.
 
 ![INTERTINI PERFORMANCE Facebook post, 21 December 2026: 30 apps for $100, with our app names in the installer picture](docs/wall-of-shame/intertini-2026-12-21.png)
