@@ -507,18 +507,11 @@ body[data-theme="light"] #step-apps .app-sub.only, body[data-theme="light"] .war
 .how-sheet, .tell-sheet { display: flex; flex-direction: column; max-height: 92vh; }
 .how-sheet h2, .tell-sheet h2 { font-size: 20px; }
 .how-scroll { overflow-y: auto; min-height: 0; }
+.how-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.how-pick .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .how-cards { display: grid; gap: 12px; margin-bottom: 12px; }
 .how-card, .how-line { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 12px; }
-.how-card svg { width: 100%; height: auto; display: block; margin-bottom: 10px; }
-.how-card svg * { stroke-linecap: round; stroke-linejoin: round; }
-.how-card .body { fill: var(--hover); stroke: var(--text-muted); stroke-width: 2; }
-.how-card .line { fill: none; stroke: var(--text-muted); stroke-width: 3; }
-.how-card .pin { fill: #e6a532; }
-.how-card .wire { fill: none; stroke: var(--text-muted); stroke-width: 6; }
-.how-card .spot { fill: rgba(91, 140, 255, .3); stroke: var(--accent); stroke-width: 3; }
-.how-card .arrow { fill: none; stroke: var(--accent); stroke-width: 4; }
-.how-card .no { fill: none; stroke: var(--danger); stroke-width: 4; }
-.how-card text { fill: var(--text); font: 700 11px var(--font); text-anchor: middle; }
+.how-card img { width: 100%; height: auto; display: block; margin-bottom: 10px; border-radius: 6px; }
 .how-sheet p { margin: 0; font-size: 14px; line-height: 1.5; }
 .how-card p, .how-line p { display: flex; gap: 10px; }
 .how-card b, .how-line b { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
@@ -542,6 +535,8 @@ body[data-theme="light"] #step-apps .app-sub.only, body[data-theme="light"] .war
 @media (min-width: 761px) {
   .how-sheet { max-width: 800px; }
   .how-cards.three { grid-template-columns: repeat(3, 1fr); }
+  .how-sheet:has([data-how-page="plug"]:not([hidden]) > .four:not([hidden])) { max-width: 1040px; }
+  .how-cards.four { grid-template-columns: repeat(4, 1fr); }
   .tell-sheet { max-width: 520px; }
   #step-apps #some-rows { grid-template-columns: repeat(auto-fill, minmax(max(215px, 31%), 1fr)); }
 }

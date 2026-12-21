@@ -916,6 +916,11 @@ function openHow(page) {
   document.querySelector(".how-scroll").scrollTop = 0;
 }
 
+function pickPlug(kind) {
+  document.querySelectorAll("[data-plug]").forEach((p) => (p.hidden = p.dataset.plug !== kind));
+  document.querySelectorAll("[data-plug-pick]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.plugPick === kind));
+}
+
 const findAgain = () => el("action-find").click();
 // The end of a car action: a plain box where nothing else on the page says it.
 function tellResult(kind, result) {
@@ -1292,6 +1297,8 @@ function wireSteps() {
     renderRows();
     updateButtonStates();
   };
+  document.querySelectorAll("[data-plug-pick]").forEach((b) => (b.onclick = () => pickPlug(b.dataset.plugPick)));
+  pickPlug("cable");
   document.querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => openHow(b.dataset.how)));
   el("how-close").onclick = () => (el("how-sheet").hidden = true);
   document.body.classList.toggle("phone", !!window.ID6Native);

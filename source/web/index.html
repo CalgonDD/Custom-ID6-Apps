@@ -217,8 +217,22 @@
     <div class="sheet-grip"></div>
     <h2 id="how-title"></h2>
     <div class="how-scroll">
-      <div class="how-cards three" data-how-page="plug"><div class="how-card"><svg viewBox="0 0 220 120" aria-hidden="true"><path class="wire" d="M84 60c22 0 26-24 46-24s20 24 36 24"/><path class="body" d="M14 34h62a6 6 0 0 1 6 7l-7 38a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5L8 41a6 6 0 0 1 6-7z"/><g class="pin"><rect x="18" y="46" width="4" height="8"/><rect x="19.0" y="63" width="4" height="8"/><rect x="25" y="46" width="4" height="8"/><rect x="25.7" y="63" width="4" height="8"/><rect x="32" y="46" width="4" height="8"/><rect x="32.4" y="63" width="4" height="8"/><rect x="39" y="46" width="4" height="8"/><rect x="39.1" y="63" width="4" height="8"/><rect x="46" y="46" width="4" height="8"/><rect x="45.8" y="63" width="4" height="8"/><rect x="53" y="46" width="4" height="8"/><rect x="52.5" y="63" width="4" height="8"/><rect x="60" y="46" width="4" height="8"/><rect x="59.2" y="63" width="4" height="8"/><rect x="67" y="46" width="4" height="8"/><rect x="65.9" y="63" width="4" height="8"/></g><path class="body" d="M166 40h40v40h-40z"/><path class="body" d="M178 40v-7h16v7"/><g class="pin"><rect x="171" y="68" width="2" height="10"/><rect x="175" y="68" width="2" height="10"/><rect x="179" y="68" width="2" height="10"/><rect x="183" y="68" width="2" height="10"/><rect x="187" y="68" width="2" height="10"/><rect x="191" y="68" width="2" height="10"/><rect x="195" y="68" width="2" height="10"/><rect x="199" y="68" width="2" height="10"/></g></svg><p><b>1</b><span data-i18n="plug1"></span></p></div><div class="how-card"><svg viewBox="0 0 220 120" aria-hidden="true"><path class="body" d="M0 18h220v26c-60 2-90 8-120 8S30 50 0 46z"/><circle class="line" cx="92" cy="42" r="30"/><circle class="line" cx="92" cy="42" r="9"/><path class="line" d="M83 42H62M101 42h21M92 51v21"/><path class="line" d="M150 110v-26h22v26M66 110V90h14v20"/><path class="spot" d="M16 58h34l-4 18H20z"/><path class="arrow" d="M33 112V86M25 94l8-9 8 9"/></svg><p><b>2</b><span data-i18n="plug2"></span></p></div><div class="how-card"><svg viewBox="0 0 220 120" aria-hidden="true"><circle class="line" cx="66" cy="60" r="40"/><circle class="body" cx="66" cy="60" r="32"/><text x="66" y="52">START</text><text x="66" y="64">STOP</text><text x="66" y="76">ENGINE</text><rect class="line" x="146" y="30" width="44" height="34" rx="5"/><path class="line" d="M154 38v18M163 38v18M172 38v18M181 38v18M168 64v34"/><path class="no" d="M138 20l60 80M198 20l-60 80"/></svg><p><b>3</b><span data-i18n="plug3"></span></p></div></div>
-      <p class="hint" data-how-page="plug" data-i18n="plugNote"></p>
+      <div data-how-page="plug">
+        <div class="how-pick"><button class="btn" data-plug-pick="cable" data-i18n="plugByCable"></button><button class="btn" data-plug-pick="wifi" data-i18n="plugByWifi"></button></div>
+        <div class="how-cards three" data-plug="cable">
+          <div class="how-card"><img src="looks/how-plug-1.jpg" alt=""><p><b>1</b><span data-i18n="plug1"></span></p></div>
+          <div class="how-card"><img src="looks/how-plug-2.jpg" alt=""><p><b>2</b><span data-i18n="plug2"></span></p></div>
+          <div class="how-card"><img src="looks/how-plug-3.jpg" alt=""><p><b>3</b><span data-i18n="plug3"></span></p></div>
+        </div>
+        <p class="hint" data-plug="cable" data-i18n="plugNote"></p>
+        <div class="how-cards four" data-plug="wifi">
+          <div class="how-card"><img src="looks/how-plug-wifi.jpg" alt=""><p><b>1</b><span data-i18n="plugW1"></span></p></div>
+          <div class="how-card"><img src="looks/how-plug-2.jpg" alt=""><p><b>2</b><span data-i18n="plug2"></span></p></div>
+          <div class="how-card"><img src="looks/how-plug-3.jpg" alt=""><p><b>3</b><span data-i18n="plug3"></span></p></div>
+          <div class="how-card"><img src="looks/how-plug-join.jpg" alt=""><p><b>4</b><span data-i18n="plugW4"></span></p></div>
+        </div>
+        <p class="hint" data-plug="wifi" data-i18n="plugNoteW"></p>
+      </div>
       <div class="how-list" data-how-page="unlock">
         <p class="diag-lead" data-i18n="unlockWhy"></p>
         <div class="how-line"><p><b>1</b><span data-i18n="unlock1"></span></p><a class="btn" href="https://ssh.bavarian-aa.uk/" target="_blank" rel="noopener" data-i18n="unlockSite"></a></div>
