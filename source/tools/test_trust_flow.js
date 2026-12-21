@@ -97,4 +97,25 @@ window.goCheckApps = () => {};
     vm.runInContext("resetConnectionState = () => {}; state.detected = [window.item]; pickCar(0)", ctx);
     assert.equal(node("field-head").value, after, gateway + " " + before);
   }
+
+  // Find car says which step failed, in the page's language.
+  const says = [];
+  ctx.says = says;
+  vm.runInContext("setStatus = (text) => says.push(text)", ctx);
+  for (const [item, typed, want] of [
+    [{ Gateway: "169.254.78.76", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.199.119", "statusFoundNoSSH"],
+    [{ Gateway: "", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.199.119", "statusFoundNoSSH"],
+    [{ Gateway: "169.254.78.76", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.5.6", "statusFoundGatewayHaveHead"],
+    [{ Gateway: "169.254.78.76", Head: "169.254.199.119", Local: "169.254.1.2", NoSSH: false }, "", "statusFoundBoth"]]) {
+    node("field-head").value = typed;
+    window.item = item;
+    vm.runInContext("state.detected = [window.item]; pickCar(0)", ctx);
+    assert.equal(says.at(-1), want);
+    if (typed) assert.equal(node("field-head").value, typed);
+  }
+  for (const code of ["statusNoLink", "statusNoGateway"]) {
+    window.found = { Error: code };
+    vm.runInContext("onFindCarResult(window.found)", ctx);
+    assert.equal(says.at(-1), code);
+  }
 })().catch((e) => { console.error(e); process.exit(1); });

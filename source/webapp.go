@@ -215,9 +215,12 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 
 // ---- Find car ----
 
-type findCarItem struct{ Gateway, Head, Local string }
+type findCarItem struct {
+	Gateway, Head, Local string
+	NoSSH                bool // the car answered but its SSH is off
+}
 type findCarResult struct {
-	Error string
+	Error string // a text's key, or the system's own words
 	Items []findCarItem
 }
 
@@ -225,12 +228,17 @@ func (a *app) findCar() (string, error) {
 	go func() {
 		items, err := discover()
 		result := findCarResult{}
-		if err != nil {
-			result.Error = err.Error()
-		} else {
+		switch err {
+		case nil:
 			for _, it := range items {
-				result.Items = append(result.Items, findCarItem{Gateway: it.Gateway, Head: it.Head, Local: it.Local})
+				result.Items = append(result.Items, findCarItem(it))
 			}
+		case errNoLink:
+			result.Error = "statusNoLink"
+		case errNoReply:
+			result.Error = "statusNoGateway"
+		default:
+			result.Error = err.Error()
 		}
 		a.emit("findcar", result)
 	}()

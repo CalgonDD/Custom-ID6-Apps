@@ -23,6 +23,7 @@ type endpoint struct {
 	Gateway string
 	Head    string
 	Local   string
+	NoSSH   bool // the car answered, but SSH did not where its head unit was looked for
 }
 
 func usableIP(text string) (netip.Addr, error) {
@@ -125,35 +126,66 @@ func linkTo(host string) (enetLink, error) {
 var localAddrs = net.InterfaceAddrs
 
 // socketControl, when set, runs on every car socket before it connects. The Android app sets it to tie the socket
-// to the car link (cable or Wi-Fi adapter): Go makes its own sockets, so Android's per-app network choice doesn't
-// reach them.
-var socketControl func(fd uintptr) error
+// to the connection that has the address local (cable or Wi-Fi adapter; invalid: not known): Go makes its own sockets,
+// so Android's per-app network choice doesn't reach them.
+var socketControl func(fd uintptr, local netip.Addr) error
 
-func carSocket(fd uintptr) error {
+func carSocket(fd uintptr, local netip.Addr) error {
 	if socketControl == nil {
 		return nil
 	}
-	return socketControl(fd)
+	return socketControl(fd, local)
 }
 
+// Find car's two ways to fail; the page has a text for each.
+var (
+	errNoLink  = errors.New("no connection the car could be on")
+	errNoReply = errors.New("no car answered on any connection")
+)
+
+// Find car's waits; tests shorten them.
+var (
+	linkWait  = 10 * time.Second        // for a cable just plugged in or an adapter just joined to get its address
+	askEvery  = time.Second             // between the askTimes questions
+	askListen = 1800 * time.Millisecond // for answers, after the last question
+)
+
+const askTimes = 3
+
+// discover asks for the car on every connection it could be on, cables first; the car is the only thing that answers,
+// so the connection it answers on is the car's. Connections that appear within linkWait are asked too.
 func discover() ([]endpoint, error) {
-	cable, private, err := enetLinks()
-	if err != nil {
-		return nil, err
-	}
-	results := discoverOn(cable)
-	if len(results) == 0 {
-		// Issue 66: a Wi-Fi ENET adapter can have its own range. Only a car answers this broadcast, so asking on
-		// home Wi-Fi too finds nothing there.
-		results = discoverOn(private)
-	}
-	if len(results) == 0 {
-		if len(cable) == 0 {
-			return nil, errors.New("no 169.254.x.x network adapter found, and no car answered on this device's other networks; check the ENET cable or join the Wi-Fi ENET adapter's network")
+	asked := map[netip.Addr]bool{}
+	fresh := func(links []enetLink) (out []enetLink) {
+		for _, l := range links {
+			if !asked[l.ip] {
+				asked[l.ip] = true
+				out = append(out, l)
+			}
 		}
-		return nil, errors.New("no ENET gateway replied; type the head unit address your SSH tool shows, or check your cable or Wi-Fi adapter, ignition and firewall")
+		return out
 	}
-	return results, nil
+	for deadline := time.Now().Add(linkWait); ; time.Sleep(askEvery / 2) {
+		cable, private, err := enetLinks()
+		if err != nil {
+			return nil, err
+		}
+		results := discoverOn(fresh(cable))
+		if len(results) == 0 {
+			// Issue 66: a Wi-Fi ENET adapter can have its own range. Only a car answers this broadcast, so asking on
+			// home Wi-Fi too finds nothing there.
+			results = discoverOn(fresh(private))
+		}
+		if len(results) > 0 {
+			return results, nil
+		}
+		if !time.Now().Before(deadline) {
+			if len(asked) == 0 {
+				return nil, errNoLink
+			}
+			return nil, errNoReply
+		}
+	}
 }
 
 func discoverOn(links []enetLink) []endpoint {
@@ -163,21 +195,32 @@ func discoverOn(links []enetLink) []endpoint {
 	for _, link := range links {
 		wg.Go(func() {
 			local := link.ip.String()
-			gateways, heads := askCar(link)
-			bySSH := sshHead(link, gateways)
-			if len(gateways) == 0 && bySSH != "" {
+			gateways, heads, doip := askCar(link)
+			for _, ip := range doip {
+				// A newer car's gateway. The apps talk to it on port 6801; without that it only shows the car is here.
+				if slices.Contains(gateways, ip) {
+					continue
+				}
+				if c, err := dialCar(local, ip, "6801", 2*time.Second); err == nil {
+					c.Close()
+					gateways = append(gateways, ip)
+				}
+			}
+			carHere := len(gateways)+len(heads)+len(doip) > 0
+			bySSH := sshHead(link, gateways, carHere)
+			if len(gateways) == 0 && (bySSH != "" || carHere) {
 				gateways = []string{""} // the head unit alone is enough to connect and install
 			}
 			for _, gateway := range gateways {
 				head := bySSH
-				if head == "" {
+				if head == "" && gateway != "" {
 					head = headIP(local, gateway)
 				}
 				if head == "" && len(gateways) == 1 && len(heads) == 1 {
 					head = heads[0]
 				}
 				lock.Lock()
-				results = append(results, endpoint{gateway, head, local})
+				results = append(results, endpoint{gateway, head, local, bySSH == "" && looksForSSH(link)})
 				lock.Unlock()
 			}
 		})
@@ -194,11 +237,31 @@ func discoverOn(links []enetLink) []endpoint {
 
 var addressTag = regexp.MustCompile(`DIAGADR(10|62|63)`)
 
-func broadcast(link enetLink) (gateways, heads []string) {
+// The questions, both answered only by a car: BMW's own, and the standard DoIP vehicle identification request
+// (ISO 13400) that newer cars answer.
+var (
+	askBMW  = []byte{0, 0, 0, 0, 0, 0x11}
+	askDoIP = []byte{0x02, 0xfd, 0, 1, 0, 0, 0, 0}
+)
+
+// isDoIPCar reports whether data is a DoIP vehicle announcement: version and its inverse, type 4, then VIN, address,
+// EID, GID and the further-action byte (32 bytes), with or without the sync byte. Nothing in it is kept: the VIN is
+// private.
+func isDoIPCar(data []byte) bool {
+	if len(data) < 8+32 || data[1] != ^data[0] || data[2] != 0 || data[3] != 4 {
+		return false
+	}
+	n := binary.BigEndian.Uint32(data[4:])
+	return (n == 32 || n == 33) && int(n) <= len(data)-8
+}
+
+// broadcast asks up to askTimes times, until something answers: the gateways and head units that answered BMW's
+// question, and the devices that answered the DoIP one.
+func broadcast(link enetLink) (gateways, heads, doip []string) {
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var err error
 		if e := c.Control(func(fd uintptr) {
-			if err = carSocket(fd); err == nil {
+			if err = carSocket(fd, link.ip); err == nil {
 				err = enableBroadcast(fd)
 			}
 		}); e != nil {
@@ -211,44 +274,57 @@ func broadcast(link enetLink) (gateways, heads []string) {
 		return
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(1800 * time.Millisecond))
-	// Also to every device on the wire: with a typed-in address and the wrong mask, the car doesn't know the first one.
-	asked := false
-	for _, ip := range []net.IP{link.broadcast().AsSlice(), net.IPv4bcast} {
-		if _, err := conn.WriteTo([]byte{0, 0, 0, 0, 0, 0x11}, &net.UDPAddr{IP: ip, Port: 6811}); err == nil {
-			asked = true
-		}
-	}
-	if !asked {
-		return
-	}
 	seen := map[string]bool{}
 	buf := make([]byte, 4096)
-	for {
-		n, remote, err := conn.ReadFrom(buf)
-		if err != nil {
-			break
-		}
-		if n < 6 || buf[4] != 0 || buf[5] != 0x11 {
-			continue
-		}
-		ip := remote.(*net.UDPAddr).AddrPort().Addr().Unmap()
-		if !link.has(ip) {
-			continue
-		}
-		tag := addressTag.FindSubmatch(buf[6:n])
-		if len(tag) != 2 || seen[ip.String()] {
-			continue
-		}
-		seen[ip.String()] = true
-		if string(tag[1]) == "10" {
-			gateways = append(gateways, ip.String())
-		} else {
-			heads = append(heads, ip.String())
+	listen := func(until time.Time) {
+		_ = conn.SetReadDeadline(until)
+		for {
+			n, remote, err := conn.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			ip := remote.(*net.UDPAddr).AddrPort().Addr().Unmap()
+			if !link.has(ip) {
+				continue
+			}
+			if isDoIPCar(buf[:n]) {
+				if !slices.Contains(doip, ip.String()) {
+					doip = append(doip, ip.String())
+				}
+				continue
+			}
+			if n < 6 || buf[4] != 0 || buf[5] != 0x11 {
+				continue
+			}
+			tag := addressTag.FindSubmatch(buf[6:n])
+			if len(tag) != 2 || seen[ip.String()] {
+				continue
+			}
+			seen[ip.String()] = true
+			if string(tag[1]) == "10" {
+				gateways = append(gateways, ip.String())
+			} else {
+				heads = append(heads, ip.String())
+			}
 		}
 	}
-	return
+	for try := 1; ; try++ {
+		now := time.Now()
+		// Also to every device on the wire: with a typed-in address and the wrong mask, the car doesn't know the first one.
+		for _, ip := range []net.IP{link.broadcast().AsSlice(), net.IPv4bcast} {
+			_, _ = conn.WriteTo(askBMW, &net.UDPAddr{IP: ip, Port: carPort})
+			_, _ = conn.WriteTo(askDoIP, &net.UDPAddr{IP: ip, Port: doipPort})
+		}
+		listen(now.Add(askEvery))
+		if try == askTimes || len(gateways)+len(heads)+len(doip) > 0 {
+			listen(now.Add(askListen))
+			return
+		}
+	}
 }
+
+// Where the questions go; tests use their own ports.
+var carPort, doipPort = 6811, 13400
 
 // Find car goes through these two; tests replace them.
 var (
@@ -271,9 +347,13 @@ func enetDial(local, host, port string, limit time.Duration) (net.Conn, error) {
 		}
 		return nil
 	}
+	from := link.ip
+	if ip, err := netip.ParseAddr(local); err == nil {
+		from = ip
+	}
 	d := net.Dialer{Timeout: limit, Control: func(_, _ string, c syscall.RawConn) error {
 		var err error
-		if e := c.Control(func(fd uintptr) { err = carSocket(fd) }); e != nil {
+		if e := c.Control(func(fd uintptr) { err = carSocket(fd, from) }); e != nil {
 			return e
 		}
 		return err
@@ -362,15 +442,18 @@ func headIP(local, gateway string) string {
 // a Wi-Fi adapter gives the head unit another one (it runs a DHCP client).
 const mainHead = "169.254.199.119"
 
+// looksForSSH: sshHead can look on this link (a cable, or a network small enough to try every address).
+func looksForSSH(link enetLink) bool { return link.net == linkLocalNet || link.net.Bits() >= 24 }
+
 // sshHead finds the head unit by its SSH port, which answers once the user's SSH tool has opened it. No car has told
 // Find car this address any other way yet (0 of 166 saved results). It looks at mainHead on a cable, else at every
 // address of a small network.
-func sshHead(link enetLink, gateways []string) string {
+func sshHead(link enetLink, gateways []string, carHere bool) string {
+	if !looksForSSH(link) {
+		return ""
+	}
 	hosts := []string{mainHead}
 	if link.net != linkLocalNet {
-		if link.net.Bits() < 24 {
-			return ""
-		}
 		hosts = nil
 		for ip := link.net.Masked().Addr(); link.net.Contains(ip); ip = ip.Next() {
 			if link.has(ip) && !slices.Contains(gateways, ip.String()) {
@@ -378,7 +461,7 @@ func sshHead(link enetLink, gateways []string) string {
 			}
 		}
 	}
-	carHere := link.net == linkLocalNet || len(gateways) > 0
+	carHere = carHere || link.net == linkLocalNet
 	local := link.ip.String()
 	rank := make([]int, len(hosts))
 	slots := make(chan struct{}, 64)

@@ -18,14 +18,19 @@ data class CarLink(val id: Long, val wired: Boolean, val addresses: List<String>
 }
 
 /**
- * The ENET cable first, then a Wi-Fi ENET adapter. Wi-Fi with another range than 169.254 (issue 66: 192.168.16.x)
- * counts only without internet: an adapter in the car has none, and home Wi-Fi must never be the car.
+ * The connections the car could be on, the likeliest first: the ENET cable, a Wi-Fi ENET adapter, then the rest. Find
+ * car asks on each and keeps the one the car answers on. Wi-Fi with another range than 169.254 (issue 66:
+ * 192.168.16.x) counts only without internet: an adapter in the car has none, and home Wi-Fi must never be the car.
  */
-fun pickCarLink(links: Collection<CarLink>): CarLink? =
-    links.firstOrNull { it.wired && it.onCarRange }
-        ?: links.firstOrNull { it.onCarRange }
-        ?: links.firstOrNull { it.wired }
-        ?: links.firstOrNull { !it.internet && it.addresses.isNotEmpty() }
+fun carLinks(links: Collection<CarLink>): List<CarLink> =
+    links.filter { it.addresses.isNotEmpty() && (it.wired || it.onCarRange || !it.internet) }
+        .sortedByDescending { (if (it.onCarRange) 2 else 0) + (if (it.wired) 1 else 0) }
+
+/** What [Bridge.setLocalAddrs] takes. A port listed both as a network and as tethered counts once, as the network. */
+fun addressList(links: List<CarLink>): String =
+    links.flatMap { link -> link.addresses.map { it to link.id } }.sortedBy { it.second == 0L }.let { byNetwork ->
+        links.flatMap { it.addresses }.distinct().joinToString(",") { a -> "$a@${byNetwork.first { it.first == a }.second}" }
+    }
 
 /**
  * The cable when Ethernet tethering is on: the phone then gives the car an address (10.x or 192.168.x) itself, and
@@ -44,13 +49,13 @@ private fun ports(): Map<String, List<String>> = runCatching { // Android 10 and
 }.getOrDefault(emptyMap())
 
 /**
- * Follows the ENET cable (USB Ethernet) and Wi-Fi ENET adapters, tells the installer the car link's addresses, and
- * ties the installer's car sockets to it, so nothing for the car goes out over home Wi-Fi or mobile data.
+ * Follows the ENET cable (USB Ethernet) and Wi-Fi ENET adapters and tells the installer their addresses and networks. It
+ * ties each car socket to the network its address is on, so nothing for the car goes out over home Wi-Fi or mobile data.
  */
 class EnetNetwork(context: Context) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private val links = LinkedHashMap<Long, CarLink>()
-    private var used: CarLink? = null
+    private var used = ""
     private val callbacks = listOf(Follow(true), Follow(false))
 
     private inner class Follow(val wired: Boolean) : ConnectivityManager.NetworkCallback() {
@@ -78,13 +83,12 @@ class EnetNetwork(context: Context) {
         }
     }
 
-    /** Picks the car link again. Android reports nothing when tethering starts or stops, so the page's calls ask too. */
+    /** Lists the car's possible connections again. Android reports nothing when tethering starts or stops, so the page's calls ask too. */
     fun refresh() = synchronized(links) {
-        val link = pickCarLink(links.values + listOfNotNull(tetheredCable(ports())))
-        if (link == used) return
-        used = link
-        Bridge.setLocalAddrs(link?.addresses.orEmpty().joinToString(","))
-        Bridge.setNetwork(link?.id ?: 0)
+        val list = addressList(carLinks(links.values + listOfNotNull(tetheredCable(ports()))))
+        if (list == used) return
+        used = list
+        Bridge.setLocalAddrs(list)
     }
 
     fun start() = callbacks.forEach {

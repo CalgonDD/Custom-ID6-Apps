@@ -524,7 +524,7 @@ function wireFindCar() {
 function onFindCarResult(result) {
   setBusy(false);
   if (result.Error) {
-    setStatus(result.Error);
+    setStatus(t(result.Error)); // a text's key; the system's own words come through as they are
     return;
   }
   state.detected = result.Items || [];
@@ -533,7 +533,7 @@ function onFindCarResult(result) {
   state.detected.forEach((item, i) => {
     const opt = document.createElement("option");
     opt.value = i;
-    opt.textContent = (item.Gateway || item.Head) + " via " + item.Local;
+    opt.textContent = [item.Gateway || item.Head, item.Local].filter(Boolean).join(" via ");
     select.appendChild(opt);
   });
   if (state.detected.length === 1) {
@@ -559,9 +559,11 @@ function pickCar(i) {
   const onCable = (ip) => ip.startsWith("169.254.");
   if (item.Head) el("field-head").value = item.Head;
   // The usual or remembered address is no use when the car is on the other kind of network (a Wi-Fi adapter's own range).
-  else if (head && onCable(head) !== onCable(item.Gateway)) el("field-head").value = onCable(item.Gateway) ? "169.254.199.119" : "";
+  else if (head && onCable(head) !== onCable(item.Gateway || item.Local)) el("field-head").value = onCable(item.Gateway || item.Local) ? "169.254.199.119" : "";
   resetConnectionState();
-  if (item.Head) setStatus(t(item.Gateway ? "statusFoundBoth" : "statusFoundHeadOnly"));
+  // Another address typed in by hand is not where Find car looked for SSH, so it says nothing about that one.
+  if (item.NoSSH && ["", "169.254.199.119", item.Head].includes(el("field-head").value.trim())) setStatus(t("statusFoundNoSSH"));
+  else if (item.Head) setStatus(t(item.Gateway ? "statusFoundBoth" : "statusFoundHeadOnly"));
   else if (el("field-head").value.trim()) setStatus(t("statusFoundGatewayHaveHead"));
   else setStatus(t("statusFoundGatewayOnly"));
 }
