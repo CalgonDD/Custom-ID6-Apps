@@ -49,6 +49,7 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     case BD_DID_N57_BOOST: x = r * 0.0091554; lo = 20; hi = 450; break;     /* the same on an N57 (issue 78) */
     case 0x4af4: x = r / 1000.0; lo = .5; hi = 30; break;                    /* lambda */
     case 0x4843: case 0x4517: case 0x461b: case 0x4b60: x = r / 100.0 - 100; lo = -40; hi = 160; break;
+    case 0x428e: x = r * 0.00541695277 - 100; lo = -40; hi = 160; break;     /* engine oil as sent to the cluster */
     case 0x4748: x = r * 0.04577707; lo = 0; hi = 3000; break;               /* rail bar */
     case 0x4b5e: x = r / 1000.0; lo = 0; hi = 20; break;
     case 0x4500: x = r * 0.031281 - 50; lo = -40; hi = 1100; break;          /* exhaust before the catalyst, degC (issue 78) */

@@ -283,6 +283,16 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertAlmostEqual(last[3], 100)
         self.assertAlmostEqual(last[5], 94)    # gearbox DA12 0x8E - 48
 
+    def test_dde8_shows_the_oil_temperature_the_cluster_shows(self):
+        """125d, 2026-12-21: the cluster's hidden menu said 100 C while 4517 said 87. 428E is what the DDE sends the cluster."""
+        last, asked = self.hsfz({**DDE8, 0x428E: "9039", 0x4517: "490c"}, False)
+        self.assertAlmostEqual(last[3], 100, places=1)
+        self.assertNotIn("224517", asked)
+
+    def test_dde8_that_never_fills_in_the_cluster_value_shows_4517(self):
+        last, _ = self.hsfz({**DDE8, 0x428E: "481d", 0x4517: "490c"}, False)   # 0.0 C
+        self.assertAlmostEqual(last[3], 87)
+
     def test_dde8_that_never_fills_in_4517_shows_the_other_oil_reading(self):
         """GitHub issue 68 (B47D20B): 22 4517 answers exactly 0.0 C for ever; 22 4B60 is the plain oil temperature."""
         last, _ = self.hsfz({**DDE8, 0x4517: "2710", 0x4B60: "4c2c"}, False)

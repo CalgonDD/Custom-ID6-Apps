@@ -142,7 +142,7 @@ int main(void) {
       old=next; memset(&next,0,sizeof next); next.sent_ms=old.sent_ms+60000; bd_hold(&next,&old); assert(!next.valid); }
     g.valid=0; assert(!bd_is_fresh(&g,0,0)); assert(!bd_is_fresh(&g,9,0));
     check(0x4425,(const unsigned char[]){0x03,0xb6},2,95); check(0x4425,(const unsigned char[]){0xff,0x9c},2,-10);
-    check(0x4b60,(const unsigned char[]){0x4c,0x2c},2,95);
+    check(0x4b60,(const unsigned char[]){0x4c,0x2c},2,95); check(0x428e,(const unsigned char[]){0x90,0x39},2,36921*0.00541695277-100);
     assert(!bd_decode_did(0x4425,(const unsigned char[]){0xff,0xff},2,&x) && !bd_decode_did(0x4425,(const unsigned char[]){0x7f,0xff},2,&x));
     /* Every signal's bit survives the trip, also past the 32nd. */
     f.valid=BD_ALL; n=bd_encode(&f,packet,sizeof packet); assert(n>0 && bd_parse(packet,(size_t)n,&g) && g.valid==BD_ALL);

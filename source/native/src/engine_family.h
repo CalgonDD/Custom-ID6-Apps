@@ -75,18 +75,27 @@ __attribute__((unused)) static int engine_read2(struct diag_link *link, unsigned
     return n;
 }
 
-/* A diesel's engine oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9). A B47D20B (GitHub issue 68) answers 4517 with
- * exactly 0.0 C for ever, so then, or when it is refused, 22 4B60 is read: the DDE7/8's plain oil temperature.
- * Returns as engine_read2. */
+/* A diesel's engine oil temperature. DDE9: 22 4A07. DDE7/8: 22 428E, the value it sends on the bus for the cluster (BMW:
+ * "Ausgabewert Motoroeltemperatur fuer LoCAN"), so the app agrees with the cluster; 22 4517 (filtered) read 13 C lower on
+ * a warm 125d. A refused or implausible value, or exactly 0.0 C (a B47D20B answers 4517 so for ever, GitHub issue 68),
+ * means the next one: 4517, then 4B60 (oil pan). Returns as engine_read2. */
 __attribute__((unused)) static int engine_oil_temperature(struct diag_link *link, int family, double *out) {
-    unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517, raw = 0;
-    unsigned char data[2];
-    int rc = engine_read2(link, did, &raw);
-    if (family != ENG_DDE_B && (rc == 0 || (rc == 1 && raw == 10000))) rc = engine_read2(link, did = 0x4b60, &raw);
-    if (rc != 1) return rc;
-    data[0] = (unsigned char)(raw >> 8);
-    data[1] = (unsigned char)raw;
-    return bd_decode_did(did, data, 2, out);
+    static const unsigned dids[] = {0x428e, 0x4517, 0x4b60, 0x4a07};
+    const unsigned last = family == ENG_DDE_B ? 3 : 2;
+    unsigned i, raw = 0;
+    for (i = family == ENG_DDE_B ? 3 : 0; i <= last; ++i) {
+        unsigned char data[2];
+        double value;
+        const int rc = engine_read2(link, dids[i], &raw);
+        if (rc < 0) return rc;
+        data[0] = (unsigned char)(raw >> 8);
+        data[1] = (unsigned char)raw;
+        if (rc != 1 || !bd_decode_did(dids[i], data, 2, &value)) continue;
+        if (i < last && value > -0.005 && value < 0.005) continue;   /* never filled in */
+        *out = value;
+        return 1;
+    }
+    return 0;
 }
 
 /* The DDE family for a 22 F150 index, ENG_UNKNOWN when not listed. 4841 scale checked in each SGBD's SG_FUNKTIONEN. */

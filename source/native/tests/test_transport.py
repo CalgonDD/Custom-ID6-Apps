@@ -24,15 +24,15 @@ CAR_VALUES.update({did: VALUES[did] for did in (0x56D7, 0x586F, 0x4300)})
 # Diesel engine computers (GitHub issue 26; BMW's SGBDs d83bx7c0 / d94bx7a0, DIESEL_DIDS_2026-12-12.md). Each answers
 # only its own DIDs, so a petrol DID sent to it would be refused (and the test fails on the request below).
 # Family A (DDE7/DDE8, G30 530d): ambient 1000 hPa, boost 2000 hPa abs, charge air 40 C, rail ~1500 bar, oil 3.5 bar,
-# coolant 90 C, lambda 1.5, oil temperature 100 C.
+# coolant 90 C, lambda 1.5, oil temperature 100 C (428E, what the cluster gets; the filtered 4517 says 87).
 DDE8 = {0x4CF0: bytes.fromhex("8000"), 0x4841: bytes.fromhex("3333"), 0x4843: bytes.fromhex("36b0"),
         0x4748: bytes.fromhex("7fff"), 0x4B5E: bytes.fromhex("0dac"), 0x461B: bytes.fromhex("4a38"),
-        0x4AF4: bytes.fromhex("05dc"), 0x4517: bytes.fromhex("4e20"), 0xDA12: bytes.fromhex("008e"),
+        0x4AF4: bytes.fromhex("05dc"), 0x428E: bytes.fromhex("9039"), 0x4517: bytes.fromhex("490c"), 0xDA12: bytes.fromhex("008e"),
         0x4B60: bytes.fromhex("4c2c"),   # oil in the pan, 95 C
         0x4500: bytes.fromhex("4e1e"), 0x48A5: bytes.fromhex("5bba")}   # issue 78: ~576 C before the cat, ~187 Nm
 # GitHub issue 68 (B47D20B): 4517 answers exactly 0.0 C for ever and the gearbox refuses every read; the engine computer
 # has the plain oil temperature (4B60, 95 C) and its own copy of the gearbox's (4F7B, one byte, 80 C).
-DDE8_STUCK = {**{k: v for k, v in DDE8.items() if k != 0xDA12}, 0x4517: bytes.fromhex("2710"), 0x4F7B: bytes.fromhex("78")}
+DDE8_STUCK = {**{k: v for k, v in DDE8.items() if k != 0xDA12}, 0x428E: bytes.fromhex("481d"), 0x4517: bytes.fromhex("2710"), 0x4F7B: bytes.fromhex("78")}
 # GitHub issue 78: d73n57e0 / d72n47a0 / d73n57a0 scale 4841 by 0.091554 (2000 hPa = 5555, 1000 hPa = 2AAA). 22 F150
 # names the DDE (T_GRTB.PRG): 0F17B0 is d73n57e0. Without a listed index the scale is told from the reading at rest.
 DDE_N57 = {**DDE8, 0x4841: bytes.fromhex("5555"), 0xF150: bytes.fromhex("0f17b0")}
@@ -65,7 +65,7 @@ def exact(conn, n):
 # GitHub issue 18 (2020 420d, B47): an engine computer that refuses some or all plain 22 reads (7F 22 31) and gives the
 # value only through the temporary slot F303 (2C 03 clear, 2C 01 define, 22 F3 03 read; ISTA does the same).
 SLOT_MODES = {"dde_slot": (DDE8, set()), "dde9_slot": (DDE9, set()),        # everything refused plain
-              "dde_mixed": (DDE8, set(DDE8) - {0x4517}),                    # only the oil temperature refused plain
+              "dde_mixed": (DDE8, set(DDE8) - {0x428E}),                    # only the oil temperature refused plain
               "dde_silent": ({0xDA12: DDE8[0xDA12]}, set())}                # says diesel, refuses both ways
 OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x0D: bytes([0]), 0x0F: bytes([0x50]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
 # DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
@@ -433,7 +433,7 @@ class TransportTest(unittest.TestCase):
 
     def test_diesel_uses_the_slot_only_for_what_is_refused(self):
         asked = self.diesel("dde_mixed")
-        self.assertEqual({a for a in asked if a.startswith("2c01")}, {"2c01f30345170102"})
+        self.assertEqual({a for a in asked if a.startswith("2c01")}, {"2c01f303428e0102"})
 
     def test_diesel_that_answers_neither_way_never_gets_petrol_reads(self):
         """4201 is the battery voltage on a DDE: dashes, not a wrong boost. Each DID is tried through the slot once."""
