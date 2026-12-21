@@ -436,7 +436,7 @@ class MHDLive : public bmw::PluginApp {
         gear_=gear;
         snprintf(gear_raw_,sizeof gear_raw_,"%.40s",text);
         snprintf(event,sizeof event,"cds driving.gear='%.120s' gear=%d",text,gear);
-        trace_event("MHDLive",event);
+        if (page_ || was_reverse || gear==kReverseGear) trace_event("MHDLive",event);   // as dash_ctl.h
         if (gear==kReverseGear) screenHide("reverse");
         else if (was_reverse) holdScreen();
         return true;

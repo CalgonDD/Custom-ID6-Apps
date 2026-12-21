@@ -1287,7 +1287,6 @@ int main(int argc, char **argv) {
 }
 #else
 static int trace_reads = 0;
-static void pause_ms(int ms) { while (running && poll(0, 0, ms) < 0 && errno == EINTR) {} }
 
 static int boost_n57;   /* ENG_DDE_A_N57: 4841 is decoded at its own scale (issue 78, full review M4) */
 
@@ -1687,7 +1686,7 @@ int main(int argc, char **argv) {
             unsigned interval = session && link.fd<0 && !diag_link_on_most(&link) ? 55 : tick_ms;
             unsigned idle_ms = elapsed < interval ? (unsigned)(interval-elapsed) : 0;
             if (!demo && idle_ms < minimum_idle_ms) idle_ms = minimum_idle_ms;
-            if (idle_ms) pause_ms((int)idle_ms);
+            if (idle_ms) (void)diag_link_wait(&link, idle_ms);   /* answers alive checks (issue 87) */
         }
     }
     diag_link_close(&link);

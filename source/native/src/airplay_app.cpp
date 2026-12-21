@@ -252,7 +252,7 @@ class Airplay : public bmw::PluginApp {
         gear_=gear;
         snprintf(gear_raw_,sizeof gear_raw_,"%.40s",text);
         snprintf(event,sizeof event,"cds driving.gear='%.120s' gear=%d",text,gear);
-        trace_event("Airplay",event);
+        if (visible_ || was_reverse || gear==kReverseGear) trace_event("Airplay",event);   // as dash_ctl.h
         cph::blocked(gear_==kReverseGear || pdc_==kPdcActive);
         if (gear==kReverseGear) hide("reverse");
         else if (was_reverse) at_=hmi_defer_until(at_,nowMs(),kSettleMs);

@@ -401,7 +401,7 @@ class MShift : public bmw::PluginApp {
         gear_=gear;
         snprintf(gear_raw_,sizeof gear_raw_,"%.40s",text);
         snprintf(event,sizeof event,"cds driving.gear='%.120s' gear=%d",text,gear);
-        trace_event("MShift",event);
+        if (visible_ || was_reverse || gear==kReverseGear) trace_event("MShift",event);   // as dash_ctl.h
         if (gear==kReverseGear) screenHide("reverse");
         else if (was_reverse) holdScreen();   // out of R: the camera view is still closing
         return true;

@@ -174,7 +174,8 @@ public:
         const bool was_reverse = gear_ == kReverseGear;
         gear_ = gear;
         snprintf(gear_raw_, sizeof gear_raw_, "%.40s", text);
-        event("cds driving.gear='%.120s' gear=%d", text, gear);
+        if (visible_ || was_reverse || gear == kReverseGear)   // closed: no write to the car's storage at every shift
+            event("cds driving.gear='%.120s' gear=%d", text, gear);
         if (gear == kReverseGear) hide("reverse");
         else if (was_reverse) at_ = hmi_defer_until(at_, now(), kSettleMs);
     }

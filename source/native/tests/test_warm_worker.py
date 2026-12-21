@@ -219,7 +219,21 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual([u for _, u in asked].count("0105"), 3)     # at 0, 3 and 6 s
         self.assertEqual((last[5], last[7]), (94, 0))
 
+    def test_mboost_answers_the_alive_check_between_slow_reads(self):
+        """Issue 87: with only slow gauges (gearbox, every 2 s) MBoost answered at its next read, up to 2 s late."""
+        def run(port):
+            with subprocess.Popen([str(BUILD / "mboost-collector"), "--host", "127.0.0.1", "--port", str(port),
+                                   "--signals", "16"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as p:
+                try:
+                    p.wait(5)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+        self.alive_answer(run)
+
     def test_alive_check_is_answered_between_reads(self):
+        self.alive_answer(lambda port: self.receive([str(BUILD / "mtemp"), "--host", "127.0.0.1", "--port", str(port)], cycles=5))
+
+    def alive_answer(self, run):
         """Issue 87 / BM3 drops on v2.0.1: with reads every 3 s the held link went quiet. When another tester connects,
         the gateway asks every connection whether it is alive (0x12); an answer seconds late loses a connection."""
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -263,7 +277,7 @@ class WarmWorkerTest(unittest.TestCase):
         t = threading.Thread(target=gateway, daemon=True)
         t.start()
         try:
-            self.receive([str(BUILD / "mtemp"), "--host", "127.0.0.1", "--port", str(server.getsockname()[1])], cycles=5)
+            run(server.getsockname()[1])
         finally:
             server.close()
         t.join(2)

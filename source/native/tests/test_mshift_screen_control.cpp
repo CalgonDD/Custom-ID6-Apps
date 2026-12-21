@@ -43,7 +43,8 @@ static inline pid_t launch(const char* const* args,int,bool=false){
 }
 static inline void reap_worker(pid_t& child){if(child==4243 || (child==4242 && screen_dead) || child!=4242)child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static int gear_lines;   // a closed app must not write a line to the car's storage at every gear change (125d log, 2026-12-21)
+static inline void trace_event(const char*,const char* e){if(strstr(e,"driving.gear="))++gear_lines;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -106,6 +107,7 @@ int main(){
     assert(app->onInit());
     app->advance(hmi_test_now+1200);                                  // first (hidden, 1 s) tick: car data subscribed
     assert(app->cds("driving.gear","{\"gear\":1}") && app->cds("sensors.PDCStatus","{\"PDCStatus\":0}"));
+    assert(gear_lines==0);app->cds("driving.gear","{\"gear\":7}");app->cds("driving.gear","{\"gear\":1}");assert(gear_lines==0);
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
 
     // Page opens (2026-11-26, owner saw ~2 s of the old page first): the program is started on the first tick, so it
