@@ -507,5 +507,8 @@
   "appsErr_cantsave": "这台设备不允许保存文件。请确认杀毒软件没有阻止此应用。",
   "appsErr_cantsavePhone": "这部手机不允许保存文件。请关闭此应用，重新打开，然后再试一次。",
   "statusNoLink": "尚未连接到车辆。请插上 ENET 网线或加入 Wi-Fi ENET 适配器的网络，打开点火开关，然后再次点按“查找车辆”。",
-  "statusNoLinkPhone": "尚未连接到车辆。请插上 ENET 网线或加入 Wi-Fi ENET 适配器的网络，打开点火开关，然后再次点按“查找车辆”。如果 Android 提示该 Wi-Fi 无法访问互联网，请选择保持连接。"
+  "statusNoLinkPhone": "尚未连接到车辆。请插上 ENET 网线或加入 Wi-Fi ENET 适配器的网络，打开点火开关，然后再次点按“查找车辆”。如果 Android 提示该 Wi-Fi 无法访问互联网，请选择保持连接。",
+  "windowFailed": "无法打开安装程序",
+  "windowFailedWhy": "Windows 无法打开安装程序的窗口。通常是因为之前打开的安装程序还有一部分在运行。\n\n怎么办：\n1. 关闭其他所有 ID6 App Installer。\n2. 等一分钟，然后重新打开安装程序。\n3. 如果再次看到此消息，请重启电脑。\n\n你的车没有任何改动。",
+  "windowFailedWebView": "Windows 的一个组件 Microsoft Edge WebView2 缺失或已损坏。安装程序需要它来显示窗口。\n\n怎么办：\n1. 从 Microsoft 免费获取：{link}\n2. 安装后，重新打开安装程序。\n\n你的车没有任何改动。"
 }

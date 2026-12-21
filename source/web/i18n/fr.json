@@ -507,5 +507,8 @@
   "appsErr_cantsave": "cet appareil ne nous a pas laissés enregistrer les fichiers. Vérifie que l'antivirus ne bloque pas cette app.",
   "appsErr_cantsavePhone": "ce téléphone ne nous a pas laissés enregistrer les fichiers. Ferme cette app, rouvre-la et réessaie.",
   "statusNoLink": "Pas encore de connexion à une voiture. Branche le câble ENET ou rejoins le réseau de l'adaptateur ENET Wi-Fi, mets le contact et appuie de nouveau sur « Trouver la voiture ».",
-  "statusNoLinkPhone": "Pas encore de connexion à une voiture. Branche le câble ENET ou rejoins le réseau de l'adaptateur ENET Wi-Fi, mets le contact et appuie de nouveau sur « Trouver la voiture ». Si Android indique que ce Wi-Fi n'a pas Internet, choisis de rester connecté."
+  "statusNoLinkPhone": "Pas encore de connexion à une voiture. Branche le câble ENET ou rejoins le réseau de l'adaptateur ENET Wi-Fi, mets le contact et appuie de nouveau sur « Trouver la voiture ». Si Android indique que ce Wi-Fi n'a pas Internet, choisis de rester connecté.",
+  "windowFailed": "L'installateur n'a pas pu s'ouvrir",
+  "windowFailedWhy": "Windows n'a pas pu ouvrir la fenêtre de l'installateur. En général, une partie d'un installateur ouvert plus tôt tourne encore.\n\nQue faire :\n1. Ferme tous les autres ID6 App Installer.\n2. Attends une minute, puis ouvre de nouveau l'installateur.\n3. Si ce message revient, redémarre ton PC.\n\nRien n'a été modifié sur ta voiture.",
+  "windowFailedWebView": "Une partie de Windows appelée Microsoft Edge WebView2 est absente ou endommagée. L'installateur en a besoin pour afficher sa fenêtre.\n\nQue faire :\n1. Télécharge-la gratuitement chez Microsoft : {link}\n2. Installe-la, puis ouvre de nouveau l'installateur.\n\nRien n'a été modifié sur ta voiture."
 }

@@ -507,5 +507,8 @@
   "appsErr_cantsave": "this device didn't let us save the files. Check that antivirus isn't blocking this app.",
   "appsErr_cantsavePhone": "this phone didn't let us save the files. Close this app, open it again and try once more.",
   "statusNoLink": "No connection to a car yet. Plug in the ENET cable or join the Wi-Fi ENET adapter's network, switch the ignition on and press Find car again.",
-  "statusNoLinkPhone": "No connection to a car yet. Plug in the ENET cable or join the Wi-Fi ENET adapter's network, switch the ignition on and press Find car again. If Android says that Wi-Fi has no internet, choose to stay connected."
+  "statusNoLinkPhone": "No connection to a car yet. Plug in the ENET cable or join the Wi-Fi ENET adapter's network, switch the ignition on and press Find car again. If Android says that Wi-Fi has no internet, choose to stay connected.",
+  "windowFailed": "The installer couldn't open",
+  "windowFailedWhy": "Windows couldn't open the installer's window. This usually happens when part of an earlier installer is still running.\n\nWhat to do:\n1. Close every other ID6 App Installer.\n2. Wait a minute, then open the installer again.\n3. If you see this again, restart your PC.\n\nNothing was changed on your car.",
+  "windowFailedWebView": "A part of Windows called Microsoft Edge WebView2 is missing or damaged. The installer needs it to show its window.\n\nWhat to do:\n1. Get it free from Microsoft: {link}\n2. Install it, then open the installer again.\n\nNothing was changed on your car."
 }

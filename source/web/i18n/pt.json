@@ -507,5 +507,8 @@
   "appsErr_cantsave": "este dispositivo não nos deixou guardar os ficheiros. Confirme que o antivírus não está a bloquear esta app.",
   "appsErr_cantsavePhone": "este telemóvel não nos deixou guardar os ficheiros. Feche esta app, abra-a outra vez e tente de novo.",
   "statusNoLink": "Ainda não há ligação a um carro. Ligue o cabo ENET ou junte-se à rede do adaptador ENET Wi-Fi, ligue a ignição e prima novamente «Localizar carro».",
-  "statusNoLinkPhone": "Ainda não há ligação a um carro. Ligue o cabo ENET ou junte-se à rede do adaptador ENET Wi-Fi, ligue a ignição e prima novamente «Localizar carro». Se o Android indicar que esse Wi-Fi não tem Internet, escolha manter a ligação."
+  "statusNoLinkPhone": "Ainda não há ligação a um carro. Ligue o cabo ENET ou junte-se à rede do adaptador ENET Wi-Fi, ligue a ignição e prima novamente «Localizar carro». Se o Android indicar que esse Wi-Fi não tem Internet, escolha manter a ligação.",
+  "windowFailed": "Não foi possível abrir o instalador",
+  "windowFailedWhy": "O Windows não conseguiu abrir a janela do instalador. Normalmente acontece quando uma parte de um instalador anterior ainda está a funcionar.\n\nO que fazer:\n1. Fecha todos os outros ID6 App Installer.\n2. Espera um minuto e volta a abrir o instalador.\n3. Se vires isto outra vez, reinicia o PC.\n\nNada foi alterado no teu carro.",
+  "windowFailedWebView": "Falta uma parte do Windows chamada Microsoft Edge WebView2, ou está danificada. O instalador precisa dela para mostrar a janela.\n\nO que fazer:\n1. Descarrega-a grátis da Microsoft: {link}\n2. Instala-a e volta a abrir o instalador.\n\nNada foi alterado no teu carro."
 }

@@ -507,5 +507,8 @@
   "appsErr_cantsave": "bu cihaz dosyaları kaydetmemize izin vermedi. Antivirüsün bu uygulamayı engellemediğini kontrol et.",
   "appsErr_cantsavePhone": "bu telefon dosyaları kaydetmemize izin vermedi. Bu uygulamayı kapat, yeniden aç ve bir kez daha dene.",
   "statusNoLink": "Henüz bir araca bağlantı yok. ENET kablosunu tak veya Wi-Fi ENET adaptörünün ağına bağlan, kontağı aç ve yeniden \"Aracı bul\" düğmesine bas.",
-  "statusNoLinkPhone": "Henüz bir araca bağlantı yok. ENET kablosunu tak veya Wi-Fi ENET adaptörünün ağına bağlan, kontağı aç ve yeniden \"Aracı bul\" düğmesine bas. Android bu Wi-Fi ağında internet olmadığını söylerse bağlı kalmayı seç."
+  "statusNoLinkPhone": "Henüz bir araca bağlantı yok. ENET kablosunu tak veya Wi-Fi ENET adaptörünün ağına bağlan, kontağı aç ve yeniden \"Aracı bul\" düğmesine bas. Android bu Wi-Fi ağında internet olmadığını söylerse bağlı kalmayı seç.",
+  "windowFailed": "Yükleyici açılamadı",
+  "windowFailedWhy": "Windows, yükleyicinin penceresini açamadı. Bu genellikle daha önce açılan bir yükleyicinin bir parçası hâlâ çalışırken olur.\n\nNe yapmalısın:\n1. Diğer tüm ID6 App Installer pencerelerini kapat.\n2. Bir dakika bekle, sonra yükleyiciyi yeniden aç.\n3. Bunu yine görürsen bilgisayarını yeniden başlat.\n\nArabanda hiçbir şey değişmedi.",
+  "windowFailedWebView": "Windows'un Microsoft Edge WebView2 adlı bir parçası eksik veya bozuk. Yükleyicinin penceresini gösterebilmesi için bu parça gerekli.\n\nNe yapmalısın:\n1. Microsoft'tan ücretsiz indir: {link}\n2. Kur, sonra yükleyiciyi yeniden aç.\n\nArabanda hiçbir şey değişmedi."
 }

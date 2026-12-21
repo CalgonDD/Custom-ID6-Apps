@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 
 	webview2 "github.com/jchv/go-webview2"
@@ -50,14 +51,16 @@ func windowTitle() string {
 	return "ID6 App Installer - " + buildLabel
 }
 
-func main() {
-	url, err := startAssetServer()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "could not start the UI asset server:", err)
-		os.Exit(1)
-	}
-
-	w := webview2.NewWithOptions(webview2.WebViewOptions{
+// openWindow returns the text key of what went wrong, or "". The library gives nil without WebView2, and crashes when
+// WebView2 refuses the window (a leftover WebView2 process of an installer that was force-closed).
+func openWindow() (w webview2.WebView, problem string) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintln(os.Stderr, "could not open the window:", r)
+			w, problem = nil, "windowFailedWhy"
+		}
+	}()
+	w = webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus: true,
 		WindowOptions: webview2.WindowOptions{
 			Title:  windowTitle(),
@@ -67,7 +70,44 @@ func main() {
 		},
 	})
 	if w == nil {
-		fmt.Fprintln(os.Stderr, "could not create the application window - is the WebView2 runtime installed?")
+		return nil, "windowFailedWebView"
+	}
+	return w, ""
+}
+
+// windowProblem gives the title and text for a message box, in the installer's language (else Windows', else
+// English): there is no page to show it on.
+func windowProblem(key string) (title, text string) {
+	saved, _ := loadSavedConnection()
+	langs := []string{saved.Language}
+	system, _ := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	for _, l := range system {
+		short, _, _ := strings.Cut(l, "-")
+		langs = append(langs, short, short+"-Hans") // zh-CN: zh-Hans
+	}
+	var texts map[string]string
+	for _, l := range append(langs, "en") {
+		if data, err := webAssets.ReadFile("web/i18n/" + l + ".json"); err == nil {
+			json.Unmarshal(data, &texts)
+			break
+		}
+	}
+	return texts["windowFailed"], strings.ReplaceAll(texts[key], "{link}", "https://go.microsoft.com/fwlink/p/?LinkId=2124703")
+}
+
+func main() {
+	url, err := startAssetServer()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "could not start the UI asset server:", err)
+		os.Exit(1)
+	}
+
+	w, problem := openWindow()
+	if problem != "" {
+		title, text := windowProblem(problem)
+		t, _ := windows.UTF16PtrFromString(text)
+		c, _ := windows.UTF16PtrFromString(title)
+		windows.MessageBox(0, t, c, windows.MB_ICONERROR|windows.MB_SETFOREGROUND)
 		os.Exit(1)
 	}
 	defer w.Destroy()

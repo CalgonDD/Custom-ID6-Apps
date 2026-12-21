@@ -507,5 +507,8 @@
   "appsErr_cantsave": "to urządzenie nie pozwoliło zapisać plików. Sprawdź, czy antywirus nie blokuje tej aplikacji.",
   "appsErr_cantsavePhone": "ten telefon nie pozwolił zapisać plików. Zamknij tę aplikację, otwórz ją ponownie i spróbuj jeszcze raz.",
   "statusNoLink": "Brak jeszcze połączenia z samochodem. Podłącz kabel ENET lub połącz się z siecią adaptera ENET Wi-Fi, włącz zapłon i ponownie naciśnij „Znajdź samochód”.",
-  "statusNoLinkPhone": "Brak jeszcze połączenia z samochodem. Podłącz kabel ENET lub połącz się z siecią adaptera ENET Wi-Fi, włącz zapłon i ponownie naciśnij „Znajdź samochód”. Jeśli Android zgłosi, że ta sieć Wi-Fi nie ma internetu, wybierz pozostanie w połączeniu."
+  "statusNoLinkPhone": "Brak jeszcze połączenia z samochodem. Podłącz kabel ENET lub połącz się z siecią adaptera ENET Wi-Fi, włącz zapłon i ponownie naciśnij „Znajdź samochód”. Jeśli Android zgłosi, że ta sieć Wi-Fi nie ma internetu, wybierz pozostanie w połączeniu.",
+  "windowFailed": "Nie udało się otworzyć instalatora",
+  "windowFailedWhy": "System Windows nie mógł otworzyć okna instalatora. Zwykle dzieje się tak, gdy część wcześniej otwartego instalatora nadal działa.\n\nCo zrobić:\n1. Zamknij wszystkie inne okna ID6 App Installer.\n2. Odczekaj minutę i ponownie otwórz instalator.\n3. Jeśli znowu zobaczysz ten komunikat, uruchom komputer ponownie.\n\nW samochodzie nic nie zostało zmienione.",
+  "windowFailedWebView": "Brakuje składnika systemu Windows o nazwie Microsoft Edge WebView2 albo jest on uszkodzony. Instalator potrzebuje go, aby pokazać swoje okno.\n\nCo zrobić:\n1. Pobierz go za darmo od Microsoft: {link}\n2. Zainstaluj go i ponownie otwórz instalator.\n\nW samochodzie nic nie zostało zmienione."
 }
