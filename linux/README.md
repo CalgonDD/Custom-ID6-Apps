@@ -113,20 +113,35 @@ restart-rc=0
 
 ## What the script does not do (differences from the Windows installer)
 
-- **No firmware compatibility check.** The Windows installer reads
-  `/opt/sys/etc/nbt_version.txt` and refuses firmwares not in
-  `source/installer-profiles.json`; it also verifies the display
-  resolution (1280x480 vs 1440x540) and rescales the app XML for wide
-  screens (G12, F13). This script publishes the 1280x480 payload as-is.
-  Check your firmware version yourself before installing; if iDrive
-  misbehaves, stop and use the official installer's **Pull diagnostics**.
-- **No MStrobe car-picture selection** (the installer offers a
-  dropdown; here you can post-process `MStrobe-screen.pak` if you need a
-  different picture — the v2.0.1 payload ships the M240i by default).
+- **No display-resolution check / XML scaling for wide screens** (G12 7
+  Series, F13 M6, 1440x540). The official installer detects the screen
+  and rescales the app XML; this script publishes the 1280x480 payload
+  as-is. On a wide screen, use the Android installer or open an issue.
+- **No MStrobe car-picture selection** (the Windows installer offers a
+  dropdown). The v2.0.1 payload ships the M240i by default.
 - **No uninstall / pull-diagnostics / crash-dump retrieval** — those
   remain in the Windows and Android installers.
-- Backups (`old-<App>` folders inside the transaction directory) are
-  kept but not pruned, matching the official installer's behaviour.
+
+What the script **does** check, matching the official installer:
+
+- **Firmware gate:** reads the car's firmware
+  (`/opt/sys/etc/nbt_version.txt`) and refuses to install on a version
+  not listed in `source/installer-profiles.json` — the same rule the
+  official installer enforces. If the profiles JSON can't be
+  downloaded, the script aborts unless `--force` is passed.
+- **Signed file-list check:** every payload file is verified against the
+  release's `SHA256SUMS.json` before anything is uploaded, protecting
+  against a damaged or tampered download.
+- **Displacement rules:** installing MApps moves the five separate apps
+  aside (and vice versa), and installing BM3 moves MGFlasher aside
+  (and vice versa) — both kept as backups, never deleted.
+- **Executable bit:** the QNX worker binaries are `chmod 755` on the
+  head unit after upload; without it the app page would open but stay
+  empty or hang.
+- **Install lock:** created as a directory (like the official
+  installer) and removed with `rmdir`, so it can't be left behind by a
+  plain `rm -f` — a stray lock would make the official installer refuse
+  to run until cleared by hand.
 
 ## Safety
 

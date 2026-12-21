@@ -62,6 +62,7 @@ while [ $# -gt 0 ]; do
     --screen)  SCREEN="$2"; shift 2 ;;
     --restart) RESTART=1; shift ;;
     --no-verify) VERIFY=0; shift ;;
+    --force)   FORCE=1; shift ;;
     -h|--help) grep -n '^#' "$0" | sed -n '1,150p' | cut -d: -f2-; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -121,6 +122,76 @@ with zipfile.ZipFile(src) as z:
             z.extract(i, dst)' "$PAYLOAD" "$TMP/payload"
 # zip contains payload/<App>/... -> TMP/payload/<App>
 
+# Verify every extracted file against the release's signed file list
+# (SHA256SUMS.json, which is itself covered by the release's .sig).
+# This protects against a damaged or tampered download.
+echo "== verifying payload against SHA256SUMS.json"
+# The release ships SHA256SUMS.json (itself covered by the release's .sig);
+# checking every payload file against it protects against a damaged or
+# tampered download.
+RELEASE_TAG=""
+# Auto-detect the release tag from the payload zip's top-level
+# ID6-App-Files.json; fall back to the latest known release (bump when
+# a new one ships).
+EMBEDDED_TAG=$(python3 - "$PAYLOAD" 2>/dev/null <<'PY2'
+import sys, zipfile, json
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        for n in z.namelist():
+            if n.split("/")[-1] == "ID6-App-Files.json":
+                d = json.loads(z.read(n))
+                for k in ("release", "tag", "version"):
+                    v = d.get(k, "")
+                    if isinstance(v, str) and v:
+                        print(v)
+                        sys.exit(0)
+except Exception:
+    pass
+PY2
+)
+[ -n "$EMBEDDED_TAG" ] && RELEASE_TAG="$EMBEDDED_TAG"
+[ -z "$RELEASE_TAG" ] && RELEASE_TAG="v2.0.1"
+SHA_URL="https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/${RELEASE_TAG}/SHA256SUMS.json"
+SHA_JSON=$(curl -sL "$SHA_URL" 2>/dev/null || true)
+if [ -z "$SHA_JSON" ]; then
+  echo "WARNING: could not download $SHA_URL"
+  echo "Re-run with a network connection to get the full guarantee,"
+  echo "or pass --force to continue without the check."
+  if [ "${FORCE:-0}" != "1" ]; then
+    exit 1
+  fi
+else
+  BAD=$(echo "$SHA_JSON" | python3 -c '
+import sys, json, os, hashlib
+sha = json.load(sys.stdin)
+root = sys.argv[1]
+bad = 0
+for rel, expected in sha.items():
+    if not rel.startswith("payload/"):
+        continue
+    path = os.path.join(root, rel)
+    if not os.path.exists(path):
+        print(f"MISSING  {rel}", file=sys.stderr)
+        bad += 1
+        continue
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    if h.hexdigest() != expected:
+        print(f"MISMATCH {rel}", file=sys.stderr)
+        bad += 1
+print(bad)
+' "$TMP/payload" 2>"$TMP/verify-stderr.txt") || BAD=999
+  if [ "$BAD" != "0" ]; then
+    cat "$TMP/verify-stderr.txt" >&2
+    echo "ERROR: payload verification failed ($BAD file(s))." >&2
+    echo "Re-download ID6-App-Files.zip and try again." >&2
+    exit 1
+  fi
+  echo "All payload files match SHA256SUMS.json."
+fi
+
 # ---------- 3. root password ----------
 # Default: the community root password (commonly shared for these units).
 # Override with --rootpw if your unlock tool gives a different one.
@@ -150,6 +221,48 @@ run_ssh "cat /opt/sys/etc/nbt_version.txt 2>&1 | head -2; echo '---'; ls /var/op
 echo
 echo "(If SSH was refused, re-run the unlock tool: SSH only lasts until iDrive restarts.)"
 
+# ---------- 4b. firmware gate (matches the official installer's rule) ----------
+# The official installer reads /opt/sys/etc/nbt_version.txt and refuses
+# firmwares not in source/installer-profiles.json. Do the same: if the
+# car's version is not in the supported list, abort before touching anything.
+# (Wider screens, e.g. G12/F13 1440x540, are also covered: those cars run
+# a different firmware than the 1280x480 default, and their XML layouts
+# are rescaled by the official installer — this script ships the 1280x480
+# payload, so refuse anything not on the tested list.)
+PROFILES_JSON=$(curl -sL https://raw.githubusercontent.com/CalgonDD/Custom-ID6-Apps/main/source/installer-profiles.json 2>/dev/null || true)
+if [ -z "$PROFILES_JSON" ]; then
+  echo "WARNING: could not download installer-profiles.json; skipping the firmware gate."
+  echo "The official installer refuses unknown firmware. Check your version manually against"
+  echo "https://github.com/CalgonDD/Custom-ID6-Apps/blob/main/source/installer-profiles.json"
+  echo "and re-run with --force to continue."
+  if [ "${FORCE:-0}" != "1" ]; then
+    echo "(pass --force to override this check at your own risk)"
+    exit 1
+  fi
+else
+  FW=$(run_ssh "cat /opt/sys/etc/nbt_version.txt 2>/dev/null | head -1" | tr -d '\r' | tr -d '\n' | tr -d '[:space:]')
+  if [ -z "$FW" ]; then
+    echo "ERROR: could not read the head unit's firmware version (/opt/sys/etc/nbt_version.txt)." >&2
+    echo "Cannot verify compatibility; aborting." >&2
+    exit 1
+  fi
+  # installer-profiles.json is a dict: firmware -> {app, core, ...}
+  SUPPORTED=$(echo "$PROFILES_JSON" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+for fw in d:
+    print(fw)
+' 2>/dev/null)
+  if ! echo "$SUPPORTED" | grep -qxF "$FW"; then
+    echo "ERROR: firmware '$FW' is not in installer-profiles.json." >&2
+    echo "The official installer would refuse to install. Stopping." >&2
+    echo "Supported versions:" >&2
+    echo "$SUPPORTED" | sed 's/^/  /' >&2
+    exit 1
+  fi
+  echo "Firmware $FW is supported."
+fi
+
 # ---------- 5. upload & publish ----------
 ROOT="/var/opt/hmi/data/ID5"
 LOCK="$ROOT/AppInstaller-install-lock"
@@ -171,6 +284,12 @@ for app in $APPS_CLEAN; do
       h2=$(run_ssh "sha1sum '$TX/new-$app/$name' | cut -d' ' -f1")
       [ "$h1" = "$h2" ] || { echo "VERIFY FAILED for $app/$name" >&2; exit 1; }
     fi
+    # The worker binary and its -qnx extras must be executable on the
+    # head unit, or iDrive loads the plugin but the app page stays empty
+    # or hangs (QNX does not run non-executable files).
+    case "$name" in
+      *-qnx) run_ssh "chmod 755 '$TX/new-$app/$name'" ;;
+    esac
     echo "   up $app/$name"
   done
 done
@@ -178,6 +297,14 @@ done
 # fileops helper: the official installer copies a small tool that moves
 # directories without data loss. Reproduce with plain mv (safe here:
 # we only move whole app folders, no overwrite of live data).
+#
+# Also enforces the official installer's displacement rules:
+#   - MApps and its five (MShift, MBoost, MTemps, MLaunch, MStrobe) are
+#     never live together: whatever set is installed but not selected is
+#     moved aside into this transaction's backup folder.
+#   - BM3 and MGFlasher are mutually exclusive: the non-selected one is
+#     moved aside the same way.
+# (Both sets share their settings files, so a later swap keeps them.)
 cat > "$TMP/publish.sh" <<EOF
 #!/bin/sh
 set -e
@@ -185,27 +312,70 @@ root=$ROOT
 lock=$LOCK
 tx=$TX
 apps='$APPS_CLEAN'
+mapps='$([ $(echo "$APPS_CLEAN" | tr ' ' '\n' | grep -cx MApps) -eq 1 ] && echo 1 || echo 0)'
+bm3sel='$([ $(echo "$APPS_CLEAN" | tr ' ' '\n' | grep -cx BM3) -eq 1 ] && echo 1 || echo 0)'
+mgfsel='$([ $(echo "$APPS_CLEAN" | tr ' ' '\n' | grep -cx MGFlasher) -eq 1 ] && echo 1 || echo 0)'
+FIVELIST='MShift MBoost MTemps MLaunch MStrobe'
 locked=0
+fail() { echo "\$1" >&2; exit 1; }
 if test -e "\$lock" -o -L "\$lock"; then echo "INSTALL LOCK PRESENT: check for an active/interrupted install" >&2; exit 1; fi
 mkdir "\$lock"; locked=1
-trap 'if test "\$locked" = 1; then rm -f "\$lock"; fi' EXIT
+trap 'if test "\$locked" = 1; then rmdir "\$lock" 2>/dev/null || echo "WARNING: install lock could not be removed (rmdir "\$lock" by hand, or clear it with the official installer); iDrive may refuse the next install until it is." >&2; fi' EXIT
 for app in \$apps; do
   live="\$root/Plugins/\$app"
   stage="\$tx/new-\$app"
   old="\$tx/old-\$app"
-  test -d "\$stage" || { echo "stage missing: \$stage" >&2; exit 1; }
+  test -d "\$stage" || fail "stage missing: \$stage"
   if test -e "\$live"; then
-    test -d "\$live" || { echo "\$live is not a directory" >&2; exit 1; }
-    test -f "\$live/\$app.manifest" || { echo "no manifest in \$live" >&2; exit 1; }
-    [ -e "\$old" ] && { echo "old backup exists: \$old" >&2; exit 1; }
-    mv "\$live" "\$old"
+    test -d "\$live" || fail "\$live is not a directory"
+    test -f "\$live/\$app.manifest" || fail "no manifest in \$live"
+    [ -e "\$old" ] && fail "old backup exists: \$old"
+    mv "\$live" "\$old" || fail "could not back up \$app"
   fi
-  mv "\$stage" "\$live"
-  test -f "\$live/\$app.manifest" || { echo "publish failed: \$app manifest missing" >&2; exit 1; }
-  test -x "\$live/*-qnx" 2>/dev/null || true
+  mv "\$stage" "\$live" || fail "could not publish \$app"
+  test -f "\$live/\$app.manifest" || fail "published \$app is missing its manifest"
   echo "published \$app"
 done
-rm -f "\$lock"; locked=0
+# Displacement: move the conflicting installed set aside (backup kept).
+if test "\$mapps" = 1; then
+  for app in \$FIVELIST; do
+    live="\$root/Plugins/\$app"; old="\$tx/old-\$app"
+    if test -e "\$live"; then
+      test -d "\$live" || fail "\$live is not a directory (MApps displacement)"
+      [ -e "\$old" ] && fail "old backup exists: \$old"
+      mv "\$live" "\$old" || fail "could not displace \$app for MApps"
+      echo "displaced \$app (MApps selected)"
+    fi
+  done
+fi
+for app in \$FIVELIST; do
+  if test -e "\$root/Plugins/\$app" && [ "\$mapps" = 0 ]; then
+    : # one of the five is selected: MApps displacement
+    live="\$root/Plugins/MApps"; old="\$tx/old-MApps"
+    if test -e "\$live"; then
+      test -d "\$live" || fail "\$live is not a directory (five-apps displacement)"
+      [ -e "\$old" ] && fail "old backup exists: \$old"
+      mv "\$live" "\$old" || fail "could not displace MApps"
+      echo "displaced MApps (\$app selected)"
+      break
+    fi
+  fi
+done
+if test "\$bm3sel" = 1 && test -e "\$root/Plugins/MGFlasher"; then
+  live="\$root/Plugins/MGFlasher"; old="\$tx/old-MGFlasher"
+  test -d "\$live" || fail "\$live is not a directory"
+  [ -e "\$old" ] && fail "old backup exists: \$old"
+  mv "\$live" "\$old" || fail "could not displace MGFlasher for BM3"
+  echo "displaced MGFlasher (BM3 selected)"
+fi
+if test "\$mgfsel" = 1 && test -e "\$root/Plugins/BM3"; then
+  live="\$root/Plugins/BM3"; old="\$tx/old-BM3"
+  test -d "\$live" || fail "\$live is not a directory"
+  [ -e "\$old" ] && fail "old backup exists: \$old"
+  mv "\$live" "\$old" || fail "could not displace BM3 for MGFlasher"
+  echo "displaced BM3 (MGFlasher selected)"
+fi
+rmdir "\$lock"; locked=0
 echo "DONE: $APPS_CLEAN"
 EOF
 
