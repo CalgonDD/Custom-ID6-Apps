@@ -806,7 +806,7 @@ function trustCar(result) {
 const PROBLEMS = {
   nolink: {"tips": 3, "car": false, "go": "find", "how": "plug", "diag": false},
   noreply: {"tips": 3, "car": false, "go": "find", "how": "plug", "diag": false},
-  locked: {"tips": 3, "car": true, "go": "find", "how": "unlock", "diag": false},
+  locked: {"tips": 4, "car": true, "go": "find", "how": "unlock", "diag": false},
   slow: {"tips": 3, "car": true, "go": "find", "how": "", "diag": true},
   password: {"tips": 2, "car": true, "go": "find", "how": "unlock", "diag": true},
   keychanged: {"tips": 2, "car": true, "go": "", "how": "", "diag": false},

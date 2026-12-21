@@ -67,6 +67,37 @@ func TestFindCarFindsTheHeadUnitBySSH(t *testing.T) {
 	}
 }
 
+// The owner's car, 19 December: SSH was on, but the first try got no answer for 4 seconds and the next one worked. One
+// missed try is not a locked car.
+func TestACarWhoseSSHMissesTheFirstTriesIsNotCalledLocked(t *testing.T) {
+	for _, c := range []struct{ on, gateway, head string }{
+		{"169.254.1.2/16", "169.254.78.76", "169.254.199.119"},
+		{"192.168.16.50/24", "192.168.16.100", "192.168.16.101"}, // a Wi-Fi adapter
+	} {
+		onNetworks(t, c.on)
+		carPorts(t, []string{c.gateway}, map[string]string{c.head + ":22": carSSH})
+		answers := dialCar
+		var lock sync.Mutex
+		misses := 2
+		dialCar = func(local, host, port string, limit time.Duration) (net.Conn, error) {
+			lock.Lock()
+			miss := host == c.head && port == "22" && misses > 0
+			if miss {
+				misses--
+			}
+			lock.Unlock()
+			if miss {
+				return nil, errors.New("i/o timeout")
+			}
+			return answers(local, host, port, limit)
+		}
+		got, err := discover()
+		if err != nil || len(got) != 1 || got[0].Head != c.head || got[0].NoSSH {
+			t.Errorf("%s: got %v, %v", c.on, got, err)
+		}
+	}
+}
+
 // A network larger than 254 addresses: the ones around this device's own are tried.
 func TestOnBigNetworksTheNearestAddressesAreTried(t *testing.T) {
 	onNetworks(t, "10.20.30.5/8")

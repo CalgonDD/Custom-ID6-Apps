@@ -262,6 +262,7 @@
   "p_locked_1": "Bavarian uygulamasını aç ve \"Enable SSH\" düğmesine bas.",
   "p_locked_2": "\"SSH: enabled\" yazana kadar bekle.",
   "p_locked_3": "Buraya dön ve \"Yeniden dene\" düğmesine bas.",
+  "p_locked_4": "Zaten \"enabled\" mı yazıyor? \"Enable SSH\" düğmesine bir kez daha bas, 10 saniye bekle, sonra \"Yeniden dene\" düğmesine bas.",
   "p_locked_car": "Aracında hiçbir şey değişmedi.",
   "p_slow": "Araç yanıt veremeyecek kadar meşgul",
   "p_slow_why": "iDrive bağlantıyı kabul etti ama yanıtı çok uzun sürdü. Bu, genelde iDrive yeni açıldığında olur.",

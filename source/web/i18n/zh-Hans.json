@@ -262,6 +262,7 @@
   "p_locked_1": "打开 Bavarian 应用，按 Enable SSH。",
   "p_locked_2": "等到显示 SSH: enabled。",
   "p_locked_3": "回到这里，按“重试”。",
+  "p_locked_4": "已经显示 enabled？再按一次 Enable SSH，等 10 秒，然后按“重试”。",
   "p_locked_car": "你车上的内容没有任何改动。",
   "p_slow": "车辆太忙，没能响应",
   "p_slow_why": "iDrive 接受了连接，但反应太慢。它刚启动时经常会这样。",

@@ -562,11 +562,42 @@ func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
 			hosts = append(hosts, h)
 		}
 	}
+	// Once the car has answered, one missed try doesn't mean SSH is off: a head unit can leave the first one unanswered
+	// for 4 seconds and take the next (the owner's car, 2026-12-19).
+	waits := sshWaits
+	if !carHere {
+		waits = waits[:1]
+	}
 	carHere = carHere || link.net == linkLocalNet
 	local := link.ip.String()
 	rank := make([]int, len(hosts))
+	for try, wait := range waits {
+		if slices.Contains(rank, 2) {
+			break
+		}
+		if try > 0 {
+			time.Sleep(askEvery)
+		}
+		rankSSH(local, hosts, carHere, wait, rank)
+	}
+	for want := 2; want > 0; want-- {
+		if i := slices.Index(rank, want); i >= 0 {
+			return hosts[i]
+		}
+	}
+	return ""
+}
+
+// sshWaits: how long each try for the head unit's SSH port may take.
+var sshWaits = []time.Duration{time.Second, 4 * time.Second, 4 * time.Second}
+
+// rankSSH notes in rank which hosts answer on SSH: 2 the main processor, 1 the J5.
+func rankSSH(local string, hosts []string, carHere bool, wait time.Duration, rank []int) {
 	each(hosts, func(i int, host string) {
-		if !carSSHAnswers(local, host, carHere) {
+		if err := carSSHAnswers(local, host, carHere, wait); err != nil {
+			if len(hosts) < 10 { // not a line for every address of a network
+				logAction("Find car: SSH at %s: %v", host, err)
+			}
 			return
 		}
 		// Both of the head unit's processors answer SSH. The J5 also serves diagnostics on 6801, the main one doesn't.
@@ -577,37 +608,35 @@ func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
 			rank[i] = 1
 		}
 	})
-	for want := 2; want > 0; want-- {
-		if i := slices.Index(rank, want); i >= 0 {
-			return hosts[i]
-		}
-	}
-	return ""
 }
 
 var sshVersion = regexp.MustCompile(`^SSH-[0-9.]+-OpenSSH_([0-9]+)\.`)
 
 // carSSHAnswers: with nothing else from a car on this network (carHere false), it can be a home network. Then only SSH
 // as old as the car's (OpenSSH 5) counts, not a router or a NAS.
-func carSSHAnswers(local, host string, carHere bool) bool {
-	c, err := dialCar(local, host, "22", time.Second)
+func carSSHAnswers(local, host string, carHere bool, wait time.Duration) error {
+	c, err := dialCar(local, host, "22", wait)
 	if err != nil {
-		return false
+		return err
 	}
 	defer c.Close()
 	if carHere {
-		return true
+		return nil
 	}
 	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
 	banner := make([]byte, 64)
 	n, _ := io.ReadAtLeast(c, banner, len("SSH-2.0-OpenSSH_5.2"))
 	m := sshVersion.FindSubmatch(banner[:n])
 	if m == nil {
-		return false
+		return errNotCarSSH
 	}
-	major, _ := strconv.Atoi(string(m[1]))
-	return major < 7
+	if major, _ := strconv.Atoi(string(m[1])); major >= 7 {
+		return errNotCarSSH
+	}
+	return nil
 }
+
+var errNotCarSSH = errors.New("not a car's SSH")
 
 func checkGateway(local, gateway string) (string, error) {
 	if head := headIP(local, gateway); head != "" {
