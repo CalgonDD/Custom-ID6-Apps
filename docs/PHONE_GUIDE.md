@@ -1,143 +1,266 @@
-# How to install the apps with your phone
+# How to install the apps with an Android phone
 
-No laptop needed. You plug your Android phone into the car, press a button in one app, then pick your apps in
-another. Do the steps in order and don't skip any.
+Do one step at a time, from top to bottom. Every step has a picture. The **red box** shows what to tap.
+
+You don't need a laptop. Have one? The [Windows guide](WINDOWS_GUIDE.md) works too.
 
 ## What you need
 
-- **An Android phone**, Android 10 or newer, with a USB-C port. iPhones don't work.
-- **A BMW ENET cable.** One end fits the car's OBD port, the other end looks like a home internet plug.
-  Bluetooth OBD dongles and USB (K+DCAN) cables don't work.
+| | |
+| --- | --- |
+| <img src="../source/web/looks/how-plug-1.jpg" alt="An ENET cable" width="260"> | **A BMW ENET cable.** One end fits the car. The other end looks like a home internet plug. Bluetooth plugs and USB (K+DCAN) cables **don't work**. |
+
+- **An Android phone** with Android 10 or newer and a USB-C socket. iPhones don't work.
 - **A USB-C to Ethernet adapter.** It joins the cable to your phone.
-- **Or a Wi-Fi ENET adapter** instead of the cable and the Ethernet adapter. **This hasn't been tested on a car.**
-  See [Using a Wi-Fi adapter](#using-a-wi-fi-adapter). If you can choose, use a cable.
-- **A charged phone.** The adapter usually takes up the charging port.
-- **Mobile data or Wi-Fi.** The Bavarian app needs the internet while you're at the car.
-- **A car with iDrive ID6 (NBT Evo).** The installer checks this before it changes anything.
+- **A full phone battery.** The adapter usually takes the charging socket.
+- **Mobile data or Wi-Fi** while you sit in the car.
+- **A BMW with iDrive ID6 (NBT Evo).** Not sure? The app checks it for you before it changes anything.
 
-## Part 1: At home
+Have a Wi-Fi ENET adapter instead of a cable? Read [Using a Wi-Fi adapter](#using-a-wi-fi-adapter) first.
 
-Neither app is on the Google Play Store, so you download both directly. If the
- Bavarian app goes on the Play Store, we'll look at putting ours there too.
+# Part 1: At home
 
-### 1. Get the Bavarian SSH app
+The apps aren't in the Google Play Store, so you download them yourself.
 
-This free app unlocks the car so ours can get in. It isn't made by us.
+## Step 1. Download the Bavarian app
 
-1. On your phone, open **[ssh.bavarian-aa.uk](https://ssh.bavarian-aa.uk/)**.
-2. Scroll to **Android** and tap **Download**
-   ([direct link to the APK](https://ssh.bavarian-aa.uk/downloads/bavarian-ssh-client-android.apk)).
-3. Open the downloaded file and tap **Install**. If Android asks, allow your browser to install apps.
+This free app unlocks the car so our app can get in. It isn't made by us.
 
-It's free. If someone charged you for it, you were scammed.
+On your phone, open **[ssh.bavarian-aa.uk](https://ssh.bavarian-aa.uk/)**. Scroll down to **Android** and tap **Download**.
 
-### 2. Get our app
+<img src="screenshots/phone/app-bavarian-download.png" alt="Tap Download next to Android" width="560">
 
-1. On your phone, open the [Releases](../../../releases) page and download **ID6-App-Installer-Android.apk**.
-2. Open the file and tap **Install**. If Play Protect says it doesn't know the app, choose **Install anyway**.
-3. Open the app. If it asks to send notifications, tap **Allow**.
-4. Tap **Download** at the top and wait until it finishes. **Don't skip this:** without it there's nothing to
-   install.
+## Step 2. Install it
 
-![The Download button at the top of our app](screenshots/phone/app-1-get-apps.png)
+Open the downloaded file. Does your phone say it can't install unknown apps? Tap **Settings** and switch on **Allow from this source**. Then go back.
 
-## Part 2: In the car
+<img src="screenshots/phone/app-allow-browser.png" alt="Switch on Allow from this source" width="300">
 
-### 3. Plug in
+Tap **Install**.
 
-1. Park somewhere safe and put the handbrake on.
-2. Switch the **ignition on**: press Start **without** touching the brake. Wait until iDrive has fully started.
-3. Find the **OBD port**. It's under the dashboard on the driver's side, near your knees.
-4. Plug the ENET cable into the OBD port, the other end into the adapter, and the adapter into your phone.
-   With a Wi-Fi adapter, follow [Using a Wi-Fi adapter](#using-a-wi-fi-adapter) instead.
-5. Leave mobile data or Wi-Fi **on**.
+<img src="screenshots/phone/app-install.png" alt="Tap Install" width="300">
 
-### 4. Unlock the car with the Bavarian app
+Does it say the app is unknown? Tap **Install anyway**. You may have to tap **More details** first.
 
-1. Open the Bavarian app. You want **two green dots**: one at **Ethernet** and one at **Internet: connected**.
-   Then tap **Next**.
+<img src="screenshots/phone/app-play-protect.png" alt="Tap Install anyway" width="300">
 
-   You can ignore the orange "NBTApps isn't installed" message. Our apps don't need it.
+## Step 3. Download and install our app
 
-![Bavarian step 1: two green dots](screenshots/phone/bavarian-1-connect.png)
+On your phone, open the [Releases page](../../../releases/latest). Scroll down to **Assets**. Tap **ID6-App-Installer-Android.apk**.
 
-2. Tap the big **Enable** button and wait.
+<img src="screenshots/phone/app-download.png" alt="Tap ID6-App-Installer-Android.apk under Assets" width="560">
 
-![Bavarian step 2: the Enable button](screenshots/phone/bavarian-2-enable.png)
+Open the file and install it, the same way as in step 2.
 
-3. You're done when it says **Done — SSH is enabled.**
+## Step 4. Get the car apps
 
-![Bavarian says SSH is enabled](screenshots/phone/bavarian-3-done.png)
+Open **ID6 App Installer**. Does it ask about notifications? Tap **Allow**.
 
-4. **Stop here.** Don't do Bavarian's steps 3 (Install) and 4 (Pair). Those are for a different app.
+<img src="screenshots/phone/app-notifications.png" alt="Tap Allow" width="300">
 
-Don't switch the car off or restart iDrive now. That locks the car again, and you'd have to repeat this part.
+Tap **Download** at the top.
 
-The log in the Bavarian app shows your car's VIN. Cover it before you post a screenshot anywhere.
+<img src="screenshots/phone/app-get-apps.png" alt="Tap Download at the top" width="300">
 
-### 5. Find the car with our app
+Wait until it's finished. **Don't skip this.** Without it there's nothing to install.
 
-1. Open **ID6 App Installer**. Leave the cable plugged in (or stay on the adapter's Wi-Fi).
-2. Tap **Find car**. The rest happens by itself: the app finds your car, reads its iDrive version and screen size, and
-   checks that the apps fit. If your car isn't supported, it says so and stops. Nothing has been changed.
+| Wait | Finished |
+| --- | --- |
+| <img src="screenshots/phone/app-downloading.png" alt="Downloading the new apps" width="300"> | <img src="screenshots/phone/app-downloaded.png" alt="The download is finished" width="300"> |
 
-   Is **Ethernet tethering** on in your phone's hotspot settings? Then the phone gives the car an address of its own,
-   such as **10.202.56.116**. If Find car then says the car is locked although you did step 4, open **For experts**, type
-   the **Head unit** address the Bavarian app shows and tap **Check car**. **This hasn't been tested on a car yet.**
+You're ready to go to the car.
 
-![The Find car button](screenshots/phone/app-2-find-car.png)
+# Part 2: In the car
 
-### 6. Install the apps
+## Step 5. Switch the car on
 
-1. Tap the apps you want. **Leave the apps under "Only for some cars" alone** unless your car really has what the line
-   under the name says.
+Park somewhere safe and put the handbrake on. Press the **Start** button **without touching the brake**. Wait until the iDrive screen is fully on.
 
-![Tap the apps you want](screenshots/phone/app-3-install.png)
+<img src="../source/web/looks/how-plug-3.jpg" alt="Press Start without touching the brake" width="420">
 
-2. Tap **Install** and wait. **Don't unplug the cable.** You can lock the phone: a notification shows it's still
-   working.
-3. When it says **All done**, tap **Restart iDrive now**. The screen goes off and comes back after about a minute.
-   That's normal.
+## Step 6. Plug the cable in
 
-### 7. Enjoy
+The socket is under the dashboard on the driver's side, near your knees. Plug the cable in there.
 
-Unplug the cable. Your apps are in iDrive under **My Vehicle**.
+<img src="../source/web/looks/how-plug-2.jpg" alt="The socket is under the dashboard on the driver side" width="420">
 
-## Using a Wi-Fi adapter
+Plug the other end of the cable into the adapter, and the adapter into your phone. Leave mobile data on. Now wait **one minute**.
 
-**Nobody has tested this on a car yet.** A cable is the safer choice.
+## Step 7. Unlock the car
 
-1. Download everything in part 1 first, at home.
-2. In the car, do step 3, but plug the Wi-Fi adapter into the OBD port instead of the cable.
-3. Turn **mobile data on**, then join the adapter's Wi-Fi network on your phone. If Android says it has no internet,
-   choose to stay connected. The Bavarian app then gets its internet from mobile data.
-4. Some adapters give the car other addresses than a cable does, such as **192.168.16.x**. **Find car**
-   looks there too. If it can't get in, open **For experts**, type the head unit address your SSH tool shows and tap
-   **Check car**. If our app then says you reached the wrong part of iDrive, use the head unit's other address.
-   An **MHD** adapter's Wi-Fi name should say **MHD ENET**. If it says **MHD CAN** or **MHD KLINE**, it can't reach
-   the head unit.
-5. Do steps 4 to 6 as normal. If the Bavarian app can't find the car over Wi-Fi, use a cable.
-6. Stay next to the car and stay on the adapter's Wi-Fi until the install has finished. Then unplug the adapter.
+Open the **Bavarian app**. Wait for **two green dots**: **Ethernet** and **Internet: connected**. Then tap **Next**.
 
-If a cable and a Wi-Fi adapter are both connected, our app uses the cable.
+You can ignore the orange dot and "NBTApps isn't installed". Our apps don't need it.
 
-## It didn't work
+<img src="screenshots/phone/bavarian-1-connect.png" alt="Two green dots: Ethernet and Internet" width="340">
+
+Tap **Enable** and wait.
+
+<img src="screenshots/phone/bavarian-2-enable.png" alt="Tap Enable" width="340">
+
+It's finished when it says **Done — SSH is enabled.**
+
+<img src="screenshots/phone/bavarian-3-done.png" alt="It says Done, SSH is enabled" width="340">
+
+**Stop here.** Don't tap Next again. Steps 3 (Install) and 4 (Pair) in that app are for a different app.
+
+**Don't switch the car off now.** That locks it again, and you'd have to repeat this step.
+
+## Step 8. Find the car
+
+Leave the cable in. Open **ID6 App Installer** and tap **Find car**.
+
+<img src="screenshots/phone/app-find-car.png" alt="Tap Find car" width="300">
+
+Wait. When the top says **Connected**, it worked. Nothing has been changed on your car yet.
+
+| Wait | It worked |
+| --- | --- |
+| <img src="screenshots/phone/app-finding.png" alt="Looking for your car" width="300"> | <img src="screenshots/phone/app-found.png" alt="The top says Connected" width="300"> |
+
+## Step 9. Choose how the apps look
+
+You can skip this step. The apps then get their normal look.
+
+Tap **Choose look**. Tap the look you like, then tap the blue button.
+
+| First | Then |
+| --- | --- |
+| <img src="screenshots/phone/app-same-look.png" alt="Tap Choose look" width="300"> | <img src="screenshots/phone/app-look-picked.png" alt="Tap a look, then the blue button" width="300"> |
+
+Don't want M logos? Switch **M branding** off. MTemps is then called Temps, and so on.
+
+<img src="screenshots/phone/app-m-branding-off.png" alt="The M branding switch, off" width="300">
+
+## Step 10. Choose your apps
+
+Tap every app you want. If you didn't choose a look in step 9, the app asks for one. Tap a look, then the blue button.
+
+| Tap an app | Choose its look |
+| --- | --- |
+| <img src="screenshots/phone/app-add.png" alt="Tap the apps you want" width="300"> | <img src="screenshots/phone/app-one-look.png" alt="Choose a look, then tap the blue button" width="300"> |
+
+**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't tap them.
+
+<img src="screenshots/phone/app-some-cars.png" alt="The apps under Only for some cars" width="300">
+
+## Step 11. Install
+
+Your apps now have a blue edge. Tap **Install**.
+
+<img src="screenshots/phone/app-added.png" alt="Tap Install" width="300">
+
+**MStrobe** asks which car picture you want. **BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick that box only if it does. Then tap the blue button.
+
+| MStrobe | BM3 and MGFlasher |
+| --- | --- |
+| <img src="screenshots/phone/app-mstrobe.png" alt="MStrobe asks for a car picture" width="300"> | <img src="screenshots/phone/app-tune.png" alt="Tick the box only if your car has that tune" width="300"> |
+
+Now wait about a minute. **Don't unplug the cable and don't switch the car off.**
+
+<img src="screenshots/phone/app-installing.png" alt="Installing" width="300">
+
+## Step 12. Restart iDrive
+
+It says **All done**. Tap **Restart iDrive now**, then **Yes, restart**.
+
+| First | Then |
+| --- | --- |
+| <img src="screenshots/phone/app-done.png" alt="Tap Restart iDrive now" width="300"> | <img src="screenshots/phone/app-restart-yes.png" alt="Tap Yes, restart" width="300"> |
+
+The car's screen goes dark and comes back after about a minute. **That's normal.** Music, phone and navigation stop until then.
+
+<img src="screenshots/phone/app-restarted.png" alt="iDrive is restarting" width="300">
+
+## Step 13. Open your apps
+
+On the car's screen, open **My Vehicle**. Your apps are in the list.
+
+<img src="screenshots/idrive-my-vehicle.jpg" alt="My Vehicle on the iDrive screen, with the apps in the list" width="640">
+
+Unplug the cable. **You're finished.**
+
+# Something went wrong?
+
+The app tells you what happened and what to do. Do what the box says, then tap the blue button.
+
+<img src="screenshots/phone/app-locked.png" alt="A box that says what is wrong and what to do" width="300">
 
 | What you see | What to do |
 | --- | --- |
-| No green dot at **Ethernet** | Push both ends of the cable and the adapter in firmly. Check the ignition is on, then wait a minute. |
-| No green dot at **Internet** | Turn on mobile data. |
-| Bavarian can't find the car | With a cable: turn Wi-Fi off, keep mobile data on, and tap **Enable** again. |
-| **No cable or car Wi-Fi found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi. |
-| **The car isn't answering** | Check the cable or Wi-Fi adapter and the ignition, turn off any VPN, then tap **Try again**. Still nothing, but Bavarian unlocked the car? Turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. |
-| **Your car is still locked** | The car locks itself again when iDrive restarts or the car is switched off. Repeat step 4. |
-| **Get the apps first** | You skipped the download. Tap **Updates** at the top, then **Download**. |
-| **The car didn't accept the password** | Another tool unlocked your car. Open **For experts** and type that tool's password. |
-| **Couldn't tell your screen size** | Open **For experts**, pick your screen size and tap **Check car**. Most cars are 1280 × 480. Wide screens, such as the 7 Series (G12) and the M6 (F13), are 1440 × 540. |
-| Anything else | Tap **Get diagnostics**, then **Share report**, and email it to calgondd@gmail.com. Say what went wrong, and your car's model and year. A copy is in your **Downloads** folder. |
+| No green dot at **Ethernet** | Push the cable and the adapter in firmly. Check that the car is switched on. Wait a minute. |
+| No green dot at **Internet** | Turn mobile data on. |
+| The Bavarian app can't find the car | Turn Wi-Fi off, leave mobile data on, and tap **Enable** again. |
+| **Get the apps first** | You skipped step 4. Tap **Updates** at the top, then **Download**. |
+| **No cable or car Wi-Fi found** | Push the cable and the adapter in firmly. Using a Wi-Fi adapter? Check that your phone is on its Wi-Fi. |
+| **The car isn't answering** | Check the cable and that the car is switched on. Turn off any VPN. Tap **Try again**. Still nothing? Turn **Ethernet tethering** off in your phone's hotspot settings, then unplug the cable from the phone and plug it back in. |
+| **Your car is still locked** | Do step 7 again, then tap **Try again**. The car locks itself every time it's switched off or iDrive restarts. |
+| **Still locked**, but you did step 7 | Is **Ethernet tethering** on in your phone's hotspot settings? Open **For experts**, type the **Head unit** address the Bavarian app shows and tap **Check car**. This hasn't been tested on a car yet. |
+| **The car didn't accept the password** | Someone unlocked your car with another tool. Open **For experts** and type that tool's password in **Root SSH password**. |
+| **Couldn't tell your screen size** | Open **For experts**, choose your screen size and tap **Check car**. Most cars are 1280 × 480. Wide screens, such as the 7 Series (G12) and the M6 (F13), are 1440 × 540. |
+| **Your iDrive version isn't supported yet** | The apps don't work on your car yet. Nothing was changed. Send us diagnostics (below) if you want it supported. |
 
-## Changed your mind?
+This is where **For experts** is. The red boxes show the password and the screen size.
 
-Connect the same way (steps 3 to 5), then tap an app and **Remove**, or tap **Remove all apps**.
+<img src="screenshots/phone/app-experts.png" alt="The password and the screen size under For experts" width="300">
 
-You do this at your own risk. Always do it parked.
+## Still stuck? Send us diagnostics
+
+Keep the cable plugged in. Tap **Get diagnostics** at the top, then the blue **Get diagnostics** button.
+
+| First | Then |
+| --- | --- |
+| <img src="screenshots/phone/app-diagnostics.png" alt="Tap Get diagnostics at the top" width="300"> | <img src="screenshots/phone/app-diagnostics-box.png" alt="Tap the blue Get diagnostics button" width="300"> |
+
+Tap **Copy address**, then **Share report**, and choose your email app. Send it to **calgondd@gmail.com**. Write what went wrong, and your car's model and year.
+
+<img src="screenshots/phone/app-diagnostics-send.png" alt="Tap Share report" width="300">
+
+The file is also in your **Downloads**. The Bavarian app shows your car's VIN. Cover it before you post a picture of it anywhere.
+
+# Later: update or remove apps
+
+First do steps 5 to 8 again.
+
+**Update or remove one app:** tap the app, choose **Update** or **Remove**, then tap **Install** at the bottom.
+
+| Tap an app | Choose |
+| --- | --- |
+| <img src="screenshots/phone/app-on-your-car.png" alt="Tap an app under On your car" width="300"> | <img src="screenshots/phone/app-car-app-sheet.png" alt="Choose Update or Remove" width="300"> |
+
+**Remove everything:** tap **Remove all apps** at the top, then **Yes, remove all**. You can add the apps again at any time.
+
+| First | Then |
+| --- | --- |
+| <img src="screenshots/phone/app-remove-all.png" alt="Tap Remove all apps" width="300"> | <img src="screenshots/phone/app-remove-all-yes.png" alt="Tap Yes, remove all" width="300"> |
+
+**See if there are newer apps:** tap **Updates** at the top. You need internet for this.
+
+<img src="screenshots/phone/app-updates.png" alt="Tap Updates at the top" width="300">
+
+# Using a Wi-Fi adapter
+
+**Nobody has tested this on a car yet.** A cable is the safer choice.
+
+<img src="../source/web/looks/how-plug-wifi.jpg" alt="A Wi-Fi ENET adapter" width="420">
+
+1. Do all of part 1 at home first.
+2. Do step 5. Then plug the Wi-Fi adapter into the car's socket instead of the cable.
+3. Turn **mobile data on**. Then open your phone's Wi-Fi list and join the adapter's Wi-Fi. Its name and password are usually printed on it. Does your phone say this Wi-Fi has no internet? Choose to **stay connected**.
+
+   <img src="../source/web/looks/how-plug-join.jpg" alt="Join the adapter's Wi-Fi" width="420">
+
+4. Do steps 7 to 12. If the Bavarian app can't find the car over Wi-Fi, use a cable.
+5. Stay next to the car, on the adapter's Wi-Fi, until everything is finished. Then unplug the adapter.
+
+**Using an MHD adapter?** Its Wi-Fi name must say **MHD ENET**. With **MHD CAN** or **MHD KLINE** it can't reach iDrive.
+
+**Our app can't get in?** Some adapters give the car another address, such as 192.168.16.x. Open **For experts**, type the head unit address the Bavarian app shows and tap **Check car**. If our app then says you reached the wrong part of iDrive, use the head unit's other address.
+
+If a cable and a Wi-Fi adapter are both plugged in, our app uses the cable.
+
+---
+
+The pictures show an example, not a real car. Some boxes from Android are drawings, so yours can look a little different.
+
+Only do this while parked. You use this software at your own risk.
