@@ -68,4 +68,4 @@ rules before using them on the road. You use this software at your own risk.
 
 ## Building
 
-Build and packaging steps are in [docs/BUILD.md](docs/BUILD.md). Licence: [MIT](LICENSE).
+Build and packaging steps are in [docs/BUILD.md](docs/BUILD.md). Licence: [free for personal use](LICENSE).

@@ -21,6 +21,6 @@ conversation to private messages. None of the replies says the app is free. (Com
 
 ![BCS replying to price questions with "pmed, kindly check your inbox"](docs/wall-of-shame/bcs-2026-12-09-comments.png)
 
-The apps are released under the MIT licence, which asks that anyone passing them on keeps the copyright and licence
+The version in that post was released under the MIT licence, which asks that anyone passing them on keeps the copyright and licence
 notice. If you were sold these apps, please ask the seller where they came from, and download the latest version here
 for free.

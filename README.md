@@ -511,8 +511,15 @@ at your own risk.
 
 ## Licence
 
-MIT, see [`source/LICENSE`](source/LICENSE). Notices for the open-source code this project builds on are in
-[`source/third-party`](source/third-party).
+**Free for your own car. Not for sale, and not for reposting or rebranding.** The full terms are in
+[`LICENSE`](LICENSE) (PolyForm Strict 1.0.0, with a short summary at the top). Want to do something it does not allow?
+Ask first.
+
+If you paid for these apps, or got them somewhere else, please get the current version from
+[the Releases page](https://github.com/CalgonDD/Custom-ID6-Apps/releases) for free.
+
+Versions published before this change stay under the MIT licence, which requires keeping the copyright and licence
+notice. Parts made by others keep their own licences: see [`source/third-party`](source/third-party).
 
 Airplay's receiver (`airplay-receiver-qnx`) is a separate program under the **GPL-3**: it is built from
 [UxPlay](https://github.com/FDH2/UxPlay) with OpenSSL and libplist. Its complete source, the build script and every
