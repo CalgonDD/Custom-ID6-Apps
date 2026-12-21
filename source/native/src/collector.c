@@ -1142,7 +1142,7 @@ int main(int argc, char **argv) {
         printf("LIVE %d %d %d\n",volt,coolant,obd_reading_link(&link,0x5C));
         puts("");
     } else if (have_mode && mode && state_digit(flap_state_file)) {
-        puts("STATE 0 0 0\nMCodes is holding the flap");
+        puts("STATE 0 0 0\nThe codes app is holding the flap");
     } else if (have_cool && cool==1 && ((rpm=engine_rpm_link(&link))<500)) {
         /* MHD only allows Max Cooling on with the engine running (over 500 rpm). */
         print_state_link(&link);

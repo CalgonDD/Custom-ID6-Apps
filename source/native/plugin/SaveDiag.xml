@@ -40,7 +40,7 @@
           </button>
         </components>
       </hmiState>
-      <hmiState id="196" text="SaveDiag">
+      <hmiState id="196" text="Save Diagnostics">
         <components>
           <image id="960" model="951">
             <properties>

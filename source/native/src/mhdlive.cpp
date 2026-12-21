@@ -556,7 +556,7 @@ class MHDLive : public bmw::PluginApp {
         if (Mode!=0u && loadDigit(kMCodesFlapFile,2)!=0u) {
             quiet();
             statusReadAt_=0;
-            status("MCode is holding the flap");
+            status("The codes app is holding the flap");
             clearAt_=nowMs()+6000u;
             return true;
         }
