@@ -99,7 +99,7 @@ enum { kPlaceAccentTile = 10u, kPlaceColour0 = 11u, kPlaceCustomTile = 34u, kPla
        kPlaceSet = 76u, kPlaceThemeTile = 77u, kPlaceBmw = 78u, kPlaceM = 79u, kPlaceEffect0 = 80u, kPlaceLevel0 = 95u,
        kPlaces = 98u };
 // The theme in use (src/theme_tool.c, --status / --started).
-enum { kThemeUnknown = 0, kThemeBmw = 40, kThemeM = 41, kThemeFactoryM = 42, kThemeOtherVersion = 43 };
+enum { kThemeUnknown = 0, kThemeBmw = 40, kThemeM = 41, kThemeFactoryM = 42, kThemeOtherVersion = 43, kThemeOther = 44 };
 template <unsigned K> struct Place {};
 enum { kEventFocus = 1u, kEventVisible = 11u };
 // raActions.
@@ -466,7 +466,7 @@ class MTools : public bmw::PluginApp {
 
         // the iDrive theme: the main page's tile and the theme page
         const bool themes = view == kViewTheme, isM = theme_ == kThemeM || theme_ == kThemeFactoryM;
-        const bool can = theme_ == kThemeBmw || theme_ == kThemeM;
+        const bool can = theme_ == kThemeBmw || theme_ == kThemeM || theme_ == kThemeOther;
         dash_.image(kThemeBgModel0, themes ? kThemeBgImage0 : kFsBlank);
         dash_.image(kThemeBgModel0 + 1u, themeWorking ? kThemeBgImage0 + 1u : kFsBlank);
         dash_.image(kThemeTileModel, main ? kThemeTileImage : kFsBlank);
@@ -477,7 +477,7 @@ class MTools : public bmw::PluginApp {
             dash_.image(kThemeRing0 + k, themes && knob_ == kPlaceBmw + k ? kThemeRingImage : kFsBlank);
         dash_.image(kThemeBar[0], themes && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
         dash_.image(kThemeBar[1], themes && known ? kAccMainBody0 + accentCurrent_ : kFsBlank);
-        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ != kThemeBmw ? "not available"
+        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ == kThemeOther ? "other theme" : theme_ != kThemeBmw ? "not available"
                                    : themePutBack_ ? "BMW (put back)" : "BMW");
         char kept[64];
         snprintf(kept, sizeof kept, "%s - kept in both themes", name);
@@ -544,7 +544,7 @@ class MTools : public bmw::PluginApp {
     // A theme was pressed: as a colour (the tick runs the tool).
     const char* themeName() const { return themeTarget_ == 1 ? "BMW M" : "BMW"; }
     void askTheme(int m) {
-        if (themeBusy() || accentBusy() || (theme_ != kThemeBmw && theme_ != kThemeM)) return;
+        if (themeBusy() || accentBusy() || (theme_ != kThemeBmw && theme_ != kThemeM && theme_ != kThemeOther)) return;
         themeAsked_ = themeTarget_ = m;
         themeShowWorking_ = true;
         snprintf(themeTitle_, sizeof themeTitle_, "Setting %s...", themeName());
@@ -890,7 +890,7 @@ class MTools : public bmw::PluginApp {
                 if (state[0]) trace_event("MTools", state);
             }
             if (themeJobKind_ == kThemeJobStart) {
-                if (code >= kThemeBmw && code <= kThemeOtherVersion) theme_ = code;
+                if (code >= kThemeBmw && code <= kThemeOther) theme_ = code;
                 else if (code == 20 || code == 21) { theme_ = kThemeBmw; themeRestartPending_ = true; }   // put back: show it now
                 else if (code > 0) theme_ = kThemeM;   // putting back failed: still on; tried again at the next start
             } else if (themeJobKind_ == kThemeJobUser) {

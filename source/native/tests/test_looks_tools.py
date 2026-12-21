@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import fs_header  # noqa: E402
@@ -97,6 +97,11 @@ class RedesignedMainPagesTest(unittest.TestCase):
                 self.assertEqual(shown(m650=55960), shown(m650=55960, m660=55940, m663=55946, m664=55947, m680=63000, m822=63022))
                 rings = [shown(m650=55960, **{f"m{m}": i}) for m, i in ((670, 55934), (673, 55931), (674, 55931), (681, 55931), (823, 55931))]
                 self.assertEqual(len({shown(m650=55960), *rings}), 6)   # five places for the knob
+                # Effects, the knob's first place, is the leftmost: in the middle the knob jumped over it (car 2026-12-21)
+                bare = page_stills.render(pack, {650: 55960})
+                left = [ImageChops.difference(bare, page_stills.render(pack, {650: 55960, m: i})).convert("RGB").getbbox()[0]
+                        for m, i in ((670, 55934), (673, 55931), (674, 55931), (681, 55931), (823, 55931))]
+                self.assertEqual(left[0], min(left))
                 pages = [shown(**{f"m{m}": i}) for m, i in ((653, 63010), (654, 63011), (820, 63020), (651, 55961), (652, 55962))]
                 self.assertEqual(len({shown(m650=55929), *pages}), 6)
 

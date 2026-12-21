@@ -40,7 +40,8 @@ const oval = (cx, cy, rx, ry, c, w, o = "") => `<ellipse cx="${cx}" cy="${cy}" r
 const closed = p => [...p, p[0]];
 const bike = (x, y, c, k = 1) => circ(x + 16 * k, y, 15 * k, "none", `stroke="${c}" stroke-width="${5 * k}"`) + circ(x + 68 * k, y, 15 * k, "none", `stroke="${c}" stroke-width="${5 * k}"`) + line([[4, -20], [36, -31], [64, -22], [76, -12]].map(([a, b]) => [x + a * k, y + b * k]), "#FFFFFF", 5 * k);
 
-// ---- MTools: the five things on its main page. pick(): where the knob is, with the ring round item i.
+// ---- MTools: the five things on its main page. The knob goes 0 to 4, so they read in that order, left to right: with
+// Effects in the middle the knob jumped over it (car 2026-12-21). pick(): where the knob is, with the ring round item i.
 const ITEMS = ["Effects", "Car picture", "Restart iDrive", "Accent colour", "iDrive theme"], SAID = { 1: "from USB or restore", 2: "asks first" }, SENT = { 0: "effect", 3: "accent", 4: "theme" };
 const name = (i, x, y, z, a = "l", c, w = 600) => t(x, y, ITEMS[i], z, c || C.text, w, a);
 const under = (i, x, y, z, width, a = "l", c = C.dim) => SENT[i] ? live(SENT[i], x, y, z, width, { a, c }) : t(x, y, SAID[i], fitting([SAID[i]], z, 500, width), c, 500, a);
@@ -224,12 +225,12 @@ const NEW = {
   // ============================================================== NEON: light over a dark horizon, arches and tubes
   Neon: {
     MTools() {
-      bg(line([[116, 300], [336, 176], [640, 172], [944, 176], [1164, 300]], C.line2, 4)); for (let i = -8; i <= 8; i++) bg(`<line x1="${640 + i * 50}" y1="430" x2="${640 + i * 190}" y2="480" stroke="#4A2E8C" stroke-opacity=".5"/>`); [430, 438, 451, 468].forEach(y => bg(R(0, y, 1280, 1, "#4A2E8C")));
-      [[640, 172, 116], [116, 300, 92], [336, 176, 92], [944, 176, 92], [1164, 300, 92]].forEach(([x, y, r], i) => {
+      bg(line([[150, 216], [412, 190], [648, 172], [884, 190], [1140, 262]], C.line2, 4)); for (let i = -8; i <= 8; i++) bg(`<line x1="${640 + i * 50}" y1="430" x2="${640 + i * 190}" y2="480" stroke="#4A2E8C" stroke-opacity=".5"/>`); [430, 438, 451, 468].forEach(y => bg(R(0, y, 1280, 1, "#4A2E8C")));
+      [[150, 216, 116], [412, 190, 84], [648, 172, 84], [884, 190, 84], [1140, 262, 84]].forEach(([x, y, r], i) => {
         const c = i ? "#7C5CFF" : "#FF3DA5"; st(circ(x, y, r, "#0D0820") + circ(x, y, r, "none", `stroke="${c}" stroke-width="13" stroke-opacity=".2"`) + circ(x, y, r, "none", `stroke="${c}" stroke-width="4"`) + ico(i, x, y - (i ? 6 : 26), 88, i ? "#D9CCFF" : "#FFFFFF"));
         round(i, x, y, r + 12); if (i) name(i, x, y + r + 38, 28, "m"); else name(0, x, y + 58, 38, "m");
       });
-      under(0, 640, 330, 30, 420, "m", "#FF8CCB"); under(3, 944, 340, 22, 236, "m", C.label); under(4, 1164, 460, 22, 210, "m", C.label); t(640, 404, "Turn to choose, press to open", 24, C.label, 500, "m");
+      under(0, 150, 374, 28, 270, "m", "#FF8CCB"); under(3, 884, 342, 22, 236, "m", C.label); under(4, 1140, 414, 22, 210, "m", C.label); t(640, 414, "Turn to choose, press to open", 24, C.label, 500, "m");
     },
     MHybrid() {
       const cx = 640, cy = 236, r = 158, A = v => 135 + 270 * v; bg(arc(cx, cy, r, 135, 405, 24, C.off) + seg(cx, cy, r - 24, r + 24, A(P0), 4, "#FFFFFF"));
@@ -305,9 +306,9 @@ const NEW = {
   // ============================================================== LIGHT GRID: hexagons joined by light trails
   Light_Grid: {
     MTools() {
-      const h = hexp(640, 256, 192);
-      [[196, 144], [196, 372], [1084, 144], [1084, 372]].forEach(([x, y], k) => { const i = k + 1, l = x < 640, v = y < 256 ? 200 : 312, q = cut(x - 172, y - 82, 344, 164, 24); st(lit(l ? [[x + 172, y], [420, y], [474, v]] : [[x - 172, y], [860, y], [806, v]], C.cyan, 3) + shape(q, "#03161C") + line(q, "#12687C", 2) + ico(i, x - 112, y, 74, C.cyan, 4)); name(i, x - 60, y + 4, 28); under(i, x - 60, y + 38, 20, 222); boxed(i, x - 172, y - 82, 344, 164, 8); });
-      st(shape(h, "#06252E") + lit(h, C.cyan, 4) + ico(0, 640, 180, 104, "#FFFFFF")); name(0, 640, 302, 50, "m"); under(0, 640, 346, 28, 300, "m", C.cyan); pick(0, 640, 256, () => { P.rings += line(hexp(640, 256, 206), C.ring, 5); });
+      const h = hexp(230, 256, 192);
+      [[694, 144], [1084, 144], [694, 372], [1084, 372]].forEach(([x, y], k) => { const i = k + 1, l = x > 900, v = y < 256 ? 200 : 312, q = cut(x - 172, y - 82, 344, 164, 24); st(lit(l ? [[866, y], [912, y]] : [[522, y], [450, y], [396, v]], C.cyan, 3) + shape(q, "#03161C") + line(q, "#12687C", 2) + ico(i, x - 112, y, 74, C.cyan, 4)); name(i, x - 60, y + 4, 28); under(i, x - 60, y + 38, 20, 222); boxed(i, x - 172, y - 82, 344, 164, 8); });
+      st(shape(h, "#06252E") + lit(h, C.cyan, 4) + ico(0, 230, 180, 104, "#FFFFFF")); name(0, 230, 302, 50, "m"); under(0, 230, 346, 28, 300, "m", C.cyan); pick(0, 230, 256, () => { P.rings += line(hexp(230, 256, 206), C.ring, 5); });
     },
     MHybrid() {
       EIGHT.forEach(i => { const x = 116 + i % 4 * 186 + (i >> 2) * 93, y = 158 + (i >> 2) * 160, h = hexp(x, y, 100); bg(shape(h, "#020C10") + line(h, "#0F5566", 3)); level(i, (f, c) => { if (f) st(lit(along(h, f), c, 4)); }, C.cyan); value(i, x, y + 12, 42, 156, { a: "m" }); unit(i, x, y - 42, 24, 70, { a: "m" }); label(i, x, y + 46, 19, 168, { a: "m" }); });
@@ -332,9 +333,9 @@ const NEW = {
   // ============================================================== GRID RUNNER: the floor, the light walls, the bikes
   Grid_Runner: {
     MTools() {
-      [[[430, 70], [850, 70], [850, 410], [430, 410]], [[24, 118], [216, 98], [216, 372], [24, 342]], [[232, 96], [414, 78], [414, 402], [232, 374]], [[866, 78], [1048, 96], [1048, 374], [866, 402]], [[1064, 98], [1256, 118], [1256, 342], [1064, 372]]].forEach((p, i) => {
+      [[[24, 70], [444, 70], [444, 410], [24, 410]], [[462, 78], [644, 87], [644, 393], [462, 402]], [[662, 88], [844, 97], [844, 383], [662, 392]], [[862, 98], [1044, 107], [1044, 373], [862, 382]], [[1062, 108], [1244, 117], [1244, 363], [1062, 372]]].forEach((p, i) => {
         const cx = (p[0][0] + p[1][0]) / 2, q = closed(p); st(shape(p, "#031519", 'fill-opacity=".92"') + line(q, C.cyan, 8, 'stroke-opacity=".16"') + line(q, C.cyan, i ? 2.5 : 4) + ico(i, cx, i ? 206 : 184, i ? 82 : 140, i ? C.cyan : "#FFFFFF", i ? 5 : 4));
-        if (i) { ITEMS[i].split(" ").forEach((s, k) => t(cx, 292 + 32 * k, s, 25, C.text, 600, "m")); boxed(i, cx - 90, 114, 180, 240, 2); } else { name(0, cx, 318, 52, "m"); under(0, cx, 364, 28, 390, "m", C.cyan); boxed(0, 430, 70, 420, 340, 2); }
+        if (i) { ITEMS[i].split(" ").forEach((s, k) => t(cx, 292 + 32 * k, s, 25, C.text, 600, "m")); boxed(i, cx - 86, 124, 172, 226, 2); } else { name(0, cx, 318, 52, "m"); under(0, cx, 364, 28, 390, "m", C.cyan); boxed(0, 24, 70, 420, 340, 2); }
       });
       t(640, 456, "Turn to look along the wall", 23, C.label, 500, "m");
     },
@@ -362,8 +363,8 @@ const NEW = {
   // ============================================================== FUTURE: holograms over a curved deck
   Future: {
     MTools() {
-      const cx = 640; bg(shape([[556, 390], [724, 390], [800, 70], [480, 70]], grad(0, 390, 0, 70, [[0, "#C6FF3D", .34], [1, "#C6FF3D", 0]]))); st([[108, 25, 3, 1], [150, 36, 2, .5], [196, 48, 1.5, .3]].map(([a, b, w, o]) => oval(cx, 394, a, b, "#C6FF3D", w, `stroke-opacity="${o}"`)).join("") + ico(0, cx, 146, 160, "#FFFFFF", 3)); name(0, cx, 286, 54, "m"); under(0, cx, 328, 30, 320, "m", "#C6FF3D"); pick(0, cx, 394, () => { P.rings += oval(cx, 394, 122, 32, C.ring, 7) + oval(cx, 394, 206, 54, C.ring, 4); });
-      [[24, 78], [64, 268], [886, 78], [846, 268]].forEach(([x, y], k) => { const i = k + 1, p = x > 600 ? [[x, y], [x + 344, y], [x + 370, y + 158], [x + 26, y + 158]] : slope(x, y, 370, 158, 26); st(shape(p, "#0E1A20", 'fill-opacity=".9"') + line(closed(p), "#3C5662", 2) + ico(i, x + 74, y + 79, 72, "#C6FF3D", 3.5)); name(i, x + 128, y + 76, 30); under(i, x + 128, y + 110, 21, 222); boxed(i, x, y, 370, 158, 6); });
+      const cx = 250; bg(shape([[166, 390], [334, 390], [410, 70], [90, 70]], grad(0, 390, 0, 70, [[0, "#C6FF3D", .34], [1, "#C6FF3D", 0]]))); st([[108, 25, 3, 1], [150, 36, 2, .5], [196, 48, 1.5, .3]].map(([a, b, w, o]) => oval(cx, 394, a, b, "#C6FF3D", w, `stroke-opacity="${o}"`)).join("") + ico(0, cx, 146, 160, "#FFFFFF", 3)); name(0, cx, 286, 54, "m"); under(0, cx, 328, 30, 320, "m", "#C6FF3D"); pick(0, cx, 394, () => { P.rings += oval(cx, 394, 122, 32, C.ring, 7) + oval(cx, 394, 206, 54, C.ring, 4); });
+      [[486, 78], [876, 78], [486, 268], [876, 268]].forEach(([x, y], k) => { const i = k + 1, p = slope(x, y, 370, 158, 26); st(shape(p, "#0E1A20", 'fill-opacity=".9"') + line(closed(p), "#3C5662", 2) + ico(i, x + 74, y + 79, 72, "#C6FF3D", 3.5)); name(i, x + 128, y + 76, 30); under(i, x + 128, y + 110, 21, 222); boxed(i, x, y, 370, 158, 6); });
     },
     MHybrid() {
       EIGHT.forEach(i => { const x = 24 + i % 4 * 311, y = 56 + (i >> 2) * 112, p = slope(x, y, 299, 102, 18); bg(shape(p, "#0E1A20", 'fill-opacity=".8"') + line([p[0], [p[0][0] + 60, y]], "#C6FF3D", 3)); label(i, x + 30, y + 32, 20, 250); value(i, x + 204, y + 82, 46, 176, { a: "r" }); unit(i, x + 214, y + 82, 24, 64); level(i, (f, c) => { if (f) st(R(x + 24, y + 93, 230 * f, 4, c)); }); });

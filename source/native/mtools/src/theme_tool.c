@@ -32,7 +32,8 @@
  *   17 done, but the partition stayed writable (the restart fixes it)
  *   18 --off: the library is another version, not ours: nothing changed
  *   20 --started: the normal theme was put back automatically       21 as 20, partition stayed writable
- *   40 normal theme   41 M theme set by MTools   42 a car with its own M theme   43 not a version MTools can change */
+ *   40 normal theme   41 M theme set by MTools   42 a car with its own M theme   43 not a version MTools can change
+ *   44 another theme, set by another MTools build: --off and --on work as from the normal theme */
 #include "system_file.h"
 #include "picture_guard.h"
 
@@ -158,13 +159,24 @@ static blob original(blob live, const char* saved, const char* sha, int library)
     return b;
 }
 
+/* The library as another MTools build changes it (our nine words, another brand number): with BMW's words back it is BMW's. */
+static int is_other(blob lib) {
+    blob b;
+    int yes;
+    if (!lib.p || known(lib, V->lib) || known(lib, V->libM)) return 0;
+    b = swap_words(lib, 0);
+    yes = known(b, V->lib);
+    free(b.p);
+    return yes;
+}
+
 static int theme_on(blob lib, blob reg) {
     const blob normal = load(kNormalReg);
     const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
     blob libm, regm;
     guard_state guard;
     int result, was_ro;
-    if (!(known(lib, V->lib) || known(lib, V->libM)) || !(known(reg, kRegStock) || known(reg, V->regM)) ||
+    if (!(known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) || !(known(reg, kRegStock) || known(reg, V->regM)) ||
         !known(lib0, V->lib) || !known(reg0, kRegStock)) return 30;
     if (known(lib, V->libM) && known(reg, V->regM)) return 4;
     libm = swap_words(lib0, 1);
@@ -193,7 +205,7 @@ static int theme_off(blob lib, blob reg) {
     const int was_ro = partition_read_only();
     int result;
     if (known(lib, V->lib) && !known(reg, V->regM)) { remove(kProbation); return 4; }
-    if (!known(lib, V->lib) && !known(lib, V->libM)) return 18;   /* a software update put its own file there */
+    if (!known(lib, V->lib) && !known(lib, V->libM) && !is_other(lib)) return 18;   /* a software update put its own file there */
     if (!known(lib0, V->lib)) return 30;
     if (was_ro && run_mount("-uw") != 0) return 14;
     result = put(kLib, lib0);
@@ -256,14 +268,17 @@ int main(int argc, char** argv) {
     reg = load(kReg);
     /* iDrive loads /opt/hmi/...: if that is not this file, we would change one it never reads */
     if (lib.p && !file_is(kLibSeen, lib.p, lib.n)) { fprintf(stderr, "%s is not %s\n", kLibSeen, kLib); free(lib.p); lib.p = 0; }
-    for (i = 0; i < (int)(sizeof kVersions / sizeof *kVersions); ++i)
-        if (known(lib, kVersions[i].lib) || known(lib, kVersions[i].libM)) V = &kVersions[i];
+    for (i = 0; i < (int)(sizeof kVersions / sizeof *kVersions); ++i) {
+        V = &kVersions[i];
+        if (known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) break;
+    }
+    if (i == (int)(sizeof kVersions / sizeof *kVersions)) V = kVersions;
     if (!strcmp(mode, "--on")) return strcmp(brand, "00") != 0 ? 12 : theme_on(lib, reg);
     if (!strcmp(mode, "--off")) return theme_off(lib, reg);
 
     /* a car coded to the M theme shows it on every iDrive version, also one MTools can't change */
-    status = known(lib, V->libM) ? 41 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
-    if (!strcmp(mode, "--started") && lib.p && status != 41) remove(kProbation);   /* an iDrive update took the M theme away */
+    status = known(lib, V->libM) ? 41 : is_other(lib) ? 44 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
+    if (!strcmp(mode, "--started") && lib.p && status != 41 && status != 44) remove(kProbation);   /* an iDrive update took the M theme away */
     if (!strcmp(mode, "--started") && guard_read(kProbation, &guard)) {
         if (guard.pending < THEME_LIMIT) {
             guard.pending += THEME_START;
