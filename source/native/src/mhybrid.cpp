@@ -364,7 +364,7 @@ class MHybrid : public bmw::PluginApp {
         if (page != 100u) return;
         put(kTButton, "%s", detail_ ? "Back" : "Battery detail");
         if (!fresh(now)) put(kTStatus, "%s", "Waiting for the car");
-        else if (frame_.battery_silent) put(kTWarn, "%s", "Hybrid battery not answering - pull diagnostics and send them");
+        else if (frame_.battery_silent) put(kTWarn, "%s", "Hybrid battery not answering - get diagnostics and send them");
         else if (frame_.sgbd[0] && strncmp(frame_.sgbd, "SME_", 4))
             put(kTWarn, "Battery unit %.11s not recognised - send diagnostics", frame_.sgbd);
         else put(kTStatus, "%s", batteryAnswered(now) ? "OK - hybrid battery answering" : "Waiting for the car");

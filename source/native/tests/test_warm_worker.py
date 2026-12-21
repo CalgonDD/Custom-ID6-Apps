@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
-WARM_PORT = 42868
+WARM_PORT = 42943
 DDE8 = {0x4CF0: "8000", 0x4841: "3333", 0x4517: "4e20"}            # 1000 hPa, 2000 hPa, oil 100 C
 DDE9 = {0x42AF: "03e8", 0x4210: "07d0", 0x4A07: "0e93"}            # the same, DDE9 (oil 99.96 C)
 OBD = {0x05: "82", 0x5C: "8c"}                                     # coolant 90 C, petrol oil 100 C

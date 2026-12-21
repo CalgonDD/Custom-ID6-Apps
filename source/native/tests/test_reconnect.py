@@ -155,7 +155,7 @@ class ReconnectTest(unittest.TestCase):
         self.check("mshift-worker", 42997, shift, ["--udp-port", "42997"], 2)
 
     def test_mtemps(self):
-        self.check("mtemp", 42868, temps, [], 5)
+        self.check("mtemp", 42943, temps, [], 5)
 
 
 if __name__ == "__main__":

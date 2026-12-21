@@ -65,7 +65,8 @@ static int save_state(const char *path, unsigned value) {
    this symbol always resolves, even for the apps (MCodes) that never call
    into it - keeping one signal handler for the whole file instead of a
    second, easy-to-forget one per app. */
-static void stop(int sig) { (void)sig; running = 0; diag_running = 0; }
+static volatile sig_atomic_t wheel_stop;   /* wheel_listen() ends once this is set (the opposite of running) */
+static void stop(int sig) { (void)sig; running = 0; diag_running = 0; wheel_stop = 1; }
 
 static int ready(int fd, short events, uint64_t deadline) {
     struct pollfd p;
@@ -831,13 +832,13 @@ static void on_wheel(uint8_t fb, uint8_t inst, uint16_t fkt, uint8_t op, const u
     char text[64];
     if (!p) {   /* the listener's 100 ms tick */
         if (r->mode == 2 && wheel_watch_poll(&r->watch, ms)) { puts("HOLD"); fflush(stdout); }
-        if (r->parent && getppid() != r->parent) running = 0;
+        if (r->parent && getppid() != r->parent) wheel_stop = 1;
     } else if (r->mode == 1 && !r->learned && wheel_learn_msg(&r->learn, fb, inst, fkt, op, p, n, ms, &k) &&
                wheel_key_format(&k, text, sizeof text)) {
         printf("LEARNED %s\n", text);
         fflush(stdout);
         r->learned = 1;
-        running = 0;
+        wheel_stop = 1;
     } else if (r->mode == 2 && wheel_watch_msg(&r->watch, fb, inst, fkt, op, p, n, ms)) {
         puts("HOLD");
         fflush(stdout);
@@ -857,7 +858,7 @@ static int wheel_main(int argc, char **argv) {
     } else return 2;
     signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
     if (r.mode == 0) puts("WHEEL Steering-wheel buttons on MOST: every message but Vehicle 05.00 for 40 s (listen only)");
-    rc = wheel_listen(r.mode == 0 ? 40u : r.mode == 1 ? 20u : 0u, on_wheel, &r, r.mode == 0, &running);
+    rc = wheel_listen(r.mode == 0 ? 40u : r.mode == 1 ? 20u : 0u, on_wheel, &r, r.mode == 0, &wheel_stop);
     if (r.mode == 1 && !r.learned) puts("NOTHING");
     return rc == 0 ? 0 : 1;
 }

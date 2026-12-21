@@ -99,7 +99,7 @@ def colours_page():
         swatch_tile(im, box, name, rgb(hexc) if hexc else None, active=hexc == "0066FF", ring=hexc == "0099FF")
         if hexc in CLOSE:
             P.label(im, ((box[0] + box[2]) / 2, box[3] - 12), "outline close", 12, DIM, anchor="mm")
-    P.label(im, (x0, 412), "Press the knob on a colour: MTools sets it and restarts iDrive by itself.", 19, TEXT)
+    P.label(im, (x0, 412), "Press the knob on a colour: it is set and iDrive restarts by itself.", 19, TEXT)
     P.label(im, (x0, 440), "Navigation, phone and music stop until iDrive is back. Our own apps change with it.", 18, DIM)
     P.save(im, "MTools_accent_2_colours.png")
 

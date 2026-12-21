@@ -200,7 +200,7 @@ int main(){
 
     // Delete: the row the knob was on when it was pushed; only MService's own entries.
     open_page(app,105u);
-    expect_text(app,105u,kTRow0+2u+3u,"not added in MService - can't be deleted");
+    expect_text(app,105u,kTRow0+2u+3u,"not added here - can't be deleted");
     knob(app,kFsFirstPlace[MService::pageIndex(105u)]+1u);   // the 2019 entry
     open_page(app,106u);
     expect_text(app,106u,kTTitle,"This entry can't be deleted");

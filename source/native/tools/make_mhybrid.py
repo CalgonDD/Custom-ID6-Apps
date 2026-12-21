@@ -17,7 +17,7 @@ import set_list_order  # noqa: E402
 import tune_app  # noqa: E402
 import tune_page  # noqa: E402
 
-APP, KIND, CONNECTOR, PREVIEW_WORD, HEADER_NAME = "MHybrid", "hybrid", 244, "HYBRID", "Hybrid"
+APP, KIND, CONNECTOR, PREVIEW_WORD, HEADER_NAME = "MHybrid", "hybrid", 202, "HYBRID", "Hybrid"
 T = tune_page.THEME[KIND]
 BG = T["bg"]
 W, H = 1280, 480
@@ -79,7 +79,7 @@ EXAMPLE = {(100, T_STATUS): "OK - hybrid battery answering", (100, T_BUTTON): "B
 for _i, (_v, _u, _l) in enumerate([("78", "%", "CHARGE"), ("96", "%", "BATTERY HEALTH"), ("352.4", "V", "PACK VOLTAGE"),
                                    ("-12.3", "A", "PACK CURRENT"), ("24.1", "\u00b0C", "BATTERY COOLANT"),
                                    ("88", "\u00b0C", "ENGINE COOLANT"), ("14.1", "V", "12 V BATTERY"),
-                                   ("24.9", "\u00b0C", "CELL TEMP HIGHEST")]):
+                                   ("24.9", "\u00b0C", "CELL TEMP HIGH")]):
     EXAMPLE[(100, T_VALUE0 + _i)], EXAMPLE[(100, T_UNIT0 + _i)], EXAMPLE[(100, T_LABEL0 + _i)] = _v, _u, _l
 
 

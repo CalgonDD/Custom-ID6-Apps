@@ -8,14 +8,15 @@ import (
 	"testing"
 )
 
-// Upstream iDriveDeck (v0.7.19 release / v0.7.20 source, 2026-12-09) plugin connector IDs. Our apps must not use any
+// Upstream iDriveDeck plugin connector IDs (source of 2026-12-21, v0.8.1; issue 96: SportDeck 244, HUDDeck 249). Our apps must not use any
 // of them, or the two sets of apps cannot be on one car (each installer refuses the other's).
-var upstreamConnectors = []string{"100", "102", "103", "104", "111", "112", "115", "116", "117", "120",
-	"217", "218", "229", "231", "232", "233", "234", "235", "236", "237", "238", "239", "240", "241", "242"}
+var upstreamConnectors = []string{"100", "102", "103", "104", "105", "111", "112", "115", "116", "117", "120", "121", "123",
+	"217", "218", "229", "231", "232", "233", "234", "235", "236", "237", "238", "239", "240", "241", "242",
+	"243", "244", "246", "247", "248", "249"}
 
 // Other people's iDrive apps seen on testers' cars. NBT Tools uses 230 (GitHub issue 6, 2026-12-10: the 750Li has
 // NbtTools in Plugins, and the installer would not put MStrobe, then on 230, next to it).
-var otherConnectors = map[string]string{"230": "NBT Tools"}
+var otherConnectors = map[string]string{"210": "Android Auto (NBT-AAD)", "230": "NBT Tools"}
 
 func TestConnectorsClearOfOtherApps(t *testing.T) {
 	for _, app := range apps {
@@ -90,8 +91,8 @@ func TestCheckConnectorsOnlySelected(t *testing.T) {
 // Every upstream app installed: installing all of ours is still allowed.
 func TestCheckConnectorsNextToUpstream(t *testing.T) {
 	car := manifestCar{}
-	for i, c := range upstreamConnectors {
-		name := "Up" + string(rune('A'+i))
+	for _, c := range upstreamConnectors {
+		name := "Up" + c
 		car[root+"/Plugins/"+name+"/"+name+".manifest"] = upstreamManifest(name, c)
 	}
 	if err := checkConnectors(car, apps); err != nil {

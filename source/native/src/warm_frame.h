@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 enum {
-    WARM_PORT = 42868,      /* 42920 MBoost, 42861 lease, 42921 MShift, 42922 trace */
+    WARM_PORT = 42943,      /* 42868/42869 until 2026-12-21: also SportDeck's and DPFDeck's; 42920 MBoost, 42861 lease, 42921 MShift, 42922 trace */
     WARM_STALE_MS = 10500,  /* a reading older than this shows "--": two missed 3 s reads are allowed */
     WARM_MOST_STALE_MS = 14000   /* one missed read and its 8 s pause */
 };

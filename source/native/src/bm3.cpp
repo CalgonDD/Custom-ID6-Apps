@@ -355,7 +355,7 @@ class BM3 : public bmw::PluginApp {
             if (!mapLive()) { say("%s","Burbles need a ROM in BM3's list - send Diagnostics"); return; }
             startWorker(kBurblesJob,"--burbles",static_cast<int>(id-kBurble0));
         } else if (id>=kFlap0 && id<kFlap0+3u) {
-            if (mcodesHoldsFlap()) { say("%s","MCodes is holding the flap - set it to Disabled there first"); return; }
+            if (mcodesHoldsFlap()) { say("%s","The codes app is holding the flap - set it to Disabled there first"); return; }
             if (startWorker(kFlapJob,"--flap",static_cast<int>(id-kFlap0))) flapSentAt_=now;
         } else if (id==kSoundOn || id==kSoundOff) {
             startWorker(kSoundJob,"--sound",id==kSoundOn ? 1 : 0);

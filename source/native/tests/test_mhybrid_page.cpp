@@ -172,7 +172,7 @@ int main(){
 
     // silent_battery_status
     {hybrid_frame f=frame(16);f.battery_silent=1;f.sample_cycle[HYB_CHARGE]=0;send_frame(f);tick(app);}
-    assert(!strcmp(text(app,kTWarn),"Hybrid battery not answering - pull diagnostics and send them"));
+    assert(!strcmp(text(app,kTWarn),"Hybrid battery not answering - get diagnostics and send them"));
     assert(!text(app,kTStatus)[0]);
     assert(!strcmp(text(app,kTValue0+5u),"190"));
     {hybrid_frame f=frame(17);strcpy(f.sgbd,"0F1234");send_frame(f);tick(app);}

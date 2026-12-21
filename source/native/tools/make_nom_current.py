@@ -35,7 +35,7 @@ import png_small  # noqa: E402
 NATIVE = Path(__file__).resolve().parents[1]
 PAYLOAD = NATIVE.parent / "payload"
 NAMES = {"MTemps": "Temps", "MBoost": "Boost", "MLaunch": "Launch", "MCodes": "Codes", "MService": "Service",
-         "MStrobe": "Strobe", "MTools": "Tools", "MShift": "Shift", "MHybrid": "Hybrid", "SaveDiag": "SaveDiag"}
+         "MStrobe": "Strobe", "MTools": "Tools", "MShift": "Shift", "MHybrid": "Hybrid", "SaveDiag": "Save Diagnostics"}
 
 # The word on each app's hover picture today, without the M logo above it (MApps' preview is MShift's).
 PREVIEW_WORDS = {"MTemps": "TEMPS", "MBoost": "BOOST", "MLaunch": "LAUNCH", "MCodes": "CODES", "MService": "SERVICE",

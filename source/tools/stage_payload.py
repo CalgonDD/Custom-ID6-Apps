@@ -15,23 +15,23 @@ APPS = (
     ("MBoost", "mboost-collector-qnx", "224"),
     ("MShift", "mshift-qnx", "226"),
     ("MHDLive", "mhdlive-qnx", "225"),
-    ("MCodes", "mcodes-qnx", "105"),
+    ("MCodes", "mcodes-qnx", "200"),
     ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
-    ("MStrobe", "mstrobe-qnx", "243"),
+    ("MStrobe", "mstrobe-qnx", "201"),
     ("MTemps", "mtemp-qnx", "227"),
     ("MLaunch", "mlaunch-qnx", "228"),
     # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
-    ("MTools", "mtools-snow-qnx", "247"),
+    ("MTools", "mtools-snow-qnx", "204"),
     # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).
-    ("Airplay", "airplay-receiver-qnx", "248"),
+    ("Airplay", "airplay-receiver-qnx", "205"),
     # M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one (native/tools/make_mapps.py); MShift's
     # worker is its worker, the other four workers and the full-screen window program are extras.
-    ("MApps", "mshift-qnx", "249"),
+    ("MApps", "mshift-qnx", "206"),
     # BM3 and MGFlasher (2026-12-09, docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only.
     ("BM3", "bm3-qnx", "251"),
     ("MGFlasher", "mgflasher-qnx", "252"),
-    ("MHybrid", "mhybrid-qnx", "244"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
-    ("SaveDiag", "savediag-snapshot.sh", "246"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
+    ("MHybrid", "mhybrid-qnx", "202"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
+    ("SaveDiag", "savediag-snapshot.sh", "203"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.

@@ -13,7 +13,7 @@ Everything is made from the five apps' own outputs in plugin/, so each app looks
                                  well under ~1 MiB): each app's plain picture redrawn with the strip,
                                  the transparent button pictures and MShift's preview
   plugin/MApps_ALL_Texts.zip     MShift's
-  plugin/MApps.manifest          connector 249
+  plugin/MApps.manifest          connector 206
   plugin/MApps_<App>_screen.pak  each app's own full-screen pack, its page under the title band scaled evenly (or only
                                  moved) to fit right of the strip, then the strip picture (this app's button lit) and
                                  five knob-ring layers. Ring models: 250-254 in MShift's version-1 pack (models are
@@ -40,7 +40,7 @@ PLUGIN = NATIVE / "plugin"
 W, H, BAND = 1280, 480, 44
 APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
 OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe": 9000}
-CONNECTOR = "249"
+CONNECTOR = "206"
 # Host ids (5400-5999 are used by none of the five apps).
 # Single page (2026-12-08, owner: "it should all be one app"; the car trace showed iDrive previewing and keeping in its
 # BACK history every page a strip button opened): ONE iDrive page for all five apps. The strip buttons only tell the

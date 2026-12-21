@@ -339,7 +339,7 @@ int main() {
     run(app, 600);
     shows();
     CHECK(strcmp(text(kAccTextWorkTitle), "Red was not set") == 0);
-    CHECK(strstr(text(kAccTextWorkMsg), "not ones MTools knows") != 0 && jobs("appreset") == 1);
+    CHECK(strstr(text(kAccTextWorkMsg), "not ones this app knows") != 0 && jobs("appreset") == 1);
     app->event(0, 500u + kPlaceColour0, true);
     CHECK(shows() == 1 && image(kAccBgModel0) == kAccBgImage0 && image(kAccBgModel0 + 2) == kFsBlank);
     // 17 (partition stayed writable) restarts too
@@ -516,7 +516,7 @@ int main() {
     finish(job("mtools-picture-qnx"), 0);   // the picture that waited goes first, then the restart
     run(app, 600);
     shows();
-    CHECK(strstr(text(kAccTextWorkMsg), "Open MTools once afterwards") != 0 && jobs("appreset") == resets + 1);
+    CHECK(strstr(text(kAccTextWorkMsg), "Open this app once afterwards") != 0 && jobs("appreset") == resets + 1);
     CHECK(jobs("mtools-theme-qnx --opened") == 0);   // still the old screen: proves nothing
     finish(job("appreset"), 0);
     pluginAppInfo.destroy(app);

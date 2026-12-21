@@ -307,7 +307,7 @@ def fault_app():
     Pages 103 (Battery & service) and 104 (Exhaust flap) are unchanged.
     Text lines are Richtext models the app fills in from its own tick. Image IDs 57000+ are MCodes' own."""
     name="MCodes"
-    doc, actions, models, states, page = entry(name,"MCodes",218,105,100,images=True)
+    doc, actions, models, states, page = entry(name,"MCodes",218,200,100,images=True)
     # 50 header, 84-89 code/status column, 90-95 description column, 70/74/75 clear page, 71-73 battery,
     # 77/78 flap
     for model in [50,70,71,72,73,74,75,77,78,79]+list(range(84,96)):   # 79: the wheel button's state

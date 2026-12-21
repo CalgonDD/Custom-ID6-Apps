@@ -21,16 +21,16 @@ func mtoolsApp(t *testing.T) plugin {
 	return plugin{}
 }
 
-// The owner's MTools (2026-11-27): connector 247, the snow program as worker, the picture tool as an extra, and
+// The owner's MTools (2026-11-27): connector 204, the snow program as worker, the picture tool as an extra, and
 // its snow setting removed (which hides snow) when it is uninstalled.
 func TestMToolsIsAnInstallerApp(t *testing.T) {
 	app := mtoolsApp(t)
-	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
+	if app.worker != "mtools-snow-qnx" || app.connector != "204" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
 		t.Fatalf("unexpected MTools entry: %+v", app)
 	}
 	for _, other := range apps {
-		if other.name != "MTools" && other.connector == "247" {
-			t.Fatalf("%s also uses connector 247", other.name)
+		if other.name != "MTools" && other.connector == "204" {
+			t.Fatalf("%s also uses connector 204", other.name)
 		}
 	}
 	flags := []string{"MTools-effect-level"}

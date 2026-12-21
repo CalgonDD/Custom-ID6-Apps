@@ -158,7 +158,7 @@ const char* accentResult(int code) {
     case 18: return "Some factory files were missing; those were left as they are. Restart iDrive.";
     case 19: return "Writing failed and putting factory orange back failed too. Choose Factory orange.";
     case 22: return "The safety check for the new colour could not be set up. Nothing changed.";
-    case 30: return "The colour files on this iDrive are not ones MTools knows. Nothing changed.";
+    case 30: return "The colour files on this iDrive are not ones this app knows. Nothing changed.";
     case 31: return "A recoloured file failed its own check. Nothing changed.";
     default: return "The colour tool stopped unexpectedly. Nothing was confirmed.";
     }
@@ -173,8 +173,8 @@ const char* themeResult(int code) {
     case 15: return "Writing failed. The theme stays as it was.";
     case 16: return "A written file did not check out. The theme stays as it was.";
     case 18:
-    case 30: return "This iDrive version is not one MTools can change. Nothing changed.";
-    case 19: return "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall MTools from the laptop.";
+    case 30: return "This iDrive version is not one this app can change. Nothing changed.";
+    case 19: return "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall this app from the laptop.";
     case 22: return "The safety check for the theme could not be set up. Nothing changed.";
     default: return "The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.";
     }
@@ -484,13 +484,13 @@ class MTools : public bmw::PluginApp {
         dash_.text(kThemeTextColour, themes ? kept : "");
         const bool back = themePutBack_ && theme_ == kThemeBmw;
         dash_.text(kThemeTextLine0, !themes ? ""
-                   : back ? "BMW was put back by itself: MTools was not opened after BMW M was set, and iDrive was hardly used."
-                   : can ? "Press the knob on a theme: MTools sets it and restarts iDrive by itself."
+                   : back ? "BMW was put back by itself: this app was not opened after BMW M was set, and iDrive was hardly used."
+                   : can ? "Press the knob on a theme: it is set and iDrive restarts by itself."
                    : theme_ == kThemeFactoryM ? "Your car already has the BMW M theme, so there is nothing to change here."
-                   : "MTools can't change the theme on this iDrive version yet.");
+                   : "This app can't change the theme on this iDrive version yet.");
         dash_.text(kThemeTextLine0 + 1u, !themes || !can ? ""
-                   : back ? "Press BMW M to set it again. After the restart, open MTools once and it stays."
-                   : "After choosing BMW M, open MTools once to keep it. If the screen stays black, BMW comes back by itself.");
+                   : back ? "Press BMW M to set it again. After the restart, open this app once and it stays."
+                   : "After choosing BMW M, open this app once to keep it. If the screen stays black, BMW comes back by itself.");
         dash_.text(kThemeTextLine0 + 2u, themes && can
                    ? "Your car's coding is not changed. Choose BMW to go back at any time." : "");
     }
@@ -897,7 +897,7 @@ class MTools : public bmw::PluginApp {
                 if (code == 0 || code == 17) {
                     themeRestartPending_ = true;
                     snprintf(themeMsg_, sizeof themeMsg_, "%s", themeTarget_ == 1
-                             ? "Done. iDrive restarts now. Open MTools once afterwards to keep this theme."
+                             ? "Done. iDrive restarts now. Open this app once afterwards to keep this theme."
                              : "Done. iDrive restarts now.");
                 } else {
                     snprintf(themeTitle_, sizeof themeTitle_, "%s %s", themeName(), code == 4 ? "is already set" : "was not set");

@@ -206,7 +206,7 @@ int main(){
     all_args[0]=0;
     press(app,kFlap0+2u);tick(app);
     assert(!strstr(all_args,"--flap"));
-    assert(!strncmp(app->bar_,"MCodes is holding the flap",26));
+    assert(!strncmp(app->bar_,"The codes app is holding the flap",33));
     unlink("build/test-bm3-data/MCodes-flap-mode");
 
     // Review 1: a listed ROM whose map read failed ("map=? burbles=?") is still a ROM row: flap and sound live.

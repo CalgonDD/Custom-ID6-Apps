@@ -41,7 +41,7 @@
 
 namespace {
 const unsigned kPoll = 0x4C4E4348u;   // "LNCH"
-const unsigned kLaunchPort = 42869u;  // 42868 MTemps; MShift keeps 42921
+const unsigned kLaunchPort = 42944u;  // 42943 MTemps; MShift keeps 42921
 #ifndef MLAUNCH_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
 #define MLAUNCH_WORKER "/var/opt/hmi/data/ID5/Plugins/MLaunch/mlaunch-qnx"
 #endif
