@@ -180,5 +180,22 @@
   "mBrandingSub": "Kapalı: sade adlar (MTemps → Temps) ve uygulamalarda M logosu yok.",
   "mBrandingOffShort": "M markası kapalı",
   "switchOn": "Açık",
-  "switchOff": "Kapalı"
+  "switchOff": "Kapalı",
+  "appShort_MTemps": "Isınma sıcaklıkları",
+  "appShort_MTools": "Ekran efektleri, araç resmi",
+  "appShort_MBoost": "Turbo basıncı ve motor göstergeleri",
+  "appShort_MShift": "Vites ışıkları",
+  "appShort_MHDLive": "Canlı MHD verileri",
+  "appShort_MCodes": "Arıza kodları, egzoz klapesi",
+  "appShort_MStrobe": "Işık desenleri",
+  "appShort_MLaunch": "0-100 zamanlayıcı",
+  "appShort_MService": "Servis geçmişi",
+  "appShort_Airplay": "iPhone ekran yansıtma",
+  "appShort_BM3": "Canlı bootmod3 ayarları",
+  "appShort_MGFlasher": "Canlı MG Flasher ayarları",
+  "appShort_MHybrid": "Hibrit batarya, canlı",
+  "appShort_SaveDiag": "Arıza kaydını araçta sakla",
+  "appShort_MApps": "5 uygulama bir arada",
+  "lookUpdateWith": "{look} görünümüyle güncelle",
+  "beforeInstallTitle": "Kurmadan önce"
 }

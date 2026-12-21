@@ -180,5 +180,22 @@
   "mBrandingSub": "オフ：シンプルな名前（MTemps → Temps）、アプリにMロゴなし。",
   "mBrandingOffShort": "Mブランド オフ",
   "switchOn": "オン",
-  "switchOff": "オフ"
+  "switchOff": "オフ",
+  "appShort_MTemps": "暖機温度",
+  "appShort_MTools": "画面効果、車の画像",
+  "appShort_MBoost": "ブーストとエンジンメーター",
+  "appShort_MShift": "シフトライト",
+  "appShort_MHDLive": "MHDライブデータ",
+  "appShort_MCodes": "故障コード、排気フラップ",
+  "appShort_MStrobe": "ライトパターン",
+  "appShort_MLaunch": "0-100タイマー",
+  "appShort_MService": "整備履歴",
+  "appShort_Airplay": "iPhone画面ミラーリング",
+  "appShort_BM3": "bootmod3ライブ設定",
+  "appShort_MGFlasher": "MG Flasherライブ設定",
+  "appShort_MHybrid": "ハイブリッドバッテリー（ライブ）",
+  "appShort_SaveDiag": "車内に診断を保存",
+  "appShort_MApps": "5つのアプリを1つに",
+  "lookUpdateWith": "{look}のデザインで更新",
+  "beforeInstallTitle": "インストールの前に"
 }

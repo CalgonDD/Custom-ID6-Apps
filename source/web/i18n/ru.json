@@ -180,5 +180,22 @@
   "mBrandingSub": "Выкл.: простые названия (MTemps → Temps) и без логотипов M в приложениях.",
   "mBrandingOffShort": "Брендинг M выкл.",
   "switchOn": "Вкл.",
-  "switchOff": "Выкл."
+  "switchOff": "Выкл.",
+  "appShort_MTemps": "Температуры прогрева",
+  "appShort_MTools": "Эффекты экрана, изображение авто",
+  "appShort_MBoost": "Наддув и приборы двигателя",
+  "appShort_MShift": "Индикаторы переключения",
+  "appShort_MHDLive": "Данные MHD в реальном времени",
+  "appShort_MCodes": "Коды ошибок, заслонка выхлопа",
+  "appShort_MStrobe": "Световые узоры",
+  "appShort_MLaunch": "Таймер 0-100",
+  "appShort_MService": "История обслуживания",
+  "appShort_Airplay": "Повтор экрана iPhone",
+  "appShort_BM3": "Настройки bootmod3 в реальном времени",
+  "appShort_MGFlasher": "Настройки MG Flasher в реальном времени",
+  "appShort_MHybrid": "Гибридная батарея, в реальном времени",
+  "appShort_SaveDiag": "Сохранить диагностику в авто",
+  "appShort_MApps": "5 приложений в одном",
+  "lookUpdateWith": "Обновить с видом {look}",
+  "beforeInstallTitle": "Перед установкой"
 }

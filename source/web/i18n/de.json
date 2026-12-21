@@ -180,5 +180,22 @@
   "mBrandingSub": "Aus: schlichte Namen (MTemps → Temps) und keine M-Logos in den Apps.",
   "mBrandingOffShort": "M-Branding aus",
   "switchOn": "Ein",
-  "switchOff": "Aus"
+  "switchOff": "Aus",
+  "appShort_MTemps": "Aufwärmtemperaturen",
+  "appShort_MTools": "Bildschirmeffekte, Fahrzeugbild",
+  "appShort_MBoost": "Ladedruck und Motoranzeigen",
+  "appShort_MShift": "Schaltlichter",
+  "appShort_MHDLive": "MHD-Livedaten",
+  "appShort_MCodes": "Fehlercodes, Abgasklappe",
+  "appShort_MStrobe": "Lichtmuster",
+  "appShort_MLaunch": "0-100-Zeitmesser",
+  "appShort_MService": "Servicehistorie",
+  "appShort_Airplay": "iPhone-Bildschirmspiegelung",
+  "appShort_BM3": "bootmod3-Live-Einstellungen",
+  "appShort_MGFlasher": "MG-Flasher-Live-Einstellungen",
+  "appShort_MHybrid": "Hybridbatterie, live",
+  "appShort_SaveDiag": "Diagnose im Auto speichern",
+  "appShort_MApps": "5 Apps in einer",
+  "lookUpdateWith": "Mit dem Aussehen {look} aktualisieren",
+  "beforeInstallTitle": "Vor der Installation"
 }

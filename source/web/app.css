@@ -384,3 +384,53 @@ body { display: flex; flex-direction: column; }
 .switch:checked::after { left: 22px; }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .look-pic { width: 100%; aspect-ratio: 8 / 3; object-fit: cover; border-radius: 6px; display: block; }
+
+/* Compact Choose apps (owner 2026-12-20: no scrolling): every app on one screen as small tiles, three across on a PC,
+   two on a phone; the steps, M branding switch and Back / Next stay where they are. */
+.shell:has(#step-apps:not([hidden])) #card-status { display: none; }
+#step-apps h3 { font-size: 13px; margin: 10px 0 6px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+#step-apps .switch-row { padding: 8px 14px; margin-bottom: 2px; }
+#step-apps .app-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#step-apps .app-row { gap: 10px; padding: 8px 10px; background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; min-width: 0; }
+#step-apps .app-row.chosen { border-color: var(--accent); }
+#step-apps .app-icon { width: 34px; height: 34px; font-size: 13px; flex: none; }
+#step-apps .app-text { min-width: 0; flex: 1; }
+#step-apps .app-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#step-apps .app-sub { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#step-apps .app-sub.link { cursor: pointer; }
+#step-apps .app-row .btn { min-width: 0; padding: 5px 10px; font-size: 13px; flex: none; }
+#step-apps .mapps-note { display: none; }
+#oncar-rows .app-row .btn { padding: 4px 8px; font-size: 12px; }
+#step-apps #oncar-rows { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }   /* two buttons need the room */
+#step-apps .app-row .btn + .btn { margin-left: -4px; }
+#step-apps .pane-foot.sticky { margin-top: 10px; }
+@media (max-width: 760px) {
+  #step-apps .app-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #step-apps .app-row { padding: 7px 8px; gap: 8px; }
+  #step-apps .app-icon { width: 28px; height: 28px; font-size: 11px; }
+  #step-apps .app-row .btn { padding: 4px 8px; font-size: 12px; }
+}
+
+@media (min-width: 761px) {   /* on a PC the look picker is a box in the middle, not a sheet from the bottom */
+  .sheet-backdrop { align-items: center; justify-content: center; }
+  .sheet { max-width: 880px; border-radius: 16px; padding: 18px 22px 22px; }
+  .sheet-grip { display: none; }
+}
+
+@media (max-width: 760px) {   /* phone: tiles are the buttons; My car on one line; the switch's long line hidden */
+  #step-apps #oncar-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #step-apps .app-row.tap { cursor: pointer; padding: 0 8px; height: 48px; }
+  #step-apps .app-row.tap .app-sub { font-size: 11px; line-height: 1.2; }
+  #step-apps .app-row .app-sub:not(.accent) { display: none; }
+  #step-apps .switch-row small { display: none; }
+  #step-apps .switch-row { padding: 8px 12px; }
+  #step-apps h3 { margin: 6px 0 4px; }
+  .shell:has(#step-apps:not([hidden])) .car-panel { padding: 8px 16px; gap: 4px; }
+  .shell:has(#step-apps:not([hidden])) #car-facts { display: none; }
+  .sheet h3 { margin: 0 0 10px; }
+  .btn-quiet { background: transparent; border-color: transparent; }
+}
+
+#step-apps #panel-mstrobe-car, #step-apps #panel-tune { display: none !important; }   /* shown in the Next box */
+.before-sheet h3 { margin: 0 0 10px; }
+.before-sheet .panel { margin: 0 0 6px; }

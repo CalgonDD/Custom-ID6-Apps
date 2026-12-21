@@ -55,9 +55,9 @@ func TestLookAndMBrandingPickTheFiles(t *testing.T) {
 
 func TestNoMBrandingRenamesOurAppsOnly(t *testing.T) {
 	in := `<pluginApp text="MBoost"><hmiState text="MBoost settings"/><button text="M Drive"/><b text="MHDLive"/>` +
-		`<l text="MToolsX"/><model id="MShift"/></pluginApp>`
+		`<l text="MToolsX"/><model id="MShift"/><a text="M Apps"/></pluginApp>`
 	want := `<pluginApp text="Boost"><hmiState text="Boost settings"/><button text="M Drive"/><b text="MHDLive"/>` +
-		`<l text="MToolsX"/><model id="MShift"/></pluginApp>`
+		`<l text="MToolsX"/><model id="MShift"/><a text="Apps"/></pluginApp>`
 	if got := string(noMBrandingXML([]byte(in))); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}

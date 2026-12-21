@@ -180,5 +180,22 @@
   "mBrandingSub": "关闭：使用简单名称（MTemps → Temps），应用中不显示 M 标志。",
   "mBrandingOffShort": "M 品牌标识已关闭",
   "switchOn": "开",
-  "switchOff": "关"
+  "switchOff": "关",
+  "appShort_MTemps": "暖机温度",
+  "appShort_MTools": "屏幕效果、车辆图片",
+  "appShort_MBoost": "增压与发动机仪表",
+  "appShort_MShift": "换挡灯",
+  "appShort_MHDLive": "MHD 实时数据",
+  "appShort_MCodes": "故障码、排气阀门",
+  "appShort_MStrobe": "灯光模式",
+  "appShort_MLaunch": "0-100 计时",
+  "appShort_MService": "保养记录",
+  "appShort_Airplay": "iPhone 屏幕镜像",
+  "appShort_BM3": "bootmod3 实时设置",
+  "appShort_MGFlasher": "MG Flasher 实时设置",
+  "appShort_MHybrid": "混动电池（实时）",
+  "appShort_SaveDiag": "在车上保存诊断",
+  "appShort_MApps": "五合一应用",
+  "lookUpdateWith": "以 {look} 外观更新",
+  "beforeInstallTitle": "安装之前"
 }

@@ -180,5 +180,22 @@
   "mBrandingSub": "Desligada: nomes simples (MTemps → Temps) e sem logótipos M nas apps.",
   "mBrandingOffShort": "Marca M desligada",
   "switchOn": "Ligado",
-  "switchOff": "Desligado"
+  "switchOff": "Desligado",
+  "appShort_MTemps": "Temperaturas de aquecimento",
+  "appShort_MTools": "Efeitos de ecrã, imagem do carro",
+  "appShort_MBoost": "Pressão do turbo e mostradores do motor",
+  "appShort_MShift": "Luzes de mudança",
+  "appShort_MHDLive": "Dados MHD ao vivo",
+  "appShort_MCodes": "Códigos de avaria, válvula de escape",
+  "appShort_MStrobe": "Padrões de luzes",
+  "appShort_MLaunch": "Cronómetro 0-100",
+  "appShort_MService": "Histórico de manutenção",
+  "appShort_Airplay": "Espelhar ecrã do iPhone",
+  "appShort_BM3": "Definições bootmod3 ao vivo",
+  "appShort_MGFlasher": "Definições MG Flasher ao vivo",
+  "appShort_MHybrid": "Bateria híbrida, ao vivo",
+  "appShort_SaveDiag": "Guardar diagnóstico no carro",
+  "appShort_MApps": "5 apps numa",
+  "lookUpdateWith": "Atualizar com o visual {look}",
+  "beforeInstallTitle": "Antes de instalar"
 }

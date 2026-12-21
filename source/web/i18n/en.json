@@ -189,5 +189,22 @@
   "mBrandingSub": "Off: plain names (MTemps → Temps) and no M logos in the apps.",
   "mBrandingOffShort": "M branding off",
   "switchOn": "On",
-  "switchOff": "Off"
+  "switchOff": "Off",
+  "appShort_MTemps": "Warm-up temperatures",
+  "appShort_MTools": "Screen effects, car picture",
+  "appShort_MBoost": "Boost and engine gauges",
+  "appShort_MShift": "Shift lights",
+  "appShort_MHDLive": "MHD live data",
+  "appShort_MCodes": "Fault codes, exhaust flap",
+  "appShort_MStrobe": "Light patterns",
+  "appShort_MLaunch": "0-60 / 0-100 timer",
+  "appShort_MService": "Service history",
+  "appShort_Airplay": "iPhone screen mirroring",
+  "appShort_BM3": "bootmod3 live settings",
+  "appShort_MGFlasher": "MG Flasher live settings",
+  "appShort_MHybrid": "Hybrid battery, live",
+  "appShort_SaveDiag": "Save diagnostics on the car",
+  "appShort_MApps": "5 apps in one",
+  "lookUpdateWith": "Update with the {look} look",
+  "beforeInstallTitle": "Before installing"
 }

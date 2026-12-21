@@ -1690,7 +1690,7 @@ func payloadPath(app, name, look string, noM bool) string {
 
 // mBrandedName matches our apps' names with the M (MBoost...) as whole words; noMBrandingXML drops the M from them in
 // every text of an app's iDrive pages (the My Vehicle entry, titles, buttons). BMW's own names (M Drive, M1) stay.
-var mBrandedName = regexp.MustCompile(`\bM(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b`)
+var mBrandedName = regexp.MustCompile(`\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b`)
 var xmlText = regexp.MustCompile(`text="[^"]*"`)
 
 func noMBrandingXML(data []byte) []byte {

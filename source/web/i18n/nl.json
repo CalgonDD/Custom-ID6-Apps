@@ -180,5 +180,22 @@
   "mBrandingSub": "Uit: eenvoudige namen (MTemps → Temps) en geen M-logo's in de apps.",
   "mBrandingOffShort": "M-branding uit",
   "switchOn": "Aan",
-  "switchOff": "Uit"
+  "switchOff": "Uit",
+  "appShort_MTemps": "Opwarmtemperaturen",
+  "appShort_MTools": "Schermeffecten, autoafbeelding",
+  "appShort_MBoost": "Turbodruk en motormeters",
+  "appShort_MShift": "Schakellampjes",
+  "appShort_MHDLive": "MHD-livegegevens",
+  "appShort_MCodes": "Foutcodes, uitlaatklep",
+  "appShort_MStrobe": "Lichtpatronen",
+  "appShort_MLaunch": "0-100-timer",
+  "appShort_MService": "Onderhoudshistorie",
+  "appShort_Airplay": "iPhone-scherm spiegelen",
+  "appShort_BM3": "bootmod3-live-instellingen",
+  "appShort_MGFlasher": "MG Flasher-live-instellingen",
+  "appShort_MHybrid": "Hybride accu, live",
+  "appShort_SaveDiag": "Diagnose in de auto opslaan",
+  "appShort_MApps": "5 apps in één",
+  "lookUpdateWith": "Bijwerken met uiterlijk {look}",
+  "beforeInstallTitle": "Voor het installeren"
 }
