@@ -1,5 +1,5 @@
 // What each gauge app sends, once for every look (looks/<Look>.js says where things go and how they look).
-// The model and picture numbers are the ones explained in apps/MTemps.js, apps/MBoost.js, apps/MLaunch.js and
+// The model and picture numbers are the ones explained in apps/MTemps.js, apps/MBoost.js and
 // src/shift_view.h (MShift). Each function takes X (export.js) and the look's plan o.
 const FULL = [0, 0, 1280, 480], FIXED = 200;   // FIXED: a model no app sends, for what never changes behind the rest
 const DIGITS = "0123456789-. ";
@@ -14,8 +14,6 @@ const wordAt = (x, y, z, width, a, c, w = 500) => ({ box: around(x, y, z, width,
 const guideAt = (x, y, z, width) => ({ box: around(x, y, z, width, "r"), draw: rpm => L(x, y, `Warm-up guide  ${rpm} RPM`, { w: 600, z, c: C.amber, a: "r" }) });
 const markAt = (x, y, z, width, a, c, before = "Shift at ") => ({ box: around(x, y, z, width, a), draw: rpm => L(x, y, before + rpm, { w: 500, z, c, a }) });
 const dot = (x, y, r = 7) => ({ box: [x - 2 * r, y - 2 * r, 4 * r, 4 * r], draw: bad => st(circ(x, y, r, bad ? C.red : "#7C8491")) });   // not green: it also shows with no data
-const runs = (x, y, dy, z, width, best) => i => at(x, y + i * dy, z, width, "r", { w: 600, c: i ? C.text : best || C.amber });
-const runNames = (x, y, dy, z) => ["Best", "Last", "Previous", "Third"].forEach((s, i) => t(x, y + i * dy, s, z, C.label));
 // MTemps sends steps: 1-14 up to the "warm at" mark, 15-19 warm, 20 too hot. On a dial or bar: the mark, too hot.
 const WARM = .7, HOT = .96;
 const heat = (s, cold) => s <= 6 ? cold : s <= 14 ? C.amber : s <= 19 ? C.green : C.red;
@@ -40,12 +38,19 @@ async function cellSet(X, ids, box, cw, glyphs, o) {
 async function tempsParts(X, o) {
   await X.picture(58000, FULL, o.fixed, "page");
   X.comp(FIXED, FULL, 58000);
-  for (let s = 0; s <= 20; s++)
-    await X.picture(58100 + s, o.step.box(0), () => o.step.draw(s, s > 14 ? 1 : s / 14,
-      s === 0 ? "" : s <= 6 ? "Cold" : s <= 14 ? "Warming up" : s <= 19 ? "Warm" : "Too hot"));
-  for (let i = 0; i < 3; i++) X.comp(60 + i, o.step.box(i), 58100);
+  const word = s => s === 0 ? "" : s <= 6 ? "Cold" : s <= 14 ? "Warming up" : s <= 19 ? "Warm" : "Too hot";
+  for (let s = 0; s <= 20; s++) {
+    if (o.step.box) { await X.picture(58100 + s, o.step.box(0), () => o.step.draw(s, s > 14 ? 1 : s / 14, word(s))); continue; }
+    // o.step.own(i, s, word): each reading has a shape of its own. The app has one picture per step for all three, so it
+    // holds three screens under each other and each reading's part starts higher: the car draws only what is on screen.
+    const all = document.createElement("canvas");
+    all.width = 1280; all.height = 1440;
+    for (let i = 0; i < 3; i++) { start("MTemps", `s${s}_${i}`); o.step.own(i, s, word(s)); all.getContext("2d").drawImage(await raster(P.st + textsSvg(P.tx), P.defs), 0, 480 * i); }
+    await X.canvas(58100 + s, all);
+  }
+  for (let i = 0; i < 3; i++) X.comp(60 + i, o.step.box ? o.step.box(i) : [0, -480 * i, 1280, 1440], 58100);
   const n = o.number, cw = widest(n.z, weight(n.w), n.f), H = tall(n);
-  const cell = (i, k) => [Math.round(n.x(i) - 2 * cw + k * cw), H[0] , Math.ceil(1.5 * cw), H[1]];
+  const cell = (i, k) => [Math.round(n.x(i) - 2 * cw + k * cw), H[0] + i * (n.dy || 0), Math.ceil(1.5 * cw), H[1]];
   const unit = s => (x, y) => L(x + 4, y - n.z * .45, s, { w: 600, z: n.uz, c: n.uc });
   await cellSet(X, [[58700, 0], [58720, 1]], cell(0, 0), cw, ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "-", "", unit("°C"), unit("°F")], n);
   [[70, 71, 72, 79], [73, 74, 75, 82], [76, 77, 78, 85]].forEach((ms, i) => ms.forEach((m, k) => X.comp(m, cell(i, k), [58730, 58730, 58732, 58731][k])));
@@ -88,48 +93,6 @@ async function boostParts(X, o) {
   X.text(308, { chars: DIGITS, ...o.hero.value }, o.hero.value.width);
   for (let k = 0; k < UNITS.length; k++) await X.picture(55450 + k, o.hero.unit.box, () => o.hero.unit.draw(UNITS[k]));
   X.comp(362, o.hero.unit.box, 58400);
-}
-
-const LAUNCH_MODES = ["0-60 mph", "60-130 mph", "0-100 km/h", "100-200 km/h", "0-100 mph", "100-200 mph", "0-60 km/h", "0-200 km/h"];
-async function launchParts(X, o) {
-  await X.picture(58700, FULL, o.fixed, "page");
-  X.comp(760, FULL, 58700);
-  X.blank(58701);
-  for (let n = 0; n < 5; n++) await X.picture(58710 + n, o.lights.box, () => LIGHTS.forEach((s, i) => o.lights.draw(i, s, i === n - 1)));
-  X.comp(762, o.lights.box, 58710);
-  for (let c = 0; c < 4; c++) for (let s = 0; s <= 31; s++) {
-    if (!s) { X.blank(58800 + 32 * c); continue; }
-    await X.picture(58800 + 32 * c + s, o.bar.box, () => o.bar.draw(s / 31, o.bar.colours[c]));
-  }
-  X.comp(763, o.bar.box, 58800);
-  await X.picture(58720, o.unit.box, () => o.unit.draw("mph"));
-  await X.picture(58721, o.unit.box, () => o.unit.draw("km/h"));
-  X.comp(764, o.unit.box, 58720);
-  if (o.mode) {
-    for (let m = 0; m < 8; m++) await X.picture(58730 + m, o.mode.box, () => o.mode.draw(LAUNCH_MODES[m]));
-    X.comp(765, o.mode.box, 58730);
-  }
-  const words = [["Waiting", C.amber], ["Ready", C.text], ["Running", C.green], ["Done", C.text], ["New best", C.amber], ["Aborted", C.red], ["No data", C.dim]];
-  for (let w = 0; w < words.length; w++) await X.picture(58740 + w, o.word.box, () => o.word.draw(...words[w]));
-  X.comp(766, o.word.box, 58746);
-  const T0 = o.time, tb = [T0.x - (T0.a === "r" ? T0.width : T0.a === "m" ? T0.width / 2 : 0), T0.y - T0.z, T0.width, Math.round(T0.z * 1.2)];
-  await X.picture(58750, tb, () => L(T0.x, T0.y, "0.00", { f: T0.f, w: T0.w, z: T0.z, c: C.dim, a: T0.a }));
-  X.comp(767, tb, 58701);
-  const [mx, my, mw, mh] = o.tiles, gap = 12, tw = Math.round((mw - 3 * gap) / 4), tile = k => [mx + k * (tw + gap), my, tw, mh];
-  const SETS = [[0, 4, 1, 5], [6, 2, 7, 3]];
-  for (let set = 0; set < 2; set++) for (let k = 0; k < 4; k++) for (const on of [0, 1])
-    await X.picture(58760 + 8 * set + 2 * k + on, tile(k), () => B(...tile(k), LAUNCH_MODES[SETS[set][k]], { on: !!on, z: 24 }));
-  const pad = 12, ringBox = k => { const [x, y, w, h] = tile(k); return [x - pad, y - pad, w + 2 * pad, h + 2 * pad]; };
-  await X.picture(58780, ringBox(0), () => ring(...tile(0)));
-  for (let k = 0; k < 4; k++) { X.comp(770 + k, tile(k), 58760 + 2 * k); X.comp(780 + k, ringBox(k), 58701); }
-  X.text(790, { chars: DIGITS, ...T0, c: T0.c || C.text }, T0.width);
-  X.text(791, { chars: DIGITS, ...T0, c: C.amber }, T0.width);
-  X.text(792, { chars: DIGITS, ...o.speed }, o.speed.width);
-  for (let i = 0; i < (o.runs || 4); i++) X.text(793 + i, o.run(i), o.run(i).width);
-  X.text(797, o.split, o.split.width);
-  X.text(798, o.peak, o.peak.width);
-  X.text(799, { ...o.gap, c: C.green }, o.gap.width);
-  X.text(800, { ...o.gap, c: C.red }, o.gap.width);
 }
 
 // MShift: only pictures. o.half.draw(h, n): the rev counter's lower (0) or upper (1) half with n of 16 steps lit (250

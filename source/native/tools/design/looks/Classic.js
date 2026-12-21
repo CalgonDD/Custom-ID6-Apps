@@ -27,19 +27,6 @@ const DESIGN_LOOK = {
         name: at(640, 316, 24, 180, "m", { c: C.label }), value: at(640, 372, 62, 200, "m"), unit: wordAt(640, 402, 24, 90, "m", C.dim) },
     });
   },
-  async MLaunch(X) {
-    const cx = 640, cy = 218, r = 164;
-    await launchParts(X, {
-      fixed() { head("Launch", ""); hub(cx, cy, r); for (let i = 0; i < 60; i++) bg(seg(cx, cy, r - (i % 5 ? 20 : 30), r - 9, -90 + i * 6, i % 5 ? 1.5 : 3, i % 5 ? "#8E8A83" : "#F6F3EE"));
-        t(cx, cy + 58, "seconds", 22, C.dim, 500, "m"); tile(24, 58, 200, 320); tile(836, 58, 420, 320); runNames(864, 212, 46, 26);
-        LIGHTS.forEach((s, i) => bg(circ(66, 100 + i * 78, 21, "#232327", 'stroke="#38383D" stroke-width="2"'))); },
-      lights: { box: [24, 58, 200, 320], draw(i, s, on) { const y = 100 + i * 78; if (on) st(circ(66, y, 21, [C.amber, C.text, C.green, C.red][i])); t(104, y + 9, s, 28, on ? C.text : C.dim, 600); } },
-      bar: { box: [cx - r, cy - r, 2 * r, 2 * r], colours: [C.text, C.green, C.amber, C.red], draw: (f, c) => st(f > .99 ? circ(cx, cy, r - 12, "none", `stroke="${c}" stroke-width="6"`) : arc(cx, cy, r - 12, -90, -90 + 360 * f, 6, c) + seg(cx, cy, r - 38, r - 6, -90 + 360 * f, 6, "#FF5A1F")) },
-      unit: wordAt(1136, 150, 28, 90, "l", C.dim), word: wordAt(864, 146, 26, 120, "l", null, 600),
-      time: at(cx, cy + 22, 66, 210, "m"), speed: at(1120, 150, 90, 170, "r"), run: runs(1230, 212, 46, 28, 180),
-      split: at(350, 146, 28, 236, "m"), peak: at(350, 224, 28, 236, "m"), gap: at(350, 302, 34, 220, "m"), tiles: [24, 394, 1232, 62],
-    });
-  },
   async MShift(X) {
     const D = K.dial.bind(K), S0 = { n: 1, sub: 1 }, E0 = { n: 8, red: 6500 / 8000, short: 1 }, cx = 1068, cy = 262;
     await shiftParts(X, {

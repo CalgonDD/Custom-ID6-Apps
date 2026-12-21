@@ -78,7 +78,7 @@ async function exportApp(app, look = "") {
     const out = { app, nom: window.NOM, background: C.bg, comps: [], defaults: {}, images: {}, texts: [], styles: {}, models: [] };
     const styleKeys = new Map();
     const X = {
-      nom: window.NOM,
+      nom: window.NOM, spec: out,
       // A picture the app can show: draw(...) with the design's parts, kept inside box [x, y, w, h].
       // layers: "page" keeps the page's background too (whole pages); default only the lit parts and texts.
       async picture(id, box, draw, layers = "parts") {
@@ -86,8 +86,11 @@ async function exportApp(app, look = "") {
         draw();
         const p = P;
         const body = (layers === "page" ? `<g>${p.bg}</g>` : "") + `<g>${p.st}</g>` + textsSvg(p.tx) + (p.rings ? `<g>${p.rings}</g>` : "");
+        await X.canvas(id, crop(await raster(body, p.defs), box));
+      },
+      async canvas(id, canvas) {
         out.images[id] = `${name}_${id}.png`;
-        await save(out.images[id], await png(crop(await raster(body, p.defs), box)));
+        await save(out.images[id], await png(canvas));
         log(`  picture ${id}`);
       },
       blank(id) { out.images[id] = null; },

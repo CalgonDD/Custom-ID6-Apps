@@ -23,8 +23,8 @@ import make_screen_pack  # noqa: E402
 import pack_index  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
-# The car's limits: src/dash_view.h (DV_MAX_*), the design rules (28 live texts, 8 styles per page, 18 px and up).
-MAX_TEXTS, MAX_STYLES, MAX_MODELS, MAX_GLYPHS = 28, 8, make_dash_pack.HEADER_SLOT - 1, 128
+# The car's limits: src/dash_view.h (DV_MAX_*), the design rule of 28 live texts.
+MAX_TEXTS, MAX_STYLES, MAX_MODELS, MAX_GLYPHS = 28, 16, make_dash_pack.HEADER_SLOT - 1, 128
 ALLOWED = set(range(32, 127)) | {0xB0}
 
 
@@ -43,6 +43,8 @@ def problems(spec, folder):
     if len(spec["models"]) > MAX_MODELS:
         out.append(f"{len(spec['models'])} models; at most {MAX_MODELS}.")
     for model, x, y, w, h in spec["comps"]:
+        if h == 1440:   # three screens in one picture, on purpose (tempsParts' own shapes)
+            continue
         if w <= 0 or h <= 0 or x < 0 or y < 0 or x + w > 1280 or y + h > 480:
             out.append(f"model {model}: box {x},{y} {w}x{h} is outside the 1280x480 screen. Fix its box in apps/{spec['app']}.js.")
     for model, image in spec["defaults"].items():

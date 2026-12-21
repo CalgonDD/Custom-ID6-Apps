@@ -43,7 +43,7 @@ class DesignPackTest(unittest.TestCase):
 
 class LooksAreCompleteTest(unittest.TestCase):
     """The extra looks (2026-12-21): a picture the app sends and the pack does not have would leave a hole on screen."""
-    LOOKS = {"Track", "Classic", "Easy_Read", "Retro", "Neon", "Elegant", "Daylight", "Light_Grid", "Grid_Runner", "Future"}
+    LOOKS = {"Track", "Classic", "Easy_Read", "Retro", "Neon", "Elegant", "Dusk", "Light_Grid", "Grid_Runner", "Future"}
     # What MShift sends (src/shift_view.h): both halves of the rev counter, lights, speed scale, target mark, gear,
     # its red one, words, units, digits and their half-shifted and red sets.
     MSHIFT = {*range(55800, 55817), *range(55833, 55850), *range(55866, 55880), *range(55721, 55737),
@@ -80,6 +80,25 @@ class LooksAreCompleteTest(unittest.TestCase):
                     for nom in ("", "-noM"):
                         self.assertTrue((looks / app / (look + nom) / f"{app}_stills.zip").is_file())
                         self.assertTrue((web / f"{app}-{look}{nom}.jpg").is_file())
+
+
+class RedesignedMainPagesTest(unittest.TestCase):
+    """MTools' main page is drawn whole in every look: the app still sends its old tiles, which must not show on top,
+    and its other pages must still be there."""
+
+    def test_the_old_tiles_are_gone_and_the_other_pages_stay(self):
+        home = NATIVE / "plugin" / "looks" / "MTools"
+        if not (home / "Track").is_dir():
+            self.skipTest("run tools/menu_look.py first (docs/BUILD.md)")
+        for look in LooksAreCompleteTest.LOOKS:
+            pack = home / look / "MTools_screen.pak"
+            shown = lambda **m: page_stills.render(pack, {int(k[1:]): v for k, v in m.items()}).tobytes()
+            with self.subTest(look=look):
+                self.assertEqual(shown(m650=55960), shown(m650=55960, m660=55940, m663=55946, m664=55947, m680=63000, m822=63022))
+                rings = [shown(m650=55960, **{f"m{m}": i}) for m, i in ((670, 55934), (673, 55931), (674, 55931), (681, 55931), (823, 55931))]
+                self.assertEqual(len({shown(m650=55960), *rings}), 6)   # five places for the knob
+                pages = [shown(**{f"m{m}": i}) for m, i in ((653, 63010), (654, 63011), (820, 63020), (651, 55961), (652, 55962))]
+                self.assertEqual(len({shown(m650=55929), *pages}), 6)
 
 
 class NoMCurrentTest(unittest.TestCase):

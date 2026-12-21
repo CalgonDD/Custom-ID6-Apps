@@ -51,7 +51,7 @@ func TestMenuAppLooksInstallWithTheirTitleCarAndPages(t *testing.T) {
 	for _, c := range []struct {
 		look, car string
 		noM       bool
-	}{{"Neon", "", false}, {"Daylight", "M5_Competition", true}, {"Retro", "M140i", false}, {"Track", "M240i", true}} {
+	}{{"Neon", "", false}, {"Dusk", "M5_Competition", true}, {"Retro", "M140i", false}, {"Track", "M240i", true}} {
 		looks := map[string]string{}
 		for _, name := range names {
 			looks[name] = c.look

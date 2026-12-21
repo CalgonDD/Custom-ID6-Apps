@@ -1,6 +1,8 @@
 """The extra looks (owner 2026-12-21: "Do the menu apps") for the menu apps: MCodes, MTools, MService, MHybrid, MStrobe
-and SaveDiag. Each app's own page maker runs again with the look's colours, letters and button style; the places,
-models and picture numbers stay (checked against src/dash_models_<App>.h), so the plugins and iDrive pages are shared.
+and SaveDiag. Each app's own page maker runs again with the look's colours, letters and button style; the models and
+picture numbers stay (checked against src/dash_models_<App>.h), so the plugins and iDrive pages are shared. The main
+pages of MTools, MHybrid and SaveDiag have a layout of their own in every look: export them first, as for the gauge apps
+(tools/design/serve.py <design source> build/redesign, then export.html?app=<App>&look=<Look>).
 
   python tools/menu_look.py <Look> <App>   one look of one app (run from native/), into plugin/looks/<App>/
       <Look>/<App>_screen.pak         the screen
@@ -14,6 +16,7 @@ The colours and shapes are the approved drawings' (Previews/Looks_for_everyone_2
 Letters: Google Fonts (open licence), the ones tools/design uses; fetched once into build/fonts, only drawn here."""
 import inspect
 import io
+import json
 import re
 import struct
 import sys
@@ -28,6 +31,7 @@ import fs_header  # noqa: E402
 import fs_pack  # noqa: E402
 import fs_tiles  # noqa: E402
 import make_dash_pack  # noqa: E402
+import make_design_pack  # noqa: E402
 import pack_index  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
@@ -84,13 +88,13 @@ LOOKS = {
         btn=("round", (2, 1), ("0E0C0A",), ("4B4032", 1), "E6DCCB", "B0A48F"),
         on=("round", (2, 1), ("2B2317",), ("E0C08A", 2), "F6DDAE", "B0A48F"),
         card=None),
-    "Daylight": dict(
+    "Dusk": dict(
         fonts=(("Nunito", 600), ("Nunito", 800)), k=1.02,
-        c=dict(bg="E6EBF1", line="D3DBE5", line2="C6D0DC", off="DBE2EB", text="16202B", label="465465", dim="5B697A",
-               green="137A46", amber="A85500", cyan="0A62C4", ring="0A62C4", art="465465"),
-        btn=("round", (16, 1 / 3), ("FFFFFF",), ("C6D0DC", 1), "223041", "5B697A"), foot=("BECADA", 2), on_foot="084E9E",
-        on=("round", (16, 1 / 3), ("0A62C4",), None, "FFFFFF", "DCEBFF"),
-        card=("round", (16, 1 / 3), ("FFFFFF",), ("D3DBE5", 1))),
+        c=dict(bg="141C25", line="43525F", line2="435466", off="43525F", text="F1F5F9", label="C6D1DC", dim="ABB8C6",
+               green="5EDB98", amber="FFB763", cyan="82BEFA", ring="9CCBFB", art="C6D1DC"),
+        btn=("round", (16, 1 / 3), ("2B3947",), ("435466", 1), "E3EAF1", "ABB8C6"), foot=("0C1218", 2), on_foot="084E9E",
+        on=("round", (16, 1 / 3), ("1667C2",), None, "FFFFFF", "DCEBFF"),
+        card=("round", (16, 1 / 3), ("2B3947",), ("43525F", 1))),
     "Light_Grid": dict(
         fonts=(("Chakra Petch", 500), ("Chakra Petch", 600)), k=1.0,
         c=dict(bg="010507", line="0B3540", line2="0F5566", off="07242C", text="EAFDFF", label="93D3DE", dim="7DB6C2",
@@ -182,11 +186,46 @@ def messages(app):
     return out
 
 
+def main_page(app, comps, images, models, texts, styles):
+    """The look's own main page (tools/design/looks/redesign.js, exported to build/redesign) in place of the normal
+    layout; the app's other pages stay. It brings its places, pictures, texts and letters under the app's own numbers."""
+    file = NATIVE / "build" / "redesign" / f"{app}_{LOOK_NAME}.json"
+    if app not in REDESIGNED:
+        return comps, images, texts, styles
+    spec = json.loads(file.read_text(encoding="utf-8"))
+    new = {}
+    for m, *box in spec["comps"]:
+        new.setdefault(m, []).append((m, *box))
+    images = {**images, **{int(i): f and Image.open(file.parent / f).convert("RGBA") for i, f in spec["images"].items()}}
+    ours = {row[0] for row in spec["texts"]}
+    assert ours | set(new) | set(spec["gone"]) <= set(models), f"{file.name}: numbers {app} does not have"
+    out = [c for m in spec["first"] for c in new.pop(m)]   # behind the page, seen through a hole in it
+    for c in comps:
+        if c[0] not in spec["gone"] + spec["first"]:
+            out += new.pop(c[0]) if c[0] in new else [] if c[0] in {n[0] for n in out} & {m for m, *_ in spec["comps"]} else [c]
+    texts = [t for t in texts if t[0] not in ours | set(spec["gone"])] + [(*t[:4], 100 + t[4], t[5]) for t in spec["texts"]]
+    DRAWN.clear()
+    DRAWN.update({100 + int(i): make_design_pack.letters(file.parent, st) for i, st in spec["styles"].items()})
+    styles = {k: n for k, n in {**styles, **{("drawn", n, None, None): n for n in DRAWN}}.items() if n in {t[4] for t in texts}}
+    if app == "MTools":   # the main page's colour shows through the drop: plain, without the bar's lines
+        import mtools_accent_pages as accent
+        for i, (_, colour) in enumerate(accent.colours()):
+            for first in (accent.MAIN_EDGE0, accent.MAIN_BODY0):
+                images[first + i] = Image.new("RGBA", (26, 20), rgba(colour.lstrip("#")))
+    return out, images, texts, styles
+
+
+REDESIGNED = {"MTools", "MHybrid", "SaveDiag"}
+DRAWN = {}   # style: its letters, drawn with the main page
+
+
 def fit_styles(app, texts, styles):
     """A style's letters get smaller until every message that fits its text boxes today (Arial) fits them in the look."""
     SMALLER.clear()
     for style, number in styles.items():
         size, bold = style[:2]
+        if size == "drawn":
+            continue
         a = arial(size, bold)
         boxes = {row[3] for row in texts if row[4] == number and row[0] not in SHORT.get(app, ())}
         today = [(m, w) for m in messages(app) for w in boxes if sum(round(a.getlength(c)) for c in m) <= w]
@@ -204,6 +243,8 @@ SMALLER = {}   # style: how many pixels fit_styles took off
 
 def font_glyphs(size, bold, colour, anchor):
     """make_dash_pack.font_glyphs in the look's letters."""
+    if size == "drawn":
+        return DRAWN[bold]
     f = font(size - SMALLER.get((size, bold, colour, anchor), 0), bold)
     step = advances(f)
     out = []
@@ -312,7 +353,7 @@ def ring(w, h):
 
 def card(w, h):
     if LOOK["card"]:
-        im = shape(w, h, LOOK["card"], ("C9D2DE", 2) if LOOK_NAME == "Daylight" else None)
+        im = shape(w, h, LOOK["card"], ("0C1218", 2) if LOOK_NAME == "Dusk" else None)
     else:
         im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -385,8 +426,6 @@ def header(name, nom=False):
         x0, y0, _, y1 = fs_header._M_BOX
         k = 24 / (y1 - y0)
         for colour, points in fs_header._M_SHAPES:
-            if LOOK_NAME == "Daylight" and colour == (255, 255, 255):
-                colour = rgb("text")
             d.polygon([((18 + (x - x0) * k) * s, (10 + (y - y0) * k) * s) for x, y in points], fill=colour + (255,))
     f = ImageFont.truetype(font_file(*LOOK["fonts"][1]), 32 * s)
     d.text(((18 if nom else 92) * s, 34 * s), name, font=f, fill=rgba("text"), anchor="ls")
@@ -440,17 +479,6 @@ def cards():
     return out
 
 
-def lamp(pic):
-    """MStrobe's lamp glows are white-hot in the middle: on Daylight's white cards they get a dark edge to stand out."""
-    if LOOK_NAME != "Daylight":
-        return pic
-    glow_ = pic.getchannel("A").filter(ImageFilter.GaussianBlur(5)).point(lambda v: min(200, v * 2))
-    out = Image.new("RGBA", pic.size, rgb("text") + (0,))
-    out.putalpha(glow_)
-    out.alpha_composite(pic)
-    return out
-
-
 def hint(_pic):
     im = Image.new("RGBA", (320, 24), (0, 0, 0, 0))
     ImageDraw.Draw(im).text((160, 12), "Select a light pattern", font=font(19), fill=rgba("label"), anchor="mm")
@@ -493,7 +521,9 @@ def use(look):
     real = fs_pack.write_pack
 
     def write_pack(path, background, comps, defaults, images, models, texts, styles, *rest):
-        fit_styles(path.name.split("_")[0], texts, styles)
+        app = path.name.split("_")[0]
+        comps, images, texts, styles = main_page(app, comps, images, models, texts, styles)
+        fit_styles(app, texts, styles)
         return real(path, background, [(BEHIND, 0, 0, W, H)] + comps, {**defaults, BEHIND: BEHIND_IMAGE},
                     {**images, BEHIND_IMAGE: back}, list(models) + [BEHIND], texts, styles, *rest)
     fs_pack.write_pack = write_pack
@@ -515,7 +545,7 @@ def make(app, pack, car_zip=None):
             import tune_app
             tune_app.pack(maker)
         elif app == "MStrobe":
-            maker.no_border, maker.tile_bg, maker.lamp, maker.hint = line_car, tab_bg, lamp, hint
+            maker.no_border, maker.tile_bg, maker.hint = line_car, tab_bg, hint
             maker.STATUS_STYLE, maker.TITLE_STYLE = (19, False, rgb("label"), "lm"), (22, True, rgb("text"), "lm")
             maker.build(images_zip=car_zip, pack=pack, header=False, behind=(BEHIND, BEHIND_IMAGE, behind()))
         else:

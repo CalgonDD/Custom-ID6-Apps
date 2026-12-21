@@ -51,33 +51,6 @@ const DESIGN_LOOK = {
     });
   },
 
-  async MLaunch(X) {
-    await launchParts(X, {
-      fixed() {
-        head("Launch", "");
-        for (let i = 0; i < 4; i++) bg(R(24 + i * 187, 54, 175, 48, "#1E2023"));
-        tile(24, 114, 736, 264); bg(R(24, 114, 736, 8, "#3A3D42"));
-        t(712, 304, "s", 44, C.dim);
-        tile(772, 54, 484, 150); t(792, 94, "Speed", 32, C.label, 600);
-        ["Best", "Last", "Previous", "Third"].forEach((s, i) => { const y = 216 + i * 41; bg(R(772, y, 484, 38, i % 2 ? "#101113" : "#1E2023")); t(792, y + 29, s, 28, C.label, 600); });
-      },
-      lights: { box: [24, 54, 736, 48], draw(i, s, on) {
-        const x = 24 + i * 187;
-        if (on) st(R(x, 54, 175, 48, [C.amber, WHITE, C.green, C.red][i]));
-        t(x + 87, 90, s, 34, on ? BLACK : C.dim, 600, "m");
-      } },
-      bar: { box: [24, 114, 736, 8], colours: [WHITE, C.green, C.amber, C.red], draw: (f, c) => st(R(24, 114, Math.round(736 * f), 8, c)) },
-      unit: { box: [1166, 150, 88, 48], draw: s => t(1170, 186, s, 32, C.dim) },
-      word: { box: [790, 140, 150, 52], draw: (s, c) => t(792, 180, s, 34, c, 600) },
-      time: { x: 700, y: 304, z: 240, w: 600, a: "r", width: 660 },
-      speed: { x: 1158, y: 184, z: 138, w: 600, c: C.text, a: "r", width: 240 },
-      run: i => ({ x: 1236, y: 246 + i * 41, z: 32, w: 600, c: i ? C.text : C.amber, a: "r", width: 200 }),
-      split: { x: 44, y: 358, z: 32, w: 600, c: C.text, a: "l", width: 230 },
-      peak: { x: 400, y: 358, z: 32, w: 600, c: C.text, a: "m", width: 240 },
-      gap: { x: 740, y: 358, z: 32, w: 600, a: "r", width: 200 },
-      tiles: [24, 394, 1232, 66],
-    });
-  },
 
   async MShift(X) {
     const N = 32, sw = 1237 / N, bx = i => Math.round(24 + i * sw), H = i => Math.round(26 + 84 * Math.pow(i / (N - 1), 1.6));

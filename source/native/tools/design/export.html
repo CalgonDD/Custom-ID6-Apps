@@ -8,7 +8,8 @@ const DESIGN_APPS = {};
 const LOOK = Q.get("look") || "";   // one of the design's extra looks (looks.js); none: the design's own style
 for (const f of ["kit.js", "pages.js", "pages2.js", "pages3.js", ...(LOOK ? ["looks.js", "looks2.js"] : [])]) document.write(`<script src="/design/${f}"><\/script>`);
 document.write(`<script src="/tool/export.js"><\/script>`);
-for (const f of LOOK ? ["looks/parts", "looks/" + encodeURIComponent(LOOK)] : ["apps/" + encodeURIComponent(Q.get("app") || "")])
+for (const f of LOOK ? ["looks/parts", "looks/" + encodeURIComponent(LOOK), "looks/redesign", "looks/redesign_parts"] : ["apps/" + encodeURIComponent(Q.get("app") || "")])
   document.write(`<script src="/tool/${f}.js"><\/script>`);
 </script>
-<script>window.addEventListener("load", () => { if (LOOK) Object.assign(DESIGN_APPS, DESIGN_LOOK); exportApp(Q.get("app"), LOOK); });</script>
+<script>window.addEventListener("load", () => { const app = Q.get("app");
+  if (LOOK) Object.assign(DESIGN_APPS, DESIGN_LOOK, REDESIGN.has(LOOK, app) && { [app]: X => redesigned(X, LOOK, app) }); exportApp(app, LOOK); });</script>

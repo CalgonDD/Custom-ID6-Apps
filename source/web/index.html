@@ -101,6 +101,11 @@
     </section>
 
     <section class="pane" id="step-apps" data-pane="2" hidden>
+      <div class="same-look" id="same-look">
+        <span class="same-look-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="switch-text"><b data-i18n="sameLookTitle"></b><small id="same-look-sub"></small></span>
+        <button class="btn btn-primary" id="same-look-btn"></button>
+      </div>
       <h3 id="oncar-title" data-i18n="onCarTitle"></h3>
       <div class="app-rows" id="oncar-rows"></div>
       <h3 id="add-title" data-i18n="addTitle"></h3>
@@ -206,7 +211,7 @@
     <h2 id="look-sheet-title"></h2>
     <p class="hint" data-i18n="chooseLook"></p>
     <div class="look-cards" id="look-sheet-cards"></div>
-    <p class="hint" data-i18n="lookChangeLater"></p>
+    <p class="hint" id="look-sheet-hint"></p>
     <button class="btn btn-primary btn-big" id="look-sheet-ok"></button>
   </div>
 </div>

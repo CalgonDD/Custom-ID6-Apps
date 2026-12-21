@@ -1,38 +1,30 @@
 // Neon: pink and blue light. MBoost's small lines take the app's own colours (cold, warm, too high).
-const K = LOOKS.Neon, DX = 422, glowRing = (cx, cy, r, f, sw, c) => { const n = 40; for (const [w, o] of [[2.4, .18], [1, 1]]) for (let i = 0; i < Math.round(f * n); i++) st(arc(cx, cy, r, 135 + 270 * i / n - .4, 135 + 270 * (i + 1) / n + .4, sw * w, c(i / n), `stroke-opacity="${o}"`)); };
 const DESIGN_LOOK = {
-  async MTemps(X) {
-    const X0 = 218, Y = 210, a = 135 + 270 * WARM;
+  async MTemps(X) {   // three arches, one in the other
+    const cx = 372, cy = 416, r = i => 318 - i * 76, cs = [C.amber, "#FF3DA5", C.cyan], y = i => 62 + i * 116;
     await tempsParts(X, {
-      fixed() { head("Temps", ""); for (let i = 0; i < 3; i++) { bg(arc(X0 + i * DX, Y, 142, 135, 405, 20, C.off)); bg(seg(X0 + i * DX, Y, 124, 166, a, 4, "#FFFFFF")); } },
-      names: s3 => ["Engine oil", "Coolant", s3].forEach((s, i) => t(X0 + i * DX, Y + 160, s, 30, C.text, 600, "m")),
-      step: { box: i => [X0 - 170 + i * DX, 40, 340, 380], draw(s, f, word) { const h = heat(s, C.cyan); glowRing(X0, Y, 142, s / 20, 20, v => s > 14 ? mix(C.cyan, h, Math.min(1, v * 1.2)) : mix("#3B6BFF", s <= 6 ? C.cyan : C.pink, v * 20 / s)); bg(""); st(seg(X0, Y, 124, 166, a, 4, "#FFFFFF")); L(X0, Y + 196, word, { w: 500, z: 26, c: h, a: "m" }); } },
-      number: { x: i => X0 + i * DX, y: Y + 32, z: 88, w: 600, c: C.text, uz: 26, uc: C.dim },
-      warm: { box: i => [X0 + 118 + i * DX, 78, 80, 44], draw: v => { const [x, y] = pt(X0, Y, 190, a); L(x + 4, y + 8, v + "°", { w: 500, z: 22, c: C.label, a: "m" }); } },
-      guide: guideAt(1256, 458, 24, 440), status: at(24, 458, 24, 620),
+      fixed() {
+        head("Temps", ""); t(cx, 344, "warm at", 22, C.dim, 500, "m"); t(cx, 412, "the white line", 20, C.dim, 500, "m");
+        cs.forEach((c, i) => { bg(arc(cx, cy, r(i), 180, 360, 44, C.off) + R(770, y(i), 6, 92, c) + R(cx - 90 + i * 66, 386, 48, 3, c)); t(cx - r(i), cy + 36, i + 1, 28, c, 600, "m"); t(800, y(i) + 38, i + 1, 34, c, 600); });
+      },
+      names: s3 => ["Engine oil", "Coolant", s3].forEach((s, i) => t(834, y(i) + 38, s, 28, C.text, 600)),
+      step: { own(i, s, word) { const c = s > 19 ? C.red : cs[i], e = 180 + 9 * s; if (s) st(arc(cx, cy, r(i), 180, e, 62, c, 'stroke-opacity=".16"') + arc(cx, cy, r(i), 180, e, 44, c)); st(seg(cx, cy, r(i) - 26, r(i) + 26, 180 + 180 * WARM, 5, "#FFFFFF")); L(834, y(i) + 78, word, { w: 500, z: 27, c }); } },
+      number: { x: () => 1130, y: y(0) + 80, dy: 116, z: 84, w: 600, c: C.text, uz: 28, uc: C.dim },
+      warm: { box: i => [cx - 94 + i * 66, 358, 60, 30], draw: v => L(cx - 66, 380, v + "°", { w: 500, z: 22, c: C.text, a: "m" }) },
+      guide: guideAt(1256, 462, 22, 360), status: at(290, 462, 22, 590),
     });
   },
-  async MBoost(X) {
-    const c = i => [i % 2 ? 876 : 24, 62 + (i >> 1) * 88];
+  async MBoost(X) {   // light tubes: the big one climbs, the small ones stand beside their readings
+    const c = i => [436 + (i % 4) * 208, 64 + (i >> 2) * 190], tube = (x, y, w, h, k) => R(x - 5, y - 5, w + 10, h + 10, k, `rx="${w / 2 + 5}" opacity=".2"`) + R(x, y, w, h, k, `rx="${w / 2}"`);
+    const big = i => [24 + i * 23, 360 - i * 7, 16, 40 + i * 7];
     await boostParts(X, {
       palette: { 0: C.amber, 1: C.cyan, 3: C.pink, 7: C.red, 8: null },
-      fixed() { head("Boost", ""); bg(arc(640, 238, 172, 135, 405, 22, C.off) + circ(640, 238, 142, "none", 'stroke="#4A2E8C"')); for (let i = 0; i < 8; i++) bg(R(c(i)[0], c(i)[1] + 72, 380, 3, C.off)); },
-      strip: { ...dot(340, 447, 6), text: at(640, 455, 22, 560, "m") },
-      small: { bar: i => [c(i)[0], c(i)[1] + 69, 380, 9], draw: (f, k) => st(R(24, 131, Math.round(380 * f), 9, k, 'opacity=".25"') + R(24, 134, Math.round(380 * f), 3, k)),
-        name: i => at(c(i)[0], c(i)[1] + 54, 25, 176, "l", { c: C.label }), value: i => at(c(i)[0] + 380, c(i)[1] + 56, 40, 222, "r", { w: 600 }) },
-      hero: { bar: [430, 28, 420, 390], draw: (f, k) => glowRing(640, 238, 172, f, 22, v => k || mix(C.cyan, C.pink, v)),
-        name: at(640, 172, 28, 220, "m", { c: C.label }), value: at(640, 274, 84, 278, "m", { w: 600 }), unit: wordAt(640, 324, 32, 110, "m", C.cyan) },
-    });
-  },
-  async MLaunch(X) {
-    const pill = (y, c, on) => (on ? R(21, y - 3, 186, 72, "none", `rx="36" stroke="${c}" stroke-width="8" stroke-opacity=".22"`) : "") + R(24, y, 180, 66, on ? mix("#100A24", c, .22) : "#100A24", `rx="33" stroke="${c}" stroke-width="2.5"`);
-    await launchParts(X, {
-      fixed() { head("Launch", ""); for (let i = 0; i < 4; i++) bg(pill(62 + i * 80, "#4A2E8C")); t(804, 256, "s", 40, C.cyan); for (let i = 0; i < 31; i++) bg(R(236 + i * 19.7, 284, 15, 14, C.off)); tile(872, 58, 384, 322); runNames(894, 208, 47, 26); },
-      lights: { box: [12, 50, 204, 334], draw(i, s, on) { const y = 62 + i * 80; if (on) st(pill(y, [C.amber, C.cyan, C.green, C.red][i], 1)); t(114, y + 43, s, 28, on ? "#FFFFFF" : C.dim, 600, "m"); } },
-      bar: { box: [236, 284, 610, 14], colours: [null, C.green, C.pink, C.red], draw: (f, c) => { for (let i = 0; i < Math.round(31 * f); i++) st(R(236 + i * 19.7, 284, 15, 14, c || mix(C.cyan, C.pink, i / 30))); } },
-      mode: wordAt(236, 96, 28, 280, "l", C.label), word: wordAt(846, 96, 28, 200, "r", null, 600), unit: wordAt(1150, 148, 26, 90, "l", C.pink),
-      time: at(790, 256, 164, 560, "r", { w: 600 }), speed: at(1136, 148, 84, 230, "r", { w: 600 }), run: runs(1234, 208, 47, 28, 180, C.pink),
-      split: at(236, 354, 26, 230), peak: at(560, 354, 26, 230, "m"), gap: at(846, 354, 26, 150, "r"), tiles: [24, 396, 1232, 60],
+      fixed() { head("Boost", ""); for (let i = 0; i < 16; i++) bg(R(...big(i), C.off, 'rx="8"')); for (let i = 0; i < 8; i++) bg(R(c(i)[0] + 6, c(i)[1], 22, 166, C.off, 'rx="11"')); },
+      strip: { ...dot(34, 447, 6), text: at(56, 455, 22, 1190) },
+      small: { bar: i => [c(i)[0], c(i)[1] - 6, 34, 178], draw(f, k) { const h = Math.max(22, Math.round(166 * f)); st(tube(442, 230 - h, 22, h, k)); },
+        name: i => at(c(i)[0] + 44, c(i)[1] + 62, 21, 158, "l", { c: C.label }), value: i => at(c(i)[0] + 44, c(i)[1] + 104, 29, 160, "l", { w: 600 }) },
+      hero: { bar: [16, 244, 390, 166], draw(f, k) { for (let i = 0; i < Math.round(16 * f); i++) st(tube(...big(i), k || mix(C.cyan, C.pink, i / 15))); },
+        name: at(24, 100, 30, 380, "l", { c: C.label }), value: at(316, 220, 92, 300, "r", { w: 600 }), unit: wordAt(328, 224, 32, 96, "l", C.pink) },
     });
   },
   async MShift(X) {

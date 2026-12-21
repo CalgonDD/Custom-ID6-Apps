@@ -25,18 +25,6 @@ const DESIGN_LOOK = {
         name: at(X0, 206, 24, 160, "m", { c: C.label }), value: at(X0, 270, 54, 190, "m", { w: 600 }), unit: wordAt(X0, 316, 28, 110, "m", LIME) },
     });
   },
-  async MLaunch(X) {
-    const flag = (i, on, c) => { const p = K.slant(24 + i * 206, 58, 200, 48, 14); return shape(p, on ? c : "#131E26") + line(p, on ? "#EFFFC4" : "#33454F", 1.5); };
-    const step = i => { const h = 6 + 34 * (i / 30) ** 1.6, x = 24 + i * 26.4; return [[x + 5, 334 - h], [x + 22, 334 - h * 1.04], [x + 17, 334], [x, 334]]; };
-    await launchParts(X, {
-      fixed() { head("Launch", ""); for (let i = 0; i < 4; i++) bg(flag(i)); for (let i = 0; i < 31; i++) bg(shape(step(i), "#1C2932")); t(714, 268, "s", 42, C.dim); tile(864, 58, 392, 322); runNames(888, 208, 47, 26); },
-      lights: { box: [16, 50, 836, 64], draw(i, s, on) { if (on) st(flag(i, 1, [C.amber, "#EAF2F7", LIME, C.red][i])); t(124 + i * 206, 91, s, 28, on ? C.on : C.dim, 600, "m"); } },
-      bar: { box: [20, 290, 832, 48], colours: [null, LIME, C.amber, C.red], draw: (f, c) => { for (let i = 0; i < Math.round(31 * f); i++) st(shape(step(i), c || ramp(i / 30))); } },
-      mode: wordAt(24, 146, 28, 290, "l", C.label), word: wordAt(842, 146, 28, 220, "r", null, 600), unit: wordAt(1144, 148, 28, 96, "l", C.dim),
-      time: at(700, 268, 158, 600, "r", { w: 600 }), speed: at(1130, 148, 86, 240, "r", { w: 600 }), run: runs(1234, 208, 47, 28, 190),
-      split: at(24, 374, 26, 260), peak: at(432, 374, 26, 260, "m"), gap: at(842, 374, 26, 170, "r"), tiles: [24, 398, 1232, 60],
-    });
-  },
   async MShift(X) {
     const at_ = u => [40 + 1200 * u, 322 + 104 * Math.sin(Math.PI * u), 7 + 14 * Math.sin(Math.PI * u)];
     const piece = i => { const a = at_((i + .1) / 64), b = at_((i + .82) / 64); return [[a[0], a[1] - a[2]], [b[0], b[1] - b[2]], [b[0], b[1] + b[2]], [a[0], a[1] + a[2]]]; };

@@ -388,6 +388,16 @@ body { display: flex; flex-direction: column; }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .look-pic { width: 100%; aspect-ratio: 8 / 3; object-fit: cover; border-radius: 6px; display: block; }
 
+.same-look { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--card); border: 2px solid var(--accent); border-radius: 12px; }
+.same-look[hidden] { display: none; }
+.same-look b { font-size: 15px; }
+.same-look .btn { flex: none; }
+.same-look-icon { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 34px; height: 34px; flex: none; }
+.same-look-icon i { border-radius: 5px; background: #ff3da5; }
+.same-look-icon i:nth-child(2) { background: #3be8ff; }
+.same-look-icon i:nth-child(3) { background: #ffb040; }
+.same-look-icon i:nth-child(4) { background: #c6ff3d; }
+
 /* Compact Choose apps (owner 2026-12-20: no scrolling): every app on one screen as small tiles, three across on a PC,
    two on a phone; the steps, M branding switch and Back / Next stay where they are. */
 .shell:has(#step-apps:not([hidden])) #card-status { display: none; }
@@ -400,7 +410,7 @@ body { display: flex; flex-direction: column; }
 #step-apps .app-text { min-width: 0; flex: 1; }
 #step-apps .app-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #step-apps .app-sub { font-size: 12px; overflow-wrap: anywhere; }
-#step-apps .app-sub.link { cursor: pointer; }
+#step-apps .app-sub.link { cursor: pointer; margin: 0; }
 #step-apps .app-row .btn { min-width: 0; padding: 5px 10px; font-size: 13px; flex: none; }
 #step-apps .mapps-note { display: none; }
 #oncar-rows .app-row .btn { padding: 4px 8px; font-size: 12px; }
@@ -422,12 +432,19 @@ body { display: flex; flex-direction: column; }
 
 @media (max-width: 760px) {   /* phone: tiles are the buttons; My car on one line; the switch's long line hidden */
   #step-apps #oncar-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #step-apps .app-row.tap { cursor: pointer; padding: 0 8px; min-height: 48px; }
+  #step-apps .app-row.tap { cursor: pointer; padding: 0 8px; min-height: 46px; }
   #step-apps .app-row.tap .app-sub { font-size: 11px; line-height: 1.2; }
   #step-apps .app-row .app-sub:not(.accent) { display: none; }
-  #step-apps .switch-row small { display: none; }
+  #step-apps .switch-row small, .same-look:not(.on) small { display: none; }
+  .same-look { padding: 6px 10px; gap: 10px; }
+  .same-look b { font-size: 14px; line-height: 1.2; }
+  .same-look small { font-size: 11px; line-height: 1.2; }
+  .same-look-icon { width: 26px; height: 26px; }
+  .same-look .btn { padding: 6px 10px; font-size: 13px; }
   #step-apps .switch-row { padding: 8px 12px; }
   #step-apps h3 { margin: 6px 0 4px; }
+  #step-apps .pane-foot.sticky { margin-top: 4px; }
+  .shell:has(#step-apps:not([hidden])) .steps-area { padding-bottom: 8px; }
   .shell:has(#step-apps:not([hidden])) .car-panel { padding: 8px 16px; gap: 4px; }
   .shell:has(#step-apps:not([hidden])) #car-facts { display: none; }
   .sheet h3 { margin: 0 0 10px; }

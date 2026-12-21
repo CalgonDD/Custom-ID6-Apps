@@ -11,26 +11,16 @@ const DESIGN_LOOK = {
       guide: guideAt(1240, 452, 26, 440), status: at(40, 452, 26, 700),
     });
   },
-  async MBoost(X) {
-    const c = i => [i % 2 ? 880 : 40, 62 + (i >> 1) * 86], a = v => 135 + 270 * v;
+  async MBoost(X) {   // one large number over a fine scale, the readings as two quiet columns
+    const c = i => [580 + (i % 2) * 350, 58 + (i >> 1) * 94], fine = (x, y, w, c_ = C.line2) => R(x, y, w, 1.5, c_);
     await boostParts(X, {
-      palette: { 0: C.cyan, 1: C.cold, 3: C.cyan, 7: C.red, 8: C.cyan },
-      fixed() { head("Boost", ""); bg(arc(640, 250, 178, 135, 405, 1.5, C.line2)); for (let i = 0; i <= 8; i++) bg(seg(640, 250, 168, 178, a(i / 8), 2, C.label)); for (let i = 0; i < 8; i++) bg(R(c(i)[0], c(i)[1] + 74, 360, 1, C.line2)); },
-      strip: { ...dot(340, 453, 5), text: at(640, 460, 22, 570, "m", { c: C.label }) },
-      small: { bar: i => [c(i)[0], c(i)[1] + 73, 360, 3], draw: (f, k) => st(R(40, 135, Math.round(360 * f), 3, k)),
-        name: i => at(c(i)[0], c(i)[1] + 56, 27, 180, "l", { c: C.label }), value: i => at(c(i)[0] + 360, c(i)[1] + 58, 38, 206, "r") },
-      hero: { bar: [450, 60, 380, 340], draw(f, k) { const [x, y] = pt(640, 250, 178, a(f)); st(arc(640, 250, 178, 135, a(f), 4, k) + circ(x, y, 9, k)); },
-        name: at(640, 176, 28, 230, "m", { c: C.label }), value: at(640, 286, 92, 312, "m"), unit: wordAt(640, 340, 30, 110, "m", C.dim) },
-    });
-  },
-  async MLaunch(X) {
-    await launchParts(X, {
-      fixed() { head("Launch", ""); for (let i = 0; i < 4; i++) bg(circ(52, 97 + i * 76, 9, "none", `stroke="${C.line2}" stroke-width="2"`)); bg(R(220, 70, 1, 300, C.line2) + R(850, 70, 1, 300, C.line2) + R(250, 320, 570, 1, C.line2)); runNames(880, 212, 48, 26); for (let i = 1; i < 4; i++) bg(R(880, 178 + i * 48, 360, 1, C.line)); },
-      lights: { box: [30, 66, 180, 300], draw(i, s, on) { const y = 106 + i * 76; if (on) st(circ(52, y - 9, 9, [C.amber, C.text, C.green, C.red][i])); t(80, y, s, 30, on ? C.text : C.dim); } },
-      bar: { box: [250, 319, 570, 3], colours: [C.cyan, C.green, C.amber, C.red], draw: (f, c) => st(R(250, 319, Math.round(570 * f), 3, c)) },
-      mode: wordAt(250, 104, 28, 260, "l", C.label), word: wordAt(820, 104, 28, 200, "r"), unit: wordAt(1124, 146, 28, 96, "l", C.dim),
-      time: at(535, 268, 168, 580, "m"), speed: at(1110, 146, 90, 220, "r"), run: runs(1240, 212, 48, 30, 190),
-      split: at(250, 362, 26, 210, "l", { c: C.label }), peak: at(540, 362, 26, 220, "m", { c: C.label }), gap: at(820, 362, 26, 150, "r"), tiles: [24, 394, 1232, 62],
+      palette: { 0: C.cyan, 1: C.cold, 3: C.cyan, 7: C.red, 8: C.amber },
+      fixed() { head("Boost", ""); bg(fine(24, 338, 500) + R(552, 70, 1.5, 356, C.line2)); for (let i = 0; i <= 8; i++) bg(R(24 + i * 62.4, 338, 1.5, i % 4 ? 10 : 18, C.dim)); for (let i = 0; i < 8; i++) bg(fine(c(i)[0], c(i)[1] + 82, 326)); },
+      strip: { ...dot(34, 452, 5), text: at(54, 460, 24, 1200, "l", { c: C.label }) },
+      small: { bar: i => [c(i)[0], c(i)[1] + 81, 326, 3], draw: (f, k) => st(R(580, 139, Math.round(326 * f), 3, k)),
+        name: i => at(c(i)[0], c(i)[1] + 24, 22, 220, "l", { c: C.label }), value: i => at(c(i)[0], c(i)[1] + 68, 44, 326) },
+      hero: { bar: [10, 324, 530, 30], draw(f, k) { const x = 24 + 500 * f; st(R(24, 337, x - 24, 3, k) + tri([[x, 326], [x + 12, 338], [x, 350], [x - 12, 338]], k)); },
+        name: at(24, 100, 28, 400, "l", { c: C.dim }), value: at(420, 256, 108, 402, "r", { c: C.amber }), unit: wordAt(434, 272, 34, 100, "l", C.dim) },
     });
   },
   async MShift(X) {

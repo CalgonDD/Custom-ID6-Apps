@@ -126,6 +126,9 @@ folder; a new app needs its file. `web/looks/<App>-<Look>[-noM].jpg` is the pict
 
 The menu apps (MCodes, MTools, MService, MHybrid, MStrobe, SaveDiag) are drawn by their own page makers in each look's
 colours, font and buttons; their looks are not kept in git (needs the internet once, for the fonts):
+The main pages of MTools, MHybrid and SaveDiag have a layout of their own in each look (`tools/design/looks/redesign.js`):
+export those three first, as in step 1 above, with `native/build/redesign` as the export folder and `&look=<Look>`
+(the plain export only; menu_look.py makes the version without the M).
 
 ```sh
 cd native

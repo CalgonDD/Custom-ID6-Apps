@@ -25,18 +25,6 @@ const DESIGN_LOOK = {
         name: at(640, 172, 28, 210, "m", { c: C.label }), value: at(640, 268, 74, 264, "m", { w: 600 }), unit: wordAt(640, 322, 32, 110, "m", C.cyan) },
     });
   },
-  async MLaunch(X) {
-    const chev = (i, c, o) => line([[24 + i * 26.4, 306], [36 + i * 26.4, 317], [24 + i * 26.4, 328]], c, 4, `stroke-opacity="${o}"`);
-    const flag = (i, on, c) => { const p = cut(24 + i * 208, 58, 196, 50, 14); return shape(p, on ? mix("#03161C", c, .3) : "#03161C") + (on ? line(p, c, 8, 'stroke-opacity=".24"') : "") + line(p, on ? c : "#0F5566", on ? 2.5 : 1.5); };
-    await launchParts(X, {
-      fixed() { head("Launch", ""); for (let i = 0; i < 4; i++) bg(flag(i)); t(774, 280, "s", 42, C.dim); for (let i = 0; i < 31; i++) bg(chev(i, C.cyan, .16)); tile(864, 58, 392, 322); runNames(888, 208, 47, 26); },
-      lights: { box: [16, 50, 836, 66], draw(i, s, on) { if (on) st(flag(i, 1, [C.amber, C.cyan, C.green, "#FF3B30"][i])); t(122 + i * 208, 93, s, 28, on ? "#FFFFFF" : C.dim, 600, "m"); } },
-      bar: { box: [20, 300, 830, 34], colours: [C.cyan, C.green, C.amber, "#FF3B30"], draw: (f, c) => { const n = Math.round(31 * f); for (let i = 0; i < n; i++) st(chev(i, c, (.4 + .6 * i / 30).toFixed(2))); } },
-      mode: wordAt(24, 150, 28, 290, "l", C.label), word: wordAt(842, 150, 28, 220, "r", null, 600), unit: wordAt(1150, 148, 26, 92, "l", C.dim),
-      time: at(760, 280, 158, 640, "r", { w: 600 }), speed: at(1136, 148, 84, 240, "r", { w: 600 }), run: runs(1234, 208, 47, 28, 180),
-      split: at(24, 370, 26, 260), peak: at(430, 370, 26, 260, "m"), gap: at(842, 370, 26, 170, "r"), tiles: [24, 396, 1232, 60],
-    });
-  },
   async MShift(X) {
     const p = [[26, 454], [26, 116], [78, 64], [1202, 64], [1254, 116], [1254, 454]], h = hexp(640, 286, 150);
     await shiftParts(X, {

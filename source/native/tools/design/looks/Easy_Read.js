@@ -25,17 +25,6 @@ const DESIGN_LOOK = {
         name: at(54, 112, 42, 370, "l", { w: 600 }), value: at(304, 292, 152, 552, "m", { w: 600 }), unit: wordAt(554, 112, 42, 130, "r", C.label) },
     });
   },
-  async MLaunch(X) {
-    await launchParts(X, {
-      fixed() { head("Launch", ""); tile(24, 58, 790, 322); tile(826, 58, 430, 154); tile(826, 224, 430, 156); t(716, 306, "s", 60, C.label); t(850, 104, "Speed", 34, C.label); t(850, 270, "Your best", 34, C.label); bg(R(48, 332, 742, 10, C.off, 'rx="5"')); },
-      lights: { box: [44, 74, 160, 70], draw(i, s, on) { if (!on) return; st(R(48, 78, 150, 62, [C.amber, C.text, C.green, C.red][i], 'rx="31"')); L(123, 121, s, { w: 600, z: 36, c: "#00131F", a: "m" }); } },
-      bar: { box: [48, 332, 742, 10], colours: [C.cyan, C.green, C.amber, C.red], draw: (f, c) => st(R(48, 332, Math.max(10, Math.round(742 * f)), 10, c, 'rx="5"')) },
-      unit: wordAt(1144, 188, 36, 104, "l", C.label), word: wordAt(790, 121, 40, 240, "r", null, 600),
-      time: at(700, 306, 178, 644, "r", { w: 600 }), speed: at(1130, 188, 104, 230, "r", { w: 600 }),
-      run: () => at(1232, 354, 78, 390, "r", { w: 600, c: C.amber }), runs: 1,
-      split: at(48, 370, 26, 260, "l", { c: C.label }), peak: at(420, 370, 26, 260, "m", { c: C.label }), gap: at(790, 370, 26, 200, "r"), tiles: [24, 396, 1232, 68],
-    });
-  },
   async MShift(X) {
     await shiftParts(X, {
       fixed() { head("Shift", ""); for (let i = 0; i < 12; i++) bg(R(24 + i * 103.2, 58, 96, 58, C.off, 'rx="12"')); tile(24, 130, 440, 336); tile(476, 130, 780, 336); t(506, 180, "Speed", 36, C.label); bg(R(501, 446, 730, 8, C.off)); },

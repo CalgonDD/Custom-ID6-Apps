@@ -25,16 +25,6 @@ const DESIGN_LOOK = {
         name: at(44, 98, 32, 340, "l", { c: C.label }), value: at(496, 264, 108, 450, "r", seven), unit: wordAt(504, 98, 32, 100, "r", C.dim) },
     });
   },
-  async MLaunch(X) {
-    await launchParts(X, {
-      fixed() { head("Launch", ""); tile(24, 58, 180, 322); tile(214, 58, 620, 322); tile(844, 58, 412, 322); LIGHTS.forEach((s, i) => bg(R(44, 80 + i * 78, 34, 34, C.off))); col(234, 296, 31, 14, 18.7, null); t(782, 270, "s", 36, C.dim); runNames(864, 212, 46, 26); },
-      lights: { box: [40, 70, 150, 300], draw(i, s, on) { const y = 100 + i * 78; if (on) st(R(44, y - 20, 34, 34, i === 3 ? C.red : C.text)); t(92, y + 6, s, 28, on ? C.text : C.dim); } },
-      bar: { box: [234, 296, 580, 14], colours: [C.text, C.text, "#FFE0B0", C.red], draw: (f, c) => col(234, 296, 31, 14, 18.7, Math.round(31 * f), () => c) },
-      mode: wordAt(234, 98, 28, 260, "l", C.label), word: wordAt(814, 98, 28, 200, "r"), unit: wordAt(1156, 154, 28, 84, "l", C.dim),
-      time: at(770, 270, 130, 540, "r", seven), speed: at(1140, 154, 70, 220, "r", seven), run: runs(1236, 212, 46, 30, 180),
-      split: at(234, 352, 26, 216), peak: at(546, 352, 26, 216, "m"), gap: at(814, 352, 26, 150, "r"), tiles: [24, 394, 1232, 62],
-    });
-  },
   async MShift(X) {
     const N = 32, s = 38.5, H = i => Math.round(20 + 112 * Math.pow(i / (N - 1), .75));
     const rev = (i, put, c) => { for (let j = 0; j < H(i); j += 9) put(R((24 + i * s).toFixed(1), 190 - j, 32, 6, c)); };

@@ -1,41 +1,29 @@
 // Grid Runner: light bikes, glowing discs, the grid floor. Own drawings: no film name, logo or artwork anywhere.
-// MLaunch shows one bike, yours: the app does not send how far your best run was.
-const K = LOOKS.Grid_Runner, DX = 422, HOTC = "#FF3B30";
-const shade = (i, on, c) => { const p = cut(24 + i * 208, 58, 196, 46, 14); return (on ? line(p, c, 9, 'stroke-opacity=".25"') : "") + shape(p, on ? mix(c, "#FFFFFF", .2) : "#020C10") + line(p, on ? "#FFFFFF" : "#1A5866", on ? 2 : 1.5); };
+const K = LOOKS.Grid_Runner, HOTC = "#FF3B30";
+const bike = (x, y, c, k = 1) => circ(x + 16 * k, y, 15 * k, "none", `stroke="${c}" stroke-width="${5 * k}"`) + circ(x + 68 * k, y, 15 * k, "none", `stroke="${c}" stroke-width="${5 * k}"`) + line([[4, -20], [36, -31], [64, -22], [76, -12]].map(([a, b]) => [x + a * k, y + b * k]), "#FFFFFF", 5 * k);
 const DESIGN_LOOK = {
-  async MTemps(X) {
-    const X0 = 218, Y = 206, r = 140, a = 90 + 359 * WARM, l = pt(X0, Y, r + 44, a);
-    const mark = i => seg(X0 + i * DX, Y, r - 22, r + 12, a, 4, "#FFFFFF");
+  async MTemps(X) {   // three lanes: each bike rides to its warm mark
+    const y = i => 58 + i * 122, nose = s => 440 + 24.5 * s, m = nose(20 * WARM);
     await tempsParts(X, {
-      fixed() { head("Temps", ""); for (let i = 0; i < 3; i++) { behind(() => K.disc(X0 + i * DX, Y, r, .5, C.cyan)); bg(mark(i)); } },
-      names: s3 => ["Engine oil", "Coolant", s3].forEach((s, i) => t(X0 + i * DX, 386, s, 26, C.text, 600, "m")),
-      step: { box: i => [X0 - 170 + i * DX, 40, 340, 390], draw(s, f, word) { const c = s <= 6 ? C.cyan : s <= 14 ? C.amber : s <= 19 ? "#54F0A0" : HOTC; if (s) { lit_(() => K.disc(X0, Y, r, s / 20, c)); st(mark(0)); } L(X0, 418, word, { w: 500, z: 22, c, a: "m" }); } },
-      number: { x: i => X0 + i * DX, y: Y + 26, z: 62, w: 600, c: C.text, uz: 22, uc: C.dim },
-      warm: { box: i => [Math.round(l[0]) - 40 + i * DX, Math.round(l[1]) - 18, 80, 36], draw: v => L(l[0], l[1] + 8, v + "°", { w: 600, z: 20, c: C.label, a: "m" }) },
-      guide: guideAt(1256, 462, 22, 520), status: at(24, 462, 22, 680),
+      fixed() { head("Temps", ""); for (let i = 0; i < 3; i++) bg(line([[24, y(i) + 108], [1256, y(i) + 108]], "#1A5866", 2)); },
+      names: s3 => ["Engine oil", "Coolant", s3].forEach((s, i) => t(24, y(i) + 46, s, 29, C.text, 600)),
+      step: { box: i => [20, y(i) + 24, 940, 92], draw(s, f, word) { const e = nose(s) - 84, Y = y(0), c = s <= 6 ? C.cyan : s <= 14 ? C.amber : s <= 19 ? "#54F0A0" : HOTC;
+        if (s) st(R(354, Y + 44, e - 354, 52, c, 'opacity=".25"') + R(354, Y + 44, e - 354, 5, c) + bike(e, Y + 82, c)); st(R(m - 2, Y + 30, 4, 78, "#FFFFFF")); L(24, Y + 84, word, { w: 500, z: 24, c }); } },
+      number: { x: () => 1100, y: y(0) + 94, dy: 122, z: 84, w: 600, c: C.text, uz: 26, uc: C.dim },
+      warm: { box: i => [m - 70, y(i), 140, 26], draw: v => L(m, y(0) + 20, `warm ${v}°`, { w: 500, z: 20, c: C.label, a: "m" }) },
+      guide: guideAt(1256, 460, 22, 460), status: at(24, 460, 22, 740),
     });
   },
-  async MBoost(X) {
-    const c = i => [432 + (i % 2) * 418, 60 + (i >> 1) * 88];
+  async MBoost(X) {   // the bike rides along the floor with the big reading
+    const c = i => [440 + (i % 4) * 206, 56 + (i >> 2) * 104], y = 292;
     await boostParts(X, {
       palette: { 0: C.amber, 1: "#5B9BFF", 3: "#BDF9FF", 7: HOTC, 8: C.cyan },
-      // the disc stands 12 lower than in the drawing: beside the M Apps strip its top was cut
-      fixed() { head("Boost", ""); behind(() => K.disc(222, 238, 170, .5, C.cyan)); for (let i = 0; i < 8; i++) { const p = cut(...c(i), 406, 76, 16); bg(shape(p, "#01070A", 'fill-opacity=".9"') + line(p, "#1A5866", 1.5) + R(c(i)[0] + 20, c(i)[1] + 62, 366, 4, C.off)); } },
-      strip: { ...dot(440, 444, 6), text: at(462, 452, 22, 790) },
-      small: { bar: i => [c(i)[0] + 20, c(i)[1] + 58, 366, 12], draw: (f, k) => st(R(452, 118, Math.round(366 * f), 12, k, 'fill-opacity=".2"') + R(452, 122, Math.round(366 * f), 4, k)),
-        name: i => at(c(i)[0] + 20, c(i)[1] + 42, 20, 172, "l", { c: C.label }), value: i => at(c(i)[0] + 392, c(i)[1] + 46, 30, 218, "r", { w: 600 }) },
-      hero: { bar: [22, 38, 400, 400], draw: (f, k) => lit_(() => K.disc(222, 238, 170, f, k)),
-        name: at(222, 178, 24, 210, "m", { c: C.label }), value: at(222, 266, 59, 268, "m", { w: 600 }), unit: wordAt(222, 314, 28, 130, "m", C.cyan) },
-    });
-  },
-  async MLaunch(X) {
-    await launchParts(X, {
-      fixed() { head("Launch", ""); for (let i = 0; i < 4; i++) bg(shade(i)); t(744, 252, "s", 36, C.dim); bg(R(24, 342, 818, 2, "#2B8595")); tile(864, 58, 392, 324); runNames(888, 204, 48, 22); },
-      lights: { box: [14, 50, 840, 62], draw(i, s, on) { if (on) st(shade(i, 1, [C.amber, C.cyan, "#54F0A0", HOTC][i])); t(122 + i * 208, 90, s, 24, on ? C.on : C.dim, 600, "m"); } },
-      bar: { box: [0, 262, 856, 100], colours: [C.cyan, "#54F0A0", C.amber, HOTC], draw(f, c) { const x = 134 + 700 * f; st(K.wall(24, x - 100, 340, 34, c) + K.bike(x, 341, c, .85)); } },
-      mode: wordAt(24, 142, 24, 300, "l", C.label), word: wordAt(842, 142, 24, 240, "r", null, 600), unit: wordAt(1144, 140, 24, 100, "l", C.dim),
-      time: at(730, 252, 112, 640, "r", { w: 600 }), speed: at(1130, 140, 70, 240, "r", { w: 600 }), run: runs(1234, 204, 48, 24, 200),
-      split: at(24, 382, 22, 280), peak: at(440, 382, 22, 270, "m"), gap: at(842, 382, 22, 180, "r"), tiles: [24, 400, 1232, 58],
+      fixed() { head("Boost", ""); bg(line([[0, y], [1280, y]], "#1A5866", 1) + line([[0, y + 100], [1280, y + 100]], "#1A5866", 2)); for (let i = 0; i <= 8; i++) bg(R(Math.min(1254, 24 + 154 * i), y + 102, 2, i % 4 ? 8 : 16, C.dim)); for (let i = 0; i < 8; i++) { const p = cut(...c(i), 196, 96, 14); bg(shape(p, "#01070A") + line(p, "#1A5866", 1.5) + R(c(i)[0] + 14, c(i)[1] + 84, 168, 4, C.off)); } },
+      strip: { ...dot(40, 444, 6), text: at(62, 452, 23, 1190) },
+      small: { bar: i => [c(i)[0] + 14, c(i)[1] + 80, 168, 12], draw: (f, k) => st(R(454, 136, 168 * f, 12, k, 'fill-opacity=".2"') + R(454, 140, 168 * f, 4, k)),
+        name: i => at(c(i)[0] + 14, c(i)[1] + 32, 20, 172, "l", { c: C.label }), value: i => at(c(i)[0] + 184, c(i)[1] + 70, 25, 172, "r", { w: 600 }) },
+      hero: { bar: [0, y, 1280, 100], draw(f, k) { const e = 24 + 1100 * f; st(R(24, y + 12, e - 24, 84, k, 'opacity=".25"') + R(24, y + 12, e - 24, 7, k) + bike(e, y + 72, k, 1.6)); },
+        name: at(24, 100, 27, 380, "l", { c: C.label }), value: at(326, 206, 66, 304, "r", { w: 600 }), unit: wordAt(336, 214, 28, 96, "l", C.cyan) },
     });
   },
   async MShift(X) {

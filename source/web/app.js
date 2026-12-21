@@ -267,6 +267,23 @@ function setLook(name, look) {
   try { localStorage.setItem(lookKey(name), look); } catch (e) { /* not remembered */ }
 }
 
+// One look for all apps (owner 2026-12-21: "easy to spot and dummy proof"): the looks every app with looks has.
+// MHDLive's are its own ("Classic" there is the app as built), so it is never touched.
+const SAME_LOOK_KEY = "sameLook";
+const sameLookApps = () => appList.filter((a) => a.Name !== "MHDLive" && !a.Needs && (a.Looks || []).length > 1);
+function sameLooks() {
+  const [first, ...rest] = sameLookApps();
+  return first ? first.Looks.filter((l) => rest.every((a) => a.Looks.includes(l))) : [];
+}
+function sameLook() {
+  let look = "";
+  try { look = localStorage.getItem(SAME_LOOK_KEY) || ""; } catch (e) { look = ""; }
+  return sameLooks().includes(look) ? look : "";
+}
+function setSameLook(look) {
+  try { look ? localStorage.setItem(SAME_LOOK_KEY, look) : localStorage.removeItem(SAME_LOOK_KEY); } catch (e) { /* not remembered */ }
+}
+
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
 // again on every language switch (to relabel them), so any boxes already
 // present keep whatever the user ticked/unticked rather than resetting to
@@ -1062,6 +1079,12 @@ function renderRows() {
   const toggle = el("m-branding");
   toggle.checked = mBranding();
   el("m-branding-state").textContent = t(toggle.checked ? "switchOn" : "switchOff");
+  const same = sameLook();
+  el("same-look").hidden = sameLooks().length < 2;
+  el("same-look").classList.toggle("on", !!same);
+  el("same-look-sub").textContent = same ? t("sameLookOn", { look: lookName(same) }) : t("sameLookSub");
+  el("same-look-btn").textContent = t(same ? "sameLookChange" : "sameLookBtn");
+  el("same-look-btn").onclick = openSameLook;
   onCarRows.innerHTML = addRows.innerHTML = someRows.innerHTML = "";
   const onCar = state.onCar || [];
   for (const app of appList) {
@@ -1095,20 +1118,17 @@ function renderRows() {
       row.onclick = () => {
         if (adding || removing) return choose(app.Name, adding ? "install" : "uninstall", false);
         if (here) return openCarAppSheet(app.Name);
-        if (looks.length > 1) return openLookSheet(app.Name);
-        choose(app.Name, "install", true);
+        addApp(app.Name);
       };
     } else if (!app.Needs) {
       if (here) {
         row.appendChild(rowButton("updateBtn", adding, () => {
-          if (!adding && looks.length > 1) return openLookSheet(app.Name);
-          choose(app.Name, "install", !adding);
+          adding ? choose(app.Name, "install", false) : addApp(app.Name);
         }));
         row.appendChild(rowButton("removeBtn", removing, () => choose(app.Name, "uninstall", !removing)));
       } else {
         row.appendChild(rowButton(adding ? "addedBtn" : "addBtn", adding, () => {
-          if (!adding && looks.length > 1) return openLookSheet(app.Name);
-          choose(app.Name, "install", !adding);
+          adding ? choose(app.Name, "install", false) : addApp(app.Name);
         }));
       }
     }
@@ -1118,6 +1138,12 @@ function renderRows() {
   el("oncar-title").hidden = onCarRows.children.length === 0;
   el("add-title").hidden = addRows.children.length === 0;
   el("some-title").hidden = someRows.children.length === 0;
+}
+
+// Add or update an app: it asks for the look first, unless one look was picked for all apps.
+function addApp(name) {
+  if (appLooks(name).length > 1 && !(sameLook() && sameLookApps().some((a) => a.Name === name))) return openLookSheet(name);
+  choose(name, "install", true);
 }
 
 // Phone: an app already on the car, tapped: Update (picking a look first when it has several) or Remove.
@@ -1131,17 +1157,17 @@ function openCarAppSheet(name) {
   remove.textContent = t("removeBtn");
   cancel.textContent = t("modalCancel");
   const close = () => back.remove();
-  update.onclick = () => { close(); appLooks(name).length > 1 ? openLookSheet(name) : choose(name, "install", true); };
+  update.onclick = () => { close(); addApp(name); };
   remove.onclick = () => { close(); choose(name, "uninstall", true); };
   cancel.onclick = close;
   back.onclick = (e) => { if (e.target === back) close(); };
   document.body.appendChild(back);
 }
 
-function lookCards(name, current, onpick) {
+function lookCards(name, current, onpick, looks = appLooks(name)) {
   const cards = document.createElement("div");
   cards.className = "look-cards";
-  appLooks(name).forEach((look, i) => {
+  looks.forEach((look, i) => {
     const card = document.createElement("button");
     card.className = "look-card" + (look === current ? " on" : "");
     card.innerHTML = `<div class="look-preview v${i % 2}"><i></i><i></i><i></i></div><span></span>`;
@@ -1180,12 +1206,38 @@ function openLookSheet(name) {
     el("look-sheet-ok").textContent = t((state.onCar || []).includes(name) ? "lookUpdateWith" : "lookAddWith", { look: lookName(picked) });
   };
   draw();
+  el("look-sheet-hint").textContent = t("lookChangeLater");
   el("look-sheet").hidden = false;
   el("look-sheet-ok").onclick = () => {
     el("look-sheet").hidden = true;
     setLook(name, picked);
+    if (sameLookApps().some((a) => a.Name === name) && picked !== sameLook()) setSameLook("");
     if (!box("install", name)?.checked) choose(name, "install", true);
     else renderRows();
+  };
+  el("look-sheet").onclick = (e) => { if (e.target === el("look-sheet")) el("look-sheet").hidden = true; };
+}
+
+// One look for all apps, in the same box. Apps on the car only change when installed again, so they are ticked.
+function openSameLook() {
+  const apps = sameLookApps().map((a) => a.Name), others = appList.filter((a) => !apps.includes(a.Name)).map((a) => shortName(a.Name));
+  const updates = (state.onCar || []).filter((n) => apps.includes(n) && !box("uninstall", n)?.checked);
+  let picked = sameLook() || sameLooks()[0];
+  const draw = () => {
+    const pictures = apps.includes("MLaunch") ? "MLaunch" : apps[0];
+    el("look-sheet-cards").replaceChildren(...lookCards(pictures, picked, (look) => { picked = look; draw(); }, sameLooks()).children);
+    el("look-sheet-ok").textContent = t("sameLookUse", { look: lookName(picked) });
+  };
+  draw();
+  el("look-sheet-title").textContent = t("sameLookTitle");
+  el("look-sheet-hint").textContent = [updates.length && t("sameLookCar"), others.length && t("sameLookKeep", { apps: others.join(", ") })].filter(Boolean).join(" ");
+  el("look-sheet").hidden = false;
+  el("look-sheet-ok").onclick = () => {
+    el("look-sheet").hidden = true;
+    apps.forEach((n) => setLook(n, picked));
+    setSameLook(picked);
+    updates.forEach((n) => choose(n, "install", true));
+    renderRows();
   };
   el("look-sheet").onclick = (e) => { if (e.target === el("look-sheet")) el("look-sheet").hidden = true; };
 }
