@@ -1,0 +1,81 @@
+package main
+
+import (
+	"bytes"
+	"io/fs"
+	"strings"
+	"testing"
+)
+
+// realPayload has the pictures, screens, names and looks the installer really carries (the other tests' payload has
+// stand-ins for the pictures and no looks); the programs and scripts stay the tests' stand-ins.
+type realPayload struct{ fs.FS }
+
+func (p realPayload) Open(name string) (fs.File, error) {
+	if strings.HasPrefix(name, "payload/looks") || strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".zip") ||
+		strings.HasSuffix(name, ".pak") {
+		return embeddedPayload.Open(name)
+	}
+	return p.FS.Open(name)
+}
+
+// Owner 2026-12-21: M branding switched off and then on again must bring every M back. Every app is installed on the
+// same car without M branding and then with it, in the current look and in Clean; after the second install each file on
+// the car is the original one.
+func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
+	old := bundled
+	t.Cleanup(func() { bundled = old })
+	bundled = realPayload{old}
+	var five, rest []string
+	for _, app := range apps {
+		if app.name == "MApps" {
+			five = append(five, app.name)
+		} else {
+			rest = append(rest, app.name)
+		}
+	}
+	screen := panel{1280, 480}
+	for _, names := range [][]string{rest, five} {
+		selected, err := selectedApps(names)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, look := range []string{"", "Clean"} {
+			looks := map[string]string{}
+			for _, app := range selected {
+				for _, l := range appLooks(app.name) {
+					if l == look {
+						looks[app.name] = look
+					}
+				}
+			}
+			dir := t.TempDir()
+			for _, noM := range []bool{true, false} {
+				if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", screen, false, selected, "", looks, noM); err != nil {
+					t.Fatalf("look %q noM %v: %v", look, noM, err)
+				}
+				for _, app := range selected {
+					for _, name := range []string{app.name + ".xml", app.name + "_ALL_Images.zip"} {
+						want := embedded(t, payloadPath(app.name, name, looks[app.name], false))
+						if strings.HasSuffix(name, ".xml") {
+							want = scaleLayout(want, app.name, screen)
+						}
+						same := bytes.Equal(installedFile(t, dir, app.name, name), want)
+						if noM && same && strings.HasSuffix(name, ".zip") && app.name != "Airplay" && app.name != "MHDLive" {
+							t.Errorf("look %q: %s still has its M pictures with M branding off", look, app.name)
+						}
+						if !noM && !same {
+							t.Errorf("look %q: %s/%s is not the original after M branding came back on", look, app.name, name)
+						}
+					}
+					for _, name := range app.extras {
+						if strings.HasSuffix(name, "_screen.pak") && !noM &&
+							!bytes.Equal(installedFile(t, dir, app.name, name), embedded(t, payloadPath(app.name, name, looks[app.name], false))) {
+							t.Errorf("look %q: %s/%s is not the original after M branding came back on", look, app.name, name)
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -870,6 +870,18 @@ function choose(name, prefix, on) {
   updateButtonStates();
 }
 
+// The M branding switch changes apps on the car only when they are installed again, so switching it lines up an update
+// of each one (owner 2026-12-21: "all the M comes back"); switched back, only the ticks made here go. Airplay and
+// MHDLive have no M to change.
+let brandingTicks = [];
+function updateForBranding() {
+  const undo = brandingTicks;
+  brandingTicks = undo.length ? [] : (state.onCar || []).filter((n) => !["Airplay", "MHDLive"].includes(n) &&
+    !box("install", n)?.checked && !box("uninstall", n)?.checked);
+  if (undo.length) undo.forEach((n) => choose(n, "install", false));
+  else brandingTicks.forEach((n) => choose(n, "install", true));
+}
+
 const iconText = (name) => (name.length > 2 && name[0] === "M" ? name.slice(1, 3) : name.slice(0, 2));
 
 function rowButton(label, on, onclick) {
@@ -1076,6 +1088,7 @@ function afterAction(kind, result) {
 
 function showDone(flow) {
   state.flow = null;
+  brandingTicks = [];
   if (state.onCar) state.onCar = [...new Set(state.onCar.concat(flow.adds))].filter((n) => !flow.removes.includes(n));
   const list = el("done-list");
   list.innerHTML = "";
@@ -1106,6 +1119,7 @@ function wireSteps() {
   el("action-back").onclick = () => goStep(1);
   el("m-branding").onchange = (e) => {
     try { localStorage.setItem(M_BRANDING_KEY, e.target.checked ? "on" : "off"); } catch (err) { /* not remembered */ }
+    updateForBranding();
     renderRows();
     updateButtonStates();
   };

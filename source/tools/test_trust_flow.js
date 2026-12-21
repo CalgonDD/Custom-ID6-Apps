@@ -48,6 +48,30 @@ for (const kind of ["connect", "inspect", "install", "recover", "uninstall", "un
 assert.equal(calls.length, 8);
 console.log("Trust resumes all eight actions with the saved input and diagnostics selection.");
 
+// Owner 2026-12-21: the M branding switch lines up the apps on the car for an update, or they would keep the old
+// pictures; switched back, only the ticks it made itself go.
+{
+  const boxes = {};
+  for (const p of ["install", "uninstall"]) for (const n of ["MBoost", "MTemps", "MCodes", "MHDLive", "Airplay", "MShift"])
+    boxes[p + n] = { checked: false, disabled: false, dataset: { app: n } };
+  ctx.boxes = boxes;
+  vm.runInContext(`
+    box = (prefix, name) => boxes[prefix + name];
+    onInstallTick = renderRows = updateButtonStates = () => {};
+    state.onCar = ["MBoost", "MTemps", "MCodes", "MHDLive", "Airplay"];
+    boxes.installMTemps.checked = true;     // the owner's own tick
+    boxes.uninstallMCodes.checked = true;   // being removed
+    updateForBranding();
+  `, ctx);
+  const ticked = (p) => Object.keys(boxes).filter((k) => k.startsWith(p) && boxes[k].checked).join();
+  assert.equal(ticked("install"), "installMBoost,installMTemps");
+  assert.equal(ticked("uninstall"), "uninstallMCodes");
+  vm.runInContext("updateForBranding()", ctx);
+  assert.equal(ticked("install"), "installMTemps");
+  vm.runInContext("updateForBranding()", ctx);
+  assert.equal(ticked("install"), "installMBoost,installMTemps");
+}
+
 // #50: the head unit address shows at start with nothing remembered; a remembered one wins.
 vm.runInContext("wireMenus = wireRestart = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
 window.goCheckApps = () => {};
