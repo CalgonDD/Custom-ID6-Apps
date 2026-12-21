@@ -119,8 +119,15 @@ os.makedirs(dst, exist_ok=True)
 with zipfile.ZipFile(src) as z:
     for i in z.infolist():
         if i.filename.startswith("payload/"):
-            z.extract(i, dst)' "$PAYLOAD" "$TMP/payload"
-# zip contains payload/<App>/... -> TMP/payload/<App>
+            z.extract(i, dst)' "$PAYLOAD" "$TMP/extract"
+# The release zip's entries start with "payload/", so extract() yields
+# <extract>/payload/<App>. Resolve either layout so the upload loop below
+# can simply cd into the directory that holds the <App> folders:
+if [ -d "$TMP/extract/payload/$(echo "$APPS" | cut -d, -f1)" ]; then
+  PAYLOAD_DIR="$TMP/extract/payload"
+else
+  PAYLOAD_DIR="$TMP/extract"
+fi
 
 # Verify every extracted file against the release's signed file list
 # (SHA256SUMS.json, which is itself covered by the release's .sig).
@@ -130,9 +137,9 @@ echo "== verifying payload against SHA256SUMS.json"
 # checking every payload file against it protects against a damaged or
 # tampered download.
 RELEASE_TAG=""
-# Auto-detect the release tag from the payload zip's top-level
-# ID6-App-Files.json; fall back to the latest known release (bump when
-# a new one ships).
+# Auto-detect the release tag: the SHA256SUMS.json is downloaded per
+# release; try the payload zip's version metadata if present, else use
+# the latest known release (bump this when a new release ships).
 EMBEDDED_TAG=$(python3 - "$PAYLOAD" 2>/dev/null <<'PY2'
 import sys, zipfile, json
 try:
@@ -161,15 +168,33 @@ if [ -z "$SHA_JSON" ]; then
     exit 1
   fi
 else
-  BAD=$(echo "$SHA_JSON" | python3 -c '
+  BAD=$(python3 - "$SHA_JSON" "$PAYLOAD_DIR" <<'PYV'
 import sys, json, os, hashlib
-sha = json.load(sys.stdin)
-root = sys.argv[1]
+sha = json.loads(sys.argv[1])
+root = sys.argv[2]
 bad = 0
+prefix = ""
+# SHA256SUMS.json keys are repo-relative ("payload/..."); the extracted
+# tree may live in <root>/payload/<App> or flat. Probe to pick.
+probe = "payload/Airplay/Airplay.manifest"
+if os.path.exists(os.path.join(root, probe)):
+    prefix = ""
+elif os.path.exists(os.path.join(root, "payload", probe)):
+    prefix = "payload/"
 for rel, expected in sha.items():
     if not rel.startswith("payload/"):
         continue
-    path = os.path.join(root, rel)
+    # key "payload/X" maps to <root>/X when the tree is flat, or
+    # <root>/payload/X when it is nested (both layouts can occur)
+    path = os.path.join(root, rel[len("payload/"):])
+    if not os.path.exists(path):
+        alt = os.path.join(root, rel)
+        if os.path.exists(alt):
+            path = alt
+        else:
+            print(f"MISSING  {rel}", file=sys.stderr)
+            bad += 1
+            continue
     if not os.path.exists(path):
         print(f"MISSING  {rel}", file=sys.stderr)
         bad += 1
@@ -182,7 +207,8 @@ for rel, expected in sha.items():
         print(f"MISMATCH {rel}", file=sys.stderr)
         bad += 1
 print(bad)
-' "$TMP/payload" 2>"$TMP/verify-stderr.txt") || BAD=999
+PYV
+) || BAD=999
   if [ "$BAD" != "0" ]; then
     cat "$TMP/verify-stderr.txt" >&2
     echo "ERROR: payload verification failed ($BAD file(s))." >&2
@@ -268,7 +294,7 @@ ROOT="/var/opt/hmi/data/ID5"
 LOCK="$ROOT/AppInstaller-install-lock"
 TX="$ROOT/AppInstaller-Backup-$(python3 -c 'import secrets;print(secrets.token_hex(8))')"
 
-cd "$TMP/payload/payload" 2>/dev/null || cd "$TMP/payload"
+cd "$PAYLOAD_DIR"
 APPS_CLEAN=$(echo "$APPS" | tr ',' ' ')
 echo "== uploading payload dirs: $APPS_CLEAN"
 
