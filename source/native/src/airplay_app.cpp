@@ -33,7 +33,7 @@ namespace {
 const unsigned kTick = 0x41495250u;     // "AIRP": the app's one timer
 const unsigned kTickMs = 100u;          // while the page is open or the receiver runs (it hides after 1 s with no show)
 const unsigned kIdleTickMs = 1000u;     // otherwise (trace flood, 2026-11-27); opening the page posts its own tick
-const unsigned kShowMs = 300u;          // the picture may come up this long after the page opens or gets the focus back
+const unsigned kShowMs = 100u;          // the picture may come up this long after the page opens or gets the focus back
 const unsigned kSettleMs = 1500u;       // after reverse / PDC end
 #ifndef AIRPLAY_RECEIVER                // host tests point these at files that exist
 #define AIRPLAY_RECEIVER "/var/opt/hmi/data/ID5/Plugins/Airplay/airplay-receiver-qnx"
@@ -201,7 +201,7 @@ class Airplay : public bmw::PluginApp {
             retry_at_=0;
             ++generation_;          // the page-open tick now, not the next idle one
             tickRunning_=false;
-            postTick(kTickMs);
+            postTick(0u);           // the receiver starts on the first turn, not a poll later (2026-12-21)
         } else {
             hide("page_hidden");
             stopReceiver();

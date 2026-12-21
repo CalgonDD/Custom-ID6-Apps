@@ -58,7 +58,7 @@ const char kMCodesFlapFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
 #endif
 const char kScreenProgram[] = MHD_SCREEN_PROGRAM;
 const char kScreenPack[] = MHD_SCREEN_PACK;
-const unsigned kWarmMs = 250u, kLingerMs = 1000u;   // the list preview (see preview_)
+const unsigned kWarmMs = 150u, kLingerMs = 1000u;   // the list preview (see preview_)
 const unsigned kScreenShowMs = 100u;  // 2026-12-13, was 300 (owner: "it needs to be almost instant")    // full-screen comes up this long after page 100 opens or gets the focus back
 const unsigned kScreenTickMs = 100u;    // the tick while full-screen is wanted (the program hides after 1 s without "show")
 const unsigned kNoteMs = 6000u;         // "Accepted by DME: ..." stays this long on the full-screen status line
@@ -602,7 +602,7 @@ class MHDLive : public bmw::PluginApp {
         } else {
             screenHide("other_page");
         }
-        ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
+        ensureTick(0u);   // the first turn at once, not a poll later (2026-12-21)
     }
     // Page hidden: forget it, too - page_ used to stay at whatever was last
     // shown even after that page (or the whole app) left the screen, so

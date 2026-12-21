@@ -263,6 +263,8 @@ build/mapps-screen: src/mapps_screen.c src/dash_view.h src/shift_view.h src/scre
 
 build/test-screen-pack-index: tests/test_screen_pack_index.c src/screen_pack.h | build
 	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< $(ZLIB) -o $@
+build/test-screen-layer: tests/test_screen_layer.c src/screen_layer.h src/screen_fake.h | build
+	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< -ldl -o $@
 build/test-dash-view-fit: tests/test_dash_view_fit.c src/dash_view.h src/screen_pack.h | build
 	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< $(ZLIB) -o $@
 build/dash-screen: src/dash_screen.c src/dash_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
@@ -335,7 +337,7 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
+test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-screen-layer build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
 	./build/test-core
 	./build/test-engine-slot
 	./build/test-bm3-proto
@@ -368,6 +370,7 @@ test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns bui
 	./build/test-dash-MLaunch
 	./build/test-airplay-control
 	./build/test-carplay-handover
+	./build/test-screen-layer
 	./build/test-dash-view-fit
 	cp plugin/MTools_screen.pak build/index-check.pak && $(PYTHON) -B tools/pack_index.py build/index-check.pak
 	$(PYTHON) -B tools/pack_index.py --old build/index-check.pak build/index-check-old.pak

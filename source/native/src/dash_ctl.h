@@ -37,7 +37,7 @@ struct DashConfig {
 
 class DashCtl {
 public:
-    enum { kOwnPageMs = 400u, kOwnGraceMs = 60u, kShowMs = 100u, kWarmMs = 250u, kLingerMs = 1000u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
+    enum { kOwnPageMs = 400u, kOwnGraceMs = 60u, kShowMs = 100u, kWarmMs = 150u, kLingerMs = 1000u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
 
     DashCtl() : app_(0), available_(false), child_(-1), control_(-1), status_(-1), state_(SCREEN_DOWN), seq_(0),
                 asked_(false), quitting_(false), blocked_(false), pdc_held_(false), settings_(false), visible_(false),

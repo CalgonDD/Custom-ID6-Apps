@@ -217,13 +217,13 @@ int main(){
     }
 
     // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on MShift in the iDrive
-    // list (its preview, state 106) starts the program hidden after 250 ms, so opening the page only shows it.
+    // list (its preview, state 106) starts the program hidden after 150 ms, so opening the page only shows it.
     {
         app->event(100,1,false);app->event(100,11,false);drive(app,300);commands("");
         const unsigned l0=screen_launches;
         app->event(106,11,true);
-        drive(app,150);assert(screen_launches==l0);                      // scrolling past it: nothing started
-        drive(app,300);assert(screen_launches==l0+1 && count("show")==0);// started, nothing shown
+        drive(app,100);assert(screen_launches==l0);                      // scrolling past it: nothing started
+        drive(app,150);assert(screen_launches==l0+1 && count("show")==0);// started, nothing shown
         drive(app,6000);assert(count("keep")>=4);                        // kept from its 5 s idle exit
         const unsigned k0=kills;
         app->event(106,11,false);

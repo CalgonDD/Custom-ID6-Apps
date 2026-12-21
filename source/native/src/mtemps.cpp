@@ -160,11 +160,11 @@ class MTemps : public bmw::PluginApp {
         if (socket_ >= 0) { close(socket_); socket_ = -1; }
         dash_.shutdown();
     }
-    void postPoll() {
+    void postPoll(bool at_once = false) {   // at_once: the page just opened, its first turn is not a poll later (2026-12-21)
         bmw::Parcel data;
         data.writeUInt32(kPoll);
         data.writeUInt32(generation_);
-        post(bmw::Message(0x40000003u, data), visible_ && dash_.available() ? kDashTickMs :
+        post(bmw::Message(0x40000003u, data), at_once ? 0u : visible_ && dash_.available() ? kDashTickMs :
                                             visible_ || settings_visible_ ? kTickMs :
                                             dash_.wantsFastTick() ? kHiddenDashPollMs : kHiddenPollMs);
     }
@@ -275,7 +275,7 @@ class MTemps : public bmw::PluginApp {
             dash_.pageHidden();
             stopChild();
         }
-        postPoll();
+        postPoll(show);
         return true;
     }
     // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests

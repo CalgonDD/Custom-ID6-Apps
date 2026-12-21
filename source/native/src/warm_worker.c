@@ -153,6 +153,11 @@ int main(int argc, char **argv) {
                 if (rc == 1) {
                     engine_answers = 1;
                     frame.celsius[i] = value;
+                    if (!frame.sample[i] && i + 1 < WARM_COUNT) {   /* a first value does not wait for the slower reads */
+                        frame.sample[i] = bd_mono_ms();
+                        frame.via_most = on_most;
+                        (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);
+                    }
                     frame.sample[i] = bd_mono_ms();
                 } else if (i == WARM_TRANS && !differential && third_is_gone()) {   /* neither unit: ask rarely */
                     paused_until[i] = bd_mono_ms() + TRANS_PAUSE_MS;

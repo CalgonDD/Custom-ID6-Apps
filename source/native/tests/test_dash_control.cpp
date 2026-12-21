@@ -186,6 +186,7 @@ int main(){
     // owner "it needs to be almost instant").
     app->event(kMainPage,11,true);app->event(kMainPage,1,true);
     run(app,50);
+    assert(launches==1);   // on the page's first turn, not a poll (100 ms) later (2026-12-21)
     assert(count(1)==0);
     run(app,150);
     assert(launches==1 && strstr(last_args,"--pack") && count(1)>=1 && last_show_has(kProbeModel));
@@ -332,13 +333,13 @@ int main(){
     assert(count(3)==1 && kills>kills_before);
     run(app,500);assert(restores==1);
     // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on the app in the iDrive
-    // list (its preview page) starts the program hidden after 250 ms, so opening it only has to show the picture.
+    // list (its preview page) starts the program hidden after 150 ms, so opening it only has to show the picture.
     {
         const unsigned l0=launches;
         count(0);count(1);count(3);
         app->event(kPreviewPage,11,true);
-        run(app,150);assert(launches==l0);                  // scrolling past it: nothing started
-        run(app,300);assert(launches==l0+1 && count(1)==0); // started, nothing shown
+        run(app,100);assert(launches==l0);                  // scrolling past it: nothing started
+        run(app,150);assert(launches==l0+1 && count(1)==0); // started, nothing shown
         run(app,6000);assert(count(0)>=4 && count(3)==0);   // kept from its 5 s idle exit while the knob rests there
         app->event(kPreviewPage,11,false);
         run(app,500);assert(count(3)==0);                   // a press hides the preview just before the page opens

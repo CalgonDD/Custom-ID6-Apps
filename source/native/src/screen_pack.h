@@ -341,14 +341,14 @@ static void sp_blit(const sp_image *im, int x, int y, uint32_t *dst, int stride,
         int py = y + im->oy + r, px = x + im->ox;
         uint32_t *row = (py >= 0 && py < h) ? dst + (size_t)py * (size_t)stride : 0;
         for (s = 0; s < spans; ++s) {
-            uint32_t skip = q[0], count = q[1], i;
+            uint32_t skip = q[0], count = q[1];
             const uint32_t *src = q + 2;
             px += (int)skip;
-            if (row)
-                for (i = 0; i < count; ++i) {
-                    int px2 = px + (int)i;
-                    if (px2 >= 0 && px2 < w) row[px2] = sp_over(src[i], row[px2]);
-                }
+            if (row) {
+                const int end = px + (int)count > w ? w - px : (int)count;
+                int i = px < 0 ? -px : 0;
+                for (; i < end; ++i) row[px + i] = sp_over(src[i], row[px + i]);
+            }
             px += (int)count;
             q += 2 + count;
         }

@@ -1602,8 +1602,8 @@ int main(int argc, char **argv) {
                 if (i == 2) v *= 14.7; /* measured lambda -> gasoline-equivalent AFR */
                 did_values |= BD_BIT(i-1);
                 f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= BD_BIT(i-1);
-                /* A tunnel read is slow, so each new value goes out at once. */
-                if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+                /* A tunnel read is slow, and the first round reads everything: each new value goes out at once. */
+                if ((full_scan || diag_link_on_most(&link)) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
             /* Published MHD+ MG1 monitor layout: the tune's active ethanol
                percentage, distinct from the raw ECA sensor. Its own timer, not
@@ -1672,7 +1672,7 @@ int main(int argc, char **argv) {
                 if (!rc) { if (!fallback || !(did_values & BD_BIT(k))) f.valid &= ~BD_BIT(k); continue; }
                 did_values &= ~BD_BIT(k);
                 f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= BD_BIT(k);
-                if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+                if ((full_scan || diag_link_on_most(&link)) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
             if (diag_link_on_most(&link)) scanned=1;
             else if (link.fd>=0) {

@@ -51,6 +51,7 @@ class WarmWorkerTest(unittest.TestCase):
             except socket.timeout:
                 pass
         self.assertTrue(frames, proc.stderr[-2000:])
+        self.frames = frames
         return frames[-1], proc
 
     def hsfz(self, dids, obd_ok, gearbox=True):
@@ -146,6 +147,20 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertAlmostEqual(last[3], 100)   # oil and coolant carry on whatever the third dial does
         self.assertAlmostEqual(last[4], 90)
         return last, asked
+
+    def test_first_values_are_sent_as_they_are_read(self):
+        """2026-12-21: the dials came up only after all three first reads; the slow gearbox held the engine's back."""
+        seen = []
+        receive = self.receive
+
+        def keep(*args, **kwargs):
+            last, proc = receive(*args, **kwargs)
+            seen.extend(self.frames)
+            return last, proc
+        self.receive = keep
+        self.third_dial(0, "0055", 1)
+        self.assertEqual([tuple(bool(s) for s in f[:3]) for f in seen],
+                         [(True, False, False), (True, True, False), (True, True, True)])
 
     def test_manual_m_car_shows_the_differential(self):
         """GitHub issue 52: no gearbox unit on a manual; the M differential (0x0F) has an oil temperature, 22 DC47."""

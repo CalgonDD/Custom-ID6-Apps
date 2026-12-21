@@ -95,7 +95,7 @@ const unsigned kRampMs=HMI_FAST_DRAW ? 1000u : 5000u;   // lean draw: 1 write pe
 // Full-screen comes up this long after the page opens or gets the focus back (iDrive's page slide-in), instead of
 // after the 1.5 s write settle (car 2026-11-26: ~2 s of the old page first). The program is started at page open,
 // so it loads its pictures meanwhile. Showing the layer is no iDrive write; the settle still holds for those.
-const unsigned kWarmMs=250u, kLingerMs=1000u;   // the list preview (see preview_)
+const unsigned kWarmMs=150u, kLingerMs=1000u;   // the list preview (see preview_)
 const unsigned kScreenShowMs=100u;   // 2026-12-13, was 300 (owner: "it needs to be almost instant")
 // The page-open handler only sets state, so the first visible tick is whatever hidden tick comes next: 1 s would
 // delay full-screen by up to 1 s. With full-screen installed the hidden tick runs every 200 ms (it only reaps).
@@ -324,12 +324,12 @@ class MShift : public bmw::PluginApp {
         if (socket_>=0) { close(socket_); socket_=-1; }
         if (screen_socket_>=0) { close(screen_socket_); screen_socket_=-1; }
     }
-    void postPoll() {
+    void postPoll(bool at_once=false) {   // at_once: the page just opened, its first turn is not a poll later (2026-12-21)
         bmw::Parcel data;
         data.writeUInt32(kShiftPoll);
         data.writeUInt32(generation_);
         // 40 ms flooded HmiMain3D with model updates and froze the head unit.
-        post(bmw::Message(0x40000003u,data),visible_ || settings_visible_ || units_visible_ ? kVisiblePollMs :
+        post(bmw::Message(0x40000003u,data),at_once ? 0u : visible_ || settings_visible_ || units_visible_ ? kVisiblePollMs :
                                             preview_ || screen_child_>0 || screen_asked_ || screen_state_==SCREEN_UP ? kHiddenScreenPollMs : kHiddenPollMs);
     }
     // ---- full-screen control ----
@@ -672,7 +672,7 @@ class MShift : public bmw::PluginApp {
         // Only state changes here: the HMI is mid-transition, so no updateModel.
         if (show) {
             retry_at_=0; backoff_.reset(); settle_until_=hmi_defer_until(settle_until_,bd_mono_ms(),kSettleMs);
-            ++generation_; postPoll();   // the page-open tick now, not the next (slow) hidden one
+            ++generation_; postPoll(true);   // the page-open tick now, not the next (slow) hidden one
             linger_until_=0;
             screen_at_=hmi_defer_until(screen_at_,bd_mono_ms(),kScreenShowMs);
             screen_blocked_=false;

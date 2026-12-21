@@ -218,7 +218,15 @@ class TransportTest(unittest.TestCase):
                                      "--udp-port", str(udp.getsockname()[1]), "--cycles", str(cycles), *extra],
                                     capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
-            packets = [udp.recv(1024).decode().split() for _ in range(cycles)]
+            packets = []   # one a cycle, and one per value in the first round
+            udp.settimeout(0.3)
+            try:
+                while True:
+                    packets.append(udp.recv(1024).decode().split())
+            except socket.timeout:
+                pass
+            self.assertGreaterEqual(len(packets), cycles)
+            self.packets = packets
             packet = packets[-1]
             self.assertEqual(packet[0], "NBG7")
             self.assertGreater(int(packet[4]), 0)
@@ -249,6 +257,14 @@ class TransportTest(unittest.TestCase):
         self.assertAlmostEqual(float(p[15]), 89.14)
         self.assertAlmostEqual(float(p[17]), 2.497)
         self.assertAlmostEqual(float(p[19]), 33.25)
+
+    def test_first_values_are_sent_as_they_are_read(self):
+        """2026-12-21: the first round reads everything (~0.5 s), and nothing was shown until it was done."""
+        self.run_collector("paced", cycles=3)
+        valid = [int(p[3]) for p in self.packets]
+        self.assertEqual(valid[0], 1)                                  # boost alone, then one more each time
+        self.assertEqual([bin(v).count("1") for v in valid[:9]], list(range(1, 10)))
+        self.assertEqual(valid[9:], [511] * 2)                         # then one packet a round as before
 
     def test_fast_channels_and_staggered_slow_updates(self):
         packet, requests, trace = self.run_collector("paced", ("--trace",), cycles=32)
