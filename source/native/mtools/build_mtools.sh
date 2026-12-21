@@ -17,17 +17,18 @@ cp -r "$HERE/src" "$HERE/include" $W/   # src/ includes png_check.h (tested on t
 # The freeze rescue the other apps have (2026-11-27): src/mtools_rescue.h includes these two from native/src.
 cp "$NATIVE/src/hmi_rescue.h" "$NATIVE/src/hmi_trace_protocol.h" $W/src/
 # Full-screen (2026-11-27): the shared full-screen control (the program itself is native/out/dash-screen-qnx).
-cp "$NATIVE/src/dash_ctl.h" "$NATIVE/src/screen_control.h" "$NATIVE/src/hmi_deadline.h" "$NATIVE/src/cds_subscribe.h" $W/src/
+cp "$NATIVE/src/dash_ctl.h" "$NATIVE/src/screen_control.h" "$NATIVE/src/hmi_deadline.h" "$NATIVE/src/cds_subscribe.h" "$NATIVE/src/build_id.c" $W/src/
 cp "$NATIVE/frameworks/libAppFramework.A.so" "$NATIVE/frameworks/libCoreFramework.A.so" $W/frameworks/
 cd $W
 qccr() { qcc "$@" || qcc "$@" || qcc "$@"; }   # the QNX licence check sometimes fails once
 C="-V4.4.2,gcc_ntoarmv7le -Wc,-std=gnu99 -Wall -Wextra -Werror -O2 -Iinclude"
-qccr $C src/snow.c -lm -lsocket -o out/mtools-snow-qnx
-qccr $C src/picture_tool.c -lz -o out/mtools-picture-qnx
-qccr $C src/accent_tool.c -lz -lm -o out/mtools-accent-qnx   # the accent colour (2026-12-07)
-qccr $C src/theme_tool.c -lz -lm -o out/mtools-theme-qnx   # the iDrive theme (2026-12-16)
+qccr $C -fPIC -DBUILD_ID="\"${ID6_BUILD_ID:-dev}\"" -c src/build_id.c -o out/build_id.o
+qccr $C src/snow.c out/build_id.o -lm -lsocket -o out/mtools-snow-qnx
+qccr $C src/picture_tool.c out/build_id.o -lz -o out/mtools-picture-qnx
+qccr $C src/accent_tool.c out/build_id.o -lz -lm -o out/mtools-accent-qnx   # the accent colour (2026-12-07)
+qccr $C src/theme_tool.c out/build_id.o -lz -lm -o out/mtools-theme-qnx   # the iDrive theme (2026-12-16)
 qccr -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra -Werror -O2 -fno-exceptions -fPIC -shared \
-    -Iinclude src/mtools_plugin.cpp frameworks/libAppFramework.A.so frameworks/libCoreFramework.A.so \
+    -Iinclude src/mtools_plugin.cpp out/build_id.o frameworks/libAppFramework.A.so frameworks/libCoreFramework.A.so \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMTools.so -o out/libMTools.so
 cp out/libMTools.so out/mtools-snow-qnx out/mtools-picture-qnx out/mtools-accent-qnx out/mtools-theme-qnx "$NATIVE/out/"
 cp "$HERE/package/MTools.manifest" "$HERE/package/MTools.xml" "$NATIVE/plugin/"

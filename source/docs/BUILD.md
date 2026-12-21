@@ -139,7 +139,7 @@ python3 tools/menu_look.py Neon stills    # each look and Clean, last: iDrive's 
 
 `look_pictures.go` puts the patches and the page pictures into the look's files while installing.
 
-`native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
+`native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). `ID6_BUILD_ID` puts the release's build number in every app, program and installer (unset: `dev`). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
 
 ## Airplay receiver
 

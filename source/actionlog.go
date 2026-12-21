@@ -62,12 +62,15 @@ func logAction(format string, args ...interface{}) {
 	fmt.Fprintf(f, "%s %s\n", time.Now().Format("2006-01-02 15:04:05.000"), text)
 }
 
+// buildID says which build this installer is (ID6_BUILD_ID at build time).
+var buildID = "dev"
+
 // logActionStart records what an action was asked to do - everything in actionInput except the
 // password, which is never written anywhere in plain text.
 func logActionStart(action string, in actionInput) {
-	logAction("START %s installer=%s on=%s head=%s gateway=%s local=%s version=%s apps=%v uninstall=%v display=%s size=%dx%d "+
+	logAction("START %s installer=%s build=%q on=%s head=%s gateway=%s local=%s version=%s apps=%v uninstall=%v display=%s size=%dx%d "+
 		"remount=%v trusted_key=%v looks=%v mhdlive_look=%q m_branding=%v mstrobe_car=%q tune_confirmed=%v",
-		action, installerVersion, runtime.GOOS, in.Head, in.Gateway, in.Local, in.Version, in.Apps, in.UninstallApps,
+		action, installerVersion, buildID, runtime.GOOS, in.Head, in.Gateway, in.Local, in.Version, in.Apps, in.UninstallApps,
 		in.Display, in.Width, in.Height, in.Remount, in.Fingerprint != "", in.Looks, in.MHDLiveLook, !in.NoMBranding,
 		in.MStrobeCar, in.TuneConfirmed)
 }

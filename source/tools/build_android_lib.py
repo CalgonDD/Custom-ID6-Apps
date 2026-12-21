@@ -47,7 +47,7 @@ def main():
     env = dict(os.environ, GOOS="android", GOARCH="arm64", CGO_ENABLED="1", CC=str(cc))
     lib = out / "libid6installer.so"
     ldflags = "-s -w -extldflags=-Wl,-z,max-page-size=16384"
-    for env_name, var in (("ID6_RELEASE_TAG", "installerVersion"), ("ID6_RELEASES_URL", "releasesURL"),
+    for env_name, var in (("ID6_RELEASE_TAG", "installerVersion"), ("ID6_BUILD_ID", "buildID"), ("ID6_RELEASES_URL", "releasesURL"),
                           ("ID6_RELEASES_API", "releasesAPI"),
                           ("ID6_PACK_PUBLIC_KEY", "packPublicKey")):  # test builds only
         if os.environ.get(env_name):
