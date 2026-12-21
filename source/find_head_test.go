@@ -169,7 +169,7 @@ func TestGatewayAddressIsOptional(t *testing.T) {
 	if _, code := buildVehicleInput(actionInput{Gateway: "169.254.78.76"}); code != "err_need_ips" {
 		t.Fatal("no head unit address: " + code)
 	}
-	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
 	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(profiles["NBTevo_N18092I"])
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}

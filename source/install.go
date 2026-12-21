@@ -186,7 +186,7 @@ echo '=== mount ==='
 mount
 echo
 echo '=== display ==='
-/opt/sys/bin/LayerManagerControl get screen 0 2>&1
+LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1
 echo
 echo '=== touch coding ==='
 for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do
@@ -1221,15 +1221,9 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		}
 		return result
 	}
-	display, err := r.run("/opt/sys/bin/LayerManagerControl get screen 0", nil, 8192)
-	if err == nil {
-		result.screen = readPanel(display)
-	}
-	if result.screen == (panel{}) {
-		// GitHub issue 6 (2017 F13 M6): screen 0 gave no properties, but iDrive's layer has the size it draws at.
-		if layer, err := r.run("/opt/sys/bin/LayerManagerControl get layer 0x80000000", nil, 8192); err == nil {
-			result.screen = readLayerPanel(layer)
-		}
+	display, err := r.run(screenCommand, nil, 8192)
+	if result.screen = readPanel(display); result.screen == (panel{}) {
+		logAction("screen size not known: %v: %s", err, firstLine(display))
 	}
 	result.Display = result.screen.String()
 	// A tested size the car reports is used as it is; any other size the user picks, as it is experimental.

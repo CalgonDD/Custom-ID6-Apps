@@ -15,7 +15,6 @@ static int set_sock_network(long long handle, int fd) {
 import "C"
 
 import (
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"net"
@@ -30,10 +29,7 @@ import (
 
 // The Android app (android/) loads this as libid6installer.so; bridge_android.c is its JNI side.
 
-// The Android app carries no apps; it installs the ones it downloads (appfiles.go).
-var embeddedPayload embed.FS
-
-func init() { carriesApps, phoneDiagnosticsInDownloads = false, true }
+func init() { phoneDiagnosticsInDownloads = true }
 
 var (
 	androidHost = newQueueHost()

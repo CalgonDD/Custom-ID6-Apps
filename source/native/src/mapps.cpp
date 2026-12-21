@@ -104,6 +104,7 @@ private:
 #define PluginApp SubApp
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "small_file.h"

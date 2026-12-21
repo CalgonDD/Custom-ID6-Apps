@@ -99,7 +99,10 @@ static void press(bmw::PluginApp* app,unsigned action){
     assert(hmi_test_write_count==before);
 }
 
+// 2026-12-21: subscribing to sensors.fuel 1.5 s after the first open froze iDrive (HmiMain3D.core): the rescue did not see it.
+static bool rescue_watching(){return hmi_rescue.in_flight!=0;}
 int main(){
+    hmi_test_rescue_watching=rescue_watching;
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
     bmw::PluginApp* app=pluginAppInfo.create(dispatcher,"host-test",bundle,bundle);

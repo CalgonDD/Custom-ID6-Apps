@@ -25,6 +25,7 @@
 #include "boost_prefs.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "dash_models_MBoost.h"
@@ -680,7 +681,7 @@ class MBoost : public bmw::PluginApp {
         d.m_obj = this;
         d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MBoost, &MBoost::onFuel>;
         bmw::BasicString<char> fuel("sensors.fuel");
-        cdsAddPropertyChangedEventHandler(fuel, 0, d);
+        cds_subscribe(this, "MBoost", fuel, d);
         fuelRegistered_ = true;
         trace_event("MBoost", "cds_registered fuel");
     }
@@ -690,13 +691,13 @@ class MBoost : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MBoost, &MBoost::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MBoost", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MBoost, &MBoost::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MBoost", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MBoost, &MBoost::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MBoost", context, d);
         cdsRegistered_ = true;
         trace_event("MBoost", "cds_registered gear pdc graphicalContext");
     }

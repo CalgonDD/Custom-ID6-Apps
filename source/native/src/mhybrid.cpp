@@ -16,6 +16,7 @@
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "hybrid_frame.h"
@@ -445,13 +446,13 @@ class MHybrid : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MHybrid, &MHybrid::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MHybrid", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MHybrid, &MHybrid::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MHybrid", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MHybrid, &MHybrid::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MHybrid", context, d);
         cdsRegistered_ = true;
     }
 

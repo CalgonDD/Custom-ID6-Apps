@@ -8,6 +8,7 @@
 #include "screen_control.h"
 #include "shift_assets.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "small_file.h"
@@ -450,13 +451,13 @@ class MShift : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "MShift", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "MShift", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onGraphicalContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "MShift", context, d);
         cds_registered_=true;
         trace_event("MShift","cds_registered gear pdc graphicalContext");
     }

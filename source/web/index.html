@@ -101,10 +101,17 @@
     </section>
 
     <section class="pane" id="step-apps" data-pane="2" hidden>
-      <div class="same-look" id="same-look">
-        <span class="same-look-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <span class="switch-text"><b data-i18n="sameLookTitle"></b><small id="same-look-sub"></small></span>
-        <button class="btn btn-primary" id="same-look-btn"></button>
+      <div class="app-choices">
+        <div class="same-look" id="same-look">
+          <span class="same-look-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="switch-text"><b data-i18n="sameLookTitle"></b><small id="same-look-sub"></small></span>
+          <button class="btn btn-primary" id="same-look-btn"></button>
+        </div>
+        <label class="switch-row" for="m-branding">
+          <span class="switch-text"><b data-i18n="mBrandingTitle"></b><small data-i18n="mBrandingSub"></small></span>
+          <span class="switch-state" id="m-branding-state"></span>
+          <input type="checkbox" id="m-branding" class="switch">
+        </label>
       </div>
       <h3 id="oncar-title" data-i18n="onCarTitle"></h3>
       <div class="app-rows" id="oncar-rows"></div>
@@ -113,11 +120,6 @@
       <h3 id="some-title" data-i18n="someTitle"></h3>
       <div class="app-rows" id="some-rows"></div>
       <p class="hint mapps-note" data-i18n="mappsNote"></p>
-      <label class="switch-row" for="m-branding">
-        <span class="switch-text"><b data-i18n="mBrandingTitle"></b><small data-i18n="mBrandingSub"></small></span>
-        <span class="switch-state" id="m-branding-state"></span>
-        <input type="checkbox" id="m-branding" class="switch">
-      </label>
       <!-- The choices themselves (read by the script): hidden. -->
       <div hidden><div id="install-apps"></div><div id="uninstall-apps"></div></div>
       <div class="panel" id="panel-mstrobe-car" hidden>

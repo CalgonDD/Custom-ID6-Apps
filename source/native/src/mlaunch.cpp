@@ -27,6 +27,7 @@
 #include "launch_records.h"
 #include "launch_timer.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "dash_models_MLaunch.h"
@@ -324,13 +325,13 @@ class MLaunch : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MLaunch, &MLaunch::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MLaunch", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MLaunch, &MLaunch::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MLaunch", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MLaunch, &MLaunch::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MLaunch", context, d);
         cdsRegistered_ = true;
         trace_event("MLaunch", "cds_registered gear pdc graphicalContext");
     }

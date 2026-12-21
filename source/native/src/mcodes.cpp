@@ -24,6 +24,7 @@
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "dme_descriptions.h"
 #include "dash_models_MCodes.h"
@@ -319,13 +320,13 @@ class MCodes : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<MCodes,&MCodes::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "MCodes", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<MCodes,&MCodes::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "MCodes", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<MCodes,&MCodes::onContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "MCodes", context, d);
         cdsRegistered_=true;
         trace_event("MCodes","cds_registered gear pdc graphicalContext");
     }
@@ -868,7 +869,7 @@ class MCodes : public bmw::PluginApp {
             d.m_obj=this;
             d.m_exec=&Cds::execImpl<MCodes,&MCodes::onRpm>;
             bmw::BasicString<char> name("engine.RPMSpeed");
-            cdsAddPropertyChangedEventHandler(name,0,d);
+            cds_subscribe(this, "MCodes", name, d);
             revsListening_=true;
         }
         const bool live=now-rpmAt_<kRevsStaleMs;

@@ -4,6 +4,7 @@ the app names so yes MBoost goes to Boost"). For each app this writes plugin/loo
   - the app's pictures zip with its plain iDrive page (55998, tools/plain_page.py) redrawn the same way, and its My
     Vehicle hover picture (the one its XML's StatePreview page shows) redrawn as the carbon with the name alone, the
     style the owner chose for Airplay (owner 2026-12-21: M branding off must also drop the M from that picture)
+  - its texts zip when an app's name is in it (MTools: its My Vehicle name)
   - M Apps: also its side strip (picture 60002) and its five plain pages with the plain names
 MStrobe's other car pictures (plugin/mstrobe_cars) get the same, into plugin/looks/mstrobe-cars/<car>/ (install.go
 mstrobeCarFiles).
@@ -149,6 +150,22 @@ def build_zip(app, old_path, hover, out):
     return True
 
 
+M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b")   # install.go mBrandedName
+
+
+def build_texts(old_path, out):
+    """The app's texts zip without the M (MTools' name in My Vehicle is a text there); False when it has no M name."""
+    with zipfile.ZipFile(old_path) as old:
+        entries = [(info, old.read(info.filename)) for info in old.infolist()]
+    if not any(M_NAME.search(data) for _, data in entries):
+        return False
+    out.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out / old_path.name, "w", zipfile.ZIP_DEFLATED) as new:
+        for info, data in entries:
+            new.writestr(info, M_NAME.sub(rb"\1", data))
+    return True
+
+
 def hover_picture(app):
     hover = preview_image_id((PAYLOAD / app / f"{app}.xml").read_text(encoding="utf-8", errors="replace"))
     return f"{hover}.png" if hover is not None and app in PREVIEW_WORDS else None
@@ -167,6 +184,8 @@ def build(app):
             written.append(pack.name)
     if build_zip(app, src / f"{app}_ALL_Images.zip", hover_picture(app), out):
         written.append(f"{app}_ALL_Images.zip")
+    if app in NAMES and build_texts(src / f"{app}_ALL_Texts.zip", out):
+        written.append(f"{app}_ALL_Texts.zip")
     return written
 
 

@@ -10,7 +10,6 @@ import (
 type panel struct{ width, height int }
 
 var (
-	resolution   = regexp.MustCompile(`(?im)^[^\r\n]*resolution:\s*x\s*=\s*([0-9]{2,4}),\s*y\s*=\s*([0-9]{2,4})\b`)
 	touchCoding  = regexp.MustCompile(`(?im)^#Coded is:[^\r\n]*\btouch_screen\b`)
 	position     = regexp.MustCompile(`<property id="(9|10|20|21)" value="([0-9]+)"`)
 	previewState = regexp.MustCompile(`modelType="StatePreview"[^>]*\bpreviewState="([0-9]+)"`)
@@ -18,22 +17,14 @@ var (
 	originalSize = regexp.MustCompile(`original size:\s*x=([0-9]{3,4}),\s*y=([0-9]{3,4})\b`)
 )
 
-func readPanel(output []byte) panel {
-	match := resolution.FindSubmatch(output)
-	if match == nil {
-		return panel{}
-	}
-	width, _ := strconv.Atoi(string(match[1]))
-	height, _ := strconv.Atoi(string(match[2]))
-	if width == 0 || height == 0 {
-		return panel{}
-	}
-	return panel{width, height}
-}
+// screenCommand asks for the layer iDrive draws on. LayerManagerControl does not start without the library path (every
+// saved report until 2026-12-21: "Could not load library libilmClient.cpp-ne.so.1"). Not "get screen": the owner's car
+// calls its screen 800x480 while iDrive draws at 1280x480.
+const screenCommand = "LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib " +
+	"/opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1"
 
-// readLayerPanel: the size of iDrive's layer ("original size: x=1440, y=540"), used when screen 0 has none; only a
-// size the installer supports counts.
-func readLayerPanel(output []byte) panel {
+// readPanel: the layer's size ("original size: x=1440, y=540"); only a size the installer supports counts.
+func readPanel(output []byte) panel {
 	match := originalSize.FindSubmatch(output)
 	if match == nil {
 		return panel{}

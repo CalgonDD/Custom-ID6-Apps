@@ -30,6 +30,7 @@
 #include "bmw_plugin.h"
 #include "mtools_spawn.h"
 #include "mtools_rescue.h"   // the freeze rescue (2026-11-27: the 12:52 snow freeze)
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #define PICTURE_GUARD_CONSTANTS_ONLY
 #include "picture_guard.h"   // GUARD_HEALTHY_MS: the car picture's probation (2026-11-30)
@@ -597,19 +598,19 @@ class MTools : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MTools", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MTools", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MTools", context, d);
         bmw::BasicString<char> units("vehicle.units");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onUnits>;
-        cdsAddPropertyChangedEventHandler(units, 0, d);
+        cds_subscribe(this, "MTools", units, d);
         bmw::BasicString<char> idrive("hmi.iDrive");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onIDrive>;
-        cdsAddPropertyChangedEventHandler(idrive, 0, d);
+        cds_subscribe(this, "MTools", idrive, d);
         cdsRegistered_ = true;
         trace_event("MTools", "cds_registered gear pdc graphicalContext units iDrive");
     }

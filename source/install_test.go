@@ -112,7 +112,7 @@ func (r identifyOnly) run(cmd string, _ []byte, _ int) ([]byte, error) {
 }
 
 func TestFirmwareIsApprovedByFrameworkPair(t *testing.T) {
-	other := compatibilityFixture{app: []byte("other app"), core: []byte("other core"), display: "- resolution: x=1280, y=480\n"}
+	other := compatibilityFixture{app: []byte("other app"), core: []byte("other core"), display: "- original size: x=1280, y=480\n"}
 	input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", DisplayResolution: "1280x480"}
 	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
 	// Unknown names and listed names with other framework files are refused after the fingerprint check.
@@ -159,7 +159,7 @@ func TestN18092IIsAccepted(t *testing.T) {
 	if pair.app == "" || pair.core == "" || captureOnly["NBTevo_N18092I"] || !approvedFrameworkPair(pair) {
 		t.Fatalf("N18092I profile not approved: %+v", pair)
 	}
-	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
 	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -187,7 +187,7 @@ func (r onJ5) run(cmd string, input []byte, limit int) ([]byte, error) {
 }
 
 func TestJ5AddressIsNamed(t *testing.T) {
-	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
 	input := vehicleInput{Head: "169.254.199.99", Gateway: "169.254.78.76", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
 	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
@@ -207,7 +207,7 @@ func TestJ5AddressIsNamed(t *testing.T) {
 
 // Issue 66 (2026-12-18): a car's gateway-ip.txt held 169.254.199.99, the J5 co-processor. It is never the gateway.
 func TestJ5IsNotTheGateway(t *testing.T) {
-	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
 	defer func(saved frameworkPair) { profiles["NBTevo_Y21432J"] = saved }(profiles["NBTevo_Y21432J"])
 	profiles["NBTevo_Y21432J"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -242,7 +242,7 @@ func (r lockedCar) run(cmd string, input []byte, limit int) ([]byte, error) {
 // Full review M3 (a, b): Check says what the lock means before Install is pressed, and in the review case names
 // Uninstall as the way out (its settings go to the backup folder) instead of only "needs review".
 func TestCheckShowsALeftoverLock(t *testing.T) {
-	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
 	defer func(saved frameworkPair) { profiles["NBTevo_Y21432J"] = saved }(profiles["NBTevo_Y21432J"])
 	profiles["NBTevo_Y21432J"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -274,7 +274,7 @@ func (r unreadableFramework) run(cmd string, input []byte, limit int) ([]byte, e
 
 func TestFrameworkReadErrorIsShown(t *testing.T) {
 	for _, name := range []string{appFramework, coreFramework} {
-		fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+		fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
 		fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
 		input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
 		reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
@@ -290,7 +290,7 @@ func TestFrameworkReadErrorIsShown(t *testing.T) {
 // over SSH is accepted only with the typed version, and a typo (digit 1 for the final letter I) is refused.
 func TestVersionAndResolutionAreRequired(t *testing.T) {
 	pair := profiles["NBTevo_N18092I"]
-	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"", t} // the version file gives nothing
 	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -315,7 +315,7 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 // screen sizes, so nobody has to type them (owner 2026-12-20). A typed version still has to match the car.
 func TestVersionAndScreenAreDetected(t *testing.T) {
 	pair := profiles["NBTevo_N18092I"]
-	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
 	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -728,7 +728,6 @@ type compatibilityFixture struct {
 	identifyOnly
 	app, core []byte
 	display   string
-	layer     string
 }
 
 func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
@@ -741,10 +740,8 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 		return r.app, nil
 	case "cat /opt/hmi/ID5/lib/" + coreFramework:
 		return r.core, nil
-	case "/opt/sys/bin/LayerManagerControl get screen 0":
+	case screenCommand:
 		return []byte(r.display), nil
-	case "/opt/sys/bin/LayerManagerControl get layer 0x80000000":
-		return []byte(r.layer), nil
 	}
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
@@ -764,8 +761,7 @@ func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
 	fixture := compatibilityFixture{
 		identifyOnly: identifyOnly{version, t},
 		app:          []byte("app framework"), core: []byte("core framework"),
-		display: "screen 0 (0x0)\n---\nLayerManagerService returned: resource was not found\n",
-		layer: "layer 2147483648 (0x80000000)\n---\n- created by pid:       127006\n" +
+		display: "layer 2147483648 (0x80000000)\n---\n- created by pid:       127006\n" +
 			"- original size:        x=1440, y=540\n- destination region:   x=0, y=0, w=1440, h=540\n",
 	}
 	saved := profiles[version]
@@ -781,7 +777,7 @@ func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1440, 540}) {
 		t.Fatal(got)
 	}
-	fixture.layer = "LayerManagerService returned: resource was not found\n"
+	fixture.display = "LayerManagerService returned: resource was not found\n"
 	input.DisplayResolution = "1280x480"
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1280, 480}) {
 		t.Fatal("neither size known: the owner's choice stands", got)
@@ -793,7 +789,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 	fixture := compatibilityFixture{
 		identifyOnly: identifyOnly{version, t},
 		app:          []byte("app framework"), core: []byte("core framework"),
-		display: "- resolution: x=1440, y=540\n",
+		display: "- original size: x=1440, y=540\n",
 	}
 	saved := profiles[version]
 	profiles[version] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -821,7 +817,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 	if got := inspect(mismatch, input, reportsHead); got.Ready {
 		t.Fatal(got)
 	}
-	fixture.display = "- resolution: x=1920, y=720\n"
+	fixture.display = "- original size: x=1920, y=720\n"
 	if got := inspect(fixture, input, reportsHead); got.Ready || !strings.Contains(got.Result, "differs") {
 		t.Fatal(got)
 	}
@@ -843,7 +839,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 		t.Fatal(got)
 	}
 	input.DisplayResolution = "800x480"
-	fixture.display = "- resolution: x=800, y=480\n"
+	fixture.display = "- original size: x=800, y=480\n"
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{800, 480}) {
 		t.Fatal(got)
 	}

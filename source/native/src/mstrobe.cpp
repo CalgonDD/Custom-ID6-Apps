@@ -26,6 +26,7 @@
 #endif
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "dash_models_MStrobe.h"
 #include "dash_ctl.h"
@@ -377,13 +378,13 @@ class MStrobe : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MStrobe, &MStrobe::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MStrobe", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MStrobe, &MStrobe::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MStrobe", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MStrobe, &MStrobe::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MStrobe", context, d);
         cdsRegistered_ = true;
         trace_event("MStrobe", "cds_registered gear pdc graphicalContext");
     }

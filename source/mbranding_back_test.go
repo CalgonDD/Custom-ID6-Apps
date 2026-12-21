@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"io/fs"
 	"strings"
@@ -17,6 +18,22 @@ func (p realPayload) Open(name string) (fs.File, error) {
 		return embeddedPayload.Open(name)
 	}
 	return p.FS.Open(name)
+}
+
+func unzipped(t *testing.T, data []byte) (all []byte) {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range r.File {
+		text, err := fs.ReadFile(r, f.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(append(all, text...), '\n')
+	}
+	return all
 }
 
 // Owner 2026-12-21: M branding switched off and then on again must bring every M back. Every app is installed on the
@@ -55,18 +72,24 @@ func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 					t.Fatalf("look %q noM %v: %v", look, noM, err)
 				}
 				for _, app := range selected {
-					for _, name := range []string{app.name + ".xml", app.name + "_ALL_Images.zip"} {
+					for _, name := range []string{app.name + ".xml", app.name + "_ALL_Images.zip", app.name + "_ALL_Texts.zip"} {
 						want := embedded(t, payloadPath(app.name, name, looks[app.name], false))
 						if strings.HasSuffix(name, ".xml") {
 							want = scaleLayout(want, app.name, screen)
-						} else if stills, err := fs.ReadFile(bundled, looksDir+app.name+"/"+look+"/"+app.name+"_stills.zip"); err == nil && looks[app.name] != "" {
+						} else if stills, err := fs.ReadFile(bundled, looksDir+app.name+"/"+look+"/"+app.name+"_stills.zip"); err == nil && looks[app.name] != "" && strings.HasSuffix(name, "_ALL_Images.zip") {
 							if want, err = swapStills(want, stills); err != nil { // the look's own page pictures
 								t.Fatal(err)
 							}
 						}
 						same := bytes.Equal(installedFile(t, dir, app.name, name), want)
-						if noM && same && strings.HasSuffix(name, ".zip") && app.name != "Airplay" && app.name != "MHDLive" {
+						if noM && same && strings.HasSuffix(name, "_ALL_Images.zip") && app.name != "Airplay" && app.name != "MHDLive" {
 							t.Errorf("look %q: %s still has its M pictures with M branding off", look, app.name)
+						}
+						if noM && strings.HasSuffix(name, "_ALL_Texts.zip") {
+							// MTools' My Vehicle name is in here, not in its xml (owner's car, 2026-12-21).
+							if left := mBrandedName.Find(unzipped(t, installedFile(t, dir, app.name, name))); left != nil {
+								t.Errorf("look %q: %s still says %s with M branding off", look, name, left)
+							}
 						}
 						if !noM && !same {
 							t.Errorf("look %q: %s/%s is not the original after M branding came back on", look, app.name, name)

@@ -15,6 +15,7 @@
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "screen_control.h"
 #include "carplay_handover.h"   // phase 1 probe (2026-11-30): read-only, nothing sent to CarPlay
@@ -296,13 +297,13 @@ class Airplay : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<Airplay,&Airplay::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "Airplay", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<Airplay,&Airplay::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "Airplay", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<Airplay,&Airplay::onGraphicalContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "Airplay", context, d);
         cds_registered_=true;
         trace_event("Airplay","cds_registered gear pdc graphicalContext");
     }

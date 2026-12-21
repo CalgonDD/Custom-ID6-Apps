@@ -1140,9 +1140,11 @@ function renderRows() {
   el("some-title").hidden = someRows.children.length === 0;
 }
 
-// Add or update an app: it asks for the look first, unless one look was picked for all apps.
+// Add or update an app: it asks for the look first, unless one look was picked for all apps. An update always asks:
+// it is how a look is changed (owner 2026-12-21).
 function addApp(name) {
-  if (appLooks(name).length > 1 && !(sameLook() && sameLookApps().some((a) => a.Name === name))) return openLookSheet(name);
+  const picked = sameLook() && sameLookApps().some((a) => a.Name === name) && !(state.onCar || []).includes(name);
+  if (appLooks(name).length > 1 && !picked) return openLookSheet(name);
   choose(name, "install", true);
 }
 
@@ -1355,6 +1357,7 @@ function wireSteps() {
   document.querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => openHow(b.dataset.how)));
   el("how-close").onclick = () => (el("how-sheet").hidden = true);
   document.body.classList.toggle("phone", !!window.ID6Native);
+  if (window.ID6Native) el("some-rows").after(el("m-branding").closest("label"));   // the phone keeps it under the apps (owner 2026-12-21)
   el("action-more").onclick = () => ACTIONS.inspect(); // a fresh check refreshes "On your car"
   el("action-open-diag").onclick = openDiagnostics;
   el("action-done-diag").onclick = openDiagnostics;

@@ -50,7 +50,7 @@ build/test-most-vehicle: tests/test_most_vehicle.c src/most_vehicle.c src/most_v
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
 
 # Save Diagnostics' plugin (src/savediag.cpp) on the host with a stand-in snapshot script (tests/test_savediag_page.cpp).
-build/test-savediag-page: tests/test_savediag_page.cpp tests/stubs/bmw_list.h src/savediag.cpp src/dash_models_SaveDiag.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-savediag-page: tests/test_savediag_page.cpp tests/stubs/bmw_list.h src/savediag.cpp src/dash_models_SaveDiag.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_savediag_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
 # The same worker with the Park/speed gates and Track mode (MSTROBE_GATES=1), so they stay tested.
@@ -104,14 +104,14 @@ build/test-mservice-km: tests/test_mservice_km.c $(MSERVICE_W) $(CORE) $(TRANSPO
 build/sh-request-host.o: src/sh_request.c src/sh_request.h | build
 	$(CC) $(CFLAGS) -Isrc -c src/sh_request.c -o $@
 
-build/test-mstrobe-page: tests/test_mstrobe_page.cpp tests/stubs/bmw_list.h src/mstrobe.cpp src/dash_models_MStrobe.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o build/sh-request-host.o | build
+build/test-mstrobe-page: tests/test_mstrobe_page.cpp tests/stubs/bmw_list.h src/mstrobe.cpp src/dash_models_MStrobe.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o build/sh-request-host.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mstrobe_page.cpp -x none build/hmi-test-core.o build/sh-request-host.o -lm -o $@
 
-build/test-mservice-page: tests/test_mservice_page.cpp tests/stubs/bmw_list.h src/mservice.cpp src/cbs.h src/dash_models_MService.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o build/sh-request-host.o | build
+build/test-mservice-page: tests/test_mservice_page.cpp tests/stubs/bmw_list.h src/mservice.cpp src/cbs.h src/dash_models_MService.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o build/sh-request-host.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mservice_page.cpp -x none build/hmi-test-core.o build/sh-request-host.o -lm -o $@
 
 
-HMI_INPUTS = tests/test_plugin_state.cpp tests/stubs/bmw_list.h src/plugin_factory.h src/hmi_deadline.h src/dial_scales.h src/shift_assets.h src/debug_trace.h src/hmi_rescue.h src/mboost.cpp src/mshift.cpp src/mhdlive.cpp src/mcodes.cpp src/mstrobe.cpp
+HMI_INPUTS = tests/test_plugin_state.cpp tests/stubs/bmw_list.h src/plugin_factory.h src/hmi_deadline.h src/dial_scales.h src/shift_assets.h src/debug_trace.h src/hmi_rescue.h src/cds_subscribe.h src/mboost.cpp src/mshift.cpp src/mhdlive.cpp src/mcodes.cpp src/mstrobe.cpp
 # -DHMI_RESCUE: like the car build, every app carries the freeze rescue (host: never finds tHMI_App).
 HMI_FLAGS = -x c++ -pthread -DHMI_RESCUE -Itests/stubs -Isrc -Iprivate -Idata -Dclock_gettime=hmi_test_clock_gettime -Dopen=hmi_test_open
 HMI_BINS = build/test-plugin-MBoost build/test-plugin-MShift build/test-plugin-MHDLive build/test-plugin-MCodes build/test-plugin-MStrobe
@@ -142,17 +142,17 @@ build/test-plugin-MStrobe: $(HMI_INPUTS) build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DTEST_APP=6 -DTEST_PAGE=100 -DTEST_BUTTON=20 -DTEST_BUDGET=2 tests/test_plugin_state.cpp -x none build/hmi-test-core.o -lm -o $@
 
 # The redesigned MBoost plugin with live frames (tests/test_mboost.cpp).
-build/test-mboost: tests/test_mboost.cpp tests/stubs/bmw_list.h src/mboost.cpp src/boost_prefs.h src/small_file.h src/boost_signals.def src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-mboost: tests/test_mboost.cpp tests/stubs/bmw_list.h src/mboost.cpp src/boost_prefs.h src/small_file.h src/boost_signals.def src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mboost.cpp -x none build/hmi-test-core.o -lm -o $@
 
 # MTemps and MLaunch plugins (tests/test_warm_launch.cpp): freeze rules, and MLaunch's shown time.
-build/test-mtemp: tests/test_warm_launch.cpp tests/stubs/bmw_list.h src/mtemps.cpp src/warm_frame.h src/warm_progress.h src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-mtemp: tests/test_warm_launch.cpp tests/stubs/bmw_list.h src/mtemps.cpp src/warm_frame.h src/warm_progress.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DTEST_WARM tests/test_warm_launch.cpp -x none build/hmi-test-core.o -lm -o $@
 
 build/launch-timer.o: src/launch_timer.c src/launch_timer.h | build
 	$(CC) $(CFLAGS) -Isrc -c $< -o $@
 
-build/test-mlaunch: tests/test_warm_launch.cpp tests/stubs/bmw_list.h src/mlaunch.cpp src/launch_records.h src/dash_models_MLaunch.h src/dash_ctl.h src/hmi_rescue.h build/launch-timer.o build/hmi-test-core.o build/dash-screen | build
+build/test-mlaunch: tests/test_warm_launch.cpp tests/stubs/bmw_list.h src/mlaunch.cpp src/launch_records.h src/dash_models_MLaunch.h src/dash_ctl.h src/hmi_rescue.h src/cds_subscribe.h build/launch-timer.o build/hmi-test-core.o build/dash-screen | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DTEST_LAUNCH tests/test_warm_launch.cpp -x none build/launch-timer.o build/hmi-test-core.o -lm -o $@
 
 # M Apps (src/mapps.cpp): the five apps in one plugin at their moved ids, one CDS registration per property.
@@ -186,10 +186,10 @@ build/test-mshift-mode1: $(MSHIFT_MODE_INPUTS) | build
 build/test-mshift-mode2: $(MSHIFT_MODE_INPUTS) | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DMSHIFT_PLAIN_PAGE=0 -DMSHIFT_WRITE_MODE=2 tests/test_mshift_modes.cpp -x none build/hmi-test-core.o -lm -o $@
 # The rescue watcher with real pthreads and a fake tHMI_App (no OS scheduling is changed).
-build/test-hmi-rescue: tests/test_hmi_rescue.cpp src/hmi_rescue.h | build
+build/test-hmi-rescue: tests/test_hmi_rescue.cpp src/hmi_rescue.h src/cds_subscribe.h | build
 	$(CXX) $(CXXFLAGS) -pthread -Isrc tests/test_hmi_rescue.cpp -o $@
 # The MShift plugin class itself with the rescue compiled in (freeze rules + lifecycle with the thread).
-build/test-plugin-MShift-rescue: $(HMI_INPUTS) src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-plugin-MShift-rescue: $(HMI_INPUTS) src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -pthread -DHMI_RESCUE -DTEST_APP=2 -DTEST_PAGE=101 -DTEST_BUTTON=81 -DTEST_BUDGET=3 -DTEST_OVERLAP tests/test_plugin_state.cpp -x none build/hmi-test-core.o -lm -o $@
 
 test-hmi: $(HMI_BINS) build/test-mboost build/test-mtemp build/test-mlaunch build/test-mapps build/test-plugin-MBoost-slow build/test-plugin-MShift-slow build/test-backoff-MBoost build/test-backoff-MShift $(MSHIFT_MODE_BINS) build/test-hmi-rescue build/test-plugin-MShift-rescue
@@ -296,7 +296,7 @@ build/test-bm3-proto: tests/test_bm3_proto.c $(BM3_PROTO) | build
 build/bm3-host: src/bm3_worker.c $(BM3_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_bm3_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
 # MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): the pure protocol module.
@@ -312,7 +312,7 @@ FAKE_MOST_MHYBRID = tests/fake_most_mhybrid.c tests/fake_dsi.c tests/fake_dme.c 
 build/mhybrid-most: src/mhybrid_worker.c src/hybrid_frame.h $(HYBRID_PROTO) $(CORE) $(TRANSPORT) $(FAKE_MOST_MHYBRID) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/test-mhybrid-page: tests/test_mhybrid_page.cpp tests/stubs/bmw_list.h src/mhybrid.cpp src/hybrid_frame.h src/dash_models_MHybrid.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-mhybrid-page: tests/test_mhybrid_page.cpp tests/stubs/bmw_list.h src/mhybrid.cpp src/hybrid_frame.h src/dash_models_MHybrid.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mhybrid_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
 # MGFlasher (MG Flasher Custom Code 7.3): the pure protocol module.
@@ -329,7 +329,7 @@ FAKE_MOST_MGF = tests/fake_most_mgf.c tests/fake_dsi.c tests/fake_dme.c tests/fa
 build/mgf-most: src/mgf_worker.c $(MGF_PROTO) $(CORE) $(TRANSPORT) $(FAKE_MOST_MGF) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflasher.cpp src/dash_models_MGFlasher.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h build/hmi-test-core.o | build
+build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflasher.cpp src/dash_models_MGFlasher.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mgf_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build

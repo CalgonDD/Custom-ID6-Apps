@@ -52,7 +52,8 @@ def main():
                           ("ID6_PACK_PUBLIC_KEY", "packPublicKey")):  # test builds only
         if os.environ.get(env_name):
             ldflags += f" -X 'main.{var}={os.environ[env_name]}'"
-    subprocess.run(["go", "build", "-mod=vendor", "-trimpath", "-buildmode=c-shared", "-ldflags=" + ldflags,
+    tags = ["-tags=withapps"] if os.environ.get("ID6_WITH_APPS") else []   # a test build: try apps before their release
+    subprocess.run(["go", "build", "-mod=vendor", "-trimpath", "-buildmode=c-shared", *tags, "-ldflags=" + ldflags,
                     "-o", str(lib), "."], cwd=ROOT, env=env, check=True)
     (out / "libid6installer.h").unlink(missing_ok=True)   # c-shared writes a header the app doesn't use
     if not fits_16k_pages(lib.read_bytes()):
