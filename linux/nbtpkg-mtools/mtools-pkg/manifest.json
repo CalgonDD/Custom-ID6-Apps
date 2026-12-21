@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "id": "com.github.calgond.mtools",
+  "name": "MTools",
+  "version": "0.1.0-poc",
+  "requires": {
+    "agent": ">=1.6.0"
+  },
+  "description": "MTools: snow/rain/meteor effects over iDrive, your own car picture in My Vehicle, an iDrive accent colour, and the BMW M iDrive theme. Custom ID6 Apps, packaged for NBTApps. Proof-of-concept build, not yet reviewed.",
+  "install": {
+    "reboot": "hmi-restart",
+    "files": [
+      { "src": "MTools.manifest",       "dest": "${var_plugins}/MTools/MTools.manifest",       "mode": "0644" },
+      { "src": "MTools.xml",            "dest": "${var_plugins}/MTools/MTools.xml",            "mode": "0644" },
+      { "src": "MTools_ALL_Images.zip", "dest": "${var_plugins}/MTools/MTools_ALL_Images.zip", "mode": "0644" },
+      { "src": "MTools_ALL_Texts.zip",  "dest": "${var_plugins}/MTools/MTools_ALL_Texts.zip",  "mode": "0644" },
+      { "src": "MTools_screen.pak",     "dest": "${var_plugins}/MTools/MTools_screen.pak",    "mode": "0644" },
+      { "src": "accent-apps.map",       "dest": "${var_plugins}/MTools/accent-apps.map",       "mode": "0644" },
+      { "src": "libMTools.so",          "dest": "${var_plugins}/MTools/libMTools.so",         "mode": "0755" },
+      { "src": "dash-screen-qnx",       "dest": "${var_plugins}/MTools/dash-screen-qnx",       "mode": "0755" },
+      { "src": "mtools-accent-qnx",     "dest": "${var_plugins}/MTools/mtools-accent-qnx",     "mode": "0755" },
+      { "src": "mtools-picture-qnx",    "dest": "${var_plugins}/MTools/mtools-picture-qnx",    "mode": "0755" },
+      { "src": "mtools-snow-qnx",       "dest": "${var_plugins}/MTools/mtools-snow-qnx",      "mode": "0755" },
+      { "src": "mtools-theme-qnx",      "dest": "${var_plugins}/MTools/mtools-theme-qnx",     "mode": "0755" }
+    ]
+  },
+  "logs": [
+    { "path": "${tmp}/mtools-theme.log" }
+  ]
+}
