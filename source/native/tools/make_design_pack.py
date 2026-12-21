@@ -10,6 +10,7 @@ writes the version-2 pack src/dash_screen.c reads (format: src/dash_view.h, writ
 The design draws its own title, so the pack has no separate header picture. Every problem is reported with what is
 wrong, where, and what to change, and nothing is written while any is left."""
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fs_pack  # noqa: E402
 import make_dash_pack  # noqa: E402
+import make_screen_pack  # noqa: E402
+import pack_index  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 # The car's limits: src/dash_view.h (DV_MAX_*), the design rules (28 live texts, 8 styles per page, 18 px and up).
@@ -73,12 +76,26 @@ def letters(folder, style):
             for i, (code, advance) in enumerate(style["glyphs"])]
 
 
+def write_picture_pack(path, spec, images):
+    """A version-1 pack (src/screen_pack.h): components by model, default pictures, pictures."""
+    out = [make_screen_pack.MAGIC, 1, 0xFF000000 | colour(spec["background"]), len(spec["comps"]), len(spec["defaults"]), len(images)]
+    for comp in spec["comps"]:
+        out += comp
+    for model in sorted(spec["defaults"], key=int):
+        out += [int(model), spec["defaults"][model]]
+    for image in sorted(images):
+        ox, oy, cw, ch, words = make_screen_pack.runs(images[image]) if images[image] else (0, 0, 0, 0, [])
+        out += [image, ox, oy, cw, ch] + words
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
+    return len(images)
+
+
 def build(folder, app, look, nom):
     folder = Path(folder)
-    file = folder / f"{app}{'_noM' if nom else ''}.json"
+    file = folder / f"{app}{'' if look == 'Clean' else '_' + look}{'_noM' if nom else ''}.json"
     if not file.is_file():
         raise SystemExit(f"{file} not found. Export it first: python tools/design/serve.py <design source> {folder}, "
-                         f"then open /tool/export.html?app={app}{'&nom=1' if nom else ''}.")
+                         f"then open /tool/export.html?app={app}{'' if look == 'Clean' else '&look=' + look}{'&nom=1' if nom else ''}.")
     spec = json.loads(file.read_text(encoding="utf-8"))
     found = problems(spec, folder)
     if found:
@@ -90,6 +107,8 @@ def build(folder, app, look, nom):
     fs_pack._HEADER.clear()   # the design draws its own title
     out = NATIVE / "plugin" / "looks" / app / (look + ("-noM" if nom else "")) / f"{app}_screen.pak"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if app == "MShift":   # its own screen program (src/mshift_screen.c): pictures only, no text, version 1
+        return out, write_picture_pack(out, spec, images), spec
     kept = fs_pack.write_pack(out, colour(spec["background"]), [tuple(c) for c in spec["comps"]],
                               {int(m): int(i) for m, i in spec["defaults"].items()}, images, spec["models"],
                               [tuple(t[:6]) + ((tuple(t[6]),) if len(t) > 6 and t[6] else ()) for t in spec["texts"]],

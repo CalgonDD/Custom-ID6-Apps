@@ -23,15 +23,16 @@ function textsSvg(list) {
 }
 
 async function raster(body, defs) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="480" viewBox="0 0 1280 480"><style>${CSS}</style><defs>${defs}</defs>${body}</svg>`;
+  const letters = body.includes("<text");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="480" viewBox="0 0 1280 480"><style>${!letters ? "" : typeof FONT === "object" ? Object.entries(FONT).filter(([k]) => k === F.I.replace(/'/g, "") || k === F.D).map(e => e[1]).join("") : CSS}</style><defs>${defs}</defs>${body}</svg>`;
   const im = new Image();
   im.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   await im.decode();
   const c = document.createElement("canvas");
   c.width = 1280; c.height = 480;
   const x = c.getContext("2d");
-  for (let i = 0; i < 2; i++) {   // the first draw can miss the embedded font
-    await new Promise(r => setTimeout(r, 120));
+  for (let i = 0; i < (letters ? 2 : 1); i++) {   // the first draw can miss the embedded font
+    if (letters) await new Promise(r => setTimeout(r, 120));
     x.clearRect(0, 0, 1280, 480);
     x.drawImage(im, 0, 0);
   }
@@ -53,7 +54,7 @@ async function fontStrip(style, file) {
   const m = document.createElement("canvas").getContext("2d");
   m.font = `${style.w} ${style.z}px ${F[style.f || "I"]}`;
   const dw = Math.max(...[..."0123456789"].map(c => m.measureText(c).width));
-  const glyphs = CODES.map(code => {
+  const glyphs = CODES.filter(c => !style.chars || style.chars.includes(String.fromCharCode(c))).map(code => {
     const ch = String.fromCharCode(code), w = m.measureText(ch).width, digit = /\d/.test(ch);
     return { code, ch, advance: Math.round(digit ? dw : w), shift: digit ? (dw - w) / 2 : 0 };
   });
@@ -67,12 +68,13 @@ async function fontStrip(style, file) {
   return { file, cell: [cw, ch], pen: [px, py], glyphs: glyphs.map(g => [g.code, g.advance]) };
 }
 
-async function exportApp(app) {
+async function exportApp(app, look = "") {
   try {
     if (!DESIGN_APPS[app]) throw new Error(`no export plan for "${app}": add tools/design/apps/${app}.js`);
     log(`${app}${window.NOM ? " without M branding" : ""}: loading the design font (needs the internet)…`);
     await fonts();
-    const name = app + (window.NOM ? "_noM" : "");
+    if (look) use(look);
+    const name = app + (look ? "_" + look : "") + (window.NOM ? "_noM" : "");
     const out = { app, nom: window.NOM, background: C.bg, comps: [], defaults: {}, images: {}, texts: [], styles: {}, models: [] };
     const styleKeys = new Map();
     const X = {
@@ -98,7 +100,8 @@ async function exportApp(app) {
       // inside a box `width` wide. alert = {c, model, image}: drawn in colour c while `model` shows picture `image`.
       text(model, t, width, alert) {
         const styleOf = (st) => {
-          const key = [st.f || "I", st.w, st.z, st.c].join();
+          st = { ...st, w: typeof LK === "undefined" || !LK ? st.w : LK.w[st.w] };
+          const key = [st.f || "I", st.w, st.z, st.c, st.chars || ""].join();
           if (!styleKeys.has(key)) styleKeys.set(key, { id: styleKeys.size + 1, style: st });
           return styleKeys.get(key).id;
         };
