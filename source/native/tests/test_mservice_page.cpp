@@ -445,6 +445,8 @@ int main(){
         expect_text(s,110u,kTTitle,"MOT");
         expect_text(s,110u,kTValue0+2u,"Reset not offered for this item");
         assert(s->tilePicture(kFsResetPlace)==kFsBlank);
+        assert(!s->ringShown(kFsResetPlace) && s->ringShown(kFsResetPlace+1u));   // no empty box where Reset would be
+        assert(s->ringShown(row0+2u));                                            // an empty list row still shows the knob
         press(s,kCbsReset,3);tick(s);
         assert(n_cbs_reset==resets0 && !job_running);
         leave_page(s,110u);

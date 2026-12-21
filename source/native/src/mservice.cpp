@@ -1049,13 +1049,18 @@ class MService : public bmw::PluginApp {
         if (k==kFsReadPlace && miles_) return kFsReadMilesImage;
         return kFsTileImage[k];
     }
+    // No knob ring round a button that is not there; an empty list row keeps it, or the knob would seem dead.
+    bool ringShown(unsigned k) const {
+        const unsigned page=kFsPlacePage[k];
+        return page==105u || page==107u || page==109u || tilePicture(k)!=kFsBlank;
+    }
     void dashValues() {
         const unsigned page=lastPage_;
         for (unsigned i=0;i<kFsPages;++i) dash_.image(kFsBgModel0+i,kFsPage[i]==page ? kFsBgImage0+i : kFsBlank);
         for (unsigned k=0;k<kFsPlaces;++k) {
             const bool here=kFsPlacePage[k]==page;
             dash_.image(kFsTileModel[k],here ? tilePicture(k) : kFsBlank);
-            dash_.image(kFsRingModel[k],here && k==knob_ ? kFsRingImage[k] : kFsBlank);
+            dash_.image(kFsRingModel[k],here && k==knob_ && ringShown(k) ? kFsRingImage[k] : kFsBlank);
         }
         fillTexts(page);
         for (unsigned i=0;i<kTextModelCount;++i) dash_.text(kTextModels[i],text_[kTextModels[i]-kFirstText]);

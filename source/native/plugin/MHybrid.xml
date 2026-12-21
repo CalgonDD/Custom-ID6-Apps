@@ -10,10 +10,11 @@
       <hmiAction id="10" target="100" />
       <hmiAction id="11" target="101" />
       <hmiAction id="12" target="102" />
+      <hmiAction id="13" target="103" />
+      <hmiAction id="14" target="100" />
       <raAction id="41" />
       <raAction id="42" />
       <raAction id="47" />
-      <raAction id="50" />
       <raAction id="60" />
       <raAction id="61" />
       <raAction id="62" />
@@ -92,7 +93,7 @@
               <property id="3" value="true" />
             </properties>
           </image>
-          <button id="500" action="50" selectAction="640" imageModel="81">
+          <button id="500" action="13" selectAction="640" imageModel="81">
             <properties>
               <property id="20" value="1010" />
               <property id="21" value="6" />
@@ -334,6 +335,28 @@
               <property id="21" value="220" />
               <property id="9" value="280" />
               <property id="10" value="90" />
+            </properties>
+          </button>
+        </components>
+      </hmiState>
+      <hmiState id="103" parentId="100" text="Battery detail">
+        <components>
+          <image id="296" model="126">
+            <properties>
+              <property id="20" value="0" />
+              <property id="21" value="0" />
+              <property id="9" value="1280" />
+              <property id="10" value="480" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="527" action="14" selectAction="640" imageModel="81">
+            <properties>
+              <property id="20" value="1010" />
+              <property id="21" value="6" />
+              <property id="9" value="246" />
+              <property id="10" value="46" />
             </properties>
           </button>
         </components>

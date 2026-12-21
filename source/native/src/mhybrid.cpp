@@ -4,7 +4,8 @@
 //
 // Full-screen only, the MGFlasher way (tools/make_mhybrid.py, tools/tune_app.py): every page is the plain picture plus
 // real buttons at the tile places; src/dash_screen.c draws everything. Nothing is written to iDrive.
-//   100 the battery: 8 tiles + the power dial, or (Battery detail button, same page) the detail view
+//   100 the battery: 8 tiles + the power dial   103 Battery detail (the button; Back returns). Both are drawn as page
+//   100: detail_ says which.
 //   101 Choose tiles (OPTION)   102 Temperature units (OPTION)   OPTION "All back to default" (action 47)
 // Rules:
 //   - Live: the worker runs while page 100 is shown and is stopped when it is hidden (MTemps' back-off on deaths).
@@ -59,7 +60,7 @@ const unsigned kTiles = 8u;
 const unsigned kDefaultTiles[kTiles] = {HYB_CHARGE, HYB_HEALTH, HYB_VOLT, HYB_CURRENT, HYB_BATT_COOL, HYB_ENG_COOL,
                                         HYB_12V, HYB_CELL_MAX};
 // raAction ids and text models (tools/make_mhybrid.py)
-enum { kCelsius = 41u, kFahrenheit = 42u, kDefaults = 47u, kDetail = 50u, kSelectTile0 = 60u, kPickReading0 = 70u,
+enum { kCelsius = 41u, kFahrenheit = 42u, kDefaults = 47u, kSelectTile0 = 60u, kPickReading0 = 70u,
        kPressIds = 86u };
 enum { kPlaceSelect0 = 1u, kPlaceReading0 = 9u, kPlaceCelsius = 25u };
 enum { kTStatus = 60u, kTWarn = 61u, kTMost = 62u, kTButton = 63u, kTValue0 = 64u, kTUnit0 = 72u, kTLabel0 = 80u,
@@ -197,7 +198,7 @@ class MHybrid : public bmw::PluginApp {
     }
 
     // ---- the worker ----
-    bool pageShown() const { return (visibleMask_ & 1u) != 0; }
+    bool pageShown() const { return (visibleMask_ & (1u | 1u << 3)) != 0; }   // 100 or 103
     void reap() {
         const bool was = child_ > 0;
         reap_worker(child_);
@@ -265,9 +266,10 @@ class MHybrid : public bmw::PluginApp {
         if (!event.readBool(focused)) return true;
         if (focused) focusMask_ |= 1u << (Page - 100u); else focusMask_ &= ~(1u << (Page - 100u));
         if (focused) {
-            lastPage_ = Page;
+            detail_ = Page == 103u;
+            lastPage_ = detail_ ? 100u : Page;
             dash_.pageSwitched();
-            knob_ = pageKnob_[Page - 100u];
+            knob_ = pageKnob_[lastPage_ - 100u];
         }
         ensureTick();
         dashPages(nowMs(), focused);
@@ -280,11 +282,7 @@ class MHybrid : public bmw::PluginApp {
         firstPress_ = 0;
         memset(presses_, 0, sizeof presses_);
         if (!id) return;
-        if (id == kDetail) {
-            if (!(focusMask_ & 1u)) return;   // OPTION open over the page
-            detail_ = !detail_;
-            trace("detail=%d", detail_);
-        } else if (id == kDefaults) {
+        if (id == kDefaults) {
             defaults();
             tilesDirty_ = unitsDirty_ = true;
         } else if (id == kCelsius || id == kFahrenheit) {
@@ -577,13 +575,12 @@ public:
         action.m_obj = this;
         addPresses<kCelsius>(action, Place<2u>());          // 41-42
         addPress<kDefaults>(action);                         // 47
-        addPress<kDetail>(action);                           // 50
         addPresses<kSelectTile0>(action, Place<kTiles>());   // 60-67
         addPresses<kPickReading0>(action, Place<16u>());     // 70-85
 #define MHYB_PAGE(id) \
         action.m_exec = &Action::execImpl<MHybrid, &MHybrid::pageVisibility<id> >; addHandler(id, 11u, action); \
         action.m_exec = &Action::execImpl<MHybrid, &MHybrid::pageFocus<id> >; addHandler(id, 1u, action);
-        MHYB_PAGE(100u) MHYB_PAGE(101u) MHYB_PAGE(102u)
+        MHYB_PAGE(100u) MHYB_PAGE(101u) MHYB_PAGE(102u) MHYB_PAGE(103u)
 #undef MHYB_PAGE
         action.m_exec=&Action::execImpl<MHybrid,&MHybrid::previewVisibility>; addHandler(196u,11u,action);
         addKnobs(action, Place<0u>());

@@ -487,10 +487,11 @@ class MBoost : public bmw::PluginApp {
         static const char* const text[] = {"COOLANT HOT", "OIL TEMP HIGH", "OIL PRESSURE LOW"};
         static const unsigned priority[] = {2, 0, 1};
         out[0] = 0;
-        if (!alertMask_) {   // live data and no alert: the normal strip says so
+        if (!alertMask_) {   // the normal strip: live data, or none after a while
             bool live = false;
             for (unsigned i = 0; i < kGauges && !live; ++i) live = received_ && bd_is_fresh(&frame_, signals_[i], elapsed);
             if (live) snprintf(out, size, "OK - ALL SYSTEMS NORMAL");
+            else if (dash_.available() && bd_mono_ms() >= settleUntil_ + 2500u) snprintf(out, size, "WAITING FOR THE CAR");
             return;
         }
         for (unsigned i = 0; i < 3; ++i) {

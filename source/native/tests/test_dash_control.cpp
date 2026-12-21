@@ -141,6 +141,16 @@ static void run(bmw::PluginApp* app,uint64_t ms){
     while(hmi_test_now<until){usleep(200);app->advance(hmi_test_now+50<until ? hmi_test_now+50 : until);}
 }
 #if DASH_APP==2
+// The text a model shows in the last "show" ("" if absent).
+static const char* last_show_text(unsigned model){
+    static char out[128];out[0]=0;
+    for(unsigned at=4,i=0;i<last_packet[3] && at+3<=last_words;++i){
+        if(last_packet[at]==model && last_packet[at+1]==1u)
+            snprintf(out,sizeof out,"%.*s",(int)last_packet[at+2],reinterpret_cast<const char*>(last_packet+at+3));
+        at+=3+(last_packet[at+1]==1u ? (last_packet[at+2]+3u)/4u : 0u);
+    }
+    return out;
+}
 // Live readings for `ms`, every one at `part` of 1000 of its gauge.
 static void boost_frames(bmw::PluginApp* app,uint64_t ms,int part){
     const uint64_t until=hmi_test_now+ms;
@@ -388,8 +398,12 @@ int main(){
     {
         app->event(kMainPage,11,true);app->event(kMainPage,1,true);
         run(app,3000);count(1);
+        assert(!last_show_text(119u)[0]);                                          // the first values take a moment
+        run(app,2000);count(1);
+        assert(!strcmp(last_show_text(119u),"WAITING FOR THE CAR"));               // emulator 2026-12-21: only a dot
         for(unsigned c=0;c<48;++c)assert(last_show_image(400+c)==57000u);          // no reading: nothing drawn
-        boost_frames(app,10000,1000);count(1);                                      // full scale for ten seconds
+        boost_frames(app,10000,1000);count(1);
+        assert(!strcmp(last_show_text(119u),"OK - ALL SYSTEMS NORMAL"));                                      // full scale for ten seconds
         assert(last_show_image(447)==57020u && last_show_image(426)==57020u && last_show_image(420)==57000u);
         boost_frames(app,5000,0);count(1);                                          // then the lowest reading
         assert(last_show_image(447)==57001u && last_show_image(434)==57020u && last_show_image(405)==57000u);
