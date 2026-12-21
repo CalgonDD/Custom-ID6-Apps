@@ -1357,7 +1357,6 @@ function wireSteps() {
   document.querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => openHow(b.dataset.how)));
   el("how-close").onclick = () => (el("how-sheet").hidden = true);
   document.body.classList.toggle("phone", !!window.ID6Native);
-  if (window.ID6Native) el("some-rows").after(el("m-branding").closest("label"));   // the phone keeps it under the apps (owner 2026-12-21)
   el("action-more").onclick = () => ACTIONS.inspect(); // a fresh check refreshes "On your car"
   el("action-open-diag").onclick = openDiagnostics;
   el("action-done-diag").onclick = openDiagnostics;
