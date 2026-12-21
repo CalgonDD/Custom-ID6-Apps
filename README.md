@@ -38,6 +38,40 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
 
+## Looks
+
+Pick how the apps look in the installer, for one app or the **same look for all apps**. Here is MBoost in each look
+(previews made on a PC, not photos):
+
+<table>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Current.jpg" alt="MBoost in the Current look (preview)" width="270"><br><sub>Current</sub></td>
+    <td><img src="source/web/looks/MBoost-Classic.jpg" alt="MBoost in the Classic look (preview)" width="270"><br><sub>Classic</sub></td>
+    <td><img src="source/web/looks/MBoost-Clean.jpg" alt="MBoost in the Clean look (preview)" width="270"><br><sub>Clean</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Dusk.jpg" alt="MBoost in the Dusk look (preview)" width="270"><br><sub>Dusk</sub></td>
+    <td><img src="source/web/looks/MBoost-Easy_Read.jpg" alt="MBoost in the Easy Read look (preview)" width="270"><br><sub>Easy Read</sub></td>
+    <td><img src="source/web/looks/MBoost-Elegant.jpg" alt="MBoost in the Elegant look (preview)" width="270"><br><sub>Elegant</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Future.jpg" alt="MBoost in the Future look (preview)" width="270"><br><sub>Future</sub></td>
+    <td><img src="source/web/looks/MBoost-Grid_Runner.jpg" alt="MBoost in the Grid Runner look (preview)" width="270"><br><sub>Grid Runner</sub></td>
+    <td><img src="source/web/looks/MBoost-Light_Grid.jpg" alt="MBoost in the Light Grid look (preview)" width="270"><br><sub>Light Grid</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Neon.jpg" alt="MBoost in the Neon look (preview)" width="270"><br><sub>Neon</sub></td>
+    <td><img src="source/web/looks/MBoost-Retro.jpg" alt="MBoost in the Retro look (preview)" width="270"><br><sub>Retro</sub></td>
+    <td><img src="source/web/looks/MBoost-Track.jpg" alt="MBoost in the Track look (preview)" width="270"><br><sub>Track</sub></td>
+  </tr>
+</table>
+
+- MBoost, MTemps and MLaunch have all twelve looks. MShift, MCodes, MService, MStrobe, MTools, MHybrid and Save
+  Diagnostics have eleven (no Clean). MHDLive has its own two, Classic and V2. BM3, MGFlasher and Airplay have one.
+- **M branding:** switch it off in the installer and the apps lose the M in their names and pictures: MBoost becomes
+  Boost, MTemps becomes Temps, and so on.
+- To change either later, install the app again. Your settings and records stay.
+
 ## Screenshots
 
 Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed. Pictures marked *emulator* come from our private iDrive emulator, not a car.
@@ -68,7 +102,7 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/mhdlive-v2.jpg" alt="MHDLive: the V2 look, chosen in the installer" width="400"><br><sub>MHDLive: the V2 look, chosen in the installer</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/installer-mstrobe-car.jpg" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
+    <td><img src="docs/screenshots/windows/win-mstrobe.png" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
     <td><img src="docs/screenshots/mstrobe-car-m140i.jpg" alt="MStrobe: M140i (1 Series), every lamp lit (preview)" width="400"><br><sub>MStrobe: M140i (1 Series), every lamp lit (preview)</sub></td>
   </tr>
   <tr>
@@ -381,7 +415,7 @@ See [Airplay (iPhone screen mirroring)](#airplay-iphone-screen-mirroring) below.
 Airplay shows your iPhone's screen on the iDrive display using the iPhone's own **Screen Mirroring**. The car
 appears on the iPhone as **BMW iDrive**.
 
-- **Picture:** landscape fills the screen; portrait is shown in the middle at full height. Turning the phone while
+- **Picture:** landscape fills the screen, YouTube too; portrait is shown in the middle at full height. Turning the phone while
   mirroring works.
 - **Sound:** through the car's speakers, decoded by the car itself. The phone sets the volume, and the radio or
   other source stays paused while you mirror. The sound is usually in step with the picture (now and then up to
