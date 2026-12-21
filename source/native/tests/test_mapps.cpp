@@ -229,26 +229,29 @@ int main(){
             assert(app->deliver(0,kMAppsMStrobeSelects[i],bmw::Parcel(true))==1);
             if(g_mapps_ring!=-1){fprintf(stderr,"strip keeps the ring: select %u\n",kMAppsMStrobeSelects[i]);return 1;}
         }
-        // PATTERNS (33 + 9000): MStrobe's own tick shows the patterns view on the one page - CLASSIC: 5 grid tiles
+        // PATTERNS (33 + 9000) opens MStrobe's pattern page (101 + 9000) over the one page, so BACK / knob-left come
+        // back to M Apps (emulator v17: on the one page iDrive took them as leaving it). CLASSIC: 5 grid tiles.
+        const unsigned pick0=9000u+mapps_mstrobe::kPickGridButton[0];
         assert(app->deliver(0,9033,bmw::Parcel(true))==1);
+        app->deliver(P,1,bmw::Parcel(false));
+        app->deliver(9101,11,bmw::Parcel(true));app->deliver(9101,1,bmw::Parcel(true));
         app->advance(hmi_test_now+3000);
-        for(unsigned i=0;i<6;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==0);
         unsigned grid=0;
-        for(unsigned i=6;i<nStrobe;++i){
-            const unsigned place=i-6;
-            if(place>=6 && place<15){grid+=app->property(kMAppsMStrobeButtons[i],3)==1;continue;}
-            assert(app->property(kMAppsMStrobeButtons[i],3)==1 && app->property(kMAppsMStrobeButtons[i],2)==1);
-        }
+        for(unsigned k=0;k<9;++k)grid+=app->property(pick0+k,3)==1;
         assert(grid==5);
-        // tabs_switch_grid: QUICK (52 + 9000) has 8; slot 1 (41 + 9000) is SOS: it starts and the main view returns
+        // tabs_switch_grid: QUICK (52 + 9000) has 8; slot 1 (41 + 9000) is SOS: it starts and the page stays
         assert(app->deliver(0,9052,bmw::Parcel(true))==1);
         app->advance(hmi_test_now+3000);
         grid=0;
-        for(unsigned i=12;i<21;++i)grid+=app->property(kMAppsMStrobeButtons[i],3)==1;
+        for(unsigned k=0;k<9;++k)grid+=app->property(pick0+k,3)==1;
         assert(grid==8);
         assert(app->deliver(0,9041,bmw::Parcel(true))==1);
         app->advance(hmi_test_now+3000);
         assert(strobe_sos_runs==1);
+        app->deliver(9101,1,bmw::Parcel(false));app->deliver(9101,11,bmw::Parcel(false));   // BACK
+        app->deliver(P,1,bmw::Parcel(true));
+        app->advance(hmi_test_now+5000);
+        assert(g_mapps_active==4 && strobe_sos_runs==1);
         for(unsigned i=0;i<nStrobe;++i)assert(app->property(kMAppsMStrobeButtons[i],3)==(i<6?1:0));
         // MLaunch: its tiles in, MStrobe's out
         assert(app->deliver(0,kMAppsStripPress0+3,bmw::Parcel(true))==1);

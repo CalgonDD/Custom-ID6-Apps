@@ -445,7 +445,10 @@ def build_xml():
                     if c.get("selectAction"):
                         selects.append(int(c.get("selectAction")))
                     buttons.append(int(c.get("id")))
-                    presses.append(int(c.get("action")))
+                    # a combinedAction (MStrobe's PATTERNS: its action + page 101): the app's own action inside it
+                    combined = {x.get("id"): x for x in actions if x.tag == "combinedAction"}.get(c.get("action"))
+                    presses.append(int(combined.find("actions/raAction").get("id")) if combined is not None
+                                   else int(c.get("action")))
                     content.append(c)
                 continue   # the app's own main page is gone: the one page replaces it
             if any(c.tag == "image" and c.get("model") == str(int(plain_old) + off) for c in s.iter()):

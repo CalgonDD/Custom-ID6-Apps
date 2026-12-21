@@ -840,7 +840,6 @@
       <raAction id="9022" />
       <raAction id="9023" />
       <raAction id="9024" />
-      <raAction id="9033" />
       <raAction id="9040" />
       <raAction id="9041" />
       <raAction id="9042" />
@@ -881,6 +880,12 @@
       <raAction id="9454" />
       <raAction id="9455" />
       <raAction id="9456" />
+      <combinedAction id="9118">
+        <actions>
+          <raAction id="9033" />
+          <hmiAction id="9119" target="9101" />
+        </actions>
+      </combinedAction>
       <raAction id="9026" />
       <raAction id="9027" />
       <raAction id="9028" />
@@ -1289,7 +1294,7 @@
               <property id="3" value="false" />
             </properties>
           </button>
-          <button id="9214" action="9033" selectAction="9424" imageModel="9065">
+          <button id="9214" action="9118" selectAction="9424" imageModel="9065">
             <properties>
               <property id="20" value="880" />
               <property id="21" value="360" />

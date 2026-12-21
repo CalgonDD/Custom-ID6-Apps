@@ -163,7 +163,7 @@ class MStrobe : public bmw::PluginApp {
             dash_.image(kPvRingModel0 + k, bg != kBlankImage && TILE_RING(k, pvKnob_) ? ring : kBlankImage);
         }
         char title[112] = "";
-        if (pv && pick_ >= 0 && picked_) snprintf(title, sizeof title, "%s  |  Go back when done", status_);
+        if (pv && picked_) snprintf(title, sizeof title, "%s  |  Go back when done", status_);
         else if (pv && pick_ >= 0) snprintf(title, sizeof title, "Choose a pattern for Button %d", pick_ + 1);
         else if (pv) snprintf(title, sizeof title, "Choose a pattern");
         dash_.text(kTitleModel, title);
@@ -265,14 +265,13 @@ class MStrobe : public bmw::PluginApp {
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
         ensureTick();
     }
-    // PATTERNS: the patterns view. A running pattern stops, as when the page is left.
+    // PATTERNS: just before iDrive opens page 101 (its combinedAction, tools/make_mstrobe_fullscreen.py): the patterns
+    // view as a page of its own, so knob-left / BACK come back here instead of leaving the app (emulator v17).
     bool openPatterns(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MStrobe", "openPatterns", this, 0);
-        if (!visible_) return true;
-        if (busy()) { stopWorker(); lights(0); status("Stopped"); }
-        view_ = 1u;
-        pvKnob_ = ~0u;
-        pressed();
+        pickWanted_ = ~0u;     // no Button: a tile plays its pattern
+        pvKnob_ = pickKnob_;
+        MAPPS_RING_SAVE();
         return true;
     }
     // OPTION > "Button N: choose pattern" (N = Pick + 1), just before iDrive opens page 101.
@@ -283,31 +282,38 @@ class MStrobe : public bmw::PluginApp {
         MAPPS_RING_SAVE();
         return true;
     }
+    // Page 101 is open while the knob is on it (emulator v20). iDrive's "shown" also comes when the knob only rests on
+    // PATTERNS (a preview, v19) and stays after BACK, so only "hidden" counts: it always means page 101 is gone.
+    void openPick() {
+        trace_event("MStrobe", "pick_open");
+        pickPage_ = true;
+        if (busy()) { stopWorker(); lights(0); status("Stopped"); }
+        quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
+        view_ = 1u;
+        pick_ = pickWanted_ < 4u ? static_cast<int>(pickWanted_) : -1;
+        picked_ = false;
+        MAPPS_RING_SET(-1);
+        pickTab_ = -1;
+        dash_.pageShown();
+        ensureTick(0u);
+    }
+    void closePick() {
+        trace_event("MStrobe", "pick_close");
+        pickPage_ = false;
+        pickFocused_ = false;
+        quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kBackSettleMs);   // iDrive is changing pages
+        pickKnob_ = pvKnob_;
+        MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
+        view_ = 0u;
+        pick_ = -1;
+        if (!visible_) dash_.pageHidden();
+    }
     bool pickVisibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MStrobe", "pickVisibility", this, 0);
         bool shown;
-        if (!PAGE_BOOL(event, shown) || shown == pickPage_) return true;
+        if (!PAGE_BOOL(event, shown)) return true;
         trace_event("MStrobe", shown ? "pick_shown" : "pick_hidden");
-        pickPage_ = shown;
-        if (shown) {
-            if (busy()) { stopWorker(); lights(0); status("Stopped"); }
-            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
-            view_ = 1u;
-            pick_ = static_cast<int>(pickWanted_);
-            picked_ = false;
-            MAPPS_RING_SET(-1);
-            pickTab_ = -1;
-            dash_.pageShown();
-            ensureTick(0u);
-        } else {
-            pickFocused_ = false;
-            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kBackSettleMs);   // iDrive is changing pages
-            pickKnob_ = pvKnob_;
-            MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
-            view_ = 0u;
-            pick_ = -1;
-            if (!visible_) dash_.pageHidden();
-        }
+        if (!shown && pickPage_) closePick();
         return true;
     }
     bool pickFocus(const bmw::Parcel& event) {
@@ -315,6 +321,8 @@ class MStrobe : public bmw::PluginApp {
         bool focused;
         if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MStrobe", focused ? "pick_focus_in" : "pick_focus_out");
+        if (focused && !pickPage_) openPick();
+        else if (!focused && pickPage_) closePick();
         pickFocused_ = focused;
         if (focused || !focused_) dash_.focus(focused);   // a late loss: page 100 has it back
         if (focused) { quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs); ensureTick(); }
@@ -343,7 +351,8 @@ class MStrobe : public bmw::PluginApp {
             pressed();
             return true;
         }
-        view_ = 0u;
+        if (pickPage_) picked_ = true;   // page 101 stays (iDrive's page): BACK goes to the main page, still playing
+        else view_ = 0u;
         pressed();
         startId(static_cast<unsigned>(id));
         return true;
@@ -697,7 +706,8 @@ class MStrobe : public bmw::PluginApp {
             reloadWanted_ = true;
         }
         // the buttons: only once the page has settled (the 1.5 s rule after the 2026-11 car freezes)
-        if (visible_ && focused_ && nowMs() >= quietUntil_ && propsStale()) applyView();
+        // never while page 101 is open: page 100's buttons stay as they are (emulator v18)
+        if (visible_ && focused_ && !pickPage_ && nowMs() >= quietUntil_ && propsStale()) applyView();
         if (pickPage_ && pickFocused_ && nowMs() >= quietUntil_ && pickTab_ != static_cast<int>(tab_)) applyPickPage();
         if (saveWanted_) { saveWanted_ = false; saveButtons(); }
         // the other copy (MStrobe / M Apps' MStrobe) may have chosen since: the file is the truth when the page opens
