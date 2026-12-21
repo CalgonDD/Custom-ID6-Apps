@@ -33,7 +33,7 @@ NAMES = {"MTemps": "Temps", "MBoost": "Boost", "MLaunch": "Launch", "MCodes": "C
 # The word on each app's hover picture today, without the M logo above it (MApps' preview is MShift's).
 PREVIEW_WORDS = {"MTemps": "TEMPS", "MBoost": "BOOST", "MLaunch": "LAUNCH", "MCodes": "CODES", "MService": "SERVICE",
                  "MStrobe": "STROBE", "MTools": "TOOLS", "MShift": "SHIFT", "MHybrid": "HYBRID",
-                 "SaveDiag": "SAVE DIAGNOSTICS", "BM3": "BM3", "MGFlasher": "MG FLASHER", "MApps": "SHIFT"}
+                 "SaveDiag": "SAVE\nDIAGNOSTICS", "BM3": "BM3", "MGFlasher": "MG FLASHER", "MApps": "SHIFT"}
 
 
 def preview_image_id(xml):
