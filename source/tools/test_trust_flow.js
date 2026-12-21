@@ -1,4 +1,4 @@
-// Execute the real action registry and Trust handler with a small DOM/IPC stub.
+// Execute the real action registry and event handler with a small DOM/IPC stub.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -11,29 +11,34 @@ const node = id => {
 };
 const window = {
   goDoAction: async (...args) => { calls.push(args); return ""; },
-  goConnect: async (...args) => { calls.push(["connect", ...args]); return ""; },
   goPullDiagnostics: async (...args) => { calls.push(["diagnostics", ...args]); return ""; },
 };
 const ctx = vm.createContext({ window, document: { getElementById: node, querySelectorAll: () => [], querySelector: () => null }, console, navigator: { language: "en" } });
 const source = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace(/boot\(\);\s*$/, "");
 vm.runInContext(source, ctx);
+const told = [];
+ctx.told = told;
 vm.runInContext(`
   setBusy = () => {};
   setStatus = () => {};
   t = key => key;
-  buildInput = () => { throw new Error('Trust must not rebuild the current form'); };
-  wireCoreActions(); wireUninstallAndBackups(); wireDiagnostics();
+  tell = (key, how) => told.push([key, how]);
+  applyInspection = afterAction = () => {};
+  buildInput = () => { throw new Error('Trusting the car must not rebuild the current form'); };
+  wireCoreActions(); wireUninstallAndBackups(); wireDiagnostics(); wireRestart();
 `, ctx);
-for (const kind of ["connect", "inspect", "install", "recover", "uninstall", "uninstallselected", "deletebackups", "diagnostics"]) {
+// A car's key is trusted by itself (owner 2026-12-21), and the action goes on with exactly what was asked.
+const kinds = ["inspect", "install", "recover", "uninstall", "uninstallselected", "deletebackups", "restartidrive", "diagnostics"];
+for (const kind of kinds) {
   vm.runInContext(`
-    state.pendingFingerprint = 'SHA256:confirmed';
+    state.fingerprint = '';
     state.pendingAction = {
       kind: ${JSON.stringify(kind)},
       input: { Head: '169.254.1.2', Apps: ['MCodes'], UninstallApps: ['MShift'], Fingerprint: '' },
       label: 'MShift', sections: { mcodes: true }, crashDump: true, libraries: false
     };
+    window.__ipcEvent(${JSON.stringify(kind)}, { Fingerprint: 'SHA256:confirmed', Result: 'Verify', Error: 'Verify' });
   `, ctx);
-  node("action-trust").onclick();
   const [action, input, sections, dump, libraries] = calls.at(-1);
   assert.equal(action, kind);
   assert.equal(input.Fingerprint, "SHA256:confirmed");
@@ -45,8 +50,53 @@ for (const kind of ["connect", "inspect", "install", "recover", "uninstall", "un
     assert.equal(libraries, false);
   }
 }
-assert.equal(calls.length, 8);
-console.log("Trust resumes all eight actions with the saved input and diagnostics selection.");
+assert.equal(calls.length, kinds.length);
+assert.equal(told.length, 0);
+// Another key later in the session is another device: it stops and says so, and is not trusted.
+vm.runInContext("window.__ipcEvent('install', { Problem: 'keychanged', Result: 'The SSH key changed.' })", ctx);
+assert.equal(calls.length, kinds.length);
+assert.equal(told.at(-1)[0], "p_keychanged");
+assert.equal(vm.runInContext("state.fingerprint", ctx), "SHA256:confirmed");
+// A result without a problem is a success; one the page doesn't know shows the installer's own words.
+vm.runInContext("window.__ipcEvent('deletebackups', { Result: 'Deleted 2 backup folder(s)' })", ctx);
+assert.equal(told.at(-1)[0], "backupsGone");
+vm.runInContext("window.__ipcEvent('install', { Problem: 'brandnew', Result: 'raw words' })", ctx);
+assert.equal(told.at(-1)[0], "p_unknown");
+assert.equal(told.at(-1)[1].raw, "raw words");
+console.log("The car's key is trusted by itself, for all eight actions, and a changed key stops.");
+
+// Every reason the installer can give has its texts, in every language, and every blank in them gets filled.
+{
+  const PROBLEMS = vm.runInContext("PROBLEMS", ctx);
+  const go = fs.readdirSync(path.join(__dirname, "..")).filter((f) => f.endsWith(".go") && !f.endsWith("_test.go"))
+    .map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
+  const sent = new Set(["unknown", "noapps", "carbusy", "badaddress", "badscreen"]);   // the page's own
+  for (const m of go.matchAll(/(?:because\(|whenLost\(|\bcode = |\bcode, details = |Problem: +|\.Problem = |\.Problem, \w+\.Vars = )"([a-z]+)"/g)) sent.add(m[1]);
+  for (const m of go.matchAll(/return "([a-z]+)", (?:nil|details)\r?\n/g)) sent.add(m[1]);
+  sent.delete("damaged");   // a download reason (appsErr_), not a problem box
+  assert.deepEqual([...sent].sort(), Object.keys(PROBLEMS).sort());
+  const blanks = { version: 1, screen: 1, need: 1, free: 1, app: 1, other: 1, count: 1, reason: 1, raw: 1 };
+  const dir = path.join(__dirname, "../web/i18n");
+  const english = JSON.parse(fs.readFileSync(path.join(dir, "en.json"), "utf8"));
+  const placeholders = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+  for (const file of fs.readdirSync(dir)) {
+    const text = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+    assert.deepEqual(Object.keys(text).sort(), Object.keys(english).sort(), file);
+    for (const k in english) {
+      assert.ok(text[k].trim(), file + " " + k);
+      assert.equal(placeholders(text[k]), placeholders(english[k]), file + " " + k);
+    }
+  }
+  for (const [code, p] of Object.entries(PROBLEMS)) {
+    const keys = ["", "_why", ...(p.car ? ["_car"] : []), ...Array.from({ length: p.tips }, (_, i) => "_" + (i + 1))].map((k) => "p_" + code + k);
+    for (const k of keys) assert.ok(english[k], k);
+    const all = Object.keys(english).filter((k) => new RegExp("^p_" + code + "(_|$)").test(k) && !k.endsWith("Phone"));
+    assert.deepEqual(all.sort(), keys.sort(), code);
+    for (const k of keys) for (const m of english[k].matchAll(/\{(\w+)\}/g)) assert.ok(blanks[m[1]], k + " " + m[1]);
+  }
+  for (const m of go.matchAll(/^\t+return "(signature|damaged|newerinstaller|nofit|off|limit|github|diskfull|cantsave|timeout|cutoff|offline)"/gm)) assert.ok(english["appsErr_" + m[1]], m[1]);
+  console.log(Object.keys(PROBLEMS).length + " reasons, each with its texts in every language.");
+}
 
 // Owner 2026-12-21: the M branding switch lines up the apps on the car for an update, or they would keep the old
 // pictures; switched back, only the ticks it made itself go.
@@ -73,7 +123,7 @@ console.log("Trust resumes all eight actions with the saved input and diagnostic
 }
 
 // #50: the head unit address shows at start with nothing remembered; a remembered one wins.
-vm.runInContext("wireMenus = wireRestart = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
+vm.runInContext("wireMenus = wireSteps = wireRestart = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
 window.goCheckApps = () => {};
 (async () => {
   for (const [saved, head] of [[{ Head: "169.254.199.119" }, "169.254.199.119"],
@@ -94,28 +144,28 @@ window.goCheckApps = () => {};
     ["169.254.78.76", "", "", ""]]) {
     node("field-head").value = before;
     window.item = { Gateway: gateway, Head: found, Local: "x" };
-    vm.runInContext("resetConnectionState = () => {}; state.detected = [window.item]; pickCar(0)", ctx);
+    vm.runInContext("resetConnectionState = () => {}; ACTIONS.inspect = tellProblem = () => {}; state.detected = [window.item]; pickCar(0)", ctx);
     assert.equal(node("field-head").value, after, gateway + " " + before);
   }
 
-  // Find car says which step failed, in the page's language.
+  // Find car goes straight on to checking the car, or says which step failed.
   const says = [];
   ctx.says = says;
-  vm.runInContext("setStatus = (text) => says.push(text)", ctx);
+  vm.runInContext("ACTIONS.inspect = () => says.push('checks'); tellProblem = (code) => says.push(code); tell = (key) => says.push(key);", ctx);
   for (const [item, typed, want] of [
-    [{ Gateway: "169.254.78.76", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.199.119", "statusFoundNoSSH"],
-    [{ Gateway: "", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.199.119", "statusFoundNoSSH"],
-    [{ Gateway: "169.254.78.76", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.5.6", "statusFoundGatewayHaveHead"],
-    [{ Gateway: "169.254.78.76", Head: "169.254.199.119", Local: "169.254.1.2", NoSSH: false }, "", "statusFoundBoth"]]) {
+    [{ Gateway: "169.254.78.76", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.199.119", "locked"],
+    [{ Gateway: "", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.199.119", "locked"],
+    [{ Gateway: "169.254.78.76", Head: "", Local: "169.254.1.2", NoSSH: true }, "169.254.5.6", "checks"],
+    [{ Gateway: "169.254.78.76", Head: "169.254.199.119", Local: "169.254.1.2", NoSSH: false }, "", "checks"]]) {
     node("field-head").value = typed;
     window.item = item;
     vm.runInContext("state.detected = [window.item]; pickCar(0)", ctx);
     assert.equal(says.at(-1), want);
     if (typed) assert.equal(node("field-head").value, typed);
   }
-  for (const code of ["statusNoLink", "statusNoGateway"]) {
-    window.found = { Error: code };
+  for (const [error, want] of [["statusNoLink", "nolink"], ["statusNoGateway", "noreply"]]) {
+    window.found = { Error: error };
     vm.runInContext("onFindCarResult(window.found)", ctx);
-    assert.equal(says.at(-1), code);
+    assert.equal(says.at(-1), want);
   }
 })().catch((e) => { console.error(e); process.exit(1); });

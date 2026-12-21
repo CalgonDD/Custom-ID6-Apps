@@ -78,32 +78,26 @@ The log in the Bavarian app shows your car's VIN. Cover it before you post a scr
 ### 5. Find the car with our app
 
 1. Open **ID6 App Installer**. Leave the cable plugged in (or stay on the adapter's Wi-Fi).
-2. Tap **Find car**. The boxes fill in by themselves.
-3. Look at **Head unit SSH IP**. It should say **169.254.199.119**. If it ends in **.99**, change it to
-   **169.254.199.119**.
+2. Tap **Find car**. The rest happens by itself: the app finds your car, reads its iDrive version and screen size, and
+   checks that the apps fit. If your car isn't supported, it says so and stops. Nothing has been changed.
 
    Is **Ethernet tethering** on in your phone's hotspot settings? Then the phone gives the car an address of its own,
-   such as **10.202.56.116**. Keep the one Find car fills in. If the box stays empty, type the **Head unit** address the
-   Bavarian app shows. **This hasn't been tested on a car yet.**
+   such as **10.202.56.116**. If Find car then says the car is locked although you did step 4, open **For experts**, type
+   the **Head unit** address the Bavarian app shows and tap **Check car**. **This hasn't been tested on a car yet.**
 
 ![The Find car button](screenshots/phone/app-2-find-car.png)
 
 ### 6. Install the apps
 
-![The install part of our app](screenshots/phone/app-3-install.png)
+1. Tap the apps you want. **Leave the apps under "Only for some cars" alone** unless your car really has what the line
+   under the name says.
 
-1. Type the **Root SSH password**. With the Bavarian app it's **`ts&SK412`**.
-2. Type your **iDrive version** exactly as iDrive shows it, for example `NBTevo_N18092I`. It ends in a
-   **letter**: the last character is usually a capital **I** (as in India), not the number 1.
-3. Pick your **screen size**. Most cars are **1280 × 480**. Wide screens, such as the 7 Series (G12) and the
-   M6 (F13), are **1440 × 540**. Not sure? Pick 1280 × 480. The app tells you if it's wrong.
-4. Tick the apps you want. **Leave BM3 and MGFlasher alone** unless your car really runs that tune.
-5. Scroll down and tap **Connect**. When a fingerprint appears, tap **Trust**.
-6. Tap **Check compatibility**. If it says your car isn't supported, stop. Nothing has been changed.
-7. Tap **Install selected apps** and wait. **Don't unplug the cable.** You can lock the phone: a notification
-   shows it's still working.
-8. When it says **Installed and verified**, tap **Restart iDrive**. The screen goes off and comes back after
-   about a minute. That's normal.
+![Tap the apps you want](screenshots/phone/app-3-install.png)
+
+2. Tap **Install** and wait. **Don't unplug the cable.** You can lock the phone: a notification shows it's still
+   working.
+3. When it says **All done**, tap **Restart iDrive now**. The screen goes off and comes back after about a minute.
+   That's normal.
 
 ### 7. Enjoy
 
@@ -117,9 +111,9 @@ Unplug the cable. Your apps are in iDrive under **My Vehicle**.
 2. In the car, do step 3, but plug the Wi-Fi adapter into the OBD port instead of the cable.
 3. Turn **mobile data on**, then join the adapter's Wi-Fi network on your phone. If Android says it has no internet,
    choose to stay connected. The Bavarian app then gets its internet from mobile data.
-4. Some adapters give the car other addresses than a cable does, such as **192.168.16.x**. Then **Head unit SSH IP**
-   isn't 169.254.199.119. If it stays empty after **Find car**, type the address your SSH tool shows. If our app says
-   that address is the **J5 co-processor**, use the head unit's other address.
+4. Some adapters give the car other addresses than a cable does, such as **192.168.16.x**. **Find car**
+   looks there too. If it can't get in, open **For experts**, type the head unit address your SSH tool shows and tap
+   **Check car**. If our app then says you reached the wrong part of iDrive, use the head unit's other address.
    An **MHD** adapter's Wi-Fi name should say **MHD ENET**. If it says **MHD CAN** or **MHD KLINE**, it can't reach
    the head unit.
 5. Do steps 4 to 6 as normal. If the Bavarian app can't find the car over Wi-Fi, use a cable.
@@ -134,18 +128,16 @@ If a cable and a Wi-Fi adapter are both connected, our app uses the cable.
 | No green dot at **Ethernet** | Push both ends of the cable and the adapter in firmly. Check the ignition is on, then wait a minute. |
 | No green dot at **Internet** | Turn on mobile data. |
 | Bavarian can't find the car | With a cable: turn Wi-Fi off, keep mobile data on, and tap **Enable** again. |
-| **No 169.254.x.x network adapter found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi. |
-| Find car finds nothing, but Bavarian unlocked the car | Type the **Head unit** address Bavarian shows and tap **Connect**. If that fails, turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. Check Bavarian still finds the car, then tap **Find car** again. |
-| **The car did not reply**, or **no ENET gateway replied** | Check the cable or Wi-Fi adapter and the ignition, then tap **Find car** again. Still nothing? Type the **Head unit** address the Bavarian app shows and tap **Connect**. The gateway box can stay empty. |
-| **Get the apps first** | You skipped the download. Tap **File**, then **Check for app updates**, then **Download**. |
-| Connection refused or timed out | The car has locked itself again, usually because iDrive restarted. Repeat step 4. |
-| Wrong address, or iDrive's files are not there | Change **Head unit SSH IP** to **169.254.199.119**. |
-| **Enter the full NBTevo code** | The iDrive version isn't typed right. Include `NBTevo_` and the letter at the end. |
-| Wrong screen size | Pick the size the message tells you, then tap **Check compatibility** again. |
-| Anything else | Open **Diagnostics** in our app, tap **Pull diagnostics**, then email the zip from your **Downloads** folder to calgondd@gmail.com. Say which car you have. Check the file first for anything you'd rather not share. |
+| **No cable or car Wi-Fi found** | Check the cable. With a Wi-Fi adapter, check your phone is on its Wi-Fi. |
+| **The car isn't answering** | Check the cable or Wi-Fi adapter and the ignition, turn off any VPN, then tap **Try again**. Still nothing, but Bavarian unlocked the car? Turn **Ethernet tethering** off in your phone's hotspot settings, unplug the cable from the phone and plug it back in. |
+| **Your car is still locked** | The car locks itself again when iDrive restarts or the car is switched off. Repeat step 4. |
+| **Get the apps first** | You skipped the download. Tap **Updates** at the top, then **Download**. |
+| **The car didn't accept the password** | Another tool unlocked your car. Open **For experts** and type that tool's password. |
+| **Couldn't tell your screen size** | Open **For experts**, pick your screen size and tap **Check car**. Most cars are 1280 × 480. Wide screens, such as the 7 Series (G12) and the M6 (F13), are 1440 × 540. |
+| Anything else | Tap **Get diagnostics**, then **Share report**, and email it to calgondd@gmail.com. Say what went wrong, and your car's model and year. A copy is in your **Downloads** folder. |
 
 ## Changed your mind?
 
-Connect the same way (steps 3 to 5), enter the password, then use **Uninstall** in our app.
+Connect the same way (steps 3 to 5), then tap an app and **Remove**, or tap **Remove all apps**.
 
 You do this at your own risk. Always do it parked.

@@ -17,7 +17,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
@@ -25,7 +24,6 @@ import androidx.webkit.WebViewAssetLoader
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var cover: TextView
-    private lateinit var share: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,10 +37,10 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(request.url)
 
-            // The page never leaves the app's own address; the guide links (GitHub) open in the phone's browser.
+            // The page never leaves the app's own address; the guide (GitHub) and the Bavarian app's site open in the phone's browser.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == Uri.parse(PAGE).host) return false
-                if (request.url.scheme == "https" && request.url.host == "github.com") {
+                if (request.url.scheme == "https" && request.url.host in listOf("github.com", "ssh.bavarian-aa.uk")) {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                 }
                 return true
@@ -62,12 +60,6 @@ class MainActivity : Activity() {
             isClickable = true // nothing under it can be pressed
             visibility = if (EventPump.busy) View.VISIBLE else View.GONE
         }
-        share = Button(this).apply {
-            text = "Share diagnostics"
-            visibility = View.GONE
-            // Stays until the next car action, so backing out of the Share sheet doesn't lose it.
-            setOnClickListener { EventPump.diagnosticsZip?.let { Share.send(this@MainActivity, it) } }
-        }
         setContentView(FrameLayout(this).apply {
             // Android 15+ draws apps under the clock, camera hole, buttons and keyboard: keep everything clear of them.
             if (Build.VERSION.SDK_INT >= 35) {
@@ -82,7 +74,6 @@ class MainActivity : Activity() {
             }
             addView(web)
             addView(cover, FrameLayout.LayoutParams(-1, -1))
-            addView(share, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 48 })
         })
         web.loadUrl(PAGE)
 
@@ -102,13 +93,10 @@ class MainActivity : Activity() {
     /** Called on the event thread. */
     fun onInstallerEvent(kind: String, payloadJson: String) {
         when (kind) {
-            "quit" -> runOnUiThread { finish() }
-            "busy" -> runOnUiThread { share.visibility = View.GONE }
+            "busy" -> {}
+            "share" -> runOnUiThread { EventPump.diagnosticsZip?.let { Share.send(this, it) } }
             "idle" -> runOnUiThread { cover.visibility = View.GONE }
-            else -> runOnUiThread {
-                web.evaluateJavascript(Events.pageJs(kind, payloadJson), null)
-                if (kind == "diagnostics") share.visibility = if (EventPump.diagnosticsZip != null) View.VISIBLE else View.GONE
-            }
+            else -> runOnUiThread { web.evaluateJavascript(Events.pageJs(kind, payloadJson), null) }
         }
     }
 

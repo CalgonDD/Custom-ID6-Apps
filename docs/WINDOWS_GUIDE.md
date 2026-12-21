@@ -51,8 +51,7 @@ made by us.
 
    ![The Bavarian app says SSH: enabled](screenshots/windows/win-2-bavarian-enabled.png)
 
-3. The temporary root password is **`ts&SK412`**. You'll type it into our installer in step 6.
-4. Only use **Enable SSH**. Don't use Bavarian's **Install** or **Pair**. Those are for a different app.
+3. Only use **Enable SSH**. Don't use Bavarian's **Install** or **Pair**. Those are for a different app.
 
 SSH stays on until iDrive restarts, so install before you switch the car off. The Bavarian app shows your car's
 VIN: cover it before you post a screenshot anywhere.
@@ -64,71 +63,55 @@ If the Bavarian app can't find the car, check the cable and the ignition and try
 Open **ID6 App Installer.exe**. If Windows asks whether it may use the network, choose **Allow**, including on
 public networks.
 
-Choose **Find car**. The installer fills in the addresses. **Head unit SSH IP** should be **169.254.199.119**.
-If it shows **169.254.199.99**, change it to **169.254.199.119**.
+Choose **Find car**. The rest happens by itself: the installer finds your car, reads its iDrive version and screen
+size, and checks that the apps fit. Nothing is changed yet. If your car isn't supported, it says so and stops.
 
-![Find car fills in the addresses](screenshots/windows/win-3-find-car.png)
+![The first page, with the Find car button](screenshots/windows/win-3-find-car.png)
 
-### 6. Fill in your car's details
+### 6. Choose your apps
 
-1. **Root SSH password:** type **`ts&SK412`** (the Bavarian password from step 4).
-2. **iDrive version:** type it exactly as iDrive shows it, for example `NBTevo_N18092I`. It ends in a
-   **letter**: the last character is usually a capital **I** (as in India), not the number 1.
-3. **iDrive display resolution:** most cars are **1280 × 480**. Wide screens, such as the 7 Series (G12) and the
-   M6 (F13), are **1440 × 540**. Not sure? Pick 1280 × 480. The installer tells you if it's wrong.
-4. Choose **Connect**.
+Choose **Add** next to the apps you want. **Leave the apps under "Only for some cars" alone** unless your car really
+has what the line under the name says.
 
-![Password, iDrive version, screen size, then Connect](screenshots/windows/win-4-password.png)
+![Add the apps you want](screenshots/windows/win-4-choose-apps.png)
 
-### 7. Trust the car
+### 7. Install
 
-A fingerprint appears. It identifies your head unit. Choose **Trust**.
+Choose **Install** and wait. It takes about a minute. **Don't unplug the cable** and leave the car on.
 
-![The fingerprint and the Trust button](screenshots/windows/win-5-trust.png)
+![Installing](screenshots/windows/win-5-install.png)
 
-### 8. Check compatibility
+### 8. Restart iDrive
 
-Choose **Check compatibility**. The installer reads your iDrive version and checks it before changing anything.
-If it says your car isn't supported, stop there: nothing has been changed.
+When it says **All done**, choose **Restart iDrive now**. The screen goes off and comes back after about a minute.
+Navigation, phone and music stop until then. That's normal.
 
-![Check compatibility and its result under Status](screenshots/windows/win-6-check.png)
+![All done, with Restart iDrive now](screenshots/windows/win-6-done.png)
 
-### 9. Install the apps
+### 9. Enjoy
 
-Tick the apps you want, then choose **Install selected apps**. **Leave BM3 and MGFlasher alone** unless your car
-really runs that tune. Every file is read back to check it. **Don't unplug the cable** while it works.
-
-![Tick the apps, then Install selected apps](screenshots/windows/win-7-install.png)
-
-### 10. Restart iDrive
-
-When Status says **Installed and verified**, choose **Restart iDrive now**. The screen goes off and comes back
-after about a minute. Navigation, phone and music stop until then. That's normal.
-
-![Installed and verified, with Restart iDrive now](screenshots/windows/win-8-done.png)
-
-### 11. Enjoy
-
-Open the apps from **My Vehicle**. To update later, install the new version over the old one the same way.
+Open the apps from **My Vehicle**, then unplug the cable. To update later, install the new version over the old one the same way.
 
 The pictures of our installer show example details, not a real car.
 
 ## It didn't work
 
+If something goes wrong, the installer says what happened, why, and what to do. The most common ones:
+
 | What you see | What to do |
 | --- | --- |
-| *No 169.254.x.x network adapter found* | Check both ends of the cable and the ignition, and that the Ethernet adapter is on. Wait a minute after plugging in. |
-| *The car did not reply*, or *no ENET gateway replied* | Check the cable and ignition, and allow the installer through the Windows firewall. Or type **169.254.199.119** as the **Head unit SSH IP** and choose **Connect**. The gateway box can stay empty. |
-| *Enter the full NBTevo code shown on iDrive* | Type the iDrive version exactly, ending in a capital **I**. |
-| SSH refused or timed out | SSH is off, usually because iDrive restarted. Do step 4 again. |
-| *The chosen resolution differs from the active iDrive resolution* | Pick the size the message names, then choose **Check compatibility** again. |
-| Anything else | Tick every box under **Diagnostics**, choose **Pull diagnostics**, and email the zip it saves on your Desktop to calgondd@gmail.com with your car model. |
+| **No cable or car Wi-Fi found** | Check both ends of the cable and the ignition, and that the Ethernet adapter is on. Wait a minute after plugging in. |
+| **The car isn't answering** | Check the cable and ignition, turn off any VPN, and allow the installer through the Windows firewall. |
+| **Your car is still locked** | The car locks itself again when iDrive restarts or the car is switched off. Do step 4 again. |
+| **The car didn't accept the password** | Another tool unlocked your car. Open **For experts** on the first page and type that tool's password. |
+| **Couldn't tell your screen size** | Open **For experts**, pick your screen size and choose **Check car**. Most cars are 1280 × 480. Wide screens, such as the 7 Series (G12) and the M6 (F13), are 1440 × 540. |
+| Anything else | Choose **Get diagnostics**. It saves one zip on your Desktop and shows where to email it: calgondd@gmail.com. Say what went wrong, and your car's model and year. |
 
 More detail is in [Connecting your laptop to the car](CONNECT_AND_INSTALL.md).
 
 ## Changed your mind?
 
-Connect the same way, then use **Uninstall selected apps** or **Uninstall everything**. A backup of anything
+Connect the same way, then choose **Remove** next to an app, or **Remove all apps**. A backup of anything
 removed is kept on the car.
 
 Install and test parked. You use this software at your own risk.

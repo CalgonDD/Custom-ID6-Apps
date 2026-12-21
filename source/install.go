@@ -840,7 +840,7 @@ func deleteBackups(r remote) ([]string, error) {
 	}
 	text := strings.TrimSpace(string(out))
 	if text == "locked" {
-		return nil, errors.New("an install lock is present, so the backups may still be needed. Recover or finish the install first")
+		return nil, because("backupsneeded", errors.New("an install lock is present, so the backups may still be needed. Recover or finish the install first"))
 	}
 	removed := strings.Fields(text)
 	left, err := r.run("for d in "+root+"/AppInstaller-Backup-????????????????; do if test -d \"$d\"; then echo \"$d\"; fi; done", nil, 4096)
@@ -848,7 +848,8 @@ func deleteBackups(r remote) ([]string, error) {
 		return removed, err
 	}
 	if remaining := strings.TrimSpace(string(left)); remaining != "" {
-		return removed, errors.New("some backups could not be removed: " + strings.Join(strings.Fields(remaining), ", "))
+		names := strings.Fields(remaining)
+		return removed, because("backupsleft", errors.New("some backups could not be removed: "+strings.Join(names, ", ")), "count", strconv.Itoa(len(names)))
 	}
 	return removed, nil
 }
@@ -856,11 +857,11 @@ func deleteBackups(r remote) ([]string, error) {
 type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
-	MStrobeCar                                                              string // mstrobeCars; "" = default
-	MHDLiveLook                                                             string // mhdliveLooks; "" = Classic
+	MStrobeCar                                                              string            // mstrobeCars; "" = default
+	MHDLiveLook                                                             string            // mhdliveLooks; "" = Classic
 	Looks                                                                   map[string]string // app -> look (appLooks)
 	NoMBranding                                                             bool              // every app without M branding
-	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
+	TuneConfirmed                                                           bool              // the BM3 / MGFlasher warning ticked
 }
 
 type inspection struct {
@@ -873,7 +874,10 @@ type inspection struct {
 	// Installed: which apps are on the car (installedApps), for the page's "On your car" list and swap pop-ups.
 	// nil when unknown; the installer enforces the M Apps rule itself either way.
 	Installed []string
-	screen    panel
+	// Problem: why it failed, as a code the page has plain texts for; Vars fill the blanks (problem.go).
+	Problem string
+	Vars    map[string]string
+	screen  panel
 }
 
 // installedCheck lists the plugin folders of the app list's apps that exist on the car.
@@ -1007,7 +1011,7 @@ func sshConnectOnce(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 	}
 	if in.Fingerprint != "" {
 		if in.Password == "" {
-			return nil, nil, "", errors.New("Enter the root SSH password for the connected head unit.")
+			return nil, nil, "", because("nopassword", errors.New("Enter the root SSH password for the connected head unit."))
 		}
 		config.Auth = []ssh.AuthMethod{ssh.Password(in.Password)}
 	}
@@ -1015,7 +1019,7 @@ func sshConnectOnce(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 	config.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		observed = ssh.FingerprintSHA256(key)
 		if observed != in.Fingerprint {
-			return errors.New("the head unit's SSH key has not been trusted yet: press Trust in the box that shows its key, then try again")
+			return errors.New("the head unit's SSH key has not been trusted yet")
 		}
 		return nil
 	}
@@ -1152,25 +1156,33 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	}
 	if entered == "" || !strings.EqualFold(in.Version, entered) {
 		if in.Version == "" {
+			result.Problem = "noversion"
 			result.Result = "Could not read the iDrive version from the car. Enter the full NBTevo code shown on iDrive."
 		} else {
+			result.Problem = "badversion"
 			result.Result = "Enter the full NBTevo code shown on iDrive."
 		}
 		return result
 	}
 	if detected != "" && entered != "" && entered != detected {
 		result.Version = detected
+		result.Problem, result.Vars = "wrongversion", vars("version", detected)
 		result.Result = "The entered version differs from the version reported over SSH."
 		return result
 	}
 	result.Version = entered
 	if msg, onJ5 := j5Refusal(r, in.Head); onJ5 {
+		result.Problem = "wrongpart"
 		result.Result = msg
 		return result
 	}
 	info, err := r.run("uname -a", nil, 1024)
 	platform := strings.Fields(string(info))
 	if err != nil || len(platform) < 4 || platform[0] != "QNX" || platform[2] != "6.5.0" || platform[len(platform)-1] != "armle" {
+		result.Problem = "notidrive"
+		if err != nil && connectionLost(err) {
+			result.Problem = "readfail"
+		}
 		result.Result = "The head unit must report QNX 6.5.0 ARM."
 		return result
 	}
@@ -1184,6 +1196,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		raw, err := r.run("cat /opt/hmi/ID5/lib/"+framework.name, nil, 4<<20)
 		if err != nil {
 			// Show the car's own reason (a Y21432J report, 2026-12-09: SSH and uname worked, only this read failed).
+			result.Problem = "readfail"
 			result.Result = "Could not read " + framework.name + " over SSH (" + err.Error() + "). Check the head-unit IP and temporary SSH access."
 			return result
 		}
@@ -1193,14 +1206,17 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		profile, listed := profiles[result.Version]
 		switch {
 		case listed && actual == profile && captureOnly[result.Version]:
+			result.Problem, result.Vars = "untested", vars("version", result.Version)
 			result.Result = result.Version + " matches submitted framework fingerprints but has not been checked to run these apps yet. Installation is disabled."
 		case listed:
 			name := coreFramework
 			if actual.app != profile.app {
 				name = appFramework
 			}
+			result.Problem, result.Vars = "otherfiles", vars("version", result.Version)
 			result.Result = "The on-car framework fingerprint for " + name + " differs from the listed profile for " + result.Version + ". Installation is disabled."
 		default:
+			result.Problem, result.Vars = "unsupported", vars("version", result.Version)
 			result.Result = result.Version + " has no approved framework pair. Installation is disabled."
 		}
 		return result
@@ -1223,10 +1239,12 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if in.DisplayResolution != "" {
 		selected := manualPanel(in.DisplayResolution)
 		if !selected.supported() {
+			result.Problem = "badscreen"
 			result.Result = "Choose a supported manual resolution. Custom layouts require 800–1920 pixels wide, 480–720 high, and an aspect ratio between 5:3 and 3:1."
 			return result
 		}
 		if result.screen != (panel{}) && result.screen != selected {
+			result.Problem, result.Vars = "wrongscreen", vars("screen", result.Display)
 			result.Result = "The chosen resolution differs from the active iDrive resolution (" + result.Display + "). Choose that resolution."
 			return result
 		}
@@ -1237,6 +1255,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 			result.Display += " · Experimental layout"
 		}
 	} else {
+		result.Problem = "screen"
 		result.Result = "Choose the iDrive display resolution, then check compatibility again."
 		return result
 	}
@@ -1248,25 +1267,33 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	// Without a gateway address the car's apps find the gateway themselves (gatewayForCar).
 	if in.Gateway != "" {
 		if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
+			result.Problem = "gateway"
 			result.Result = "Enter separate head unit and diagnostic gateway ENET addresses, or leave the gateway empty."
 			return result
 		}
 		if in.Gateway == j5Address {
+			result.Problem = "gateway"
 			result.Result = "The gateway address (" + j5Address + ") is the head unit's J5 co-processor, not the diagnostic gateway. Use Find car or leave the gateway empty."
 			return result
 		}
 		hu, err := gatewayCheck(in.Local, in.Gateway)
 		if err != nil {
+			result.Problem = "gateway"
 			result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection, or leave the gateway empty."
 			return result
 		}
 		// Outside the car's own 169.254 network this can be the J5's address, and j5Refusal has checked the processor.
 		if _, err := usableIP(in.Head); err == nil && hu != "" && hu != in.Head {
+			result.Problem = "gateway"
 			result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
 			return result
 		}
 	}
 	if _, err := r.run(writableCheck, nil, 128); err != nil {
+		result.Problem = "readonly"
+		if connectionLost(err) {
+			result.Problem = "readfail"
+		}
 		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
 		return result
 	}
@@ -1371,14 +1398,14 @@ func checkConnectors(r remoteRunner, selected []plugin) error {
 		}
 		var m manifest
 		if err = xml.Unmarshal(raw, &m); err != nil {
-			return fmt.Errorf("the app file %s on the car is damaged or not an app manifest (%v). Nothing was changed; "+
-				"remove that app with Uninstall everything, or pull diagnostics and send them", path, err)
+			return because("damagedapp", fmt.Errorf("the app file %s on the car is damaged or not an app manifest (%v). Nothing was changed; "+
+				"remove that app with Uninstall everything, or pull diagnostics and send them", path, err), "other", strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".manifest"))
 		}
 		for _, app := range selected {
 			if strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
-				return fmt.Errorf("%s cannot be installed: another app on the car (%s, name %q) already uses its iDrive "+
+				return because("clash", fmt.Errorf("%s cannot be installed: another app on the car (%s, name %q) already uses its iDrive "+
 					"slot %s. Uninstall that app first, then install %s again", displayName(app.name), path, m.Name,
-					app.connector, displayName(app.name))
+					app.connector, displayName(app.name)), "app", displayName(app.name), "other", m.Name)
 			}
 		}
 	}
@@ -1407,7 +1434,7 @@ func selectedApps(names []string) ([]plugin, error) {
 	for _, app := range apps {
 		if wanted[app.name] {
 			if app.needsNewerInstaller() {
-				return nil, fmt.Errorf("%s needs a newer installer", displayName(app.name))
+				return nil, because("newerinstaller", fmt.Errorf("%s needs a newer installer", displayName(app.name)), "app", displayName(app.name))
 			}
 			selected = append(selected, app)
 			delete(wanted, app.name)
@@ -1419,8 +1446,8 @@ func selectedApps(names []string) ([]plugin, error) {
 			unknown = append(unknown, name)
 		}
 		slices.Sort(unknown)
-		return nil, fmt.Errorf("this installer has no app called %s; untick it or download the newest installer",
-			strings.Join(unknown, ", "))
+		return nil, because("newerinstaller", fmt.Errorf("this installer has no app called %s; untick it or download the newest installer",
+			strings.Join(unknown, ", ")), "app", strings.Join(unknown, ", "))
 	}
 	if len(selected) == 0 {
 		return nil, errors.New("choose at least one app to install")
@@ -1435,7 +1462,7 @@ const installLockCheck = "if test -e " + installLock + " || test -L " + installL
 func lockAdvice(canRecover bool) string {
 	if canRecover {
 		return "An earlier install or uninstall left its lock behind without leaving any app half-changed. " +
-			"Press \"Clear lock and install\" (below this report) to clean up and install."
+			"Press \"Clean up and install\" (below this report) to clean up and install."
 	}
 	return "An earlier install or uninstall stopped part way and needs review before anything else is changed " +
 		"(no automatic recovery for this case). The way out is Uninstall: it takes the lock over, puts back what " +
@@ -1474,6 +1501,7 @@ for p in "$lock"/* "$lock"/.[!.]* "$lock"/..?*; do
 done
 rm -r "$lock"`, nil, 512)
 }
+
 // mtoolsBusyCheck prints "busy" while one of MTools' tools that change iDrive's files runs (Restart's check too).
 const mtoolsBusyCheck = "if pidin 2>/dev/null | grep -qE '" + mtoolsToolsPattern + "'; then echo busy; fi"
 const mtoolsToolsPattern = "mtools-picture-qnx|mtools-accent-qnx|mtools-theme-qnx"
@@ -1571,8 +1599,8 @@ func roomCheck(r remoteRunner, selected []plugin) error {
 	}
 	needKB := size/1024 + 10*1024
 	if freeKB < needKB {
-		return fmt.Errorf("not enough free space on the car: %d MB free, about %d MB needed. Press Delete backups "+
-			"or uninstall apps you do not use, then try again", freeKB/1024, needKB/1024+1)
+		return because("space", fmt.Errorf("not enough free space on the car: %d MB free, about %d MB needed. Press Delete backups "+
+			"or uninstall apps you do not use, then try again", freeKB/1024, needKB/1024+1), "free", strconv.FormatInt(freeKB/1024, 10), "need", strconv.FormatInt(needKB/1024+1, 10))
 	}
 	return nil
 }
@@ -1626,7 +1654,7 @@ func mstrobeCarFiles(app, car string, noM bool, files map[string][]byte) error {
 	}
 	for _, name := range names {
 		if _, ok := files[name]; !ok {
-			return fmt.Errorf("MStrobe's %s is missing from this installer; download the installer again", name)
+			return because("badinstaller", fmt.Errorf("MStrobe's %s is missing from this installer; download the installer again", name))
 		}
 		data, err := fs.ReadFile(bundled, dir+"/"+car+"/"+name)
 		if err != nil {
@@ -1756,8 +1784,8 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 		return "", err
 	}
 	if !screen.supported() {
-		return "", fmt.Errorf("the screen size %dx%d is not one the apps can be laid out for; open Advanced and pick "+
-			"1280 x 480, 1440 x 540 or 800 x 480, or enter the size iDrive's screen really has", screen.width, screen.height)
+		return "", because("badscreen", fmt.Errorf("the screen size %dx%d is not one the apps can be laid out for; open Advanced and pick "+
+			"1280 x 480, 1440 x 540 or 800 x 480, or enter the size iDrive's screen really has", screen.width, screen.height))
 	}
 	lock, err := r.run(installLockCheck, nil, 512)
 	if err != nil {
@@ -1832,14 +1860,14 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 		stage := tx + "/new-" + app.name
 		live := root + "/Plugins/" + app.name
 		if _, err := r.run("/bin/sh -s", preparePluginPathScript(live, tx+"/"+fileOpsName, app.name), 2048); err != nil {
-			return tx, fmt.Errorf("could not prepare %s plugin path: %w", app.name, err)
+			return tx, because("", fmt.Errorf("could not prepare %s plugin path: %w", app.name, err), "app", displayName(app.name))
 		}
 		if _, err := r.run("umask 022 && mkdir "+stage, nil, 512); err != nil {
-			return tx, fmt.Errorf("could not prepare %s staging directory: %w", app.name, err)
+			return tx, because("", fmt.Errorf("could not prepare %s staging directory: %w", app.name, err), "app", displayName(app.name))
 		}
 		files, err := fs.ReadDir(bundled, "payload/"+app.name)
 		if err != nil {
-			return tx, err
+			return tx, because("", err, "app", displayName(app.name))
 		}
 		filesData := map[string][]byte{"gateway-ip.txt": []byte(gateway + "\n")}
 		for _, file := range files {
@@ -1848,14 +1876,14 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 			case app.name + ".manifest", app.name + ".xml", app.name + "_ALL_Images.zip", app.name + "_ALL_Texts.zip", "lib" + app.name + ".so", app.worker:
 			default:
 				if !slices.Contains(app.extras, name) {
-					return tx, fmt.Errorf("%s: this installer has a file it does not expect (%s); nothing was published. "+
-					"Download the installer again", app.name, name)
+					return tx, because("badinstaller", fmt.Errorf("%s: this installer has a file it does not expect (%s); nothing was published. "+
+						"Download the installer again", app.name, name), "app", displayName(app.name))
 				}
 			}
 			from := payloadPath(app.name, name, looks[app.name], noM)
 			data, err := fs.ReadFile(bundled, from)
 			if err != nil {
-				return tx, fmt.Errorf("%s: could not read %s from this installer (%w); download the installer again", app.name, from, err)
+				return tx, because("badinstaller", fmt.Errorf("%s: could not read %s from this installer (%w); download the installer again", app.name, from, err), "app", displayName(app.name))
 			}
 			if name == app.name+".xml" {
 				data = scaleLayout(data, app.name, screen)
@@ -1866,11 +1894,11 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 			filesData[name] = data
 		}
 		if len(filesData) != 7+len(app.extras) {
-			return tx, fmt.Errorf("%s: this installer has %d of its %d files; nothing was published. Download the "+
-				"installer again", app.name, len(filesData)-1, 6+len(app.extras))
+			return tx, because("badinstaller", fmt.Errorf("%s: this installer has %d of its %d files; nothing was published. Download the "+
+				"installer again", app.name, len(filesData)-1, 6+len(app.extras)), "app", displayName(app.name))
 		}
 		if err := mstrobeCarFiles(app.name, car, noM, filesData); err != nil {
-			return tx, err
+			return tx, because("", err, "app", displayName(app.name))
 		}
 		if app.name == "MStrobe" || app.name == "MApps" {
 			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
@@ -1878,16 +1906,16 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 		for name, data := range filesData {
 			path := stage + "/" + name
 			if _, err := r.run("umask 022; set -C; cat > "+path, data, 512); err != nil {
-				return tx, fmt.Errorf("could not copy %s (%d KB) to the car: %w. Nothing was published; usual causes: the "+
+				return tx, because("", fmt.Errorf("could not copy %s (%d KB) to the car: %w. Nothing was published; usual causes: the "+
 					"ENET cable or Wi-Fi dropped, the ignition went off, or the car ran out of space (Delete backups frees it)",
-					name, len(data)/1024, err)
+					name, len(data)/1024, err), "app", displayName(app.name))
 			}
 			read, err := r.run("cat "+path, nil, len(data)+1)
 			if err != nil {
-				return tx, fmt.Errorf("upload verification failed for %s: reading it back failed after %d of %d bytes: %w", name, len(read), len(data), err)
+				return tx, because("", fmt.Errorf("upload verification failed for %s: reading it back failed after %d of %d bytes: %w", name, len(read), len(data), err), "app", displayName(app.name))
 			}
 			if !bytes.Equal(read, data) {
-				return tx, fmt.Errorf("upload verification failed for %s: read back %d of %d bytes, not the same", name, len(read), len(data))
+				return tx, because("copybad", fmt.Errorf("upload verification failed for %s: read back %d of %d bytes, not the same", name, len(read), len(data)), "app", displayName(app.name))
 			}
 			verifyFiles[live+"/"+name] = data
 		}
@@ -1896,7 +1924,7 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 				continue
 			}
 			if _, err := r.run("chmod 755 "+stage+"/"+program, nil, 512); err != nil {
-				return tx, fmt.Errorf("could not set execute permission on %s: %w", program, err)
+				return tx, because("", fmt.Errorf("could not set execute permission on %s: %w", program, err), "app", displayName(app.name))
 			}
 		}
 	}
@@ -1904,7 +1932,7 @@ func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock 
 	// so SSH only has to execute a short, fixed command.
 	releaseOwned = false // The shell retains the lock if rollback fails or SSH is lost.
 	if _, err := runMutation(r, "/bin/sh -s", publicationScript(tx, selected, true), 1024); err != nil {
-		return tx, fmt.Errorf("publication was interrupted: %w", err)
+		return tx, because(whenLost("switchstop", err), fmt.Errorf("publication was interrupted: %w", err))
 	}
 	releaseOwned = true
 	for path, expected := range verifyFiles {
@@ -1998,9 +2026,9 @@ func stageFileOps(r remoteRunner, tx string) error {
 		return fmt.Errorf("could not read back the file operations helper: %w", err)
 	}
 	if !bytes.Equal(actual, data) {
-		return fmt.Errorf("the install helper read back from the car differs from what was sent (%d of %d bytes); the "+
+		return because("copybad", fmt.Errorf("the install helper read back from the car differs from what was sent (%d of %d bytes); the "+
 			"connection or the car's storage changed it. Nothing was published; try again, and pull diagnostics if it "+
-			"repeats", len(actual), len(data))
+			"repeats", len(actual), len(data)), "app", "the install helper")
 	}
 	if _, err := r.run("chmod 700 "+path+" && "+path+" check", nil, 512); err != nil {
 		return fmt.Errorf("the head unit could not run the bundled file operations helper: %w", err)
@@ -2242,8 +2270,8 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 	// A second one must not take the lock over and start them again at the same time (Restart already waits).
 	if locked {
 		if busy, _ := r.run(mtoolsBusyCheck, nil, 512); strings.TrimSpace(string(busy)) == "busy" {
-			return "", nil, errors.New("MTools is still putting iDrive's files back from the last uninstall. " +
-				"Wait a minute, then press Uninstall again")
+			return "", nil, because("toolsbusy", errors.New("MTools is still putting iDrive's files back from the last uninstall. "+
+				"Wait a minute, then press Uninstall again"))
 		}
 	}
 	releaseOwned := false
@@ -2282,7 +2310,7 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 	releaseOwned = false // A failed or interrupted script owns rollback and lock retention.
 	out, err := runLonger(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)
 	if err != nil {
-		return tx, strings.Fields(string(out)), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err)
+		return tx, strings.Fields(string(out)), because(whenLost("removelost", err), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err))
 	}
 	// Verification, retention and unlock completed in that same remote shell.
 	// There must be no follow-up SSH call needed to finish a successful removal.

@@ -35,27 +35,27 @@ func restartIDrive(r remoteRunner) inspection {
 	reply := strings.TrimSpace(string(out))
 	switch {
 	case reply == "LOCKED":
-		return inspection{Result: "Not restarted: an install or uninstall is running or left its lock behind. " +
+		return inspection{Problem: "restartlocked", Result: "Not restarted: an install or uninstall is running or left its lock behind. " +
 			"Let it finish (or use Check / Recover), then restart iDrive."}
 	case reply == "OTHER":
-		return inspection{Result: "Not restarted: another installer (iDriveDeck) is installing or left its lock " +
+		return inspection{Problem: "restartother", Result: "Not restarted: another installer (iDriveDeck) is installing or left its lock " +
 			"behind. Let it finish, then restart iDrive."}
 	case reply == "PICTURE":
-		return inspection{Result: "Not restarted: MTools is writing the car picture, accent colour or iDrive theme right " +
+		return inspection{Problem: "restartpicture", Result: "Not restarted: MTools is writing the car picture, accent colour or iDrive theme right " +
 			"now. Try again in a minute."}
 	case reply == "MISSING":
-		return inspection{Result: "Not restarted: the stock restart command " + restartIDriveCommand +
+		return inspection{Problem: "restartmissing", Result: "Not restarted: the stock restart command " + restartIDriveCommand +
 			" is not on this head unit. Restart by holding the volume/power knob (parked) for about 30 seconds."}
 	case reply == "EXIT=0":
 		return inspection{Result: "Restart requested. iDrive restarts within a few seconds; navigation, phone and " +
 			"music stop until it is back."}
 	case strings.HasPrefix(reply, "EXIT="):
-		return inspection{Result: fmt.Sprintf("The restart was not accepted (code %s). iDrive keeps running. "+
+		return inspection{Problem: "restartrefused", Result: fmt.Sprintf("The restart was not accepted (code %s). iDrive keeps running. "+
 			"Restart by holding the volume/power knob (parked) for about 30 seconds.", strings.TrimPrefix(reply, "EXIT="))}
 	case err != nil && reply == "":
 		// The connection can close while the head unit's services restart.
 		return inspection{Result: "Restart sent. The connection closed straight after, which can happen while iDrive " +
 			"restarts. If iDrive did not restart, hold the volume/power knob (parked) for about 30 seconds."}
 	}
-	return inspection{Result: "Unexpected reply from the head unit: " + reply}
+	return inspection{Problem: "unknown", Result: "Unexpected reply from the head unit: " + reply}
 }

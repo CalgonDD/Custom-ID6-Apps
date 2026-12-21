@@ -66,7 +66,7 @@ func TestBindingsMatchThePageFunctions(t *testing.T) {
 	}
 	sort.Strings(w)
 	sort.Strings(got)
-	if len(w) < 12 || strings.Join(w, ",") != strings.Join(got, ",") {
+	if len(w) < 11 || strings.Join(w, ",") != strings.Join(got, ",") {
 		t.Fatalf("page uses %v, bindings have %v", w, got)
 	}
 	shim, err := os.ReadFile("../android/app/src/main/assets/shim.js")

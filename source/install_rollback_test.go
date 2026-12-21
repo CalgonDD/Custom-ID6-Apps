@@ -240,7 +240,7 @@ func TestPublicationStoppedBetweenAppsStillNeedsReview(t *testing.T) {
 	}
 	// A lone empty lock with nothing staged was "review" too until issue #7 (2026-12-09): it left a car with every
 	// app installed and no way to clear the lock from the installer. It is clearable now (the person still presses
-	// "Clear lock and install", and the lock is checked again then).
+	// "Clean up and install", and the lock is checked again then).
 	if err := os.RemoveAll(tx); err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestPublicationStoppedBetweenAppsStillNeedsReview(t *testing.T) {
 }
 
 // Issue #7 (2026-12-09): every app installed, but the lock was never released (an empty lock directory, every
-// transaction finished, or none at all). Nothing is half-done, so the install offers "Clear lock and install".
+// transaction finished, or none at all). Nothing is half-done, so the install offers "Clean up and install".
 func TestEmptyLockAfterFinishedInstallsOffersRecovery(t *testing.T) {
 	for _, withTx := range []bool{true, false} {
 		dir := t.TempDir()

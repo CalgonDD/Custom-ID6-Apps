@@ -4,16 +4,15 @@ Fourteen native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of the
 **ID6 App Installer** for Windows x64 (it needs Microsoft WebView2, which Windows 10 and 11 already have).
 
 **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I` and
-an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, tick every
-box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue at
-https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it.
+an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, choose
+**Get diagnostics** in the installer and email the zip it saves to calgondd@gmail.com, and I will try to resolve it.
 
 | App | What it does |
 | --- | --- |
 | MBoost | Nine live engine gauges, bar or dial style, metric or imperial units, optional alerts. |
 | MShift | Rev bar with a shift light (5,500-7,000 rpm), speed, current gear (1-8, P, R, N) and gear-change point. |
 | MHDLive | MHD map, exhaust and cooling controls on one full-screen page, with what the engine reports back. |
-| MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control (only the B58 flap command is car-tested; other engines' commands are untested, so please send Pull diagnostics from any car that tries them). |
+| MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control (only the B58 flap command is car-tested; other engines' commands are untested, so please send Get diagnostics from any car that tries them). |
 | MService | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy (MService keeps a copy before every change). |
 | MStrobe | Exterior light patterns and lamp tests. No Park or speed check in this build: off-road use only. |
 | MTemps | Oil, coolant and gearbox temperatures with a warm-up guide. OPTION > Target temperatures sets your own warmed-up targets (defaults 85 / 75 / 40 °C). |
@@ -24,7 +23,7 @@ https://github.com/CalgonDD/Custom-ID6-Apps/issues, and I will try to resolve it
 | BM3 | Live settings for a bootmod3 CustomROM: maps 1-4, burbles, exhaust flap and Active Sound. Untested on a car. Not made or supported by bootmod3. |
 | MGFlasher | Live settings for MG Flasher Custom Code 7.3 to 7.3.4. Untested on a car. Not made or supported by MG Flasher. |
 | MHybrid | Plug-in hybrids only: the high-voltage battery live. Reads only. |
-| Save Diagnostics | One button that saves a diagnostics snapshot on the car straight after a problem; the next Pull diagnostics collects it. |
+| Save Diagnostics | One button that saves a diagnostics snapshot on the car straight after a problem; the next Get diagnostics collects it. |
 
 ## Airplay
 
@@ -41,16 +40,15 @@ this for you (four other iDrive builds are recognised but not yet car-tested).
 1. Park, switch on the ignition and let iDrive start. Connect the computer to the OBD port with a wired ENET
    cable.
 2. Enable temporary SSH on the head unit.
-3. Open `ID6 App Installer.exe` and press **Find car**. Enter the SSH password and check the SSH fingerprint
-   before you trust it.
-4. Type the **iDrive version** exactly as iDrive shows it (for example `NBTevo_N18092I`; it ends in a letter) and
-   pick the **iDrive display resolution**. Both are required. Then press **Check compatibility**.
-5. Tick the apps you want and press **Install**. Keep iDrive on and the cable connected until it finishes, and
-   note the backup path it reports.
+3. Open `ID6 App Installer.exe` and press **Find car**. It finds the car, reads the iDrive version and the screen size and
+   checks that the apps fit. The usual password is filled in; if another tool unlocked the car, type its password
+   under **For experts** first.
+4. Add the apps you want.
+5. Press **Install**. Keep iDrive on and the cable connected until it finishes.
 6. When the installer says the files are verified, restart iDrive with the volume knob (or MTools > Restart iDrive
    later) and open the apps from **My Vehicle**.
 
-**Uninstall** removes the selected apps (or all of them) and keeps a backup on the car. **Delete backups** clears
+**Remove** next to an app, or **Remove all apps**, takes apps off the car and keeps a backup on the car. **Delete backups** clears
 old backups when you no longer need them.
 
 ## When something does not work
@@ -58,9 +56,9 @@ old backups when you no longer need them.
 - **A gauge shows "--":** that reading is not available on this car, the engine is off, or the car could not be
   reached. Most apps read the engine through the ENET cable; with no cable they try the car's internal MOST
   network instead.
-- **Pull diagnostics** collects read-only reports (system, app logs, transport events, MCodes replies, MStrobe
-  lighting module checks) into a folder on the computer. Nothing on the car is changed.
-- If an install stops part-way, run it again: the installer recovers from its own backup. Use **Clear lock and
+- **Get diagnostics** collects read-only reports (system, app logs, transport events, MCodes replies, MStrobe
+  lighting module checks) into one zip on the Desktop. Nothing on the car is changed.
+- If an install stops part-way, run it again: the installer recovers from its own backup. Use **Clean up and
   install** only when it offers it and no other installer is open.
 
 ## Safety

@@ -10,8 +10,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 
 > **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
 > and an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, open the
-> installer, tick every box under **Pull diagnostics**, zip the folder it saves and email the zip to calgondd@gmail.com,
-> and I will try to resolve it.
+> installer, choose **Get diagnostics** and email the zip it saves to calgondd@gmail.com, and I will try to resolve it.
 
 > **Works alongside NBT-AAD:** users have confirmed that these apps and NBT-AAD (Android Auto for NBT Evo) run side by
 > side on the same head unit ([#35](https://github.com/CalgonDD/Custom-ID6-Apps/issues/35)).
@@ -34,7 +33,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
 | **MHybrid** | Plug-in hybrids only: the high-voltage battery live (charge, health, pack voltage and current, power, temperatures, 12 V), eight tiles you choose and a Battery detail view. Reads only. **Untested on a car.** See [MHybrid](#mhybrid). |
-| **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Pull diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
+| **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Get diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
 
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
@@ -205,7 +204,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     sends the setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
   - Only the B58 command has been tested in a car. The commands for other engines (S55, S58, N20, N55, N63TU,
     S63TU and other DME 8 cars) are **untested**. If you try the flap on one of those, whether it worked or not,
-    please use **Pull diagnostics** in the installer (tick every box), zip the folder it saves and email it to
+    please use **Get diagnostics** in the installer and email the zip it saves to
     calgondd@gmail.com.
 
 ### MService
@@ -251,7 +250,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one.
   Maps and burbles use the S55 ROM's addresses (020000; 020001 has the same) on every S55 bootmod3 car; on S55
   software other than the one those were made for they are untested, and every change is read back to check it.
-- **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
+- **Untested on a car.** Please send **Get diagnostics** (BM3 section) after trying it, working or not, with your
   ROM name.
 
 ### MGFlasher
@@ -266,7 +265,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **More** (the Antilag RPM, Ethanol Override and Radiator Flap tiles): **-** and **+** choose the antilag RPM
   (1,500-6,000 in 500s) and the ethanol override (0-100 % in 5s); only **Set** sends the value. Ethanol override on
   or off. The radiator flap is Gen 2 only.
-- **Untested on a car.** Please send **Pull diagnostics** (MGFlasher section) after trying it, working or not.
+- **Untested on a car.** Please send **Get diagnostics** (MGFlasher section) after trying it, working or not.
 
 ### MHybrid
 
@@ -279,7 +278,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **OPTION:** **Choose tiles** (pick a tile, then the reading it shows), **Temperature units** (°C or °F) and
   **All back to default**.
 - A reading that stops answering shows **--**. If the battery unit never answers, the page says so.
-- **Untested on a car.** Please send **Pull diagnostics** (MHybrid section) after trying it, working or not.
+- **Untested on a car.** Please send **Get diagnostics** (MHybrid section) after trying it, working or not.
 
 ### Save Diagnostics
 
@@ -289,8 +288,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   part is saved too. If one is still running after that, it skips only the car module checks.
 - **Space:** each snapshot is at most 3 MB and it keeps the newest 5 (older ones are removed). It does not start, and
   it stops early, if the iDrive has less than 100 MB free.
-- **Getting them off the car:** next time you have a laptop, run **Pull diagnostics** with **Saved snapshots from Save
-  Diagnostics** ticked. They land in the `SaveDiag-snapshots` folder; send that folder with the rest.
+- **Getting them off the car:** next time you connect the installer, choose **Get diagnostics**. The snapshots are in the zip it
+  saves, in the `SaveDiag-snapshots` folder.
 - **Untested on a car.** Uninstalling it clears the saved snapshots from the car (the installer keeps a copy in its uninstall backup).
 
 ### MStrobe
@@ -311,8 +310,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   steps), because fast flashing damages xenon bulbs; slow flashing still wears them. The two lamp tests are not
   available on FRM3 cars.
 - **Only the FEM + REM setup (an F22 M240i) has been tested in a car.** BDC and FRM3 are untested. If MStrobe
-  does something wrong on your car, tick every box under **Pull diagnostics** in the installer, zip the folder it
-  saves and email it to calgondd@gmail.com with your car model, year and iDrive version.
+  does something wrong on your car, choose **Get diagnostics** in the installer and email the zip it
+  saves to calgondd@gmail.com with your car model, year and iDrive version.
 
 ### MTemps
 
@@ -363,7 +362,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
   The accent colour works in both themes, and your car's coding is not changed. It works on six iDrive versions:
   NBTevo_S19221I, V20153I, X20511I, Y21432J, Y22292I and Y24073J (untested on a car). On any other, MTools says so and
-  changes nothing. There, **Pull diagnostics** in the installer
+  changes nothing. There, **Get diagnostics** in the installer
   also saves the files we need to add your version (folder `theme`).
   - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
   - After choosing BMW M, **open MTools once to keep it**. It is also kept once you have used iDrive in two starts of
@@ -484,11 +483,11 @@ everything, from the cable to buy to seeing the apps under **My Vehicle**.
 2. Park the car, switch on the ignition and let iDrive start. Connect the computer to the OBD port with a wired
    ENET cable.
 3. Enable temporary SSH on the head unit, then open **ID6 App Installer.exe**.
-4. **Find car**, check the SSH fingerprint, **Check compatibility**, tick the apps you want and **Install**.
+4. Choose **Find car**. The installer checks the car by itself. Then add the apps you want and choose **Install**.
 5. Restart iDrive when the installer says the files are verified, then open the apps from **My Vehicle**.
 
 The installer checks the head unit's firmware and system files before it changes anything, keeps a backup on the
-car, and can uninstall everything again. Its **Pull diagnostics** button collects read-only reports to help find
+car, and can uninstall everything again. Its **Get diagnostics** button collects read-only reports to help find
 problems.
 
 ## Supported head units

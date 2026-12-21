@@ -13,24 +13,22 @@
     <span class="brand-title">ID6 App Installer</span>
     <span class="brand-sub" data-i18n="subtitle"></span>
   </div>
-  <div class="menu" id="menu-file">
-    <button class="menu-btn" data-i18n="menuFile"></button>
-    <div class="menu-drop">
-      <button class="menu-item" id="action-apps-check" data-i18n="appsCheck"></button>
-      <button class="menu-item" id="action-apps-choose" data-i18n="appsChoose"></button>
-      <button class="menu-item" id="action-quit" data-i18n="menuExit"></button>
+  <div class="top-actions">
+    <button class="top-btn" id="action-apps-check">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14"/></svg>
+      <span class="long" data-i18n="appsCheck"></span><span class="short" data-i18n="appsCheckShort"></span>
+    </button>
+    <div class="menu" id="menu-language">
+      <button class="top-btn menu-btn" data-i18n-title="menuLanguage">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.500 6 3.500 9s-.5 6-3.500 9c-3-3-3.500-6-3.500-9s.5-6 3.500-9z"/></svg>
+        <span class="long" id="language-name"></span><span class="short" id="language-code"></span><i class="caret"></i>
+      </button>
+      <div class="menu-drop"><div id="language-list"></div></div>
     </div>
-  </div>
-  <div class="menu" id="menu-view">
-    <button class="menu-btn" data-i18n="menuView"></button>
-    <div class="menu-drop">
-      <div class="menu-group" data-i18n="menuTheme"></div>
-      <button class="menu-item" data-theme-choice="light"><span class="dot"></span><span data-i18n="themeLight"></span></button>
-      <button class="menu-item" data-theme-choice="dark"><span class="dot"></span><span data-i18n="themeDark"></span></button>
-      <div class="menu-sep"></div>
-      <div class="menu-group" data-i18n="menuLanguage"></div>
-      <div id="language-list"></div>
-    </div>
+    <button class="top-btn" id="action-theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/></svg>
+      <span class="long" id="theme-name"></span>
+    </button>
   </div>
 </div>
 
@@ -39,6 +37,8 @@
   <button class="btn" id="action-apps-download" data-i18n="appsDownload" hidden></button>
   <select id="apps-version-list" hidden></select>
   <button class="btn" id="action-apps-use" data-i18n="appsUse" hidden></button>
+  <button class="btn" id="action-apps-choose" data-i18n="appsChoose" hidden></button>
+  <button class="bar-close" id="action-apps-close" data-i18n-title="closeBtn">&times;</button>
 </div>
 
 <!-- New look (owner 2026-12-20): four steps on top, the car on the left (a card on top on a phone). Every field and
@@ -47,36 +47,36 @@
 <main class="shell">
 
   <aside class="car-panel" id="car-panel">
-    <div class="car-head"><h2 data-i18n="carTitle"></h2><button class="btn tools-toggle" id="car-tools-toggle" data-i18n="toolsBtn"></button></div>
+    <div class="car-head"><h2 data-i18n="carTitle"></h2></div>
     <span class="pill" id="car-state"></span>
     <p class="hint" id="car-empty" data-i18n="carEmpty"></p>
     <dl class="car-facts" id="car-facts" hidden>
       <dt data-i18n="labelVersion"></dt><dd id="car-version"></dd>
       <dt data-i18n="carScreen"></dt><dd id="car-screen"></dd>
     </dl>
+    <h3 class="tools-title" data-i18n="toolsBtn"></h3>
     <div class="car-actions">
-      <button class="btn" id="action-restart" data-i18n="restartBtn"></button>
-      <button class="btn" id="action-open-diag" data-i18n="pullDiagnostics"></button>
+      <button class="btn tool" id="action-restart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v4.500h-4.500"/></svg>
+        <span><b data-i18n="restartBtn"></b><small data-i18n="restartBtnSub"></small></span>
+      </button>
+      <button class="btn tool" id="action-open-diag">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5.500H6V21h12V5.500h-3M9 12h6M9 16h4"/></svg>
+        <span><b data-i18n="pullDiagnostics"></b><small data-i18n="pullDiagnosticsSub"></small></span>
+      </button>
+      <button class="btn tool tool-danger" id="action-uninstall-all">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5M13.500 11v5"/></svg>
+        <span><b data-i18n="uninstallAll"></b><small data-i18n="uninstallAllSub"></small></span>
+      </button>
+      <button class="btn tool" id="action-delete-backups">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM5.500 9v10h13V9M10 13h4"/></svg>
+        <span><b data-i18n="deleteBackups"></b><small data-i18n="deleteBackupsSub"></small></span>
+      </button>
       <div class="panel" id="panel-recover" hidden>
-        <p class="hint" data-i18n="recoverHint"></p>
-        <button class="btn" id="action-recover" data-i18n="recoverBtn"></button>
+        <p class="hint" data-i18n="p_leftover_1"></p>
+        <button class="btn" id="action-recover" data-i18n="cleanInstall"></button>
       </div>
     </div>
-    <details class="dropdown more" id="card-uninstall">
-      <summary><span data-i18n="moreTitle"></span></summary>
-      <p class="hint" data-i18n="uninstallHint"></p>
-      <button class="btn btn-danger" id="action-uninstall-all" data-i18n="uninstallAll"></button>
-      <p class="hint" data-i18n="backupsHint"></p>
-      <button class="btn" id="action-delete-backups" data-i18n="deleteBackups"></button>
-    </details>
-    <details class="dropdown more" id="diag-details">
-      <summary><span data-i18n="sectionDiagnostics"></span></summary>
-      <p class="hint" data-i18n="diagnosticsHint"></p>
-      <div class="check-list" id="diag-sections"></div>
-      <label class="check"><input type="checkbox" id="field-dump" checked><span data-i18n="diagDump"></span></label>
-      <label class="check"><input type="checkbox" id="field-libs"><span data-i18n="diagLibs"></span></label>
-      <button class="btn" id="action-diagnostics" data-i18n="pullDiagnostics"></button>
-    </details>
   </aside>
 
   <div class="steps-area">
@@ -90,15 +90,76 @@
     <section class="pane" id="step-connect" data-pane="1">
       <h1 data-i18n="connectTitle"></h1>
       <ol class="numbered">
-        <li data-i18n="connectStep1"></li>
-        <li data-i18n="connectStep2"></li>
-        <li data-i18n="connectStep3"></li>
+        <li><span data-i18n="connectStep1"></span><button class="btn how" data-how="plug" data-i18n="showHow"></button></li>
+        <li><span data-i18n="connectStep2"></span><button class="btn how" data-how="unlock" data-i18n="showHow"></button></li>
+        <li><span data-i18n="connectStep3"></span></li>
       </ol>
       <div class="btn-row">
         <button class="btn btn-primary btn-big" id="action-find" data-i18n="findCar"></button>
         <a class="link" id="guide-link" target="_blank" rel="noopener" data-i18n="guideLink"></a>
       </div>
-      <details class="dropdown advanced" id="advanced">
+    </section>
+
+    <section class="pane" id="step-apps" data-pane="2" hidden>
+      <h3 id="oncar-title" data-i18n="onCarTitle"></h3>
+      <div class="app-rows" id="oncar-rows"></div>
+      <h3 id="add-title" data-i18n="addTitle"></h3>
+      <div class="app-rows" id="add-rows"></div>
+      <h3 id="some-title" data-i18n="someTitle"></h3>
+      <div class="app-rows" id="some-rows"></div>
+      <p class="hint mapps-note" data-i18n="mappsNote"></p>
+      <label class="switch-row" for="m-branding">
+        <span class="switch-text"><b data-i18n="mBrandingTitle"></b><small data-i18n="mBrandingSub"></small></span>
+        <span class="switch-state" id="m-branding-state"></span>
+        <input type="checkbox" id="m-branding" class="switch">
+      </label>
+      <!-- The choices themselves (read by the script): hidden. -->
+      <div hidden><div id="install-apps"></div><div id="uninstall-apps"></div></div>
+      <div class="panel" id="panel-mstrobe-car" hidden>
+        <label for="field-mstrobe-car" data-i18n="mstrobeCarTitle"></label>
+        <p class="hint" data-i18n="mstrobeCarHint"></p>
+        <select id="field-mstrobe-car"></select>
+      </div>
+      <div class="panel" id="panel-tune" hidden>
+        <label data-i18n="tuneTitle"></label>
+        <p class="hint" data-i18n="tuneWarning"></p>
+        <label class="check"><input type="checkbox" id="field-tune-confirm"><span data-i18n="tuneConfirm"></span></label>
+      </div>
+      <div class="pane-foot sticky">
+        <span class="hint" id="apps-summary"></span>
+        <button class="btn" id="action-back" data-i18n="backBtn"></button>
+        <button class="btn btn-primary" id="action-install" data-i18n="nextInstall"></button>
+      </div>
+    </section>
+
+    <section class="pane" id="step-install" data-pane="3" hidden>
+      <h1 data-i18n="installingTitle"></h1>
+      <p class="hint" data-i18n="installingHint"></p>
+    </section>
+
+    <section class="pane done" id="step-done" data-pane="4" hidden>
+      <div class="tick" aria-hidden="true"></div>
+      <h1 data-i18n="doneTitle"></h1>
+      <ul class="done-list" id="done-list"></ul>
+      <h3 data-i18n="nowTitle"></h3>
+      <ol class="numbered">
+        <li><span id="done-restart" data-i18n="doneStep1"></span><button class="btn btn-primary" id="action-restart-now" data-i18n="restartNowBtn" hidden></button></li>
+        <li><span data-i18n="doneStep2"></span></li>
+        <li><span data-i18n="doneStep3"></span></li>
+      </ol>
+      <p class="hint warn" id="done-mtools" data-i18n="doneMTools" hidden></p>
+      <div class="btn-row">
+        <button class="btn" id="action-more" data-i18n="installMore"></button>
+        <button class="btn" id="action-done-diag" data-i18n="somethingWrong"></button>
+      </div>
+    </section>
+
+    <section class="status-box" id="card-status">
+      <div class="spinner" id="spinner" hidden></div>
+      <pre id="status-text" class="status-text"></pre>
+    </section>
+
+      <details class="dropdown advanced" id="advanced" data-pane="1">
         <summary><span data-i18n="advancedTitle"></span></summary>
         <div class="field-grid">
           <label data-i18n="labelGateway"></label>
@@ -133,74 +194,8 @@
             <input type="number" id="field-height" min="480" max="720" step="1">
           </div>
         </div>
-        <button class="btn" id="action-connect" data-i18n="connectBtn"></button>
-      </details>
-      <div class="pane-foot">
         <button class="btn btn-primary" id="action-inspect" data-i18n="nextCheck"></button>
-      </div>
-    </section>
-
-    <section class="pane" id="step-apps" data-pane="2" hidden>
-      <label class="switch-row" for="m-branding">
-        <span class="switch-text"><b data-i18n="mBrandingTitle"></b><small data-i18n="mBrandingSub"></small></span>
-        <span class="switch-state" id="m-branding-state"></span>
-        <input type="checkbox" id="m-branding" class="switch">
-      </label>
-      <h3 id="oncar-title" data-i18n="onCarTitle"></h3>
-      <div class="app-rows" id="oncar-rows"></div>
-      <h3 id="add-title" data-i18n="addTitle"></h3>
-      <div class="app-rows" id="add-rows"></div>
-      <p class="hint mapps-note" data-i18n="mappsNote"></p>
-      <!-- The choices themselves (read by the script): hidden. -->
-      <div hidden><div id="install-apps"></div><div id="uninstall-apps"></div></div>
-      <div class="panel" id="panel-mstrobe-car" hidden>
-        <label for="field-mstrobe-car" data-i18n="mstrobeCarTitle"></label>
-        <p class="hint" data-i18n="mstrobeCarHint"></p>
-        <select id="field-mstrobe-car"></select>
-      </div>
-      <div class="panel" id="panel-tune" hidden>
-        <label data-i18n="tuneTitle"></label>
-        <p class="hint" data-i18n="tuneWarning"></p>
-        <label class="check"><input type="checkbox" id="field-tune-confirm"><span data-i18n="tuneConfirm"></span></label>
-      </div>
-      <div class="pane-foot sticky">
-        <span class="hint" id="apps-summary"></span>
-        <button class="btn" id="action-back" data-i18n="backBtn"></button>
-        <button class="btn btn-primary" id="action-install" data-i18n="nextInstall"></button>
-      </div>
-    </section>
-
-    <section class="pane" id="step-install" data-pane="3" hidden>
-      <h1 data-i18n="installingTitle"></h1>
-      <p class="hint" data-i18n="installingHint"></p>
-    </section>
-
-    <section class="pane done" id="step-done" data-pane="4" hidden>
-      <div class="tick" aria-hidden="true"></div>
-      <h1 data-i18n="doneTitle"></h1>
-      <ul class="done-list" id="done-list"></ul>
-      <h3 data-i18n="findThemTitle"></h3>
-      <p class="hint" data-i18n="findThemBody"></p>
-      <p class="hint warn" id="done-mtools" data-i18n="doneMTools" hidden></p>
-      <div class="btn-row">
-        <button class="btn btn-primary" id="action-restart-now" data-i18n="restartNowBtn" hidden></button>
-        <button class="btn" id="action-more" data-i18n="installMore"></button>
-        <button class="btn" id="action-done-diag" data-i18n="somethingWrong"></button>
-      </div>
-    </section>
-
-    <div class="panel" id="panel-fingerprint" hidden>
-      <label data-i18n="labelFingerprint"></label>
-      <div class="fingerprint-row">
-        <input type="text" id="field-fingerprint" readonly>
-        <button class="btn btn-accent" id="action-trust" data-i18n="trustBtn"></button>
-      </div>
-    </div>
-
-    <section class="status-box" id="card-status">
-      <div class="spinner" id="spinner" hidden></div>
-      <pre id="status-text" class="status-text"></pre>
-    </section>
+      </details>
   </div>
 </main>
 
@@ -213,6 +208,86 @@
     <div class="look-cards" id="look-sheet-cards"></div>
     <p class="hint" data-i18n="lookChangeLater"></p>
     <button class="btn btn-primary btn-big" id="look-sheet-ok"></button>
+  </div>
+</div>
+
+<!-- Show me how: pictures for the two things done outside this app. -->
+<div class="sheet-backdrop" id="how-sheet" hidden>
+  <div class="sheet how-sheet" role="dialog" aria-modal="true">
+    <div class="sheet-grip"></div>
+    <h2 id="how-title"></h2>
+    <div class="how-scroll">
+      <div class="how-cards three" data-how-page="plug"><div class="how-card"><svg viewBox="0 0 220 120" aria-hidden="true"><path class="wire" d="M84 60c22 0 26-24 46-24s20 24 36 24"/><path class="body" d="M14 34h62a6 6 0 0 1 6 7l-7 38a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5L8 41a6 6 0 0 1 6-7z"/><g class="pin"><rect x="18" y="46" width="4" height="8"/><rect x="19.0" y="63" width="4" height="8"/><rect x="25" y="46" width="4" height="8"/><rect x="25.7" y="63" width="4" height="8"/><rect x="32" y="46" width="4" height="8"/><rect x="32.4" y="63" width="4" height="8"/><rect x="39" y="46" width="4" height="8"/><rect x="39.1" y="63" width="4" height="8"/><rect x="46" y="46" width="4" height="8"/><rect x="45.8" y="63" width="4" height="8"/><rect x="53" y="46" width="4" height="8"/><rect x="52.5" y="63" width="4" height="8"/><rect x="60" y="46" width="4" height="8"/><rect x="59.2" y="63" width="4" height="8"/><rect x="67" y="46" width="4" height="8"/><rect x="65.9" y="63" width="4" height="8"/></g><path class="body" d="M166 40h40v40h-40z"/><path class="body" d="M178 40v-7h16v7"/><g class="pin"><rect x="171" y="68" width="2" height="10"/><rect x="175" y="68" width="2" height="10"/><rect x="179" y="68" width="2" height="10"/><rect x="183" y="68" width="2" height="10"/><rect x="187" y="68" width="2" height="10"/><rect x="191" y="68" width="2" height="10"/><rect x="195" y="68" width="2" height="10"/><rect x="199" y="68" width="2" height="10"/></g></svg><p><b>1</b><span data-i18n="plug1"></span></p></div><div class="how-card"><svg viewBox="0 0 220 120" aria-hidden="true"><path class="body" d="M0 18h220v26c-60 2-90 8-120 8S30 50 0 46z"/><circle class="line" cx="92" cy="42" r="30"/><circle class="line" cx="92" cy="42" r="9"/><path class="line" d="M83 42H62M101 42h21M92 51v21"/><path class="line" d="M150 110v-26h22v26M66 110V90h14v20"/><path class="spot" d="M16 58h34l-4 18H20z"/><path class="arrow" d="M33 112V86M25 94l8-9 8 9"/></svg><p><b>2</b><span data-i18n="plug2"></span></p></div><div class="how-card"><svg viewBox="0 0 220 120" aria-hidden="true"><circle class="line" cx="66" cy="60" r="40"/><circle class="body" cx="66" cy="60" r="32"/><text x="66" y="52">START</text><text x="66" y="64">STOP</text><text x="66" y="76">ENGINE</text><rect class="line" x="146" y="30" width="44" height="34" rx="5"/><path class="line" d="M154 38v18M163 38v18M172 38v18M181 38v18M168 64v34"/><path class="no" d="M138 20l60 80M198 20l-60 80"/></svg><p><b>3</b><span data-i18n="plug3"></span></p></div></div>
+      <p class="hint" data-how-page="plug" data-i18n="plugNote"></p>
+      <div class="how-list" data-how-page="unlock">
+        <p class="diag-lead" data-i18n="unlockWhy"></p>
+        <div class="how-line"><p><b>1</b><span data-i18n="unlock1"></span></p><a class="btn" href="https://ssh.bavarian-aa.uk/" target="_blank" rel="noopener" data-i18n="unlockSite"></a></div>
+        <div class="for-pc">
+        <div class="how-line"><p><b>2</b><span data-i18n="unlock2"></span></p><img src="looks/how-win-1.jpg" alt=""></div>
+        <div class="how-line"><p><b>3</b><span data-i18n="unlock3"></span></p><img src="looks/how-win-2.jpg" alt=""></div>
+        </div>
+        <div class="for-phone">
+        <div class="how-line"><p><b>2</b><span data-i18n="unlock2p"></span></p><img src="looks/how-phone-1.jpg" alt=""></div>
+        <div class="how-line"><p><b>3</b><span data-i18n="unlock3p"></span></p><img src="looks/how-phone-2.jpg" alt=""><img src="looks/how-phone-3.jpg" alt=""></div>
+        </div>
+        <p class="diag-lead warn" data-i18n="unlockNote"></p>
+      </div>
+    </div>
+    <div class="btn-row diag-buttons">
+      <button class="btn btn-primary btn-big" id="how-next"></button>
+      <button class="btn btn-big" id="how-close" data-i18n="closeBtn"></button>
+    </div>
+  </div>
+</div>
+
+<!-- What happened, in plain words, and what to try. The installer's own words are behind "Technical details". -->
+<div class="sheet-backdrop" id="tell-sheet" hidden>
+  <div class="sheet tell-sheet" role="alertdialog" aria-modal="true" aria-labelledby="tell-title">
+    <div class="sheet-grip"></div>
+    <h2 id="tell-title"></h2>
+    <p class="diag-lead" id="tell-text"></p>
+    <h3 class="tell-do" id="tell-do" data-i18n="tellDo"></h3>
+    <ul class="tell-tips" id="tell-tips"></ul>
+    <p class="tell-car" id="tell-car"></p>
+    <div id="tell-choices"></div>
+    <details class="dropdown advanced" id="tell-more"><summary><span data-i18n="tellDetails"></span></summary><pre class="status-text" id="tell-raw"></pre></details>
+    <div class="btn-row diag-buttons">
+      <button class="btn btn-primary btn-big" id="tell-go"></button>
+      <button class="btn btn-big" id="tell-diag" data-i18n="pullDiagnostics"></button>
+      <button class="btn btn-big" id="tell-how" data-i18n="showHow"></button>
+      <button class="btn btn-big" id="tell-close"></button>
+    </div>
+  </div>
+</div>
+
+<!-- Get diagnostics: one button; only the list inside scrolls. -->
+<div class="sheet-backdrop" id="diag-sheet" hidden>
+  <div class="sheet diag-sheet" role="dialog" aria-modal="true" aria-labelledby="diag-title">
+    <div class="sheet-grip"></div>
+    <h2 id="diag-title" data-i18n="pullDiagnostics"></h2>
+    <p class="diag-lead" id="diag-lead" data-i18n="diagnosticsHint"></p>
+    <details class="dropdown advanced" id="diag-details">
+      <summary><span data-i18n="diagChoose"></span></summary>
+      <div class="diag-scroll">
+        <div class="check-list" id="diag-sections"></div>
+        <label class="check"><input type="checkbox" id="field-dump" checked><span data-i18n="diagDump"></span></label>
+        <label class="check"><input type="checkbox" id="field-libs"><span data-i18n="diagLibs"></span></label>
+      </div>
+    </details>
+    <div id="diag-sent" hidden>
+      <p class="diag-lead" id="diag-file"></p>
+      <ol class="numbered">
+        <li><span><span data-i18n="sendStep1"></span> <b id="diag-email">calgondd@gmail.com</b></span><button class="btn how" id="action-copy-email"></button></li>
+        <li><span data-i18n="sendStep2"></span></li>
+        <li><span data-i18n="sendStep3"></span></li>
+      </ol>
+    </div>
+    <pre class="status-text diag-status" id="diag-status" hidden></pre>
+    <div class="btn-row diag-buttons">
+      <button class="btn btn-primary btn-big" id="action-diagnostics" data-i18n="pullDiagnostics"></button>
+      <button class="btn btn-primary btn-big" id="action-diag-show" data-i18n="showReport" hidden></button>
+      <button class="btn btn-big" id="action-diag-close" data-i18n="closeBtn"></button>
+    </div>
   </div>
 </div>
 

@@ -10,8 +10,8 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
-	"sort"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,11 +29,11 @@ type endpoint struct {
 func usableIP(text string) (netip.Addr, error) {
 	ip, err := netip.ParseAddr(text)
 	if err != nil || !ip.Is4() || !ip.IsLinkLocalUnicast() {
-		return netip.Addr{}, errors.New("use an ENET IPv4 address in 169.254.x.x")
+		return netip.Addr{}, because("badaddress", errors.New("use an ENET IPv4 address in 169.254.x.x"))
 	}
 	b := ip.As4()
 	if b[2] == 0 || b[2] == 255 {
-		return netip.Addr{}, errors.New("use a usable ENET link-local address")
+		return netip.Addr{}, because("badaddress", errors.New("use a usable ENET link-local address"))
 	}
 	return ip, nil
 }
@@ -56,7 +56,7 @@ func carAddr(text string) (netip.Addr, error) {
 			return ip, nil
 		}
 	}
-	return netip.Addr{}, errors.New("use the car's ENET IPv4 address: 169.254.x.x, or the address a Wi-Fi ENET adapter gives it")
+	return netip.Addr{}, because("badaddress", errors.New("use the car's ENET IPv4 address: 169.254.x.x, or the address a Wi-Fi ENET adapter gives it"))
 }
 
 // noInternet reports whether the network this device's address ip is on is known to reach no internet
@@ -145,7 +145,7 @@ func linkTo(host string) (enetLink, error) {
 			return l, nil
 		}
 	}
-	return enetLink{}, errors.New(host + " is not on a network this device is connected to; check the ENET cable or join the Wi-Fi adapter's network")
+	return enetLink{}, because("nolink", errors.New(host+" is not on a network this device is connected to; check the ENET cable or join the Wi-Fi adapter's network"))
 }
 
 // localAddrs lists this machine's addresses; the Android app sets it, as Android refuses the interface list to apps.
@@ -403,7 +403,7 @@ func enetDial(local, host, port string, limit time.Duration) (net.Conn, error) {
 			return err
 		}
 		if ip != link.ip && !link.has(ip) {
-			return errors.New(host + " and this device's address " + text + " are on different networks; choose Find car again or correct the IP")
+			return because("badaddress", errors.New(host+" and this device's address "+text+" are on different networks; choose Find car again or correct the IP"))
 		}
 		return nil
 	}

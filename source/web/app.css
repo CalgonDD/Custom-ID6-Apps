@@ -396,7 +396,7 @@ body { display: flex; flex-direction: column; }
 #step-apps .app-icon { width: 34px; height: 34px; font-size: 13px; flex: none; }
 #step-apps .app-text { min-width: 0; flex: 1; }
 #step-apps .app-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#step-apps .app-sub { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#step-apps .app-sub { font-size: 12px; overflow-wrap: anywhere; }
 #step-apps .app-sub.link { cursor: pointer; }
 #step-apps .app-row .btn { min-width: 0; padding: 5px 10px; font-size: 13px; flex: none; }
 #step-apps .mapps-note { display: none; }
@@ -419,7 +419,7 @@ body { display: flex; flex-direction: column; }
 
 @media (max-width: 760px) {   /* phone: tiles are the buttons; My car on one line; the switch's long line hidden */
   #step-apps #oncar-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #step-apps .app-row.tap { cursor: pointer; padding: 0 8px; height: 48px; }
+  #step-apps .app-row.tap { cursor: pointer; padding: 0 8px; min-height: 48px; }
   #step-apps .app-row.tap .app-sub { font-size: 11px; line-height: 1.2; }
   #step-apps .app-row .app-sub:not(.accent) { display: none; }
   #step-apps .switch-row small { display: none; }
@@ -434,3 +434,142 @@ body { display: flex; flex-direction: column; }
 #step-apps #panel-mstrobe-car, #step-apps #panel-tune { display: none !important; }   /* shown in the Next box */
 .before-sheet h3 { margin: 0 0 10px; }
 .before-sheet .panel { margin: 0 0 6px; }
+
+/* My car tools (owner 2026-12-21): four plain buttons that say what they are for; nothing unfolds in the panel. */
+.tools-title { margin: 10px 0 0; font-size: 13px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.car-actions { margin-top: 0; }
+.car-actions .tool { font-family: var(--font); display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.tool svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tool b { font-size: 14px; font-weight: 600; }
+.tool small { font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--text-muted); }
+.tool-danger svg { stroke: var(--danger); }
+.diag-sheet { display: flex; flex-direction: column; max-height: 90vh; }
+.diag-sheet h2 { font-size: 20px; }
+.diag-lead { margin: 0 0 4px; font-size: 14px; line-height: 1.5; }
+.diag-sheet .advanced { margin: 10px 0 0; min-height: 0; }
+.diag-scroll { max-height: 34vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.diag-scroll .check { font-size: 13.5px; }
+.diag-status { margin-top: 12px; padding: 10px 12px; max-height: 20vh; background: var(--bg); border: 1px solid var(--card-border); border-radius: var(--radius-sm); font-family: var(--font); font-size: 13px; color: var(--text); flex: none; }
+.diag-buttons { margin-top: 14px; }
+@media (min-width: 761px) {   /* the window stays put: the panel and the steps each keep to their own space */
+  body { height: 100vh; overflow: hidden; }
+  .shell { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .car-panel, .steps-area { overflow-y: auto; }
+  .pane-foot.sticky { bottom: -22px; }   /* down to the edge: nothing shows under it */
+  .diag-sheet { max-width: 520px; }
+}
+@media (max-width: 760px) {
+  .car-panel:not(.show-tools) .tools-title, .tools-title { display: none; }
+  .diag-buttons { flex-direction: column; }
+  .sheet .diag-buttons .btn-big { width: 100%; margin: 0; }
+}
+
+/* Top bar (owner 2026-12-21): plain buttons instead of the File and View menus. */
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.top-btn { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; background: var(--card); color: var(--text); border: 1px solid var(--card-border); border-radius: var(--radius-sm); font: 600 12.5px var(--font); cursor: pointer; white-space: nowrap; }
+.top-btn:hover { background: var(--hover); }
+.top-btn svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.top-btn .short { display: none; }
+.caret { width: 6px; height: 6px; border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: translateY(-2px) rotate(45deg); }
+#menu-language .menu-drop { left: auto; right: 0; min-width: 160px; max-height: 70vh; overflow-y: auto; }
+body[data-theme="dark"] .moon, body[data-theme="light"] .sun { display: none; }
+.apps-bar { font-size: 13px; }
+.bar-close { margin-left: auto; background: none; border: none; color: var(--text-muted); font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer; }
+@media (max-width: 760px) {
+  .brand-sub, .top-btn .long { display: none; }
+  .top-btn .short { display: inline; }
+  .brand { margin-right: 4px; }
+  .top-actions { gap: 6px; }
+  .top-btn { padding: 0 9px; }
+  .apps-bar { flex-wrap: wrap; }
+}
+@media (min-width: 761px) { #step-apps #add-rows { grid-template-columns: repeat(auto-fill, minmax(max(215px, 31%), 1fr)); } }   /* names stay readable in a small window */
+
+/* Plain enough for a first-timer (owner 2026-12-21). */
+.numbered li > span { flex: 0 1 auto; line-height: 1.45; }
+.numbered li .btn { flex: none; }
+@media (min-width: 761px) { #step-connect .numbered li > span { min-width: 290px; } }
+.how { padding: 6px 12px; color: var(--accent); }
+.steps-area > .advanced { margin-top: 0; }
+.steps-area #action-find { font-size: 17px; padding: 15px 56px; }
+.status-box { display: flex; align-items: center; gap: 12px; }
+.status-box .spinner { margin: 0; flex: none; }
+.status-box .status-text { font-family: var(--font); font-size: 14px; color: var(--text); }
+.status-box.empty { display: none; }
+.shell:has(#step-apps:not([hidden])) #card-status, .shell:has(#step-done:not([hidden])) #card-status { display: none; }
+body.busy .shell:has(#step-apps:not([hidden])) #card-status:not(.empty), body.busy .shell:has(#step-done:not([hidden])) #card-status:not(.empty) { display: flex; }
+.app-icon svg { width: 64%; height: 64%; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#step-apps .app-sub.only { color: #e6a532; }
+body[data-theme="light"] #step-apps .app-sub.only, body[data-theme="light"] .warn { color: #96630a; }
+#step-apps .switch-row { margin: 14px 0 0; }
+.done .numbered { margin-top: 4px; }
+.how-sheet, .tell-sheet { display: flex; flex-direction: column; max-height: 92vh; }
+.how-sheet h2, .tell-sheet h2 { font-size: 20px; }
+.how-scroll { overflow-y: auto; min-height: 0; }
+.how-cards { display: grid; gap: 12px; margin-bottom: 12px; }
+.how-card, .how-line { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 12px; }
+.how-card svg { width: 100%; height: auto; display: block; margin-bottom: 10px; }
+.how-card svg * { stroke-linecap: round; stroke-linejoin: round; }
+.how-card .body { fill: var(--hover); stroke: var(--text-muted); stroke-width: 2; }
+.how-card .line { fill: none; stroke: var(--text-muted); stroke-width: 3; }
+.how-card .pin { fill: #e6a532; }
+.how-card .wire { fill: none; stroke: var(--text-muted); stroke-width: 6; }
+.how-card .spot { fill: rgba(91, 140, 255, .3); stroke: var(--accent); stroke-width: 3; }
+.how-card .arrow { fill: none; stroke: var(--accent); stroke-width: 4; }
+.how-card .no { fill: none; stroke: var(--danger); stroke-width: 4; }
+.how-card text { fill: var(--text); font: 700 11px var(--font); text-anchor: middle; }
+.how-sheet p { margin: 0; font-size: 14px; line-height: 1.5; }
+.how-card p, .how-line p { display: flex; gap: 10px; }
+.how-card b, .how-line b { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.how-list, .how-list > div:not(.how-line) { display: flex; flex-direction: column; gap: 10px; }
+.how-line img { display: block; width: 100%; max-width: 560px; margin-top: 10px; border-radius: 6px; border: 1px solid var(--card-border); }
+.how-line a.btn { display: inline-block; margin: 10px 0 0 34px; text-decoration: none; color: var(--accent); }
+.how-list > .for-phone, .phone .how-list > .for-pc { display: none !important; }
+.phone .how-list > .for-phone { display: flex !important; }
+.tell-tips { margin: 10px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; }
+.tell-do { margin: 14px 0 0; font-size: 14px; }
+.tell-tips#tell-tips { margin-top: 6px; }
+.tell-car { margin: 12px 0 0; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--bg); font-size: 13.5px; }
+.tell-car:empty { display: none; }
+.tell-sheet { overflow-y: auto; }
+.tell-tips:empty { display: none; }
+#tell-choices { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+#tell-choices:empty { display: none; }
+.sheet #tell-choices .btn-big { text-align: left; margin: 0; }
+.diag-buttons { display: flex; flex-direction: column; gap: 8px; flex-wrap: nowrap; }
+.sheet .diag-buttons .btn-big { width: 100%; margin: 0; }
+@media (min-width: 761px) {
+  .how-sheet { max-width: 800px; }
+  .how-cards.three { grid-template-columns: repeat(3, 1fr); }
+  .tell-sheet { max-width: 520px; }
+  #step-apps #some-rows { grid-template-columns: repeat(auto-fill, minmax(max(215px, 31%), 1fr)); }
+}
+@media (max-width: 760px) {
+  .numbered li { flex-wrap: wrap; }
+  .numbered li > span { flex: 1 1 60%; }
+  .numbered li .btn { margin-left: 40px; }
+  #step-apps .app-row .app-sub.only { display: block; font-size: 10.5px; }
+  #step-apps .app-row.tap { min-height: 43px; }
+  #step-apps .switch-row { margin-top: 8px; padding: 5px 12px; }
+  #step-apps .pane-foot.sticky { gap: 6px 10px; }
+}
+@media (max-width: 760px) {   /* My car stays under the top bar while the apps scroll (owner 2026-12-21); one line, to leave room */
+  body { height: auto; min-height: 100%; }
+  .car-panel, .shell:has(#step-apps:not([hidden])) .car-panel { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px 12px; padding: 8px 16px; }
+  .car-panel > * { grid-column: 1 / -1; }
+  .car-head { display: contents; }
+  .car-head h2 { grid-area: 1 / 1; }
+  #car-state { grid-area: 1 / 2; align-self: center; }
+  .car-panel:not(.show-tools) .car-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; }
+  .car-actions .btn.tool { flex-direction: column; justify-content: flex-start; gap: 4px; padding: 6px 3px; text-align: center; }
+  .car-actions .tool b { display: block; font-size: 11px; line-height: 1.15; overflow-wrap: anywhere; }
+  .car-actions .tool small { display: none; }
+  .car-actions .tool svg { width: 20px; height: 20px; }
+  .car-actions #panel-recover { grid-column: 1 / -1; }
+  #car-empty { margin: 0; }
+  #step-apps .app-name { white-space: normal; line-height: 1.2; }
+  .car-panel { position: sticky; top: 47px; z-index: 40; }
+}
+#diag-sent .numbered { margin: 12px 0 0; }
+#diag-sent b { user-select: text; }

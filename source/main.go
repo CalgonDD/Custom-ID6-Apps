@@ -10,8 +10,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"syscall"
 
 	webview2 "github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
 )
 
 //go:embed web
@@ -76,6 +79,13 @@ func main() {
 
 	a := &app{w: webviewHost{w}}
 	a.useStartupApps()
+	home := desktopDir
+	desktopDir = func() (string, error) {
+		if dir, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0); err == nil {
+			return dir, nil
+		}
+		return home()
+	}
 	for name, f := range bindings(a) {
 		if err := w.Bind(name, f); err != nil {
 			fmt.Fprintln(os.Stderr, "bind", name, err)
@@ -96,7 +106,11 @@ func (h webviewHost) send(kind string, payloadJSON []byte) {
 	})
 }
 
-// Dispatch: Terminate stops Run()'s loop, but doing it from inside the same synchronous bound call would tear
-// down the window before the call's own JSON response could be delivered back to the page.
-func (h webviewHost) quit()       { h.w.Dispatch(func() { h.w.Terminate() }) }
 func (webviewHost) carState(bool) {}
+
+// showFile opens the folder with the file selected. Explorer wants its own quoting, so the command line is set whole.
+func (webviewHost) showFile(path string) {
+	c := exec.Command("explorer.exe")
+	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + path + `"`}
+	_ = c.Start()
+}

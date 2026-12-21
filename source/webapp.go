@@ -21,15 +21,15 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+	"path/filepath"
 	"sync"
-
+	"sync/atomic"
 )
 
 type app struct {
 	w uiHost
 	// carBusy single-flights every action that opens an SSH session to the
-	// head unit (connect/doAction/pullDiagnostics). The JS side already sets
+	// head unit (doAction/pullDiagnostics). The JS side already sets
 	// a "busy" flag to stop a second click, but that only guards the one
 	// button that was clicked - a second tab, a stale retry, or a race
 	// between the JS flag and an in-flight request could still open a
@@ -40,6 +40,17 @@ type app struct {
 	carBusy sync.Mutex
 	// apps: the built-in or downloaded app files installs use (webapp_apps.go).
 	apps appsState
+	// report is the last diagnostics zip's path (a string).
+	report atomic.Value
+}
+
+// showDiagnostics shows the last report in its folder, or opens the phone's Share sheet.
+func (a *app) showDiagnostics() (bool, error) {
+	file, ok := a.report.Load().(string)
+	if ok {
+		a.w.showFile(file)
+	}
+	return ok, nil
 }
 
 // withCar runs action only if no other car-touching action is already in
@@ -153,11 +164,6 @@ func (a *app) clearRemembered() (bool, error) {
 	return true, nil
 }
 
-func (a *app) quit() (bool, error) {
-	a.w.quit()
-	return true, nil
-}
-
 // ---- shared input shape for every action that talks to the car ----
 
 type actionInput struct {
@@ -167,11 +173,11 @@ type actionInput struct {
 	Width, Height                                        int
 	Remember                                             bool
 	Remount                                              bool
-	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
-	MHDLiveLook                                          string // MHDLive's look (install.go mhdliveLooks)
+	MStrobeCar                                           string            // MStrobe's car picture (install.go mstrobeCars)
+	MHDLiveLook                                          string            // MHDLive's look (install.go mhdliveLooks)
 	Looks                                                map[string]string // each app's look (install.go appLooks)
 	NoMBranding                                          bool              // the M branding switch off
-	TuneConfirmed                                        bool   // the BM3 / MGFlasher warning ticked (install.go tuneApps)
+	TuneConfirmed                                        bool              // the BM3 / MGFlasher warning ticked (install.go tuneApps)
 }
 
 // buildVehicleInput mirrors the old ui.buildInput(): validates, fills in the
@@ -245,35 +251,6 @@ func (a *app) findCar() (string, error) {
 	return "", nil
 }
 
-// ---- Connect (plain SSH reachability check, no inspection) ----
-
-type connectResult struct {
-	Ok          bool
-	Result      string
-	Fingerprint string
-}
-
-func (a *app) connect(in actionInput) (string, error) {
-	logActionStart("connect", in)
-	vin, errCode := buildVehicleInput(in)
-	if errCode != "" {
-		return errCode, nil
-	}
-	started := a.withCar(func() {
-		target, trust, ok := connectToCar(vin)
-		if !ok {
-			a.emit("connect", connectResult{Ok: false, Result: trust.Result, Fingerprint: trust.Fingerprint})
-			return
-		}
-		target.client.Close()
-		a.emit("connect", connectResult{Ok: true, Result: "Connected. SSH is reachable and the host key is trusted."})
-	})
-	if !started {
-		return "err_car_busy", nil
-	}
-	return "", nil
-}
-
 // ---- The generic action dispatcher: inspect/install/recover/uninstall/
 // uninstallselected/deletebackups all return an `inspection`, same as the
 // old UI's applyResult expected. ----
@@ -289,8 +266,8 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 	}
 	started := a.withCar(func() {
 		if action == "install" && !a.recheckApps() {
-			a.emit(action, inspection{Result: "Nothing was installed: the downloaded apps failed their check. " +
-				"Get them again with File > Check for app updates."})
+			a.emit(action, inspection{Problem: "baddownload", Result: "Nothing was installed: the downloaded apps failed their check. " +
+				"Get them again with Check for updates."})
 			return
 		}
 		result := doVehicleAction(action, vin, in.Remount)
@@ -306,7 +283,10 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 
 type diagnosticsResult struct {
 	Error       string
-	Text        string
+	Problem     string // the page's code for Error, with Vars for its blanks (problem.go)
+	Vars        map[string]string
+	Text        string // what is in the report
+	File        string // the zip's name
 	Fingerprint string
 }
 
@@ -326,7 +306,7 @@ func (a *app) pullDiagnostics(in actionInput, sections map[string]bool, crashDum
 	started := a.withCar(func() {
 		target, trust, ok := connectToCar(vin)
 		if !ok {
-			a.emit("diagnostics", diagnosticsResult{Error: trust.Result, Fingerprint: trust.Fingerprint})
+			a.emit("diagnostics", diagnosticsResult{Error: trust.Result, Problem: trust.Problem, Vars: trust.Vars, Fingerprint: trust.Fingerprint})
 			return
 		}
 		progress := func(text string) { a.emit("progress", map[string]string{"Text": text}) }
@@ -337,36 +317,20 @@ func (a *app) pullDiagnostics(in actionInput, sections map[string]bool, crashDum
 			return next, ok
 		}}
 		defer link.close()
-		summary, report, err := gatherDiagnostics(link, diagChoice{sections: sections, crashDump: crashDump, libraries: libraries}, progress)
+		file, summary, err := gatherDiagnostics(link, diagChoice{sections: sections, crashDump: crashDump, libraries: libraries}, progress)
 		if err != nil {
-			a.emit("diagnostics", diagnosticsResult{Error: err.Error()})
+			code, details := problemOf(err)
+			if code != "diaglost" { // every other way to fail is saving on this device
+				code, details = "diagsave", vars("reason", err.Error())
+			}
+			a.emit("diagnostics", diagnosticsResult{Error: err.Error(), Problem: code, Vars: details})
 			return
 		}
-		a.emit("diagnostics", diagnosticsResult{Text: windowReport(summary, report)})
+		a.report.Store(file)
+		a.emit("diagnostics", diagnosticsResult{Text: summary, File: filepath.Base(file)})
 	})
 	if !started {
 		return "err_car_busy", nil
 	}
 	return "", nil
-}
-
-// diagnosticsWindowLimit caps how much of a pull's report goes to the window. A full pull is 500-700 KB, and
-// that whole string went through one webview Eval; the owner saw the window stay on "Collecting the selected
-// diagnostics..." twice although the pull had finished and its folder was complete (2026-11-18). The full
-// report is always in report.txt in the saved folder, which the summary names.
-const diagnosticsWindowLimit = 60000
-
-// windowReport is the summary plus as much of the report as fits, cut at a line break.
-func windowReport(summary, report string) string {
-	// The summary's first line ("Saved to ...") is repeated last: the text box ends scrolled to the bottom.
-	where := strings.SplitN(summary, "\n", 2)[0]
-	if len(report) <= diagnosticsWindowLimit {
-		return summary + "\n\n" + report + "\n\n" + where
-	}
-	cut := strings.LastIndex(report[:diagnosticsWindowLimit], "\n")
-	if cut < 0 {
-		cut = diagnosticsWindowLimit
-	}
-	return fmt.Sprintf("%s\n\n%s\n\n... (%d more characters not shown here: the full report is report.txt in the folder above)\n\n%s",
-		summary, report[:cut], len(report)-cut, where)
 }

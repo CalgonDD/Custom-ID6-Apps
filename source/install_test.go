@@ -249,7 +249,7 @@ func TestCheckShowsALeftoverLock(t *testing.T) {
 	input := vehicleInput{Head: "169.254.21.10", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
 	none := func(_, _ string) (string, error) { return "", nil }
 	got := inspect(lockedCar{fixture, "staged-only"}, input, none)
-	if !got.CanRecover || !strings.Contains(got.Result, "Clear lock and install") {
+	if !got.CanRecover || !strings.Contains(got.Result, "Clean up and install") {
 		t.Fatalf("a clearable lock is not offered at Check: %+v", got)
 	}
 	got = inspect(lockedCar{fixture, "review"}, input, none)
