@@ -550,10 +550,10 @@ func isGateway(local, host string) bool {
 }
 
 // sshHead finds the head unit by its SSH port, which answers once the user's SSH tool has opened it. No car has told
-// Find car this address any other way yet (0 of 166 saved results). It looks at mainHead on a cable, else at every
+// Find car this address any other way yet (0 of 166 saved results). It looks at the head unit's two on a cable, else at every
 // address near this device's, and at any head unit that answered the search.
 func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
-	hosts := []string{mainHead}
+	hosts := []string{mainHead, j5Address}
 	if link.net != linkLocalNet {
 		hosts = slices.DeleteFunc(link.near(), func(h string) bool { return slices.Contains(gateways, h) })
 	}
@@ -603,7 +603,9 @@ func rankSSH(local string, hosts []string, carHere bool, wait time.Duration, ran
 		// Both of the head unit's processors answer SSH. The J5 also serves diagnostics on 6801, the main one doesn't.
 		// A wrong guess is stopped by j5Refusal before anything changes.
 		rank[i] = 2
-		if c, err := dialCar(local, host, "6801", time.Second); err == nil {
+		if host == j5Address {
+			rank[i] = 1
+		} else if c, err := dialCar(local, host, "6801", time.Second); err == nil {
 			c.Close()
 			rank[i] = 1
 		}
