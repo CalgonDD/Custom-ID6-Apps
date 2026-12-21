@@ -210,6 +210,24 @@ static const struct { const char *name; double lo, hi; enum signal_unit unit; } 
 #undef SIGNAL
 };
 
+int bd_is_shown(const bd_frame *f, unsigned i, uint64_t elapsed) {
+    unsigned limit;
+    if (i >= BD_COUNT || !(f->valid & BD_BIT(i))) return 0;
+    limit = signals[i].unit == TEMPERATURE || i == BD_ETHANOL ? BD_TEMP_HOLD_MS : BD_HOLD_MS;
+    return elapsed < limit && f->age_ms[i] < limit - elapsed;
+}
+
+void bd_hold(bd_frame *next, const bd_frame *old) {
+    const uint64_t passed = next->sent_ms - old->sent_ms;
+    unsigned i;
+    for (i = 0; i < BD_COUNT; ++i) {
+        if ((next->valid & BD_BIT(i)) || !bd_is_shown(old, i, passed)) continue;
+        next->value[i] = old->value[i];
+        next->age_ms[i] = old->age_ms[i] + (unsigned)passed;
+        next->valid |= BD_BIT(i);
+    }
+}
+
 const char *bd_name(unsigned i) { return i < BD_COUNT ? signals[i].name : ""; }
 
 double bd_display_value(unsigned i, double x, int metric) {

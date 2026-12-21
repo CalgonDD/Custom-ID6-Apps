@@ -170,9 +170,14 @@ int main(){
     run(app,10500);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
-    // Full review S8: a read that ends without a LIVE line (gateway unavailable) shows "--", not the old values.
+    // Full review S8 + owner 2026-12-21: a read that ends without a LIVE line (gateway unavailable) keeps the last
+    // readings, asks again after 3 s, and shows "--" once they are 20 s old.
     status_reply="STATE 0 0 0\nDiagnostic gateway unavailable\n";
     run(app,10500);
+    count("");assert(strstr(last_command,"14.1 V     OIL: 95"));
+    const unsigned failed=status_runs;
+    run(app,3500);assert(status_runs==failed+1);
+    run(app,8000);
     count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
     status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";   // back to the reply the next part expects
     // ...and when the page is opened again later, until its own read is back (S8).

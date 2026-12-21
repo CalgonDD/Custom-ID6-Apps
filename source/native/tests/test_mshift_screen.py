@@ -163,6 +163,17 @@ class MShiftScreenTest(unittest.TestCase):
         # Idle (2026-12-09, centred digits): 900 RPM (3 digits, shifted), 8 MPH (1 digit, middle slot).
         self.run_for(0.6, 900, 13, "show 10 0 2")
         self.assertMatches(900, 13, 10, 0)
+        # Lost connection (owner 2026-12-21): the last values stay for 2 s, then "--".
+        end = time.monotonic() + 1.2
+        while time.monotonic() < end:
+            self.control("show 10 0 2")
+            time.sleep(0.05)
+        self.assertMatches(900, 13, 10, 0)
+        end = time.monotonic() + 1.3
+        while time.monotonic() < end:
+            self.control("show 10 0 2")
+            time.sleep(0.05)
+        self.assertRaises(AssertionError, self.assertMatches, 900, 13, 10, 0)
         # "hide": down at once, the last frame see-through.
         self.control("hide 3")
         time.sleep(0.25)

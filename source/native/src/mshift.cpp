@@ -550,7 +550,7 @@ class MShift : public bmw::PluginApp {
     // what was last sent).
     void draw(uint64_t now, unsigned budget) {
         bool live=visible_ && frame_.sampled_ms && frame_.sampled_ms<=now &&
-                  now-frame_.sampled_ms<DRIVE_STALE_MS;
+                  now-frame_.sampled_ms<DRIVE_HOLD_MS;
         int rpm=live ? frame_.rpm : -1;
         int kph=live ? frame_.kph : -1;
         int target=static_cast<int>(targetRpm(target_));

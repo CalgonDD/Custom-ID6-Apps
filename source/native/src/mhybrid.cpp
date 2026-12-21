@@ -9,7 +9,7 @@
 // Rules:
 //   - Live: the worker runs while page 100 is shown and is stopped when it is hidden (MTemps' back-off on deaths).
 //   - Handlers only note presses; tick() acts on them (one per tick) and is the only place files are written.
-//   - A reading older than HYB_STALE_CYCLES cycles, or with no frame for HYB_NO_FRAME_MS, shows "--".
+//   - A reading older than HYB_HOLD_MS, or with no frame for HYB_NO_FRAME_MS, shows "--".
 #ifndef HMI_RESCUE_APP
 #define HMI_RESCUE_APP "MHybrid"
 #endif
@@ -89,6 +89,8 @@ class MHybrid : public bmw::PluginApp {
     WorkerBackoff backoff_;
     uint64_t retryAt_;
     hybrid_frame frame_;
+    double value_[HYB_COUNT];        // the last value of each reading, and when it came (0 = never)
+    uint64_t valueAt_[HYB_COUNT];
     uint64_t frameAt_;           // when the last frame came, 0 none
 
     unsigned tiles_[kTiles];
@@ -222,7 +224,11 @@ class MHybrid : public bmw::PluginApp {
             hybrid_frame next;
             const ssize_t n = recv(socket_, &next, sizeof next, 0);
             if (n <= 0) break;
-            if (n == static_cast<ssize_t>(sizeof next)) { frame_ = next; frameAt_ = now ? now : 1u; }
+            if (n != static_cast<ssize_t>(sizeof next)) continue;
+            frame_ = next;
+            frameAt_ = now ? now : 1u;
+            for (unsigned r = 0; r < HYB_COUNT; ++r)   // kept here, so a lost connection or a new worker does not blank it
+                if (next.cycle && next.sample_cycle[r] == next.cycle) { value_[r] = next.value[r]; valueAt_[r] = frameAt_; }
         }
     }
 
@@ -296,9 +302,8 @@ class MHybrid : public bmw::PluginApp {
     bool fresh(uint64_t now) const { return frameAt_ && now - frameAt_ < HYB_NO_FRAME_MS; }
     // The reading's value if it is current, else false.
     bool reading(unsigned r, uint64_t now, double& v) const {
-        if (!fresh(now) || r >= HYB_COUNT || !frame_.sample_cycle[r] ||
-            frame_.cycle - frame_.sample_cycle[r] >= HYB_STALE_CYCLES) return false;
-        v = frame_.value[r];
+        if (!fresh(now) || r >= HYB_COUNT || !valueAt_[r] || now - valueAt_[r] >= HYB_HOLD_MS) return false;
+        v = value_[r];
         if (isTemperature(r) && fahrenheit_) v = v * 9.0 / 5.0 + 32.0;
         return true;
     }
@@ -527,6 +532,7 @@ public:
           firstPress_(0), tickRunning_(false), cdsRegistered_(false), dashVisible_(false), dashFocused_(true),
           visibleMask_(0), focusMask_(0), lastPage_(0), noPageSince_(0), noFocusSince_(0), knob_(0) {
         memset(&frame_, 0, sizeof frame_);
+        memset(valueAt_, 0, sizeof valueAt_);
         memset(presses_, 0, sizeof presses_);
         memset(text_, 0, sizeof text_);
         shownPoll_[0] = 0;

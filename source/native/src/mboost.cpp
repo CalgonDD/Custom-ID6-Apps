@@ -451,6 +451,7 @@ class MBoost : public bmw::PluginApp {
             bd_frame next;
             if (pageVisible(100u) && bd_parse(data, static_cast<size_t>(k), &next) && next.sent_ms &&
                 next.sent_ms <= bd_mono_ms() && (!received_ || next.sent_ms >= received_)) {
+                if (received_) bd_hold(&next, &frame_);   // a lost connection or a new worker: not blank at once
                 frame_ = next;
                 received_ = next.sent_ms;
             }
@@ -467,6 +468,10 @@ class MBoost : public bmw::PluginApp {
                 alerts_.reset(i);   // oil pressure only counts with the engine running
             const bool valid = received_ && bd_is_fresh(&frame_, signal, elapsed) &&
                 (i != 2 || (bd_is_fresh(&frame_, BD_RPM, elapsed) && frame_.value[BD_RPM] >= 600));
+            if ((alertMask_ & (1u << i)) && !bd_is_fresh(&frame_, signal, elapsed) && bd_is_shown(&frame_, signal, elapsed)) {
+                mask |= 1u << i;   // lost connection: a warning stays as long as the value it is about
+                continue;
+            }
             const uint64_t sample = valid && received_ > frame_.age_ms[signal] ? received_ - frame_.age_ms[signal] : 0;
             bool entered = false;
             if (alerts_.evaluate(i, option != 0, sample != 0, frame_.value[signal],
@@ -505,7 +510,7 @@ class MBoost : public bmw::PluginApp {
             drawBar(i, steps, barImage, dialImage);
             return;
         }
-        if (!(received_ && bd_is_fresh(&frame_, signal, elapsed))) { snprintf(label, size, "--"); return; }
+        if (!(received_ && bd_is_shown(&frame_, signal, elapsed))) { snprintf(label, size, "--"); return; }
         const double value = frame_.value[signal];
         const unsigned units = prefs_.units(signal);
         const char* unit = bd_unit_selected(signal, units);
@@ -560,7 +565,7 @@ class MBoost : public bmw::PluginApp {
         if (scale != stepScale_) { stepScale_ = scale; for (unsigned i = 0; i < kGauges; ++i) step_[i] = -1; }
         for (unsigned i = 0; i < kGauges; ++i) {
             const unsigned signal = signals_[i];
-            if (!fromIdrive(signal) && !(received_ && bd_is_fresh(&frame_, signal, elapsed))) {
+            if (!fromIdrive(signal) && !(received_ && bd_is_shown(&frame_, signal, elapsed))) {
                 step_[i] = zone_[i] = -1;
                 continue;
             }
@@ -594,7 +599,7 @@ class MBoost : public bmw::PluginApp {
             trendAt_ = now;
         }
         unsigned char height = 0;
-        if (fromIdrive(signal) || (received_ && bd_is_fresh(&frame_, signal, elapsed))) {
+        if (fromIdrive(signal) || (received_ && bd_is_shown(&frame_, signal, elapsed))) {
             const int bar = bd_bar(signal, fromIdrive(signal) ? fuelBar(fuel_) : frame_.value[signal]);
             height = static_cast<unsigned char>((bar * static_cast<int>(kTrendHeights) + 500) / 1000);
             if (!height) height = 1;
@@ -764,6 +769,7 @@ public:
         arc_ = kArcFirst;      // MBoost.xml defaults of models 361/362
         unit_ = kTransparent;
     }
+    const char* bannerShown() const { return banner_; }   // host tests
     virtual ~MBoost() {
 #ifdef HMI_RESCUE
         rescue_stop();

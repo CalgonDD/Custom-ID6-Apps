@@ -283,7 +283,7 @@ int main(int argc, char **argv) {
             send_status(SCREEN_DOWN, ctl.seq);
         }
         if (!allowed) continue;
-        live = frame.sampled_ms && now - frame.sampled_ms < DRIVE_STALE_MS;
+        live = frame.sampled_ms && now - frame.sampled_ms < DRIVE_HOLD_MS;
         memcpy(image, pack.defaults, sizeof image);
         sv_models(image, &view, live ? frame.rpm : -1, live ? frame.kph : -1, ctl.gear, ctl.target, ctl.unit);
         mapps_ring(image, &pack, ctl.ring);

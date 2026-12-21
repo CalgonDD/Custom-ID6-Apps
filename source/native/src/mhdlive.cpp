@@ -67,6 +67,8 @@ const unsigned kFocusNone = 9u;         // no knob position known yet (src/mhd_v
 // (version 2, tools/make_mhd_v2.py). Its status line rests on "VEHICLE CONTROLS", 12 V / oil / coolant go top right
 // (the worker's LIVE line), and the DME is read again this often while full-screen is up.
 const unsigned kV2RefreshMs = 10000u;
+const unsigned kV2RetryMs = 3000u;    // after a failed read, while the last readings are still shown
+const unsigned kV2HoldMs = 20000u;    // the last readings stay this long without a new one (owner 2026-12-21)
 const int kUnread = -999;
 // Full-screen steps aside for these (car data, as MShift: driving.gear 2 = R, sensors.PDCStatus 1 = PDC on).
 const int kReverseGear = 2;
@@ -107,6 +109,7 @@ class MHDLive : public bmw::PluginApp {
     bool readFailed_;    // the last page-open read could not read the DME (showing remembered values)
     bool v2_;            // the V2 pack is installed
     int volt_mv_, coolant_c_, oil_c_;   // the last LIVE readings (kUnread = not known)
+    uint64_t liveAt_;                   // when they were read
     // A press that landed while a status read ran: sent when that read ends (kNone = none).
     Job pendingJob_;
     const char* pendingOption_;
@@ -338,6 +341,7 @@ class MHDLive : public bmw::PluginApp {
         screenText(status_line,sizeof status_line,now);
         if (v2_) {   // "\t14.2 V     OIL: 92\xb0C     COOLANT: 88\xb0C" (0xB0: the pack's degree glyph)
             char volt[16]="--",oil[16]="--",coolant[16]="--";
+            if (now-liveAt_>=kV2HoldMs) volt_mv_=coolant_c_=oil_c_=kUnread;   // too old: "--"
             if (volt_mv_!=kUnread) snprintf(volt,sizeof volt,"%d.%d",volt_mv_/1000,(volt_mv_%1000)/100);
             if (oil_c_!=kUnread) snprintf(oil,sizeof oil,"%d\xb0" "C",oil_c_);
             if (coolant_c_!=kUnread) snprintf(coolant,sizeof coolant,"%d\xb0" "C",coolant_c_);
@@ -718,6 +722,7 @@ class MHDLive : public bmw::PluginApp {
         while (used_ && (result_[used_-1]=='\n' || result_[used_-1]=='\r')) --used_;
         result_[used_]=0;
         unsigned liveMap=0, liveExhaust=0, liveCooling=0;
+        bool liveRead=false;
         const char* message=result_;
         if (!strncmp(result_,"STATE ",6)) {
             char* end=0;
@@ -731,10 +736,10 @@ class MHDLive : public bmw::PluginApp {
             message=newline ? newline+1 : "";
             int v,c,o;
             if (!strncmp(message,"LIVE ",5) && sscanf(message+5,"%d %d %d",&v,&c,&o)==3) {
-                volt_mv_=v; coolant_c_=c; oil_c_=o;
+                volt_mv_=v; coolant_c_=c; oil_c_=o; liveAt_=nowMs(); liveRead=true;
                 newline=strchr(message,'\n');
                 message=newline ? newline+1 : "";
-            } else if (job_==kStatus) volt_mv_=coolant_c_=oil_c_=kUnread;   // not read this time: "--", not old values
+            }
         }
         const bool confirmed=!strncmp(message,"Confirmed: ",11);
         // GitHub issue 28 (G30, another MHD flash): the switch worked (map and flap changed) but the read-back
@@ -766,7 +771,8 @@ class MHDLive : public bmw::PluginApp {
         // The worker publishes exhaust ownership before it releases the lease.
         if (cooling_ && loadDigit(kCoolingFile,2)!=cooling_) saveDigit(kCoolingFile,cooling_);
 
-        if (v2_ && page_==100u) statusReadAt_=nowMs()+kV2RefreshMs;   // keep the readings fresh, after any job
+        if (v2_ && page_==100u)    // keep the readings fresh, after any job
+            statusReadAt_=nowMs()+(job_==kStatus && !liveRead && volt_mv_!=kUnread ? kV2RetryMs : kV2RefreshMs);
         if (job_==kStatus) { showState(); return; }
         if (confirmed) {   // the Active tile says it; full-screen also says it for kNoteMs
             snprintf(note_,sizeof note_,"Accepted by DME: %s",message+11);
@@ -786,7 +792,7 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),
           generation_(0),used_(0),job_(kNone),jobValue_(0),map_(0),exhaust_(0),cooling_(0),
           // What the page XML shows before anything is written: "none active" tiles.
-          untrusted_(0),readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),pendingJob_(kNone),
+          untrusted_(0),readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),liveAt_(0),pendingJob_(kNone),
           pendingOption_(0),pendingArg_(0),pendingValue_(0),shownMap_(kMapTiles),shownExhaust_(kExhaustTiles),
           shownCooling_(kCoolingNone),page_(0u),focused_(true),
           tickRunning_(false),quietUntil_(0),statusReadAt_(0),clearAt_(0),

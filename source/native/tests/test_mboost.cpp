@@ -47,10 +47,11 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 
 static int sender=-1;
 static double coolant=90;
+static uint64_t valid=BD_ALL;
 static void frames(bmw::PluginApp* app,uint64_t until){
     while(hmi_test_now<until){
         bd_frame f;memset(&f,0,sizeof f);
-        f.sent_ms=hmi_test_now;f.valid=BD_ALL;
+        f.sent_ms=hmi_test_now;f.valid=valid;
         for(unsigned i=0;i<BD_COUNT;++i)f.value[i]=10+i;
         f.value[BD_COOLANT]=coolant;f.value[BD_RPM]=2000;f.value[BD_BATTERY]=14.1;
         char packet[BD_MAX_PACKET];int n=bd_encode(&f,packet,sizeof packet);assert(n>0);
@@ -185,7 +186,21 @@ int main(){
     coolant=110;
     frames(app,hmi_test_now+6000);
     assert(count(before,119)>=1 && last_image(68)==(int)kBannerImage);
-    // 6. Hidden: nothing.
+    // 6. Lost connection (owner 2026-12-21): the worker's frames carry nothing. The values stay (no write) and so
+    //    does the coolant warning that was on; after 10 s every gauge is "--" (empty bar) and the banner is empty, not "OK".
+    frames(app,hmi_test_now+3000);
+    before=hmi_test_write_count;
+    valid=0;
+    frames(app,hmi_test_now+4000);
+    assert(count_range(before,300,308)==0 && count_range(before,320,328)==0);
+    assert(last_image(68)==(int)kBannerImage && !strcmp(static_cast<MBoost*>(app)->bannerShown(),"COOLANT HOT"));
+    frames(app,hmi_test_now+8000);
+    assert(count_range(before,300,308)==9 && count(before,321)==1);
+    assert(last_image(68)==(int)kStripNormal && !strcmp(static_cast<MBoost*>(app)->bannerShown(),""));
+    valid=BD_ALL;coolant=90;before=hmi_test_write_count;
+    frames(app,hmi_test_now+4000);                    // back: the values return by themselves
+    assert(count_range(before,300,308)==9);
+    // 7. Hidden: nothing.
     app->event(100,11,false);before=hmi_test_write_count;
     frames(app,hmi_test_now+4000);
     assert(hmi_test_write_count==before);

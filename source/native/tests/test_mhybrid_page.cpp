@@ -109,16 +109,20 @@ int main(){
     assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP HIGH"));
     assert(!strcmp(text(app,kTButton),"Battery detail"));
 
-    // Values from a frame; stale after three cycles.
+    // Values from a frame; a missed one keeps its last value for 5 s (owner 2026-12-21), also over a worker restart.
+    send_frame(frame(8));tick(app);
     {hybrid_frame f=frame(10);f.sample_cycle[HYB_CHARGE]=8;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTValue0),"78"));
     assert(!strcmp(text(app,kTValue0+3u),"-12.3"));
     assert(!strcmp(text(app,kTDial),"-4.3"));
-    {hybrid_frame f=frame(10);f.sample_cycle[HYB_CHARGE]=7;send_frame(f);tick(app);}
-    assert(!strcmp(text(app,kTValue0),"--"));
+    {hybrid_frame f;memset(&f,0,sizeof f);f.cycle=1;send_frame(f);tick(app);}   // a new worker has read nothing yet
+    assert(!strcmp(text(app,kTValue0),"78") && !strcmp(text(app,kTValue0+3u),"-12.3"));
+    tick(app,5001);
+    assert(!strcmp(text(app,kTValue0),"--") && !strcmp(text(app,kTValue0+3u),"--"));
     {hybrid_frame f=frame(11);send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTStatus),"OK - hybrid battery answering"));
     // No battery reading yet (no car, emulator 2026-12-16): the worker's frames come, but nothing has answered.
+    tick(app,5001);
     {hybrid_frame f=frame(11);for(unsigned r=0;r<HYB_COUNT;++r)if(r!=HYB_ENG_COOL&&r!=HYB_12V)f.sample_cycle[r]=0;f.sgbd[0]=0;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTStatus),"Waiting for the car"));
 
@@ -136,6 +140,7 @@ int main(){
     leave_page(app,102u);open_page(app,100u);send_frame(frame(13));tick(app);
     assert(!strcmp(text(app,kTValue0+7u),"22.5"));
     assert(!strcmp(text(app,kTUnit0+7u),"\xb0" "F"));
+    tick(app,5001);
     {hybrid_frame f=frame(14);f.sample_cycle[HYB_CELL_MIN]=0;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTValue0+7u),"--"));
 

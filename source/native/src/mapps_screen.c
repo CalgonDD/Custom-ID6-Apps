@@ -509,7 +509,7 @@ static uint32_t g_shift_image[SP_MAX_MODEL], g_posted[SP_MAX_MODEL];
 static int build(uint64_t now) {
     mapp *a = &g_apps[g_front];
     if (a->shift) {
-        int live = g_frame.sampled_ms && now - g_frame.sampled_ms < DRIVE_STALE_MS, k;
+        int live = g_frame.sampled_ms && now - g_frame.sampled_ms < DRIVE_HOLD_MS, k;
         memcpy(g_shift_image, a->pack.defaults, sizeof g_shift_image);
         sv_models(g_shift_image, &g_view, live ? g_frame.rpm : -1, live ? g_frame.kph : -1, a->gear, a->target, a->unit);
         for (k = 0; k < MAPPS_N; ++k)

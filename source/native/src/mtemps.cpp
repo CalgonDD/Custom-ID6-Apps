@@ -511,7 +511,13 @@ class MTemps : public bmw::PluginApp {
             warm_frame next;
             const ssize_t n = recv(socket_, &next, sizeof next, 0);
             if (n <= 0) break;
-            if (n == static_cast<ssize_t>(sizeof next)) frame_ = next, frame_seen_ = true;
+            if (n != static_cast<ssize_t>(sizeof next)) continue;
+            for (unsigned k = 0; k < WARM_COUNT; ++k) {   // a new worker has read nothing yet: keep the last value until it is stale
+                if (next.sample[k] || (k == WARM_TRANS && next.differential != frame_.differential)) continue;
+                next.sample[k] = frame_.sample[k];
+                next.celsius[k] = frame_.celsius[k];
+            }
+            frame_ = next, frame_seen_ = true;
         }
         if (dash_.available()) {   // full-screen: every tick, no write budget (nothing goes to iDrive)
             if (focused_) flush(now, 0u);

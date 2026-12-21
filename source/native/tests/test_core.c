@@ -126,6 +126,20 @@ int main(void) {
     assert(g.sent_ms==1234567890123ULL);
     assert(bd_is_fresh(&g,0,2499)); assert(!bd_is_fresh(&g,0,2500));
     g.age_ms[0]=2000; assert(bd_is_fresh(&g,0,499)); assert(!bd_is_fresh(&g,0,500));
+    /* A lost connection (owner 2026-12-21): the last value stays 5 s, a temperature 10 s, then it goes. */
+    { bd_frame old=g, next; memset(&next,0,sizeof next); next.sent_ms=old.sent_ms+1000;
+      old.valid=BD_BIT(BD_BOOST)|BD_BIT(BD_IAT)|BD_BIT(BD_TIMING); old.age_ms[BD_BOOST]=500; old.age_ms[BD_IAT]=0; old.age_ms[BD_TIMING]=0;
+      next.valid=BD_BIT(BD_TIMING); next.value[BD_TIMING]=7;   /* a new worker's first frame has only this one */
+      bd_hold(&next,&old);
+      assert(next.value[BD_BOOST]==old.value[BD_BOOST] && next.age_ms[BD_BOOST]==1500);
+      assert(next.value[BD_TIMING]==7 && next.age_ms[BD_TIMING]==0);      /* a real reading wins */
+      assert(!(next.valid & BD_BIT(BD_AFR)));                             /* never read: stays empty */
+      assert(bd_is_shown(&next,BD_BOOST,3499) && !bd_is_shown(&next,BD_BOOST,3500));
+      assert(bd_is_shown(&next,BD_IAT,8999) && !bd_is_shown(&next,BD_IAT,9000));
+      assert(!bd_is_fresh(&next,BD_BOOST,1000));                          /* the warnings keep the short limit */
+      old=next; memset(&next,0,sizeof next); next.sent_ms=old.sent_ms+3500; bd_hold(&next,&old);
+      assert(!(next.valid & BD_BIT(BD_BOOST)) && (next.valid & BD_BIT(BD_IAT)));
+      old=next; memset(&next,0,sizeof next); next.sent_ms=old.sent_ms+60000; bd_hold(&next,&old); assert(!next.valid); }
     g.valid=0; assert(!bd_is_fresh(&g,0,0)); assert(!bd_is_fresh(&g,9,0));
     check(0x4425,(const unsigned char[]){0x03,0xb6},2,95); check(0x4425,(const unsigned char[]){0xff,0x9c},2,-10);
     check(0x4b60,(const unsigned char[]){0x4c,0x2c},2,95);
