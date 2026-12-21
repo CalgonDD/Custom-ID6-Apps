@@ -34,13 +34,13 @@ const DESIGN_LOOK = {
         tile(24, 54, 616, 240); bg(R(24, 54, 616, 7, "#3A3D42"));
         for (let i = 0; i < 8; i++) { const [x, y, w, h] = cell(i); tile(x, y, w, h); bg(R(x, y, w, 7, "#3A3D42")); }
       },
-      strip: { box: [24, 424, 1232, 44], draw: bad => st(R(24, 424, 1232, 44, bad ? C.red : C.green)),
-        text: { x: 640, y: 456, w: 600, z: 32, c: BLACK, a: "m", width: 1200 }, alert: WHITE },
+      strip: { box: [24, 424, 1232, 44], draw: bad => st(R(24, 424, 1232, 44, bad ? C.red : "#16191D")),
+        text: { x: 640, y: 456, w: 600, z: 32, c: C.green, a: "m", width: 1200 }, alert: WHITE },
       small: {
         bar: i => [cell(i)[0], cell(i)[1], 296, 7],
         draw: (f, c) => line(cell(0)[0], cell(0)[1], 296, f, c),
         name: i => ({ x: cell(i)[0] + 14, y: cell(i)[1] + 38, w: 600, z: 28, c: C.label, a: "l", width: 270 }),
-        value: i => ({ x: cell(i)[0] + cell(i)[2] - 12, y: cell(i)[1] + cell(i)[3] - 13, w: 600, z: 66, c: C.text, a: "r", width: 282 }),
+        value: i => ({ x: cell(i)[0] + cell(i)[2] - 12, y: cell(i)[1] + cell(i)[3] - 13, w: 600, z: 64, c: C.text, a: "r", width: 282 }),
       },
       hero: {
         bar: [24, 54, 616, 7], draw: (f, c) => line(24, 54, 616, f, c),

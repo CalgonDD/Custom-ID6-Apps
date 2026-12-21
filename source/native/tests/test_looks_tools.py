@@ -41,6 +41,31 @@ class DesignPackTest(unittest.TestCase):
         self.assertIn("style 1 has no letters", joined)
 
 
+class LooksAreCompleteTest(unittest.TestCase):
+    """The extra looks (2026-12-21): a picture the app sends and the pack does not have would leave a hole on screen."""
+    LOOKS = {"Track", "Classic", "Easy_Read", "Retro", "Neon", "Elegant", "Daylight", "Light_Grid", "Grid_Runner", "Future"}
+    # What MShift sends (src/shift_view.h): both halves of the rev counter, lights, speed scale, target mark, gear,
+    # its red one, words, units, digits and their half-shifted and red sets.
+    MSHIFT = {*range(55800, 55817), *range(55833, 55850), *range(55866, 55880), *range(55721, 55737),
+              *range(55764, 55788), 55760, 55788, 55930, 55761, 55762, *range(55890, 55914), *range(55817, 55829)}
+
+    def images(self, app, folder):
+        words = pack_index.plain((NATIVE / "plugin" / "looks" / app / folder / f"{app}_screen.pak").read_bytes())
+        return {words[start] for start, _ in pack_index._records(words)[1]}
+
+    def test_every_look_is_there_with_and_without_the_m_and_has_its_picker_picture(self):
+        web = NATIVE.parent / "web" / "looks"
+        for app in ("MShift", "MBoost", "MTemps", "MLaunch"):
+            want = self.images(app, "Track") - {58730 + m for m in range(8)}   # MLaunch's mode name: not in every look
+            for look in self.LOOKS:
+                for nom in ("", "-noM"):
+                    with self.subTest(app=app, look=look, nom=nom):
+                        self.assertEqual(want - self.images(app, look + nom), set())
+                        self.assertTrue((web / f"{app}-{look}{nom}.jpg").is_file())
+                        if app == "MShift":
+                            self.assertEqual(self.MSHIFT - self.images(app, look + nom), set())
+
+
 class NoMCurrentTest(unittest.TestCase):
     def test_swaps_the_header_and_keeps_the_rest(self):
         pack = (NATIVE / "plugin" / "MTemps_screen.pak").read_bytes()

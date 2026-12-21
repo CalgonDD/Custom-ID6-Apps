@@ -342,7 +342,10 @@ body { display: flex; flex-direction: column; }
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 90; display: flex; align-items: flex-end; }
 .sheet { width: 100%; background: var(--bg-elevated); border-radius: 22px 22px 0 0; padding: 12px 20px 24px; }
 .sheet-grip { width: 56px; height: 6px; border-radius: 3px; background: var(--card-border); margin: 0 auto 12px; }
-.sheet .look-card { flex: 1; width: auto; }
+.sheet { max-height: 94vh; overflow-y: auto; }
+.sheet .look-cards { margin-bottom: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sheet .look-card { width: auto; padding: 6px; font-size: 13px; }
+@media (min-width: 760px) { .sheet .look-cards { grid-template-columns: repeat(auto-fit, minmax(190px, 240px)); justify-content: center; } }
 .sheet .btn-big { width: 100%; margin-top: 8px; }
 
 /* Phone and narrow windows: the car becomes a card on top, the looks open in the sheet. */

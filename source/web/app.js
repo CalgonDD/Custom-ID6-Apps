@@ -256,6 +256,7 @@ const lookKey = (name) => (name === "MHDLive" ? "mhdliveLook" : "look:" + name);
 function appLooks(name) {
   return appList.find((a) => a.Name === name)?.Looks || [];
 }
+const lookName = (look) => look.replace(/_/g, " ");   // "Easy_Read" is a folder
 function chosenLook(name) {
   const looks = appLooks(name);
   let look = "";
@@ -1079,7 +1080,7 @@ function renderRows() {
     row.querySelector(".app-name").textContent = shortName(app.Name);
     if (app.Needs) sub.textContent = t("appsNeedsNewerApp");
     else if (adding && looks.length > 1) {
-      sub.textContent = t("lookLabel", { look: chosenLook(app.Name) }) + "  ›";
+      sub.textContent = t("lookLabel", { look: lookName(chosenLook(app.Name)) }) + "  ›";
       sub.classList.add("accent", "link");
       sub.onclick = () => openLookSheet(app.Name);
     } else if (adding || removing) {
@@ -1151,7 +1152,7 @@ function lookCards(name, current, onpick) {
     const plain = `looks/${name}-${look}.jpg`;   // MHDLive has no M, so only this one
     pic.onerror = () => { pic.onerror = null; pic.src = plain; };
     pic.src = mBranding() ? plain : plain.replace(".jpg", "-noM.jpg");
-    card.querySelector("span").textContent = look;
+    card.querySelector("span").textContent = lookName(look);
     card.onclick = () => onpick(look);
     cards.appendChild(card);
   });
@@ -1176,7 +1177,7 @@ function openLookSheet(name) {
     el("look-sheet-title").textContent = shortName(name);
     const cards = el("look-sheet-cards");
     cards.replaceChildren(...lookCards(name, picked, (look) => { picked = look; draw(); }).children);
-    el("look-sheet-ok").textContent = t((state.onCar || []).includes(name) ? "lookUpdateWith" : "lookAddWith", { look: picked });
+    el("look-sheet-ok").textContent = t((state.onCar || []).includes(name) ? "lookUpdateWith" : "lookAddWith", { look: lookName(picked) });
   };
   draw();
   el("look-sheet").hidden = false;
@@ -1274,7 +1275,7 @@ function showDone(flow) {
   };
   for (const name of flow.adds) {
     const looks = appLooks(name);
-    line(name, t(flow.onCar.includes(name) ? "doneUpdated" : "doneAdded") + (looks.length > 1 ? " · " + t("lookLabel", { look: chosenLook(name) }) : ""));
+    line(name, t(flow.onCar.includes(name) ? "doneUpdated" : "doneAdded") + (looks.length > 1 ? " · " + t("lookLabel", { look: lookName(chosenLook(name)) }) : ""));
   }
   for (const name of flow.removes) line(name, t("doneRemoved"));
   el("done-mtools").hidden = !flow.adds.includes("MTools");
