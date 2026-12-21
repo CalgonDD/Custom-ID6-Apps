@@ -55,5 +55,22 @@ class NoMCurrentTest(unittest.TestCase):
         self.assertIsNone(make_nom_current.swap_picture(pack, 1, Image.new("RGBA", (4, 4))))
 
 
+    def test_finds_the_my_vehicle_hover_picture(self):
+        xml = ('<entryButton id="1" action="10" previewModel="950"/><models>'
+               '<raPreviewModel id="950" modelType="StatePreview" previewState="196" />'
+               '<imageIdModel id="951" imageId="59000" /><imageIdModel id="952" imageId="1" /></models>'
+               '<hmiState id="100"><components><image id="5" model="952"/></components></hmiState>'
+               '<hmiState id="196" text="X"><components><image id="960" model="951"></image></components></hmiState>')
+        self.assertEqual(make_nom_current.preview_image_id(xml), 59000)
+        self.assertIsNone(make_nom_current.preview_image_id('<entryButton id="1" action="10"/>'))
+
+    def test_every_staged_app_with_an_m_hover_picture_is_covered(self):
+        payload = Path(__file__).resolve().parents[2] / "payload"
+        for app in sorted(p.name for p in payload.iterdir() if (p / f"{p.name}.xml").is_file()):
+            if app in ("Airplay", "MHDLive"):
+                continue
+            self.assertIn(app, make_nom_current.PREVIEW_WORDS, f"{app}: add its hover word to PREVIEW_WORDS")
+
+
 if __name__ == "__main__":
     unittest.main()
