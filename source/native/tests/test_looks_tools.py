@@ -5,6 +5,7 @@ and make_nom_current.py swaps one picture in a pack and keeps everything else.
 import struct
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 
 from PIL import Image
@@ -15,6 +16,7 @@ import make_mapps  # noqa: E402
 import make_design_pack  # noqa: E402
 import make_nom_current  # noqa: E402
 import pack_index  # noqa: E402
+import page_stills  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 
@@ -54,6 +56,20 @@ class NoMCurrentTest(unittest.TestCase):
     def test_a_pack_without_the_picture_is_left_alone(self):
         pack = (NATIVE / "plugin" / "MTemps_screen.pak").read_bytes()
         self.assertIsNone(make_nom_current.swap_picture(pack, 1, Image.new("RGBA", (4, 4))))
+
+    def test_every_still_page_is_the_screen_without_the_m(self):
+        """The iDrive pages behind the full screen show for a moment on open, page change and OPTION."""
+        for app in make_nom_current.NAMES.keys() & page_stills.APPS.keys():
+            out = NATIVE / "plugin" / "looks" / app / "Current-noM"
+            if not out.is_dir():
+                self.skipTest("run make_nom_current.py first (docs/BUILD.md)")
+            path = out / f"{app}_ALL_Images.zip"
+            self.assertLess(path.stat().st_size, page_stills.ZIP_MAX, app)
+            with zipfile.ZipFile(path) as z:
+                for page, image in page_stills.still_ids(app).items():
+                    with self.subTest(app=app, page=page):
+                        want = page_stills.still_png(out / f"{app}_screen.pak", page_stills.looks(app)[page], app)
+                        self.assertEqual(z.read(f"{image}.png"), want)
 
     def test_m_apps_side_strip_has_the_plain_names(self):
         """Owner 2026-12-21: with M branding off the five buttons still said MShift, MBoost..."""

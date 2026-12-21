@@ -27,7 +27,9 @@ import fs_header  # noqa: E402
 import make_mapps  # noqa: E402
 import make_screen_pack  # noqa: E402
 import pack_index  # noqa: E402
+import page_stills  # noqa: E402
 import plain_page  # noqa: E402
+import png_small  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 PAYLOAD = NATIVE.parent / "payload"
@@ -53,9 +55,7 @@ def preview_image_id(xml):
 
 
 def preview_nom(word):
-    buf = io.BytesIO()
-    add_still_previews.name_only_artwork(word).save(buf, "PNG", optimize=True)
-    return buf.getvalue()
+    return png_small.small_png(add_still_previews.name_only_artwork(word))   # small: iDrive drops zips near 1 MB
 
 
 def swap_picture(data, image_id, picture):
@@ -116,8 +116,18 @@ def mapps_plain_nom(old_png, k):
     return make_mapps.png(img)
 
 
+def stills_nom(app, pack):
+    """{file name: png} of the app's still pages (tools/page_stills.py), drawn from its screen file without the M."""
+    if app not in NAMES or app not in page_stills.APPS or not pack.is_file():
+        return {}
+    looks = page_stills.looks(app)
+    return {f"{image}.png": page_stills.still_png(pack, looks[page], app)
+            for page, image in page_stills.still_ids(app).items()}
+
+
 def build_zip(app, old_path, hover, out):
     """The app's pictures zip without the M; False when it has no such picture."""
+    stills = stills_nom(app, out / f"{app}_screen.pak")
     page = f"{plain_page.IMAGE_ID}.png" if app in NAMES else None
     plains = mapps_plain_pages() if app == "MApps" else {}
     with zipfile.ZipFile(old_path) as old:
@@ -127,7 +137,9 @@ def build_zip(app, old_path, hover, out):
         with zipfile.ZipFile(out / f"{app}_ALL_Images.zip", "w", zipfile.ZIP_DEFLATED) as new:
             for info in old.infolist():
                 data = old.read(info.filename)
-                if info.filename == page:
+                if info.filename in stills:
+                    data = stills[info.filename]
+                elif info.filename == page:
                     data = plain_page_nom(data, NAMES[app])
                 elif info.filename == hover:
                     data = preview_nom(PREVIEW_WORDS[app])

@@ -66,7 +66,7 @@ RING_MODEL0_V1, RING_MODEL0_V2, STRIP_MODEL_V1, STRIP_MODEL_V2 = 250, 7990, 249,
 RING_OFF, RING_ON, STRIP_IMAGE = 60000, 60001, 60002
 # What each app draws under the band today (measured from the real programs' frames, tools/mockup_mapps.py):
 # x0, y0, x1, y1. The transform keeps the page's centre where it can and scales only what does not fit.
-CONTENT = {"MShift": (68, 44, 1218, 434), "MBoost": (63, 44, 1160, 478), "MTemps": (0, 46, 1280, 435),
+CONTENT = {"MShift": (68, 44, 1218, 434), "MBoost": (91, 44, 1188, 478), "MTemps": (0, 46, 1280, 435),
            "MLaunch": (0, 44, 1280, 470), "MStrobe": (75, 50, 1205, 448)}
 
 
@@ -76,8 +76,8 @@ def strip_box(k):
 
 
 # Owner 2026-12-07: MStrobe's FRONT tile touched the strip - its page moves this much further right (still fits).
-# Owner 2026-12-21: MShift in the middle of the room beside the strip (as much black left as right).
-SHIFT_X = {"MStrobe": 18, "MShift": 16}
+# Owner 2026-12-21: MShift and MBoost in the middle of the room beside the strip (as much black left as right).
+SHIFT_X = {"MStrobe": 18, "MShift": 16, "MBoost": 45}
 
 
 class Transform:

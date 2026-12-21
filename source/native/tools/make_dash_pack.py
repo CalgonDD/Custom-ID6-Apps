@@ -43,7 +43,7 @@ MBOOST_LABELS = {**{300 + i: (38, True, (240, 244, 248), "la", 0, None) for i in
                  **{370 + i: (22, False, (150, 160, 172), "la", 0, None) for i in range(9)}}
 APPS = {
     "MTemps": dict(background=0x08090B, name="Temps", room=False, labels={53: (24, False, (210, 214, 220), "lm", 0, None)}),
-    "MBoost": dict(background=0x080A0C, name="Boost", room=True, labels=MBOOST_LABELS,
+    "MBoost": dict(background=0x080A0C, name="Boost", room=True, dx=28, labels=MBOOST_LABELS,
                    alert=(68, 58399),          # MBoost's banner turns light red while model 68 shows the alert strip
                    more=range(400, 448)),      # "Last 20 seconds" (src/mboost.cpp): only looks that draw it have these
 }
@@ -65,8 +65,9 @@ def page(app):
 class Transform:
     """Identity, or MBoost / MLaunch: the frame cropped to rows 13..479 and scaled evenly into 1280 x 436 under the
     band, centred (tools/preview_fs_header.py with_header); or fit=(x, y, w, h): that part of the page scaled evenly
-    to the full width (or the height under the band, whichever is smaller), centred under the band."""
-    def __init__(self, room, fit=None):
+    to the full width (or the height under the band, whichever is smaller), centred under the band. dx: moved this
+    much to the right (MBoost's page has more room on its right; owner 2026-12-21: centre it)."""
+    def __init__(self, room, fit=None, dx=0):
         if fit:
             fx, fy, fw, fh = fit
             self.s = min(1280.0 / fw, (480 - BAND) / float(fh))
@@ -74,7 +75,7 @@ class Transform:
             self.dy = BAND + ((480 - BAND) - fh * self.s) / 2 - fy * self.s
             return
         self.s = (480 - BAND) / 466.0 if room else 1.0
-        self.dx = (1280 - round(1280 * self.s)) / 2 if room else 0.0
+        self.dx = dx + ((1280 - round(1280 * self.s)) / 2 if room else 0.0)
         self.dy = BAND - 13 * self.s if room else 0.0
 
     def box(self, x, y, w, h):
@@ -102,7 +103,7 @@ def font_glyphs(size, bold, colour, anchor):
 def build(app):
     cfg = APPS[app]
     comps, defaults = page(app)
-    t = Transform(cfg["room"], cfg.get("fit"))
+    t = Transform(cfg["room"], cfg.get("fit"), cfg.get("dx", 0))
     archive = zipfile.ZipFile(NATIVE / "plugin" / f"{app}_ALL_Images.zip")
     pictures = {int(n.split(".")[0]): Image.open(io.BytesIO(archive.read(n))).convert("RGBA")
                 for n in archive.namelist() if n.split(".")[0].isdigit()}
