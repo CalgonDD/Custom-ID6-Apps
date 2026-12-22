@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -110,7 +112,7 @@ func (r identifyOnly) run(cmd string, _ []byte, _ int) ([]byte, error) {
 }
 
 func TestFirmwareIsApprovedByFrameworkPair(t *testing.T) {
-	other := compatibilityFixture{app: []byte("other app"), core: []byte("other core"), display: "- resolution: x=1280, y=480\n"}
+	other := compatibilityFixture{app: []byte("other app"), core: []byte("other core"), display: "- original size: x=1280, y=480\n"}
 	input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", DisplayResolution: "1280x480"}
 	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
 	// Unknown names and listed names with other framework files are refused after the fingerprint check.
@@ -157,7 +159,7 @@ func TestN18092IIsAccepted(t *testing.T) {
 	if pair.app == "" || pair.core == "" || captureOnly["NBTevo_N18092I"] || !approvedFrameworkPair(pair) {
 		t.Fatalf("N18092I profile not approved: %+v", pair)
 	}
-	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
 	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -185,7 +187,7 @@ func (r onJ5) run(cmd string, input []byte, limit int) ([]byte, error) {
 }
 
 func TestJ5AddressIsNamed(t *testing.T) {
-	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
 	input := vehicleInput{Head: "169.254.199.99", Gateway: "169.254.78.76", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
 	reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
@@ -200,6 +202,59 @@ func TestJ5AddressIsNamed(t *testing.T) {
 	// The main processor (hu-omap) is not refused.
 	if msg, onJ5 := j5Refusal(fixture, "169.254.199.119"); onJ5 || msg != "" {
 		t.Fatalf("main processor refused: %q", msg)
+	}
+}
+
+// Issue 66 (2026-12-18): a car's gateway-ip.txt held 169.254.199.99, the J5 co-processor. It is never the gateway.
+func TestJ5IsNotTheGateway(t *testing.T) {
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_Y21432J"] = saved }(profiles["NBTevo_Y21432J"])
+	profiles["NBTevo_Y21432J"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	input := vehicleInput{Head: "169.254.199.119", Gateway: "169.254.199.99", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
+	asked := false
+	check := func(_, _ string) (string, error) { asked = true; return input.Head, nil }
+	got := inspect(fixture, input, check)
+	if got.Ready || asked || !strings.Contains(got.Result, "J5") || !strings.Contains(got.Result, "leave the gateway empty") {
+		t.Fatalf("J5 taken as the gateway (asked %v): %+v", asked, got)
+	}
+	if gw := gatewayForCar(shellFixture{dir: t.TempDir()}, "169.254.199.99"); gw != "" {
+		t.Fatalf("J5 saved as the gateway: %q", gw)
+	}
+}
+
+// lockedCar is a car with the install lock left behind: state is what the lock inspection finds.
+type lockedCar struct {
+	compatibilityFixture
+	state string
+}
+
+func (r lockedCar) run(cmd string, input []byte, limit int) ([]byte, error) {
+	if cmd == installLockCheck {
+		return []byte("locked\n"), nil
+	}
+	if cmd == "/bin/sh -s" {
+		return []byte(r.state + "\nInstall lock: report"), nil
+	}
+	return r.compatibilityFixture.run(cmd, input, limit)
+}
+
+// Full review M3 (a, b): Check says what the lock means before Install is pressed, and in the review case names
+// Uninstall as the way out (its settings go to the backup folder) instead of only "needs review".
+func TestCheckShowsALeftoverLock(t *testing.T) {
+	fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_Y21432J"] = saved }(profiles["NBTevo_Y21432J"])
+	profiles["NBTevo_Y21432J"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	input := vehicleInput{Head: "169.254.21.10", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
+	none := func(_, _ string) (string, error) { return "", nil }
+	got := inspect(lockedCar{fixture, "staged-only"}, input, none)
+	if !got.CanRecover || !strings.Contains(got.Result, "Clean up and install") {
+		t.Fatalf("a clearable lock is not offered at Check: %+v", got)
+	}
+	got = inspect(lockedCar{fixture, "review"}, input, none)
+	if got.CanRecover || !strings.Contains(got.Result, "Uninstall") || !strings.Contains(got.Result, "settings") {
+		t.Fatalf("the review case names no way out at Check: %+v", got)
 	}
 }
 
@@ -219,7 +274,7 @@ func (r unreadableFramework) run(cmd string, input []byte, limit int) ([]byte, e
 
 func TestFrameworkReadErrorIsShown(t *testing.T) {
 	for _, name := range []string{appFramework, coreFramework} {
-		fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- resolution: x=1280, y=480\n"}
+		fixture := compatibilityFixture{app: []byte("app"), core: []byte("core"), display: "- original size: x=1280, y=480\n"}
 		fixture.identifyOnly = identifyOnly{"NBTevo_Y21432J", t}
 		input := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
 		reportsHead := func(_, _ string) (string, error) { return input.Head, nil }
@@ -235,7 +290,7 @@ func TestFrameworkReadErrorIsShown(t *testing.T) {
 // over SSH is accepted only with the typed version, and a typo (digit 1 for the final letter I) is refused.
 func TestVersionAndResolutionAreRequired(t *testing.T) {
 	pair := profiles["NBTevo_N18092I"]
-	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- resolution: x=1280, y=480\n"}
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
 	fixture.identifyOnly = identifyOnly{"", t} // the version file gives nothing
 	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -244,7 +299,6 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 		{"", "1280x480", "Enter the full NBTevo code"},
 		{"NBTevo_N180921", "1280x480", "Enter the full NBTevo code"},
 		{"N18092I", "1280x480", "Enter the full NBTevo code"},
-		{"NBTevo_N18092I", "", "Choose the iDrive display resolution"},
 	} {
 		in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: c.version, DisplayResolution: c.display}
 		if got := inspect(fixture, in, reportsHead); got.Ready || !strings.Contains(got.Result, c.want) {
@@ -254,6 +308,26 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 	in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "nbtevo_n18092i", DisplayResolution: "1280x480"}
 	if got := inspect(fixture, in, reportsHead); !got.Ready || got.Version != "NBTevo_N18092I" {
 		t.Fatalf("typed version refused: %+v", got)
+	}
+}
+
+// The installer fills in what the car reports: the version from nbt_version.txt and one of the three tested
+// screen sizes, so nobody has to type them (owner 2026-12-20). A typed version still has to match the car.
+func TestVersionAndScreenAreDetected(t *testing.T) {
+	pair := profiles["NBTevo_N18092I"]
+	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
+	fixture.identifyOnly = identifyOnly{"NBTevo_N18092I", t}
+	defer func(saved frameworkPair) { profiles["NBTevo_N18092I"] = saved }(pair)
+	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
+	reportsHead := func(_, _ string) (string, error) { return "169.254.21.10", nil }
+	in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3"}
+	got := inspect(fixture, in, reportsHead)
+	if !got.Ready || got.Version != "NBTevo_N18092I" || got.screen != (panel{1280, 480}) || got.Resolution != "1280x480" {
+		t.Fatalf("not detected: %+v", got)
+	}
+	in.Version = "NBTevo_M17345I"
+	if got := inspect(fixture, in, reportsHead); got.Ready || !strings.Contains(got.Result, "differs from the version reported") {
+		t.Fatalf("typed mismatch accepted: %+v", got)
 	}
 }
 
@@ -268,12 +342,14 @@ type shellFixture struct {
 	dir                   string
 	failMapRename         bool
 	corruptStagedRead     bool
+	failStagedRead        bool
 	failUninstallRename   bool
 	failUnlock            bool
 	failPluginRemoval     bool
 	populateBeforeRemoval bool
 	failStageMkdir        bool
 	failPublishApp        string // this app's move from new-<App> to Plugins/<App> fails (M Apps swap rollback)
+	df, pidin             string // what the car's df and pidin print (full review S2, S3); "" = the PC's own
 }
 
 func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
@@ -290,6 +366,9 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 	}
 	if f.corruptStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-MBoost/MBoost.xml") {
 		return []byte("truncated upload"), nil
+	}
+	if f.failStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-MBoost/MBoost.xml") {
+		return []byte("trunc"), errors.New("remote command exited without exit status or exit signal")
 	}
 	if strings.HasPrefix(command, "find ") {
 		cmd += " | sed 's|" + shellDir + "|" + root + "|'"
@@ -325,7 +404,14 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 		cmd = strings.ReplaceAll(cmd, "test -x ", "test -f ")
 		input = bytes.ReplaceAll(input, []byte("test -x "), []byte("test -f "))
 	}
-	process := exec.Command("sh", "-c", missingUtilities+cmd)
+	fakes := ""
+	if f.df != "" {
+		fakes += "df() { echo '" + f.df + "'; }\n"
+	}
+	if f.pidin != "" {
+		fakes += "pidin() { echo '" + f.pidin + "'; }\n"
+	}
+	process := exec.Command("sh", "-c", missingUtilities+fakes+cmd)
 	process.Stdin = bytes.NewReader(input)
 	out, err := process.Output()
 	if failure, ok := err.(*exec.ExitError); ok {
@@ -403,6 +489,25 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 	}
 }
 
+// The car's install message says why the read-back failed (owner's car 2026-12-19: no reason was shown).
+func TestUploadVerificationSaysWhy(t *testing.T) {
+	for _, c := range []struct {
+		fixture shellFixture
+		want    string
+	}{
+		{shellFixture{corruptStagedRead: true}, "read back 16 of "},
+		{shellFixture{failStagedRead: true}, "reading it back failed after 5 of "},
+		{shellFixture{failStagedRead: true}, "remote command exited without exit status"},
+	} {
+		dir := t.TempDir()
+		c.fixture.dir = dir
+		_, err := install(c.fixture, "169.254.21.3", panel{1280, 480}, false, separateApps)
+		if err == nil || !strings.Contains(err.Error(), "upload verification failed for MBoost.xml") || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("want %q in the reason, got %v", c.want, err)
+		}
+	}
+}
+
 func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 	dir := t.TempDir()
 	live := filepath.Join(dir, "Plugins", "MBoost")
@@ -475,6 +580,97 @@ func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
 	}
 }
 
+// lostAfterPublication drops the link at the read-back of the published files: the apps are already live.
+type lostAfterPublication struct{ shellFixture }
+
+func (f lostAfterPublication) run(command string, input []byte, limit int) ([]byte, error) {
+	if strings.HasPrefix(command, "cat "+root+"/Plugins/") {
+		return nil, errors.New("simulated lost link")
+	}
+	return f.shellFixture.run(command, input, limit)
+}
+
+// Full review M3d: a link lost after publication is not "Install stopped": the apps are installed and only the
+// final check is missing. The old uncoloured accent copies (issue 20) are forgotten in the publication itself.
+func TestLostLinkAfterPublicationSaysTheAppsAreInstalled(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "Plugins"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := install(lostAfterPublication{shellFixture{dir: dir}}, "169.254.21.3", panel{1280, 480}, false, separateApps)
+	var published *publishedUnchecked
+	if !errors.As(err, &published) || !strings.Contains(err.Error(), "installed") || !strings.Contains(err.Error(), "Install again") {
+		t.Fatalf("a lost link after publication reads as a failed install: %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(statErr) {
+		t.Fatalf("the lock is left behind after publication: %v", statErr)
+	}
+	for _, app := range apps {
+		if slices.Contains(accentApps, app.name) {
+			script := string(publicationScript("/tx", []plugin{app}, true))
+			forget, done := strings.Index(script, "rm -rf '"+root+"/MTools-accent/apps/"+app.name+"'"), strings.LastIndex(script, "done_ok=1")
+			if forget < 0 || forget > done {
+				t.Fatalf("the publication of %s does not forget its old accent copies before it ends", app.name)
+			}
+			break
+		}
+	}
+}
+
+// Full review S2: a car without room for the new apps is refused before anything is uploaded (QNX df: 512-byte blocks,
+// available third from last), and a df that cannot be read does not stop the install.
+func TestInstallRefusesACarWithoutRoom(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "Plugins"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := install(shellFixture{dir: dir, df: "/dev/hd0t177 1000000 998000 2000 99% /var"}, "169.254.21.3",
+		panel{1280, 480}, false, separateApps)
+	if err == nil || !strings.Contains(err.Error(), "free space") {
+		t.Fatalf("a full car was not refused: %v", err)
+	}
+	for _, app := range separateApps {
+		if _, e := os.Stat(filepath.Join(dir, "Plugins", app.name)); !os.IsNotExist(e) {
+			t.Fatalf("%s was installed on a full car", app.name)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, backupPrefix+"*")); len(left) != 0 {
+		t.Fatalf("the refused install left folders behind: %v", left)
+	}
+	if _, e := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(e) {
+		t.Fatalf("the refused install left its lock: %v", e)
+	}
+	if _, err := install(shellFixture{dir: dir, df: "df: cannot stat"}, "169.254.21.3", panel{1280, 480}, false,
+		separateApps); err != nil {
+		t.Fatalf("an unreadable df stopped the install: %v", err)
+	}
+}
+
+// Full review S2: an install clears earlier uploads that never reached publication (only new-* and the helper), and
+// keeps every real backup.
+func TestInstallClearsOldHalfUploads(t *testing.T) {
+	dir := t.TempDir()
+	half := filepath.Join(dir, backupPrefix+"0123456789abcdef")
+	kept := filepath.Join(dir, backupPrefix+"fedcba9876543210")
+	for _, path := range []string{filepath.Join(dir, "Plugins"), filepath.Join(half, "new-MBoost"), filepath.Join(kept, "old-MBoost")} {
+		if err := os.MkdirAll(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(half, fileOpsName), []byte("helper"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, separateApps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(half); !os.IsNotExist(err) {
+		t.Fatalf("the half upload was left: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(kept, "old-MBoost")); err != nil {
+		t.Fatalf("a real backup was removed: %v", err)
+	}
+}
+
 func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "AppInstaller-install-lock")
@@ -517,10 +713,11 @@ func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {
 		t.Fatal("install lock remains", err)
 	}
+	// Full review S2: the earlier upload never reached publication (only new-*), so the install clears it.
+	if _, err := os.Stat(previous); !os.IsNotExist(err) {
+		t.Fatal("the earlier unpublished upload was left", err)
+	}
 	for _, app := range separateApps {
-		if _, err := os.Stat(filepath.Join(previous, "new-"+app.name)); err != nil {
-			t.Fatal("previous staging was changed", err)
-		}
 		if !executableOnHost(filepath.Join(dir, "Plugins", app.name, app.worker)) {
 			t.Fatal("new worker is missing or not executable")
 		}
@@ -531,7 +728,6 @@ type compatibilityFixture struct {
 	identifyOnly
 	app, core []byte
 	display   string
-	layer     string
 }
 
 func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
@@ -544,15 +740,13 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 		return r.app, nil
 	case "cat /opt/hmi/ID5/lib/" + coreFramework:
 		return r.core, nil
-	case "/opt/sys/bin/LayerManagerControl get screen 0":
+	case screenCommand:
 		return []byte(r.display), nil
-	case "/opt/sys/bin/LayerManagerControl get layer 0x80000000":
-		return []byte(r.layer), nil
 	}
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck || cmd == installedCheck {
+	if cmd == writableCheck || cmd == installedCheck() || cmd == installLockCheck {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)
@@ -567,8 +761,7 @@ func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
 	fixture := compatibilityFixture{
 		identifyOnly: identifyOnly{version, t},
 		app:          []byte("app framework"), core: []byte("core framework"),
-		display: "screen 0 (0x0)\n---\nLayerManagerService returned: resource was not found\n",
-		layer: "layer 2147483648 (0x80000000)\n---\n- created by pid:       127006\n" +
+		display: "layer 2147483648 (0x80000000)\n---\n- created by pid:       127006\n" +
 			"- original size:        x=1440, y=540\n- destination region:   x=0, y=0, w=1440, h=540\n",
 	}
 	saved := profiles[version]
@@ -584,7 +777,7 @@ func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1440, 540}) {
 		t.Fatal(got)
 	}
-	fixture.layer = "LayerManagerService returned: resource was not found\n"
+	fixture.display = "LayerManagerService returned: resource was not found\n"
 	input.DisplayResolution = "1280x480"
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1280, 480}) {
 		t.Fatal("neither size known: the owner's choice stands", got)
@@ -596,7 +789,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 	fixture := compatibilityFixture{
 		identifyOnly: identifyOnly{version, t},
 		app:          []byte("app framework"), core: []byte("core framework"),
-		display: "- resolution: x=1440, y=540\n",
+		display: "- original size: x=1440, y=540\n",
 	}
 	saved := profiles[version]
 	profiles[version] = frameworkPair{digest(fixture.app), digest(fixture.core)}
@@ -624,7 +817,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 	if got := inspect(mismatch, input, reportsHead); got.Ready {
 		t.Fatal(got)
 	}
-	fixture.display = "- resolution: x=1920, y=720\n"
+	fixture.display = "- original size: x=1920, y=720\n"
 	if got := inspect(fixture, input, reportsHead); got.Ready || !strings.Contains(got.Result, "differs") {
 		t.Fatal(got)
 	}
@@ -646,7 +839,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 		t.Fatal(got)
 	}
 	input.DisplayResolution = "800x480"
-	fixture.display = "- resolution: x=800, y=480\n"
+	fixture.display = "- original size: x=800, y=480\n"
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{800, 480}) {
 		t.Fatal(got)
 	}

@@ -18,6 +18,10 @@
  *               only the header, the sections after the images and the layout defaults' pictures; every other
  *               picture is read when first drawn or by sp_prefetch. Reading MTools' whole 10 MB pack first held
  *               its full screen back ~0.6 s (car trace 2026-12-10, launch -> begin 670 ms).
+ *   compressed picture (2026-12-19: the apps filled the car's disk; tools/pack_index.py): id, ox, oy, cw,
+ *               ch | SP_DEFLATED, row words, zlib bytes, then the zlib stream of the rows padded to whole words. It is
+ *               inflated once, when first drawn, into its own malloc'd (aligned) buffer. The index entry gives the
+ *               plain ch. Pictures MTools' accent tool recolours stay plain (it changes them in place).
  */
 #ifndef SCREEN_PACK_H
 #define SCREEN_PACK_H
@@ -29,6 +33,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/types.h>
+#include <zlib.h>
 
 #ifndef O_BINARY
 #define O_BINARY 0
@@ -36,12 +41,14 @@
 #define SP_MAGIC 0x3150534Du   /* "MSP1" */
 #define SP_INDEX_MAGIC 0x4950534Du   /* "MSPI" */
 #define SP_MAX_MODEL 256u
+#define SP_DEFLATED 0x80000000u   /* in a picture record's ch: its rows are a zlib stream */
 
 typedef struct { uint32_t model; int x, y, w, h; } sp_comp;
 typedef struct {
     uint32_t id; int ox, oy, cw, ch; const uint32_t *rows;
     size_t at, len;   /* indexed pack: the record's place in words */
     int state;        /* 1 ready, 0 not read yet (indexed pack), -1 broken */
+    uint32_t *owned;  /* a compressed picture's inflated rows (freed with the pack) */
 } sp_image;
 typedef struct {
     uint32_t *words;           /* the whole file (owned) */
@@ -60,7 +67,9 @@ typedef struct {
 } sp_pack;
 
 static void sp_free(sp_pack *p) {
+    unsigned i;
     if (p->fd > 0) close(p->fd);   /* > 0: a never-loaded (zeroed) pack has fd 0 */
+    for (i = 0; p->images && i < p->nimages; ++i) free(p->images[i].owned);
     free(p->words);
     free(p->comps);
     free(p->images);
@@ -116,6 +125,32 @@ static int sp_head(sp_pack *p, const uint32_t *words, size_t n, size_t *at) {
     return 0;
 }
 
+/* A compressed picture's rows: words[*at] = row words, zlib bytes, then the stream. Inflates into im->owned and
+ * checks the rows; *at = the first word after the record. 0 = fine. */
+static int sp_inflate(sp_image *im, const uint32_t *words, size_t n, size_t *at) {
+    uint32_t raw, zbytes;
+    size_t zwords, got;
+    uLongf out;
+    if (*at + 2 > n) return -15;
+    raw = words[*at];
+    zbytes = words[*at + 1];
+    zwords = (zbytes + 3u) / 4u;
+    if (raw == 0 || raw > 4096u * 4097u || *at + 2 + zwords > n) return -15;
+    im->owned = (uint32_t *)malloc((size_t)raw * 4u);
+    if (!im->owned) return -3;
+    out = (uLongf)raw * 4u;
+    got = 0;
+    if (uncompress((Bytef *)im->owned, &out, (const Bytef *)(words + *at + 2), zbytes) != Z_OK || out != raw * 4u ||
+        sp_rows(im->owned, raw, &got, im->cw, im->ch) != 0 || got != raw) {
+        free(im->owned);
+        im->owned = 0;
+        return -16;
+    }
+    im->rows = im->owned;
+    *at += 2 + zwords;
+    return 0;
+}
+
 static int sp_image_cmp(const void *a, const void *b) {
     uint32_t x = ((const sp_image *)a)->id, y = ((const sp_image *)b)->id;
     return x < y ? -1 : x > y;
@@ -135,12 +170,13 @@ static int sp_parse(sp_pack *p, uint32_t *words, size_t n) {
         im->ox = (int32_t)words[at + 1];
         im->oy = (int32_t)words[at + 2];
         im->cw = (int)words[at + 3];
-        im->ch = (int)words[at + 4];
+        im->ch = (int)(words[at + 4] & ~SP_DEFLATED);
         at += 5;
         if (im->cw < 0 || im->ch < 0 || im->cw > 4096 || im->ch > 4096) { sp_free(p); return -7; }
         im->rows = words + at;
         im->state = 1;
-        if ((rc = sp_rows(words, n, &at, im->cw, im->ch)) != 0) { sp_free(p); return rc; }
+        rc = (words[at - 1] & SP_DEFLATED) ? sp_inflate(im, words, n, &at) : sp_rows(words, n, &at, im->cw, im->ch);
+        if (rc != 0) { sp_free(p); return rc; }
     }
     if (p->version == 1u && at != n) { sp_free(p); return -10; }
     p->tail = at;
@@ -171,9 +207,17 @@ static int sp_ready(const sp_pack *cp, sp_image *im) {
     if (p->fd < 0 || sp_read(p->fd, p->words + im->at, im->at, im->len) != 0) return 0;
     p->read_words += im->len;
     if (w[0] != im->id || w[1] != (uint32_t)im->ox || w[2] != (uint32_t)im->oy || w[3] != (uint32_t)im->cw ||
-        w[4] != (uint32_t)im->ch || sp_rows(w, im->len, &at, im->cw, im->ch) != 0 || at != im->len)
+        (w[4] & ~SP_DEFLATED) != (uint32_t)im->ch)
         return 0;
     im->rows = w + 5;
+    if ((w[4] & SP_DEFLATED) ? sp_inflate(im, w, im->len, &at) != 0
+                             : sp_rows(w, im->len, &at, im->cw, im->ch) != 0)
+        return 0;
+    if (at != im->len) {
+        free(im->owned);
+        im->owned = 0;
+        return 0;
+    }
     im->state = 1;
     return 1;
 }
@@ -297,14 +341,14 @@ static void sp_blit(const sp_image *im, int x, int y, uint32_t *dst, int stride,
         int py = y + im->oy + r, px = x + im->ox;
         uint32_t *row = (py >= 0 && py < h) ? dst + (size_t)py * (size_t)stride : 0;
         for (s = 0; s < spans; ++s) {
-            uint32_t skip = q[0], count = q[1], i;
+            uint32_t skip = q[0], count = q[1];
             const uint32_t *src = q + 2;
             px += (int)skip;
-            if (row)
-                for (i = 0; i < count; ++i) {
-                    int px2 = px + (int)i;
-                    if (px2 >= 0 && px2 < w) row[px2] = sp_over(src[i], row[px2]);
-                }
+            if (row) {
+                const int end = px + (int)count > w ? w - px : (int)count;
+                int i = px < 0 ? -px : 0;
+                for (; i < end; ++i) row[px + i] = sp_over(src[i], row[px + i]);
+            }
             px += (int)count;
             q += 2 + count;
         }

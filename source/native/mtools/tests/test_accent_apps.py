@@ -16,6 +16,7 @@ NATIVE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(NATIVE, "tools"))
 import make_accent_maps as ref  # noqa: E402
 import png_small  # noqa: E402
+import pack_index  # noqa: E402
 
 FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx"),
  ("cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx"), ("pad/scene.pbx", "pad__scene.pbx"),
@@ -75,7 +76,7 @@ def all_original():
 
 def pak_words(data):
     """{id: {(x, y): premultiplied word}}"""
-    words = struct.unpack(f"<{len(data) // 4}I", data)
+    words = pack_index.plain(data)   # compressed pictures (2026-12-19) read as the plain layout
     ncomp, nmod, nimg = words[3], words[4], words[5]
     at = 6 + 5 * ncomp + 2 * nmod
     out = {}

@@ -26,7 +26,7 @@ func TestTheAppListFileGivesTodaysApps(t *testing.T) {
 		t.Fatalf("display = %q", displayName("MTemps"))
 	}
 	mtools := appNamed(t, "MTools")
-	if mtools.worker != "mtools-snow-qnx" || mtools.connector != "247" || !slices.Equal(mtools.extras,
+	if mtools.worker != "mtools-snow-qnx" || mtools.connector != "204" || !slices.Equal(mtools.extras,
 		[]string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
 		t.Fatalf("MTools = %+v", mtools)
 	}
@@ -74,7 +74,7 @@ func TestAPackListCanAddAnApp(t *testing.T) {
 		t.Fatalf("MLater = %+v", got["MLater"])
 	}
 	_, settings, _ := appListParts(list)
-	if got["MApps"].connector != "249" || !slices.Contains(settings["MApps"], "MShift-shift-rpm") {
+	if got["MApps"].connector != "206" || !slices.Contains(settings["MApps"], "MShift-shift-rpm") {
 		t.Fatalf("M Apps keeps its rule: %+v", settings["MApps"])
 	}
 }

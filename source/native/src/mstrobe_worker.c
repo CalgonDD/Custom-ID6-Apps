@@ -1420,7 +1420,7 @@ static int probe_rpm(void *u) {
 int main(int argc, char **argv) {
     const char *host = 0, *pattern = 0;
     int identify_only = 0, stopped_only = 0, high_beam = 0, over_most = 0, scan_only = 0, rear = 0;
-    int vehicle = 0, subscribe = 0;
+    int vehicle = 0;
     unsigned port = 6801;
     int i;
     unsigned char result;
@@ -1439,7 +1439,6 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--identify")) identify_only = 1;
         else if (!strcmp(argv[i], "--scan")) scan_only = 1;
         else if (!strcmp(argv[i], "--vehicle-probe")) vehicle = 1;
-        else if (!strcmp(argv[i], "--subscribe")) subscribe = 1;
         else if (!strcmp(argv[i], "--high-beam-test")) high_beam = 1;
         else if (!strcmp(argv[i], "--rear-test")) rear = 1;
         else if (!strcmp(argv[i], "--most")) over_most = 1;
@@ -1448,7 +1447,6 @@ int main(int argc, char **argv) {
         else if (!pattern) pattern = argv[i];
         else return 2;
     }
-    if (subscribe && !vehicle) return 2;
     if (vehicle && (identify_only + scan_only + stopped_only + high_beam + rear + over_most + (pattern != 0) + track))
         return 2;
     if (vehicle) {
@@ -1472,7 +1470,7 @@ int main(int argc, char **argv) {
             obd = diag_link_reserve_oneshot(&link) && connect_with_retry(&link);
         }
         printf("PROBE OBD engine speed for comparison: %s\n", obd ? "available (HSFZ)" : "not available");
-        vehicle_probe(15, subscribe, obd ? probe_rpm : 0, &link, &cancelled);   /* 2 x 15 s: inside the pull's 45 s */
+        vehicle_probe(15, obd ? probe_rpm : 0, &link, &cancelled);   /* inside the pull's 45 s */
         if (host && port && port <= 65535) diag_link_close(&link);
         return 0;
     }

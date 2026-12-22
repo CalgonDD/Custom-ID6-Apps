@@ -159,7 +159,7 @@ def xml(spec, weight):
                    f'{ind}  </properties>\n{ind}</image>\n')
         out += [button(spec, ind, k) for k in range(len(spec.PLACES)) if spec.PLACES[k][1] == page]
         out.append("        </components>\n      </hmiState>\n")
-    out.append(f'      <hmiState id="{add_still_previews.PREVIEW_STATE}" text="{spec.APP}">\n        <components>\n'
+    out.append(f'      <hmiState id="{add_still_previews.PREVIEW_STATE}" text="{getattr(spec, 'LIST_NAME', spec.APP)}">\n        <components>\n'
                f'{ind}<image id="{add_still_previews.COMPONENT}" model="{add_still_previews.PICTURE_MODEL}">\n'
                f'{ind}  <properties>\n{ind}    <property id="3" value="true" />\n'
                f'{ind}    <property id="9" value="{preview.WIDTH}" />\n{ind}    <property id="10" value="{preview.HEIGHT}" />\n'

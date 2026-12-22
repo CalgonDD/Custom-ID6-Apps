@@ -13,7 +13,7 @@ import set_list_order  # noqa: E402
 import tune_app  # noqa: E402
 import tune_page  # noqa: E402
 
-APP, KIND, CONNECTOR, PREVIEW_WORD, HEADER_NAME, LIST_NAME = ("SaveDiag", "hybrid", 246, "SAVE DIAGNOSTICS",
+APP, KIND, CONNECTOR, PREVIEW_WORD, HEADER_NAME, LIST_NAME = ("SaveDiag", "hybrid", 203, "SAVE DIAGNOSTICS",
                                                              "Save Diagnostics", "Save Diagnostics")
 T = tune_page.THEME[KIND]
 BG = T["bg"]
@@ -35,7 +35,7 @@ TEXTS = ([(T_STATUS, 24, 80, 960, "big", 0), (T_STEP, 24, 116, 960, "text", 0),
           (T_BUTTON, BUTTON[0], BUTTON[1] + BUTTON[3] // 2, BUTTON[2], "button", 1)] +
          [(T_SNAP0 + i, LIST_CARD[0] + 18, LIST_CARD[1] + 52 + i * 27, LIST_CARD[2] - 30, "text", 0) for i in range(5)])
 GUIDE = ["Press Save diagnostics straight after a problem. It takes about 2 minutes.",
-         "Next time you connect the laptop, Pull diagnostics in the installer collects the snapshots.",
+         "Next time you connect the laptop, Get diagnostics in the installer collects the snapshots.",
          "Keeps the newest 5 (3 MB each at most). Saves only on the iDrive; nothing leaves the car."]
 EXAMPLE = {(100, T_STATUS): "Saving... (about 2 minutes)", (100, T_STEP): "Now saving: system log",
            (100, T_BUTTON): "Saving...",

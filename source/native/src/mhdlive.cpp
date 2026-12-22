@@ -11,6 +11,7 @@
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "screen_control.h"
 #include <arpa/inet.h>
@@ -57,7 +58,7 @@ const char kMCodesFlapFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
 #endif
 const char kScreenProgram[] = MHD_SCREEN_PROGRAM;
 const char kScreenPack[] = MHD_SCREEN_PACK;
-const unsigned kWarmMs = 250u, kLingerMs = 1000u;   // the list preview (see preview_)
+const unsigned kWarmMs = 150u, kLingerMs = 1000u;   // the list preview (see preview_)
 const unsigned kScreenShowMs = 100u;  // 2026-12-13, was 300 (owner: "it needs to be almost instant")    // full-screen comes up this long after page 100 opens or gets the focus back
 const unsigned kScreenTickMs = 100u;    // the tick while full-screen is wanted (the program hides after 1 s without "show")
 const unsigned kNoteMs = 6000u;         // "Accepted by DME: ..." stays this long on the full-screen status line
@@ -66,6 +67,8 @@ const unsigned kFocusNone = 9u;         // no knob position known yet (src/mhd_v
 // (version 2, tools/make_mhd_v2.py). Its status line rests on "VEHICLE CONTROLS", 12 V / oil / coolant go top right
 // (the worker's LIVE line), and the DME is read again this often while full-screen is up.
 const unsigned kV2RefreshMs = 10000u;
+const unsigned kV2RetryMs = 3000u;    // after a failed read, while the last readings are still shown
+const unsigned kV2HoldMs = 20000u;    // the last readings stay this long without a new one (owner 2026-12-21)
 const int kUnread = -999;
 // Full-screen steps aside for these (car data, as MShift: driving.gear 2 = R, sensors.PDCStatus 1 = PDC on).
 const int kReverseGear = 2;
@@ -106,6 +109,7 @@ class MHDLive : public bmw::PluginApp {
     bool readFailed_;    // the last page-open read could not read the DME (showing remembered values)
     bool v2_;            // the V2 pack is installed
     int volt_mv_, coolant_c_, oil_c_;   // the last LIVE readings (kUnread = not known)
+    uint64_t liveAt_;                   // when they were read
     // A press that landed while a status read ran: sent when that read ends (kNone = none).
     Job pendingJob_;
     const char* pendingOption_;
@@ -337,6 +341,7 @@ class MHDLive : public bmw::PluginApp {
         screenText(status_line,sizeof status_line,now);
         if (v2_) {   // "\t14.2 V     OIL: 92\xb0C     COOLANT: 88\xb0C" (0xB0: the pack's degree glyph)
             char volt[16]="--",oil[16]="--",coolant[16]="--";
+            if (now-liveAt_>=kV2HoldMs) volt_mv_=coolant_c_=oil_c_=kUnread;   // too old: "--"
             if (volt_mv_!=kUnread) snprintf(volt,sizeof volt,"%d.%d",volt_mv_/1000,(volt_mv_%1000)/100);
             if (oil_c_!=kUnread) snprintf(oil,sizeof oil,"%d\xb0" "C",oil_c_);
             if (coolant_c_!=kUnread) snprintf(coolant,sizeof coolant,"%d\xb0" "C",coolant_c_);
@@ -431,7 +436,7 @@ class MHDLive : public bmw::PluginApp {
         gear_=gear;
         snprintf(gear_raw_,sizeof gear_raw_,"%.40s",text);
         snprintf(event,sizeof event,"cds driving.gear='%.120s' gear=%d",text,gear);
-        trace_event("MHDLive",event);
+        if (page_ || was_reverse || gear==kReverseGear) trace_event("MHDLive",event);   // as dash_ctl.h
         if (gear==kReverseGear) screenHide("reverse");
         else if (was_reverse) holdScreen();
         return true;
@@ -474,13 +479,13 @@ class MHDLive : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<MHDLive,&MHDLive::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "MHDLive", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<MHDLive,&MHDLive::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "MHDLive", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<MHDLive,&MHDLive::onGraphicalContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "MHDLive", context, d);
         cds_registered_=true;
         trace_event("MHDLive","cds_registered gear pdc graphicalContext");
     }
@@ -551,7 +556,7 @@ class MHDLive : public bmw::PluginApp {
         if (Mode!=0u && loadDigit(kMCodesFlapFile,2)!=0u) {
             quiet();
             statusReadAt_=0;
-            status("MCode is holding the flap");
+            status("The codes app is holding the flap");
             clearAt_=nowMs()+6000u;
             return true;
         }
@@ -589,6 +594,7 @@ class MHDLive : public bmw::PluginApp {
         statusText_[0]=0;
         clearAt_=0;
         if (page==100u) {
+            volt_mv_=coolant_c_=oil_c_=kUnread;   // readings from an earlier visit are old: "--" until this page's read (S8)
             screen_at_=hmi_defer_until(screen_at_,nowMs(),kScreenShowMs);
             linger_until_=0;
             screen_blocked_=false;
@@ -596,7 +602,7 @@ class MHDLive : public bmw::PluginApp {
         } else {
             screenHide("other_page");
         }
-        ensureTick(screenWantsTick() ? kScreenTickMs : kTickMs);
+        ensureTick(0u);   // the first turn at once, not a poll later (2026-12-21)
     }
     // Page hidden: forget it, too - page_ used to stay at whatever was last
     // shown even after that page (or the whole app) left the screen, so
@@ -716,6 +722,7 @@ class MHDLive : public bmw::PluginApp {
         while (used_ && (result_[used_-1]=='\n' || result_[used_-1]=='\r')) --used_;
         result_[used_]=0;
         unsigned liveMap=0, liveExhaust=0, liveCooling=0;
+        bool liveRead=false;
         const char* message=result_;
         if (!strncmp(result_,"STATE ",6)) {
             char* end=0;
@@ -729,7 +736,7 @@ class MHDLive : public bmw::PluginApp {
             message=newline ? newline+1 : "";
             int v,c,o;
             if (!strncmp(message,"LIVE ",5) && sscanf(message+5,"%d %d %d",&v,&c,&o)==3) {
-                volt_mv_=v; coolant_c_=c; oil_c_=o;
+                volt_mv_=v; coolant_c_=c; oil_c_=o; liveAt_=nowMs(); liveRead=true;
                 newline=strchr(message,'\n');
                 message=newline ? newline+1 : "";
             }
@@ -764,7 +771,8 @@ class MHDLive : public bmw::PluginApp {
         // The worker publishes exhaust ownership before it releases the lease.
         if (cooling_ && loadDigit(kCoolingFile,2)!=cooling_) saveDigit(kCoolingFile,cooling_);
 
-        if (v2_ && page_==100u) statusReadAt_=nowMs()+kV2RefreshMs;   // keep the readings fresh, after any job
+        if (v2_ && page_==100u)    // keep the readings fresh, after any job
+            statusReadAt_=nowMs()+(job_==kStatus && !liveRead && volt_mv_!=kUnread ? kV2RetryMs : kV2RefreshMs);
         if (job_==kStatus) { showState(); return; }
         if (confirmed) {   // the Active tile says it; full-screen also says it for kNoteMs
             snprintf(note_,sizeof note_,"Accepted by DME: %s",message+11);
@@ -784,7 +792,7 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),
           generation_(0),used_(0),job_(kNone),jobValue_(0),map_(0),exhaust_(0),cooling_(0),
           // What the page XML shows before anything is written: "none active" tiles.
-          untrusted_(0),readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),pendingJob_(kNone),
+          untrusted_(0),readFailed_(false),v2_(false),volt_mv_(kUnread),coolant_c_(kUnread),oil_c_(kUnread),liveAt_(0),pendingJob_(kNone),
           pendingOption_(0),pendingArg_(0),pendingValue_(0),shownMap_(kMapTiles),shownExhaust_(kExhaustTiles),
           shownCooling_(kCoolingNone),page_(0u),focused_(true),
           tickRunning_(false),quietUntil_(0),statusReadAt_(0),clearAt_(0),

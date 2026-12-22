@@ -80,12 +80,13 @@ def name_only_artwork(word):
         while y + CARBON_REPEAT * k < bottom:
             k += 1
         out.paste(base.crop((0, y + CARBON_REPEAT * k, W, y + CARBON_REPEAT * k + 1)), (0, y))
-    size = 120
+    size = 120   # a word with "\n" is drawn on several centred lines, sized to the longest
     font = ImageFont.truetype(FONT, size)
-    while font.getlength(word) > W - 60:
+    while max(font.getlength(line) for line in word.split("\n")) > W - 60:
         size -= 1
         font = ImageFont.truetype(FONT, size)
-    ImageDraw.Draw(out).text((W / 2, H / 2), word, font=font, fill=(255, 255, 255), anchor="mm")
+    ImageDraw.Draw(out).multiline_text((W / 2, H / 2), word, font=font, fill=(255, 255, 255), anchor="mm",
+                                       align="center", spacing=size // 5)
     return out
 
 

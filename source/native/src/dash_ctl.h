@@ -37,11 +37,11 @@ struct DashConfig {
 
 class DashCtl {
 public:
-    enum { kOwnPageMs = 400u, kShowMs = 100u, kWarmMs = 250u, kLingerMs = 1000u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
+    enum { kOwnPageMs = 400u, kOwnGraceMs = 60u, kShowMs = 100u, kWarmMs = 150u, kLingerMs = 1000u, kSettleMs = 1500u, kReverseGear = 2, kPdcActive = 1, kTextMax = 127 };   // = DV_TEXT_MAX (src/dash_view.h)
 
     DashCtl() : app_(0), available_(false), child_(-1), control_(-1), status_(-1), state_(SCREEN_DOWN), seq_(0),
                 asked_(false), quitting_(false), blocked_(false), pdc_held_(false), settings_(false), visible_(false),
-                focused_(true), preview_(false), at_(0),
+                focused_(true), preview_(false), pages_(false), at_(0),
 #ifdef MAPPS_SUB
                 focus_in_at_(0),
 #endif
@@ -145,6 +145,7 @@ public:
     // the list, a popup - has no focus-in of ours next to it).
     void pageSwitched() {
         const uint64_t t = now();
+        pages_ = true;
         own_until_ = t + kOwnPageMs;
         if (blocked_ && t - blocked_at_ <= kOwnPageMs) {   // the change came just before this focus-in
             blocked_ = false;
@@ -173,7 +174,8 @@ public:
         const bool was_reverse = gear_ == kReverseGear;
         gear_ = gear;
         snprintf(gear_raw_, sizeof gear_raw_, "%.40s", text);
-        event("cds driving.gear='%.120s' gear=%d", text, gear);
+        if (visible_ || was_reverse || gear == kReverseGear)   // closed: no write to the car's storage at every shift
+            event("cds driving.gear='%.120s' gear=%d", text, gear);
         if (gear == kReverseGear) hide("reverse");
         else if (was_reverse) at_ = hmi_defer_until(at_, now(), kSettleMs);
     }
@@ -208,7 +210,9 @@ public:
         if (screen_context_other(vc_shown_, vc)) {
             blocked_ = true;
             blocked_at_ = now();
-            hide("other_idrive_screen");
+            // An app with pages of its own: iDrive may name the next page ~1 ms BEFORE its focus-in (car trace
+            // 2026-12-18), so the hide waits kOwnGraceMs for that focus-in (tick()) instead of a blink on every switch.
+            if (!pages_) hide("other_idrive_screen");
         } else if (vc_shown_ >= 0) {
             vc_shown_ = vc;
         }
@@ -248,6 +252,7 @@ public:
             retry_at_ = t + 5000u;
         }
         waitTrace(t);
+        if (blocked_ && pages_ && asked_ && t >= blocked_at_ + kOwnGraceMs) hide("other_idrive_screen");
         if (allowed(t) && child_ > 0) {
             if (!asked_) {
                 vc_shown_ = vc_;
@@ -288,7 +293,7 @@ private:
     pid_t child_;
     int control_, status_;
     unsigned state_, seq_;
-    bool asked_, quitting_, blocked_, pdc_held_, settings_, visible_, focused_, preview_;
+    bool asked_, quitting_, blocked_, pdc_held_, settings_, visible_, focused_, preview_, pages_;   // pages_: the app has pages of its own (pageSwitched)
     uint64_t at_,
 #ifdef MAPPS_SUB
         focus_in_at_,   // M Apps: when the page last got the focus
@@ -416,7 +421,7 @@ private:
     }
     bool allowed(uint64_t t) const {
         return state_ != SCREEN_FAILED && visible_ && focused_ && !settings_ && t >= at_ && gear_ != kReverseGear &&
-               !pdc_held_ && !blocked_;
+               !pdc_held_ && (!blocked_ || (pages_ && t < blocked_at_ + kOwnGraceMs));
     }
     void waitTrace(uint64_t t) {
         char why[64] = "";

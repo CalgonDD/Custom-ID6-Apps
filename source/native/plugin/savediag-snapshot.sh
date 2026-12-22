@@ -189,6 +189,10 @@ echo
 echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
 cat /dev/shmem/mtools-snow.log 2>&1
 echo
+echo '=== MTools effects (which are on, and the level) ==='
+ls -l /var/opt/hmi/data/ID5/MTools-*.on 2>&1
+cat /var/opt/hmi/data/ID5/MTools-effect-level 2>&1
+echo
 echo '=== MTools accent colour (saved colour, probation, last colour tool log) ==='
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
 cat /dev/shmem/mtools-accent.log 2>&1
@@ -281,7 +285,7 @@ echo '=== mount ==='
 mount
 echo
 echo '=== display ==='
-/opt/sys/bin/LayerManagerControl get screen 0 2>&1
+LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1
 echo
 echo '=== touch coding ==='
 for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do
@@ -384,7 +388,8 @@ for f in /var/opt/hmi/data/ID5/MCodes-scan.txt /var/opt/hmi/data/ID5/MCodes-clea
 done
 # Exhaust flap state: who holds it (0 car, 1 open, 2 closed) and which DME format worked
 # (1 = 60FD x100, 2 = 60FD with hold time (S55 family), 3 = 611E regulated, 0 = none / vacuum).
-for f in /var/opt/hmi/data/ID5/MCodes-flap-mode /var/opt/hmi/data/ID5/MCodes-flap-variant; do
+# MCodes-flap-revs: 1 = "Opens with revs" chosen. MCodes-wheel: the taught steering-wheel button.
+for f in /var/opt/hmi/data/ID5/MCodes-flap-mode /var/opt/hmi/data/ID5/MCodes-flap-variant /var/opt/hmi/data/ID5/MCodes-flap-revs /var/opt/hmi/data/ID5/MCodes-wheel; do
     test -f "$f" || { echo "($f not present)"; continue; }
     v=; read -r v < "$f"; echo "-- $f: $v --"
 done

@@ -278,7 +278,7 @@ class WorkerTest(unittest.TestCase):
         lock.bind(("127.0.0.1", 42897))
         try:
             lines = self.run_worker("--write", NEW.hex(), port=hu.port)
-            self.assertIn("E another MService job is running; nothing changed", lines)
+            self.assertIn("E another service job is running; nothing changed", lines)
             self.assertIn("J running", self.run_worker("--list"))
         finally:
             lock.close()
@@ -338,7 +338,7 @@ class WorkerTest(unittest.TestCase):
         hu = self.start_hu()
         self.run_worker("--write", NEW.hex(), port=hu.port)
         hu.requests.clear()
-        self.assertIn("E that entry was not added in MService; nothing changed",
+        self.assertIn("E that entry was not added in this app; nothing changed",
                       self.run_worker("--delete", "1", OLD.hex(), port=hu.port))
         self.assertIn("E the history changed since it was shown; nothing changed",
                       self.run_worker("--delete", "0", OLD.hex(), port=hu.port))

@@ -12,7 +12,7 @@ import (
 
 func TestMHybridStaged(t *testing.T) {
 	app := appsNamed(t, "MHybrid")[0]
-	if app.worker != "mhybrid-qnx" || app.connector != "244" ||
+	if app.worker != "mhybrid-qnx" || app.connector != "202" ||
 		!slices.Contains(app.extras, "dash-screen-qnx") || !slices.Contains(app.extras, "MHybrid_screen.pak") {
 		t.Fatalf("MHybrid row: %+v", app)
 	}

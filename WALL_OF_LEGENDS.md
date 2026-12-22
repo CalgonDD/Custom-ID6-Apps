@@ -3,6 +3,10 @@
 Custom ID6 Apps gets better because people test it in their own cars and tell us what happened.
 Thank you to everyone below. Every diagnostics zip, tip and report has helped fix something.
 
+## Supporters
+
+- **Seven7**: donated to and supported the project. Thank you! 🎉🎉🎉
+
 ## Sent diagnostics
 
 - [bigken1](https://github.com/bigken1)
@@ -29,26 +33,50 @@ Thank you to everyone below. Every diagnostics zip, tip and report has helped fi
 - [sparker14](https://github.com/sparker14): answered other users' questions
 - [aniszahiruk-cloud](https://github.com/aniszahiruk-cloud): answered other users' questions
 - [jj-mcclure8](https://github.com/jj-mcclure8): helped another user get connected
+- [daro1209](https://github.com/daro1209): found the gateway address fix for M Apps without car data
+- [dertechnikfrea](https://github.com/dertechnikfrea): worked out the 435d diesel readings and shared the code
+- [ph3dbmw](https://github.com/ph3dbmw): helped other users with screens and connecting
+- [Rezeke](https://github.com/Rezeke): confirmed installing over Wi-Fi ENET with the Android app
+- [Vortecsz](https://github.com/Vortecsz): compared the oil temperature readings with a diagnostic tool
+
+## Pull requests
+
+- [joshk326](https://github.com/joshk326): built a Mac installer and tested it on his M2
+- [zelnkup](https://github.com/zelnkup): brake pads and brake fluid entries for MService, tested on a car
+- [Rezeke](https://github.com/Rezeke): exhaust flap restart and resend options for MCodes
+- [hermesagentemails](https://github.com/hermesagentemails): a Linux install script
 
 ## Reported problems
 
+- [125b47](https://github.com/125b47)
 - [amustata05-max](https://github.com/amustata05-max)
 - [bavariang30](https://github.com/bavariang30)
 - [buckers88](https://github.com/buckers88)
 - [Damirhodzic12](https://github.com/Damirhodzic12)
+- [DezT2](https://github.com/DezT2)
 - [F82CompLci](https://github.com/F82CompLci)
+- [fivetea8](https://github.com/fivetea8)
 - [Ja50n-Kru](https://github.com/Ja50n-Kru)
 - [kegkomitis](https://github.com/kegkomitis)
+- [kohler182](https://github.com/kohler182)
+- [limpo-po](https://github.com/limpo-po)
+- [lukearich](https://github.com/lukearich)
+- [MeFlipa](https://github.com/MeFlipa)
 - [mnzpty7bt9-lab](https://github.com/mnzpty7bt9-lab)
 - [mohamaddude1](https://github.com/mohamaddude1)
 - [ovcearsasha-svg](https://github.com/ovcearsasha-svg)
 - [paullaith](https://github.com/paullaith)
 - [qf82](https://github.com/qf82)
+- [richgardiner3](https://github.com/richgardiner3)
 - [rvarm21](https://github.com/rvarm21)
 - [snkrsrack](https://github.com/snkrsrack)
+- [spicyb0b](https://github.com/spicyb0b)
 - [StefanIlliev](https://github.com/StefanIlliev)
 - [tommeeeh](https://github.com/tommeeeh)
+- [viktormorozow](https://github.com/viktormorozow)
+- [woody200304](https://github.com/woody200304)
 - [xrgra711](https://github.com/xrgra711)
 - [yaswastaken](https://github.com/yaswastaken)
+- [yinheng07](https://github.com/yinheng07)
 
-Want to be on this list? Open an issue, and if something goes wrong, run **Pull diagnostics** (or use Save Diagnostics on the car) and attach the zip.
+Want to be on this list? Open an issue, and if something goes wrong, run **Pull diagnostics** (or use Save Diagnostics on the car) and email the zip to calgondd@gmail.com.

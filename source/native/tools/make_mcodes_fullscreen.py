@@ -4,12 +4,12 @@ with the 2D exhaust-valve tiles of tools/exhaust_art.py; "Approved, Keep in MCod
   plugin/MCodes_screen.pak   one version-2 pack (tools/fs_pack.py) for src/dash_screen.c with the five views; the
                              plugin shows one by switching models:
                                700-704  page backgrounds (100 menu, 101 fault codes, 102 clear?, 103 battery, 104 flap)
-                               710-721  the twelve tile places, 730-741 their knob rings (blank, or the ring)
+                               710-723  the tile places, 730-743 their knob rings (blank, or the ring)
                                texts: 50 header and 84-89 / 90-95 the fault lines (as the app wraps them today: code and
                                status left, the official description right), 74 / 75 / 70 the clear page, 77 / 78 the
-                               flap page, 600-602 the menu tiles' lines, 610 / 611 the battery figure and its line
+                               flap page (79 the wheel button), 600-602 the menu tiles' lines, 610 / 611 the battery figure and its line
   plugin/MCodes.xml          pages 100-104: the plain picture plus the real buttons at the tiles' places, each with a
-                             selectAction 640-651 (the knob); OPTION entries, actions and the preview page unchanged.
+                             selectAction 640-653 (the knob); OPTION entries, actions and the preview page unchanged.
                              The design stays in tools/layouts/MCodes.xml (tools/make_drive_apps.py's page).
   plugin/MCodes_ALL_Images.zip  + the plain picture (55998)
   src/dash_models_MCodes.h   the models and picture ids for the plugin
@@ -31,23 +31,26 @@ import plain_page  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 APP = "MCodes"
-BG = 0x08090B
+BG = fs_tiles.BG
 W, H = 1280, 480
 DIM, TEXT = fs_tiles.DIM, fs_tiles.TEXT
 PAGES = (100, 101, 102, 103, 104)
 BG_MODEL0, TILE_MODEL0, RING_MODEL0 = 700, 710, 730
 BG_IMAGE0, BLANK = 56900, 56899
 SELECT0 = 640
-# The twelve tile places (x, y, w, h), with their page, action and picture(s)
+# The tile places (x, y, w, h), with their page, action and picture(s)
 PLACES = (
     [(115 + i * 360, 120, 330, 220) for i in range(3)] +                       # 0-2 menu
     [(64 + i * 294, 380, 270, 68) for i in range(4)] +                         # 3-6 fault codes buttons
     [(470, 330, 340, 90)] +                                                    # 7 confirm clear
     [(490, 370, 300, 70)] +                                                    # 8 read again
-    [(255 + i * 270, 80, 230, 230) for i in range(3)])                         # 9-11 exhaust flap
-PLACE_PAGE = [100] * 3 + [101] * 4 + [102] + [103] + [104] * 3
-PLACE_ACTION = [30, 32, 33, 21, 31, 24, 23, 22, 25, 26, 27, 28]
+    [(120 + i * 270, 60, 230, 230) for i in range(4)] +                        # 9-11 exhaust flap, 12 with the revs
+    [(390, 362, 500, 96)])                                                     # 13 the steering-wheel button
+PLACE_PAGE = [100] * 3 + [101] * 4 + [102] + [103] + [104] * 5
+PLACE_ACTION = [30, 32, 33, 21, 31, 24, 23, 22, 25, 26, 27, 28, 35, 34]
 TILE_IMAGE0 = 56910   # place k -> 56910 + k (exhaust places 9-11: + 3 when Active)
+REVS_PLACE, REVS_IMAGE = 12, 56926     # 56922-56924 are the Active exhaust tiles; 56927 this one's
+WHEEL_PLACE, WHEEL_IMAGE = 13, 56925
 TITLES = ["Engine\nFault Codes", "Battery &\nservice", "Exhaust\nflap", "Read fault codes", "Clear fault codes...",
           "Previous page", "Next page", "Confirm clear\nfault codes", "Read again"]
 EXHAUST = [("auto", "Disabled\n(car decides)"), ("open", "Force Open"), ("closed", "Force Closed")]
@@ -60,15 +63,15 @@ STYLE_TEXT, STYLE_BOLD, STYLE_DIM, STYLE_BIG, STYLE_TITLE = ((19, False, TEXT, "
 def background(page):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    corner = {101: "ENGINE FAULT CODES", 102: "CLEAR FAULT CODES", 103: "BATTERY & SERVICE", 104: "EXHAUST FLAP"}
+    corner = {101: "FAULT CODES", 102: "CLEAR FAULT CODES", 103: "BATTERY & SERVICE", 104: "EXHAUST FLAP"}
     if page in corner:
         d.text((W - 24, 22), corner[page], font=fs_tiles.font(18), fill=DIM, anchor="rm")
     if page == 100:
         d.text((W // 2, 420), "Turn the knob to choose, push to open", font=fs_tiles.font(18), fill=DIM, anchor="mm")
     elif page == 101:
-        d.rounded_rectangle([40, 56, W - 40, 92], 8, fill=(26, 30, 38))
+        fs_tiles.panel(im, [40, 56, W - 40, 92], "bar")
         for i, y in enumerate(ROWS_Y):
-            d.rounded_rectangle([40, y, W - 40, y + 40], 6, fill=(20, 23, 29) if i % 2 == 0 else (16, 18, 23))
+            fs_tiles.panel(im, [40, y, W - 40, y + 40], f"row{i % 2}")
     elif page == 102:
         d.text((W // 2, 130), "Clear engine fault codes?", font=fs_tiles.font(34, True), fill=TEXT, anchor="mm")
     elif page == 103:
@@ -86,6 +89,9 @@ def tiles():
     for j, (state, title) in enumerate(EXHAUST):
         out[TILE_IMAGE0 + 9 + j] = exhaust_art.tile(state, title, False, 230, 230)
         out[TILE_IMAGE0 + 12 + j] = exhaust_art.tile(state, title, True, 230, 230)
+    for active in (False, True):
+        out[REVS_IMAGE + active] = exhaust_art.tile("revs", "Opens\nwith revs", active, 230, 230)
+    out[WHEEL_IMAGE] = fs_tiles.tile(500, 96, "Wheel button", " ", None, 22)   # its state: text 79 under the name
     return out
 
 
@@ -115,7 +121,8 @@ def pack():
         texts.append((90 + i, 250, y + 20, W - 300, styles[STYLE_TEXT], 0))
     texts += [(74, 0, 190, W, styles[STYLE_DIM], 1), (75, 0, 222, W, styles[STYLE_DIM], 1),
               (70, 0, 270, W, styles[STYLE_TITLE], 1),
-              (77, 0, 360, W, styles[STYLE_TITLE], 1), (78, 0, 395, W, styles[STYLE_DIM], 1),
+              (77, 0, 314, W, styles[STYLE_TITLE], 1), (78, 0, 341, W, styles[STYLE_DIM], 1),
+              (79, 390, 362 + 96 // 2 + 18, 500, styles[STYLE_DIM], 1),
               (610, 240, 210, 400, styles[STYLE_BIG], 1), (611, 240, 290, 400, styles[STYLE_DIM], 1)]
     for k in range(3):   # the menu tiles' second line, under their two-line titles
         x, y, w, h = PLACES[k]
@@ -132,6 +139,8 @@ def pack():
         f"static const unsigned kFsBgModel0 = {BG_MODEL0}u, kFsTileModel0 = {TILE_MODEL0}u, kFsRingModel0 = {RING_MODEL0}u;\n"
         f"static const unsigned kFsBgImage0 = {BG_IMAGE0}u, kFsBlank = {BLANK}u, kFsTileImage0 = {TILE_IMAGE0}u;\n"
         f"static const unsigned kFsPlaces = {len(PLACES)}u, kFsSelect0 = {SELECT0}u;\n"
+        f"static const unsigned kFsRevsPlace = {REVS_PLACE}u, kFsRevsImage = {REVS_IMAGE}u;\n"
+        f"static const unsigned kFsWheelPlace = {WHEEL_PLACE}u, kFsWheelImage = {WHEEL_IMAGE}u;\n"
         f"static const unsigned kFsPlacePage[{len(PLACES)}] = {{{', '.join(str(p) for p in PLACE_PAGE)}}};\n"
         f"static const unsigned kFsRingImage[{len(PLACES)}] = {{{', '.join(str(r) for r in ring_of)}}};\n", encoding="utf-8")
     return path, kept

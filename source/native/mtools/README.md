@@ -22,8 +22,8 @@ It appears under **My vehicle → MTools** with:
 
 1. Copy the six files to `/var/opt/hmi/data/ID5/Plugins/MTools/` on the head unit.
 2. Make the two programs executable: `chmod 755 mtools-snow-qnx mtools-picture-qnx`.
-3. Check that no other app's manifest uses connector id **247**:
-   `grep -l '<id>247</id>' /var/opt/hmi/data/ID5/Plugins/*/*.manifest` must print only MTools.
+3. Check that no other app's manifest uses connector id **204**:
+   `grep -l '<id>204</id>' /var/opt/hmi/data/ID5/Plugins/*/*.manifest` must print only MTools.
 4. Restart iDrive (parked: hold the volume knob about 30 seconds), then open My vehicle → MTools.
 
 Nothing outside the app folder is changed by installing it.

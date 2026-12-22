@@ -16,6 +16,8 @@ typedef char bd_channels_fit_mask[BD_COUNT <= 63 ? 1 : -1];
 #define BD_ALL (BD_BIT(BD_COUNT) - 1)   /* every signal's bit */
 const char *bd_name(unsigned i);
 enum { BD_MAX_PACKET = 768, BD_STALE_MS = 2500, BD_TEMP_STALE_MS = 3500,
+       BD_HOLD_MS = 5000, BD_TEMP_HOLD_MS = 10000,   /* a gauge keeps its last value this long without a new one */
+      
        BD_UDP_PORT = 42920 };
 typedef struct {
     uint32_t seq;
@@ -28,11 +30,15 @@ typedef struct {
 } bd_frame;
 uint64_t bd_mono_ms(void);
 int bd_decode_did(unsigned did, const unsigned char *data, size_t len, double *out);
+/* 4841 on an N57-family DDE (d73n57e0 scale): pass this instead of 0x4841 so the range check is at that scale. */
+#define BD_DID_N57_BOOST 0x14841u
 /* Standard OBD-II mode 01 PIDs (SAE J1979): data bytes after the "41 <pid>" prefix. */
 int bd_decode_obd(unsigned pid, const unsigned char *data, size_t len, double *out);
 int bd_encode(const bd_frame *f, char *out, size_t len);
 int bd_parse(const char *data, size_t len, bd_frame *out);
 int bd_is_fresh(const bd_frame *f, unsigned i, uint64_t elapsed_ms);
+int bd_is_shown(const bd_frame *f, unsigned i, uint64_t elapsed);   /* the longer hold limit: gauges, never warnings */
+void bd_hold(bd_frame *next, const bd_frame *old);   /* readings missing from next keep old's value and age */
 int bd_is_pressure(unsigned i);
 double bd_display_selected(unsigned i, double value, unsigned selection);
 const char *bd_unit_selected(unsigned i, unsigned selection);

@@ -16,6 +16,9 @@
       <hmiAction id="45" target="104" />
       <hmiAction id="46" target="105" />
       <raAction id="47" />
+      <hmiAction id="48" target="106" />
+      <raAction id="49" />
+      <raAction id="50" />
       <combinedAction id="400">
         <actions>
           <raAction id="200" />
@@ -281,6 +284,7 @@
       <imageIdModel id="89" imageId="58749" />
       <imageIdModel id="90" imageId="58742" />
       <raDataModel id="56" modelType="Richtext" />
+      <raDataModel id="57" modelType="Richtext" />
       <imageIdModel id="126" imageId="55998" />
       <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
       <imageIdModel id="951" imageId="59000" />
@@ -290,6 +294,7 @@
         <optionComponents>
           <button id="30" action="40" text="Temperature units" />
           <button id="31" action="43" text="Target temperatures" />
+          <button id="32" action="48" text="Third dial: gearbox or M differential" />
         </optionComponents>
         <components>
           <image id="299" model="126">
@@ -373,6 +378,13 @@
           <button id="360" action="453" text="95 C  /  203 F" />
           <button id="361" action="454" text="100 C  /  212 F" />
           <button id="362" action="455" text="105 C  /  221 F" />
+        </components>
+      </hmiState>
+      <hmiState id="106" parentId="100" text="Third dial">
+        <components>
+          <label id="370" model="57" />
+          <button id="371" action="49" text="Gearbox (default)" />
+          <button id="372" action="50" text="M differential (M cars, e.g. M2 DKG)" />
         </components>
       </hmiState>
       <hmiState id="196" text="MTemps">

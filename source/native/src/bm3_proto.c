@@ -109,21 +109,22 @@ int bm3_s55_software(const unsigned char *r, size_t n, unsigned char out[][BM3_S
     return found;
 }
 
+/* +124 is "#5nn_S55_": 500 seen on a 2026-12-18 S55, 509 on an M4 Competition (issue 71). */
 int bm3_s55_has_marker(const unsigned char *m) {
     return !memcmp(m + 9, "#MEVD17.2.G________#C1#DST#BM3_", 31) && !memcmp(m + 104, "~|~________#", 12) &&
-           !memcmp(m + 124, "#500_S55_", 9);
+           !memcmp(m + 124, "#5", 2) && m[126] >= '0' && m[126] <= '9' && m[127] >= '0' && m[127] <= '9' &&
+           !memcmp(m + 128, "_S55_", 5);
 }
 
+/* Any S55 marker is row 020000; 020001 (the same addresses) only when the marker names it. A car on software
+ * 08000040051E0001 (2026-12-18, bootmod3 shows ROM 020000) has the stock software id at +116, not a ROM. */
 int bm3_s55_match(const unsigned char *m, const unsigned char software[BM3_SOFTWARE_SIZE]) {
-    static const unsigned char tried[BM3_SOFTWARE_SIZE] = {0x08, 0x00, 0x00, 0x40, 0x01, 0x1E, 0x00, 0x01};
-    static const char *const roms[] = {"020000", "020001"}; /* the rows with the S55's addresses */
-    int r, i;
+    const char *rom = !memcmp(m + 116, "020001", 6) && !upper_alnum(m[122]) ? "020001" : "020000";
+    int i;
+    (void)software;
     if (!bm3_s55_has_marker(m)) return -1;
-    for (r = 0; r < 2; ++r) {
-        if ((memcmp(m + 116, roms[r], 6) || upper_alnum(m[122])) && (r || memcmp(software, tried, sizeof tried))) continue;
-        for (i = 0; i < COUNT; ++i)
-            if (!strcmp(profiles[i].rom, roms[r])) return i;
-    }
+    for (i = 0; i < COUNT; ++i)
+        if (!strcmp(profiles[i].rom, rom)) return i;
     return -1;
 }
 

@@ -27,6 +27,7 @@
 #include "launch_records.h"
 #include "launch_timer.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "dash_models_MLaunch.h"
@@ -40,7 +41,7 @@
 
 namespace {
 const unsigned kPoll = 0x4C4E4348u;   // "LNCH"
-const unsigned kLaunchPort = 42869u;  // 42868 MTemps; MShift keeps 42921
+const unsigned kLaunchPort = 42944u;  // 42943 MTemps; MShift keeps 42921
 #ifndef MLAUNCH_WORKER   // M Apps (src/mapps.cpp) points this into its own folder
 #define MLAUNCH_WORKER "/var/opt/hmi/data/ID5/Plugins/MLaunch/mlaunch-qnx"
 #endif
@@ -121,11 +122,11 @@ class MLaunch : public bmw::PluginApp {
         if (socket_ >= 0) { close(socket_); socket_ = -1; }
         dash_.shutdown();
     }
-    void postPoll() {
+    void postPoll(bool at_once = false) {   // at_once: the page just opened, its first turn is not a poll later (2026-12-21)
         bmw::Parcel data;
         data.writeUInt32(kPoll);
         data.writeUInt32(generation_);
-        post(bmw::Message(0x40000003u, data), visible_ ? kTickMs : dash_.wantsFastTick() ? kHiddenDashPollMs : kHiddenPollMs);
+        post(bmw::Message(0x40000003u, data), at_once ? 0u : visible_ ? kTickMs : dash_.wantsFastTick() ? kHiddenDashPollMs : kHiddenPollMs);
     }
     void resetRun() {   // state only
         memset(&frame_, 0, sizeof frame_);
@@ -256,7 +257,7 @@ class MLaunch : public bmw::PluginApp {
             dash_.pageHidden();
             stopChild();
         }
-        postPoll();
+        postPoll(show);
         return true;
     }
     // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
@@ -324,13 +325,13 @@ class MLaunch : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MLaunch, &MLaunch::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MLaunch", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MLaunch, &MLaunch::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MLaunch", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MLaunch, &MLaunch::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MLaunch", context, d);
         cdsRegistered_ = true;
         trace_event("MLaunch", "cds_registered gear pdc graphicalContext");
     }

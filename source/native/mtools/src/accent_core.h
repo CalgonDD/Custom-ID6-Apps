@@ -41,7 +41,9 @@ typedef struct {
  * 2026-12-16 (owner's findings MTOOLS_M_THEME_ACCENT_FINDINGS, shown on the emulator): + the M theme's pad arrow, the
  * CarPlay panel's tab (common/, both themes; its blue file not seen on any screen yet) and
  * four fill programs (ACC_FILL) that add a fixed red (0.13, 0.03, 0.03) to the bar while the knob is pressed, in both
- * themes; it becomes 0, which suits every colour. */
+ * themes. 2026-12-18 (owner's car, M theme): with that red made 0 the real graphics chip draws no row fill at all (the
+ * emulator still did); BMW's file put back brought it back. So they are written as BMW's, which also repairs a car
+ * that has v2.0.1's edit. Only the pressed tint stays red. */
 #define ACC_B "bmw/id6l/widgetasset/"
 #define ACC_M "bmwm/id6l/widgetasset/"
 #define ACC_NFILES 36
@@ -512,12 +514,10 @@ static long acc_make(int index, const unsigned char* in, long n, const acc_targe
     const acc_file* f = &kAccFiles[index];
     long i;
     if (n <= 0 || n > ACC_MAX_FILE || !acc_is_factory(index, in, n)) return -1;
-    if (f->kind == ACC_FILL) {   /* the sha256 above is the check: exactly BMW's file, where the red is there once */
-        static const unsigned char red[12] = {0x3e, 0x05, 0x1e, 0xb8, 0x3c, 0xf5, 0xc2, 0x8f, 0x3c, 0xf5, 0xc2, 0x8f};
+    if (f->kind == ACC_FILL) {   /* BMW's bytes (sha256 checked above): see ACC_FILL at the top */
         if (n > cap) return -2;
         memcpy(out, in, (size_t)n);
-        for (i = 0; i + 12 <= n; ++i) if (!memcmp(out + i, red, 12)) { memset(out + i, 0, 12); return n; }
-        return -2;
+        return n;
     }
     if (f->kind == ACC_SCENE || f->kind == ACC_SHADER) {
         if (n > cap) return -2;

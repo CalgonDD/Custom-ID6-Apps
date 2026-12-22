@@ -101,18 +101,22 @@ def working_view(idx):
 
 
 class AccentPages(T.DashScreenTest):
-    def render(self, name, models, texts, seq):
+    def render(self, name, models, texts, seq, box=None):
         self.show(0.6, seq, models, texts)
         got = self.frame()
         got.save(PREVIEWS / name.replace(".png", "_built.png"))
         want = Image.open(PREVIEWS / name).convert("RGB")
+        if box:
+            got, want = got.crop(box), want.crop(box)
         worst, mean = T.differences(got, want)
         print(f"{name}: worst {worst}, mean {mean:.2f}")
         return mean
 
     def test_pages(self):
         self.start("MTools")
-        means = [self.render("MTools_accent_1_main.png", *main_view(BLUE, 10), 1),
+        # main page: only the CAR row with the accent tile. Its SCREEN EFFECTS row became one Effects button
+        # (owner-approved 2026-12-18, tools/mtools_effects_page.py); the mockup still has the three old tiles.
+        means = [self.render("MTools_accent_1_main.png", *main_view(BLUE, 10), 1, (0, 280, 940, 440)),
                  self.render("MTools_accent_2_colours.png", *colours_view(BLUE, 22), 2),
                  self.render("MTools_accent_3_custom.png", *custom_view(20, 3, 74), 3),
                  self.render("MTools_accent_4_working.png", *working_view(BLUE), 4)]

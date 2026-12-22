@@ -79,12 +79,12 @@ def reference(rpm, kph, target, unit, gear=-1):
         pic = extra[image_id] if image_id in extra else Image.open(io.BytesIO(images.read(f"{image_id}.png"))).convert("RGBA")
         if pic.size == (1, 1):
             continue
-        canvas.alpha_composite(pic, (p[20], p[21]))
+        canvas.alpha_composite(pic, (p[20] + 30, p[21]))   # the page's middle (610) on the screen's (640)
     sys.path.insert(0, str(NATIVE / "tools"))
     import fs_header   # full-screen only: the M stripes + "Shift" top left, drawn last
     canvas.alpha_composite(fs_header.header("Shift"), (0, 0))
     x, y = make_mshift_art.GEAR[:2]
-    canvas.alpha_composite(extra[gear_image], (x, y))
+    canvas.alpha_composite(extra[gear_image], (x + 30, y))
     return canvas.convert("RGB")
 
 
@@ -163,6 +163,17 @@ class MShiftScreenTest(unittest.TestCase):
         # Idle (2026-12-09, centred digits): 900 RPM (3 digits, shifted), 8 MPH (1 digit, middle slot).
         self.run_for(0.6, 900, 13, "show 10 0 2")
         self.assertMatches(900, 13, 10, 0)
+        # Lost connection (owner 2026-12-21): the last values stay for 2 s, then "--".
+        end = time.monotonic() + 1.2
+        while time.monotonic() < end:
+            self.control("show 10 0 2")
+            time.sleep(0.05)
+        self.assertMatches(900, 13, 10, 0)
+        end = time.monotonic() + 1.3
+        while time.monotonic() < end:
+            self.control("show 10 0 2")
+            time.sleep(0.05)
+        self.assertRaises(AssertionError, self.assertMatches, 900, 13, 10, 0)
         # "hide": down at once, the last frame see-through.
         self.control("hide 3")
         time.sleep(0.25)
@@ -173,6 +184,11 @@ class MShiftScreenTest(unittest.TestCase):
         seen = self.run_for(1.6, 3000, 50)
         self.assertIn((0, 4), seen)
         self.assertEqual(self.posts()[1], "clear")
+
+    def test_page_is_in_the_middle_of_the_screen(self):
+        self.run_for(0.6, 3000, 50, "show 10 0 1 7")
+        row = self.frame_image().crop((0, 60, 1280, 420)).convert("L").point(lambda v: 255 if v > 60 else 0).getbbox()
+        self.assertLessEqual(abs(row[0] - (1280 - row[2])), 4, row)   # as much black left as right
 
     def test_gear_readout(self):
         # No gear in "show" (an older plugin): "-". Then 3rd (7), P (3), and 2nd (6) at the shift point in red with
@@ -197,6 +213,20 @@ class MShiftScreenTest(unittest.TestCase):
         self.assertIn("render order 0x515,0x100", log)          # ours first while shown, iDrive's kept
         self.assertTrue(log.rstrip().splitlines()[-1].endswith("set surface 1301 visibility 0 2>&1"))
         self.assertIn("render order 0x100", log.split("render order 0x515,0x100")[-1])   # ours taken out again
+
+
+class GearCentre(unittest.TestCase):
+    def test_gear_is_in_the_middle_of_the_centre_panel(self):
+        sys.path.insert(0, str(NATIVE / "tools"))
+        import make_mshift_art as art
+        middle = art.FLAG[0] + art.FLAG[2] / 2   # the lights, the flag and the target line share this middle
+        self.assertEqual(middle, art.STATUS[0] + art.STATUS[2] / 2)
+        for image, picture in art.gear_pictures().items():
+            if image == art.STATUS_SHIFT:
+                continue
+            for part in ((0, 0, 160, 132), (0, 132, 160, 170)):   # the gear, the word GEAR
+                box = picture.getchannel("A").crop(part).point(lambda v: 255 if v > 100 else 0).getbbox()
+                self.assertLessEqual(abs(art.GEAR[0] + (box[0] + box[2]) / 2 - middle), 1, (image, part))
 
 
 if __name__ == "__main__":

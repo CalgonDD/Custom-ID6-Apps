@@ -15,11 +15,12 @@ static int set_sock_network(long long handle, int fd) {
 import "C"
 
 import (
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"net"
+	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,16 +29,14 @@ import (
 
 // The Android app (android/) loads this as libid6installer.so; bridge_android.c is its JNI side.
 
-// The Android app carries no apps; it installs the ones it downloads (appfiles.go).
-var embeddedPayload embed.FS
-
-func init() { carriesApps, phoneDiagnosticsInDownloads = false, true }
+func init() { phoneDiagnosticsInDownloads = true }
 
 var (
 	androidHost = newQueueHost()
 	androidApp  = &app{w: androidHost}
 	addrsMu     sync.Mutex
 	addrs       []net.Addr
+	networks    []C.longlong // each address's connection (Network.getNetworkHandle); 0: none
 )
 
 //export ID6Init
@@ -55,40 +54,51 @@ func ID6Init(filesDir, keyHex *C.char) {
 		defer addrsMu.Unlock()
 		return append([]net.Addr(nil), addrs...), nil
 	}
+	socketControl = tieToConnection
+	noInternet = func(netip.Addr) bool { return true } // EnetNetwork.kt lists no others
 	androidApp.useStartupApps() // needs XDG_CONFIG_HOME: the downloaded apps live in <filesDir>/ID6AppInstaller/apps
 }
 
-// ID6SetLocalAddrs takes the car link's IPv4 addresses (USB Ethernet or Wi-Fi adapter) as address/prefix length,
-// comma-separated (Android
-// refuses apps the interface list).
+// ID6SetLocalAddrs takes the IPv4 addresses of every connection the car could be on, the likeliest first, as
+// address/prefix length@network handle, comma-separated (Android refuses apps the interface list).
 //
 //export ID6SetLocalAddrs
 func ID6SetLocalAddrs(csv *C.char) {
 	var list []net.Addr
+	var handles []C.longlong
 	for _, text := range strings.Split(C.GoString(csv), ",") {
-		if ip, n, err := net.ParseCIDR(strings.TrimSpace(text)); err == nil {
-			list = append(list, &net.IPNet{IP: ip, Mask: n.Mask})
+		cidr, handle, _ := strings.Cut(strings.TrimSpace(text), "@")
+		ip, n, err := net.ParseCIDR(cidr)
+		if err != nil {
+			continue
 		}
+		network, _ := strconv.ParseInt(handle, 10, 64)
+		list = append(list, &net.IPNet{IP: ip, Mask: n.Mask})
+		handles = append(handles, C.longlong(network))
 	}
 	addrsMu.Lock()
-	addrs = list
+	addrs, networks = list, handles
 	addrsMu.Unlock()
 }
 
-// ID6SetNetwork ties every car socket to the car link (Network.getNetworkHandle); 0 unties them.
-//
-//export ID6SetNetwork
-func ID6SetNetwork(handle C.longlong) {
-	if handle == 0 {
-		socketControl = nil
-		return
-	}
-	socketControl = func(fd uintptr) error {
-		if e := C.set_sock_network(handle, C.int(fd)); e != 0 {
-			return syscall.Errno(e)
+// tieToConnection ties a car socket to the connection that has the address local, else to the likeliest one.
+func tieToConnection(fd uintptr, local netip.Addr) error {
+	addrsMu.Lock()
+	var handle C.longlong
+	for i, a := range addrs {
+		ip, _ := netip.AddrFromSlice(a.(*net.IPNet).IP)
+		if i == 0 || ip.Unmap() == local {
+			handle = networks[i]
 		}
+	}
+	addrsMu.Unlock()
+	if handle == 0 {
 		return nil
 	}
+	if e := C.set_sock_network(handle, C.int(fd)); e != 0 {
+		return syscall.Errno(e)
+	}
+	return nil
 }
 
 //export ID6Call

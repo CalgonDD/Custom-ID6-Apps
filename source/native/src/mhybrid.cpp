@@ -4,18 +4,20 @@
 //
 // Full-screen only, the MGFlasher way (tools/make_mhybrid.py, tools/tune_app.py): every page is the plain picture plus
 // real buttons at the tile places; src/dash_screen.c draws everything. Nothing is written to iDrive.
-//   100 the battery: 8 tiles + the power dial, or (Battery detail button, same page) the detail view
+//   100 the battery: 8 tiles + the power dial   103 Battery detail (the button; Back returns). Both are drawn as page
+//   100: detail_ says which.
 //   101 Choose tiles (OPTION)   102 Temperature units (OPTION)   OPTION "All back to default" (action 47)
 // Rules:
 //   - Live: the worker runs while page 100 is shown and is stopped when it is hidden (MTemps' back-off on deaths).
 //   - Handlers only note presses; tick() acts on them (one per tick) and is the only place files are written.
-//   - A reading older than HYB_STALE_CYCLES cycles, or with no frame for HYB_NO_FRAME_MS, shows "--".
+//   - A reading older than HYB_HOLD_MS, or with no frame for HYB_NO_FRAME_MS, shows "--".
 #ifndef HMI_RESCUE_APP
 #define HMI_RESCUE_APP "MHybrid"
 #endif
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "hybrid_frame.h"
@@ -58,7 +60,7 @@ const unsigned kTiles = 8u;
 const unsigned kDefaultTiles[kTiles] = {HYB_CHARGE, HYB_HEALTH, HYB_VOLT, HYB_CURRENT, HYB_BATT_COOL, HYB_ENG_COOL,
                                         HYB_12V, HYB_CELL_MAX};
 // raAction ids and text models (tools/make_mhybrid.py)
-enum { kCelsius = 41u, kFahrenheit = 42u, kDefaults = 47u, kDetail = 50u, kSelectTile0 = 60u, kPickReading0 = 70u,
+enum { kCelsius = 41u, kFahrenheit = 42u, kDefaults = 47u, kSelectTile0 = 60u, kPickReading0 = 70u,
        kPressIds = 86u };
 enum { kPlaceSelect0 = 1u, kPlaceReading0 = 9u, kPlaceCelsius = 25u };
 enum { kTStatus = 60u, kTWarn = 61u, kTMost = 62u, kTButton = 63u, kTValue0 = 64u, kTUnit0 = 72u, kTLabel0 = 80u,
@@ -88,6 +90,8 @@ class MHybrid : public bmw::PluginApp {
     WorkerBackoff backoff_;
     uint64_t retryAt_;
     hybrid_frame frame_;
+    double value_[HYB_COUNT];        // the last value of each reading, and when it came (0 = never)
+    uint64_t valueAt_[HYB_COUNT];
     uint64_t frameAt_;           // when the last frame came, 0 none
 
     unsigned tiles_[kTiles];
@@ -194,7 +198,7 @@ class MHybrid : public bmw::PluginApp {
     }
 
     // ---- the worker ----
-    bool pageShown() const { return (visibleMask_ & 1u) != 0; }
+    bool pageShown() const { return (visibleMask_ & (1u | 1u << 3)) != 0; }   // 100 or 103
     void reap() {
         const bool was = child_ > 0;
         reap_worker(child_);
@@ -221,7 +225,11 @@ class MHybrid : public bmw::PluginApp {
             hybrid_frame next;
             const ssize_t n = recv(socket_, &next, sizeof next, 0);
             if (n <= 0) break;
-            if (n == static_cast<ssize_t>(sizeof next)) { frame_ = next; frameAt_ = now ? now : 1u; }
+            if (n != static_cast<ssize_t>(sizeof next)) continue;
+            frame_ = next;
+            frameAt_ = now ? now : 1u;
+            for (unsigned r = 0; r < HYB_COUNT; ++r)   // kept here, so a lost connection or a new worker does not blank it
+                if (next.cycle && next.sample_cycle[r] == next.cycle) { value_[r] = next.value[r]; valueAt_[r] = frameAt_; }
         }
     }
 
@@ -258,9 +266,10 @@ class MHybrid : public bmw::PluginApp {
         if (!event.readBool(focused)) return true;
         if (focused) focusMask_ |= 1u << (Page - 100u); else focusMask_ &= ~(1u << (Page - 100u));
         if (focused) {
-            lastPage_ = Page;
+            detail_ = Page == 103u;
+            lastPage_ = detail_ ? 100u : Page;
             dash_.pageSwitched();
-            knob_ = pageKnob_[Page - 100u];
+            knob_ = pageKnob_[lastPage_ - 100u];
         }
         ensureTick();
         dashPages(nowMs(), focused);
@@ -273,11 +282,7 @@ class MHybrid : public bmw::PluginApp {
         firstPress_ = 0;
         memset(presses_, 0, sizeof presses_);
         if (!id) return;
-        if (id == kDetail) {
-            if (!(focusMask_ & 1u)) return;   // OPTION open over the page
-            detail_ = !detail_;
-            trace("detail=%d", detail_);
-        } else if (id == kDefaults) {
+        if (id == kDefaults) {
             defaults();
             tilesDirty_ = unitsDirty_ = true;
         } else if (id == kCelsius || id == kFahrenheit) {
@@ -295,9 +300,8 @@ class MHybrid : public bmw::PluginApp {
     bool fresh(uint64_t now) const { return frameAt_ && now - frameAt_ < HYB_NO_FRAME_MS; }
     // The reading's value if it is current, else false.
     bool reading(unsigned r, uint64_t now, double& v) const {
-        if (!fresh(now) || r >= HYB_COUNT || !frame_.sample_cycle[r] ||
-            frame_.cycle - frame_.sample_cycle[r] >= HYB_STALE_CYCLES) return false;
-        v = frame_.value[r];
+        if (!fresh(now) || r >= HYB_COUNT || !valueAt_[r] || now - valueAt_[r] >= HYB_HOLD_MS) return false;
+        v = value_[r];
         if (isTemperature(r) && fahrenheit_) v = v * 9.0 / 5.0 + 32.0;
         return true;
     }
@@ -360,7 +364,7 @@ class MHybrid : public bmw::PluginApp {
         if (page != 100u) return;
         put(kTButton, "%s", detail_ ? "Back" : "Battery detail");
         if (!fresh(now)) put(kTStatus, "%s", "Waiting for the car");
-        else if (frame_.battery_silent) put(kTWarn, "%s", "Hybrid battery not answering - pull diagnostics and send them");
+        else if (frame_.battery_silent) put(kTWarn, "%s", "Hybrid battery not answering - get diagnostics and send them");
         else if (frame_.sgbd[0] && strncmp(frame_.sgbd, "SME_", 4))
             put(kTWarn, "Battery unit %.11s not recognised - send diagnostics", frame_.sgbd);
         else put(kTStatus, "%s", batteryAnswered(now) ? "OK - hybrid battery answering" : "Waiting for the car");
@@ -445,13 +449,13 @@ class MHybrid : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MHybrid, &MHybrid::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MHybrid", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MHybrid, &MHybrid::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MHybrid", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MHybrid, &MHybrid::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MHybrid", context, d);
         cdsRegistered_ = true;
     }
 
@@ -526,6 +530,7 @@ public:
           firstPress_(0), tickRunning_(false), cdsRegistered_(false), dashVisible_(false), dashFocused_(true),
           visibleMask_(0), focusMask_(0), lastPage_(0), noPageSince_(0), noFocusSince_(0), knob_(0) {
         memset(&frame_, 0, sizeof frame_);
+        memset(valueAt_, 0, sizeof valueAt_);
         memset(presses_, 0, sizeof presses_);
         memset(text_, 0, sizeof text_);
         shownPoll_[0] = 0;
@@ -570,13 +575,12 @@ public:
         action.m_obj = this;
         addPresses<kCelsius>(action, Place<2u>());          // 41-42
         addPress<kDefaults>(action);                         // 47
-        addPress<kDetail>(action);                           // 50
         addPresses<kSelectTile0>(action, Place<kTiles>());   // 60-67
         addPresses<kPickReading0>(action, Place<16u>());     // 70-85
 #define MHYB_PAGE(id) \
         action.m_exec = &Action::execImpl<MHybrid, &MHybrid::pageVisibility<id> >; addHandler(id, 11u, action); \
         action.m_exec = &Action::execImpl<MHybrid, &MHybrid::pageFocus<id> >; addHandler(id, 1u, action);
-        MHYB_PAGE(100u) MHYB_PAGE(101u) MHYB_PAGE(102u)
+        MHYB_PAGE(100u) MHYB_PAGE(101u) MHYB_PAGE(102u) MHYB_PAGE(103u)
 #undef MHYB_PAGE
         action.m_exec=&Action::execImpl<MHybrid,&MHybrid::previewVisibility>; addHandler(196u,11u,action);
         addKnobs(action, Place<0u>());

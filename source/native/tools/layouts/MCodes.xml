@@ -16,6 +16,9 @@
       <raAction id="26" />
       <raAction id="27" />
       <raAction id="28" />
+      <raAction id="29" />
+      <raAction id="34" />
+      <raAction id="35" />
       <hmiAction id="30" target="101" />
       <hmiAction id="31" target="102" />
       <hmiAction id="32" target="103" />
@@ -31,6 +34,7 @@
       <raDataModel id="75" modelType="Richtext" />
       <raDataModel id="77" modelType="Richtext" />
       <raDataModel id="78" modelType="Richtext" />
+      <raDataModel id="79" modelType="Richtext" />
       <raDataModel id="84" modelType="Richtext" />
       <raDataModel id="85" modelType="Richtext" />
       <raDataModel id="86" modelType="Richtext" />
@@ -83,6 +87,7 @@
           <button id="312" action="23" text="Next page" />
           <button id="313" action="24" text="Previous page" />
           <button id="314" action="31" text="Clear fault codes..." />
+          <button id="316" action="29" text="Read all modules" />
         </optionComponents>
         <components>
           <image id="328" model="82">

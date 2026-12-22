@@ -5,6 +5,8 @@
  *   mtools-theme-qnx --status    which theme is on; changes nothing
  *   mtools-theme-qnx --started   iDrive started: the status, and the probation below
  *   mtools-theme-qnx --opened    the owner opened MTools: the screen works, the theme stays
+ *   mtools-theme-qnx --long      this start has run for five minutes
+ *   mtools-theme-qnx --used      as --long, and the owner used iDrive's controls meanwhile
  *   options: --brand <HMI_BRAND> the car's coded brand: 00 BMW (default), 04 BMW M (has the theme already)
  *
  * Two files, never the accent colour's:
@@ -17,22 +19,26 @@
  * every other is refused. The originals are saved first; without those copies they can still be made from the changed
  * files. Copies an iDrive update left behind are of another version: never used.
  *
- * Probation: opening MTools after the change ends it. After two iDrive starts without that, the third puts the normal
- * theme back, so a blank screen ends by itself if iDrive still loads MTools. Over SSH --off works without a screen.
+ * Probation: opening MTools after the change ends it, and so do two starts in which the owner used iDrive. Otherwise the
+ * normal theme goes back by itself, so a blank screen ends if iDrive still loads MTools: at the third start after two
+ * short ones, at the fifth after four long ones (car 2026-12-20: a healthy theme went back after two good drives). The
+ * controls alone in one start are no proof: people also turn the knob of a black screen. Over SSH --off works without one.
  *
  * Exit codes:
- *   0 done        2 bad arguments        4 already so, nothing written
+ *   0 done (--long, --used: no probation any more)   1 --long, --used: counted, still on probation   2 bad arguments        4 already so, nothing written
  *   12 --on: not a normal BMW (the coded brand)        30 files MTools doesn't know (or missing), nothing changed
  *   13 saving the originals failed        22 the probation could not be written        14 partition not writable: nothing changed
  *   15 a write failed / 16 a file did not read back: as it was before        19 as 15/16 and putting back failed too
  *   17 done, but the partition stayed writable (the restart fixes it)
  *   18 --off: the library is another version, not ours: nothing changed
  *   20 --started: the normal theme was put back automatically       21 as 20, partition stayed writable
- *   40 normal theme   41 M theme set by MTools   42 a car with its own M theme   43 not a version MTools can change */
+ *   40 normal theme   41 M theme set by MTools   42 a car with its own M theme   43 not a version MTools can change
+ *   44 another theme, set by another MTools build: --off and --on work as from the normal theme */
 #include "system_file.h"
 #include "picture_guard.h"
 
-enum { THEME_STARTS = 2, MREG_STOCK_N = 14160 };
+/* A start costs THEME_START, a long one gives back half of it, a used one clears it (guard_state.pending). */
+enum { THEME_START = 2, THEME_LIMIT = 4, THEME_USED_STARTS = 2, MREG_STOCK_N = 14160 };
 static const char kRegStock[] = "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f";   /* every version's */
 /* The iDrive versions MTools can change (source/theme_files.go has them too). To add one: theme_version_facts.py of
  * Handoffs/2026-12-17_MTools_M_theme_versions_ANSWERS on its library and both lists, then start it on the emulator.
@@ -153,13 +159,24 @@ static blob original(blob live, const char* saved, const char* sha, int library)
     return b;
 }
 
+/* The library as another MTools build changes it (our nine words, another brand number): with BMW's words back it is BMW's. */
+static int is_other(blob lib) {
+    blob b;
+    int yes;
+    if (!lib.p || known(lib, V->lib) || known(lib, V->libM)) return 0;
+    b = swap_words(lib, 0);
+    yes = known(b, V->lib);
+    free(b.p);
+    return yes;
+}
+
 static int theme_on(blob lib, blob reg) {
     const blob normal = load(kNormalReg);
     const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
     blob libm, regm;
     guard_state guard;
     int result, was_ro;
-    if (!(known(lib, V->lib) || known(lib, V->libM)) || !(known(reg, kRegStock) || known(reg, V->regM)) ||
+    if (!(known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) || !(known(reg, kRegStock) || known(reg, V->regM)) ||
         !known(lib0, V->lib) || !known(reg0, kRegStock)) return 30;
     if (known(lib, V->libM) && known(reg, V->regM)) return 4;
     libm = swap_words(lib0, 1);
@@ -188,7 +205,7 @@ static int theme_off(blob lib, blob reg) {
     const int was_ro = partition_read_only();
     int result;
     if (known(lib, V->lib) && !known(reg, V->regM)) { remove(kProbation); return 4; }
-    if (!known(lib, V->lib) && !known(lib, V->libM)) return 18;   /* a software update put its own file there */
+    if (!known(lib, V->lib) && !known(lib, V->libM) && !is_other(lib)) return 18;   /* a software update put its own file there */
     if (!known(lib0, V->lib)) return 30;
     if (was_ro && run_mount("-uw") != 0) return 14;
     result = put(kLib, lib0);
@@ -231,32 +248,44 @@ int main(int argc, char** argv) {
 
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--on") || !strcmp(argv[i], "--off") || !strcmp(argv[i], "--status") ||
-            !strcmp(argv[i], "--started") || !strcmp(argv[i], "--opened")) mode = argv[i];
+            !strcmp(argv[i], "--started") || !strcmp(argv[i], "--opened") || !strcmp(argv[i], "--long") ||
+            !strcmp(argv[i], "--used")) mode = argv[i];
         else if (!strcmp(argv[i], "--brand") && i + 1 < argc) brand = argv[++i];
         else return 2;
     }
     if (!mode) return 2;
     if (!strcmp(mode, "--opened")) { remove(kProbation); return 0; }
+    if (!strcmp(mode, "--long") || !strcmp(mode, "--used")) {
+        if (!guard_read(kProbation, &guard)) return 0;
+        if (!strcmp(mode, "--used")) { guard.pending = 0; ++guard.healthy; }
+        else if (guard.pending > 0) --guard.pending;
+        if (guard.healthy >= THEME_USED_STARTS) { remove(kProbation); return 0; }
+        guard_write(kProbation, &guard);
+        return 1;
+    }
 
     lib = load(kLib);
     reg = load(kReg);
     /* iDrive loads /opt/hmi/...: if that is not this file, we would change one it never reads */
     if (lib.p && !file_is(kLibSeen, lib.p, lib.n)) { fprintf(stderr, "%s is not %s\n", kLibSeen, kLib); free(lib.p); lib.p = 0; }
-    for (i = 0; i < (int)(sizeof kVersions / sizeof *kVersions); ++i)
-        if (known(lib, kVersions[i].lib) || known(lib, kVersions[i].libM)) V = &kVersions[i];
+    for (i = 0; i < (int)(sizeof kVersions / sizeof *kVersions); ++i) {
+        V = &kVersions[i];
+        if (known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) break;
+    }
+    if (i == (int)(sizeof kVersions / sizeof *kVersions)) V = kVersions;
     if (!strcmp(mode, "--on")) return strcmp(brand, "00") != 0 ? 12 : theme_on(lib, reg);
     if (!strcmp(mode, "--off")) return theme_off(lib, reg);
 
     /* a car coded to the M theme shows it on every iDrive version, also one MTools can't change */
-    status = known(lib, V->libM) ? 41 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
-    if (!strcmp(mode, "--started") && lib.p && status != 41) remove(kProbation);   /* an iDrive update took the M theme away */
+    status = known(lib, V->libM) ? 41 : is_other(lib) ? 44 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
+    if (!strcmp(mode, "--started") && lib.p && status != 41 && status != 44) remove(kProbation);   /* an iDrive update took the M theme away */
     if (!strcmp(mode, "--started") && guard_read(kProbation, &guard)) {
-        if (guard.pending < THEME_STARTS) {
-            ++guard.pending;
+        if (guard.pending < THEME_LIMIT) {
+            guard.pending += THEME_START;
             guard_write(kProbation, &guard);
             return status;
         }
-        fprintf(stderr, "%d iDrive starts without MTools opened: the normal theme goes back\n", guard.pending);
+        fprintf(stderr, "MTools not opened and iDrive hardly used since the theme was set: the normal theme goes back\n");
         result = theme_off(lib, reg);
         if (result != 0 && result != 17) return result;
         {

@@ -270,18 +270,14 @@ static void drop_pack(int k) {
 
 static unsigned long long free_bytes(void) {
 #ifdef __QNX__
-    /* QNX: the size of /proc is the free physical memory. 32-bit stat gives it in two halves (st_size, st_size_hi);
-     * car trace 2026-12-08 read free_mb=0 from st_size alone - a low half at or over 2 GiB reads negative. */
-    struct stat st;
-    if (stat("/proc", &st) != 0) {
+    /* QNX: the size of /proc is the free physical memory. 32-bit stat() refused it on every car (errno 79, EOVERFLOW:
+     * all 143 starts in the logs to 2026-12-20), so M Apps read each app's pictures only when it was switched to. */
+    struct stat64 st;
+    if (stat64("/proc", &st) != 0) {
         logf_("free_memory stat_failed errno=%d", errno);
         return 0;
     }
-    {
-        const unsigned long long lo = (unsigned long)st.st_size, hi = (unsigned long)st.st_size_hi;
-        logf_("free_memory lo=%llu hi=%llu", lo, hi);
-        return (hi << 32) | lo;
-    }
+    return (unsigned long long)st.st_size;
 #else
     const char *e = getenv("MAPPS_FREE_BYTES");   /* host tests */
     return e ? strtoull(e, 0, 10) : 1ull << 40;
@@ -509,7 +505,7 @@ static uint32_t g_shift_image[SP_MAX_MODEL], g_posted[SP_MAX_MODEL];
 static int build(uint64_t now) {
     mapp *a = &g_apps[g_front];
     if (a->shift) {
-        int live = g_frame.sampled_ms && now - g_frame.sampled_ms < DRIVE_STALE_MS, k;
+        int live = g_frame.sampled_ms && now - g_frame.sampled_ms < DRIVE_HOLD_MS, k;
         memcpy(g_shift_image, a->pack.defaults, sizeof g_shift_image);
         sv_models(g_shift_image, &g_view, live ? g_frame.rpm : -1, live ? g_frame.kph : -1, a->gear, a->target, a->unit);
         for (k = 0; k < MAPPS_N; ++k)

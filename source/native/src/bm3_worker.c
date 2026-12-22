@@ -101,14 +101,16 @@ static int read_marker(unsigned char *m) {
 }
 
 /* An S55 without a marker at the four addresses: as read_marker, and its software module in software. Only an S55
- * (22 F150 = 0F1EA0) is sent the routine; it reports on the module and changes nothing. */
+ * (22 F150 = 0F1EA0) or an N55 DME (0F1910: a general N55 id, first seen on an F87 M2 blank at all four addresses, 2026-12-18) is sent the routine; it
+ * reports on the module and changes nothing. The N55's reply is only logged: its marker text is not known yet. */
 static int s55_marker(unsigned char *m, unsigned char software[BM3_SOFTWARE_SIZE]) {
     static const unsigned char engine[] = {0x22, 0xF1, 0x50}, s55[] = {0x62, 0xF1, 0x50, 0x0F, 0x1E, 0xA0},
+                               n55[] = {0x62, 0xF1, 0x50, 0x0F, 0x19, 0x10},
                                list[] = {0x22, 0xF1, 0x01}, routine[] = {0x71, 0x01, 0x02, 0x05};
     unsigned char req[16], reply[512], modules[4][BM3_SOFTWARE_SIZE];
     int i, count, n = ask(engine, sizeof engine, s55, 3, reply, sizeof reply);
     if (n == -1) return -1;
-    if (n < (int)sizeof s55 || memcmp(reply, s55, sizeof s55)) return 0;
+    if (n < (int)sizeof s55 || (memcmp(reply, s55, sizeof s55) && memcmp(reply, n55, sizeof n55))) return 0;
     n = ask(list, sizeof list, (const unsigned char *)"\x62\xF1\x01", 3, reply, sizeof reply);
     if (n < 0) return n == -1 ? -1 : 0;
     count = bm3_s55_software(reply, (size_t)n, modules, 4);
@@ -227,14 +229,14 @@ static int connect_link(void) {
 
 static int usage(void) {
     fputs("usage: bm3-qnx [--host H] [--port P] [--most] --confirmed FILE (--identify | --map 1..4 | --flap 0..2 |"
-          " --sound 0|1 | --burbles 0..3)\n", stderr);
+          " --sound 0|1 | --burbles 0..3) [--repeat, with --flap]\n", stderr);
     return 2;
 }
 
 int main(int argc, char **argv) {
     const char *host = 0, *file = 0, *job = 0;
     unsigned port = 6801, value = 0;
-    int most = 0, i, found, row, rc;
+    int most = 0, repeat = 0, i, found, row, rc;
     unsigned char marker[BM3_MARKER_SIZE], software[BM3_SOFTWARE_SIZE];
     struct diag_link_cfg cfg;
 
@@ -246,6 +248,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);
         else if (!strcmp(a, "--confirmed") && i + 1 < argc) file = argv[++i];
         else if (!strcmp(a, "--most")) most = 1;
+        else if (!strcmp(a, "--repeat")) repeat = 1;
         else if (!job && !strcmp(a, "--identify")) job = a;
         else if (!job && i + 1 < argc &&
                  (!strcmp(a, "--map") || !strcmp(a, "--flap") || !strcmp(a, "--sound") || !strcmp(a, "--burbles"))) {
@@ -256,7 +259,7 @@ int main(int argc, char **argv) {
         } else return usage();
     }
     if (host && !*host) host = 0;   /* no saved gateway address: MOST only (diag_link) */
-    if (!job || !port || port > 65535 || !file) return usage();
+    if (!job || !port || port > 65535 || !file || (repeat && strcmp(job, "--flap"))) return usage();
     if ((!strcmp(job, "--map") && (value < 1 || value > 4)) || (!strcmp(job, "--flap") && value > 2) ||
         (!strcmp(job, "--sound") && value > 1) || (!strcmp(job, "--burbles") && value > 3))
         return usage();
@@ -279,6 +282,13 @@ int main(int argc, char **argv) {
     if (!strcmp(job, "--burbles") && diag_link_on_most(&dlink)) {
         diag_link_close(&dlink);
         return result("REFUSED Burbles need the network connection%s", "", 0);
+    }
+    /* Full review S6: the page's 1 s repeat of a forced flap. This page found the marker for the first send
+       seconds ago; the confirmed file is checked above. Only the flap goes out, no re-identification. */
+    if (repeat) {
+        rc = do_flap(value);
+        diag_link_close(&dlink);
+        return rc;
     }
     found = read_marker(marker);
     row = found == 1 ? bm3_match(marker) : -1;

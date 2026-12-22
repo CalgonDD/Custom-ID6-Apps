@@ -21,6 +21,44 @@ conversation to private messages. None of the replies says the app is free. (Com
 
 ![BCS replying to price questions with "pmed, kindly check your inbox"](docs/wall-of-shame/bcs-2026-12-09-comments.png)
 
-The apps are released under the MIT licence, which asks that anyone passing them on keeps the copyright and licence
+The version in that post was released under the MIT licence, which asks that anyone passing them on keeps the copyright and licence
 notice. If you were sold these apps, please ask the seller where they came from, and download the latest version here
 for free.
+
+## INTERTINI PERFORMANCE - "INTERTINI ULTIMATE EVO"
+
+- Facebook: a post in a BMW Coding group, 21 December 2026
+- Price asked: $100 for a "lifetime license"
+
+Their post offers "30 Premium iDrive Applications" and says the software is "developed and customized by INTERTINI
+PERFORMANCE". The installer picture in the post lists all fifteen of our apps by name: MBoost, MShift, MTemps, MLaunch,
+MStrobe, M Apps, MCodes, MService, MTools, MHDLive, MHybrid, BM3, MGFlasher, Airplay and Save Diagnostics. The app
+pictures carry an INTERTINI logo beside our app names.
+
+The same list has names from [iDriveDeck](https://github.com/inotbarnacle/iDriveDeck), another free project, such as BoostDeck, ShiftDeck, WarmDeck
+and LaunchDeck. The post does not mention either project, or that the apps can be downloaded for free.
+
+![INTERTINI PERFORMANCE Facebook post, 21 December 2026: 30 apps for $100, with our app names in the installer picture](docs/wall-of-shame/intertini-2026-12-21.png)
+
+(Three screenshots of the one post, joined. The phone number is hidden.)
+
+## Coding at Corner (Pangyo, South Korea)
+
+- Instagram: [@coding_at_corner](https://www.instagram.com/coding_at_corner/)
+- Posts: five reels, 17 to 21 December 2026, for example [17 December](https://www.instagram.com/reel/DhAJdauzK6n/)
+  and [20 December](https://www.instagram.com/reel/DhICuJCsvIq/)
+
+Their reels announce "iD6 custom app installation complete" on an F80 M3, an F87 M2 and a G30 530i, and list our apps
+by name: the M Apps menu, MShift, MBoost, MTemps, MLaunch, MStrobe, MTools, MHDLive and MCodes. The videos show our
+screens. Each post asks people to book through the shop's Naver Place page and to send questions to its Kakao channel.
+None of the posts mentions this project, or that the apps can be downloaded here for free.
+
+![Coding at Corner reel, 17 December 2026: our MTemps screen, with a caption listing our apps and how to book](docs/wall-of-shame/coding-at-corner-2026-12-17.png)
+
+In the comments, people ask whether their car is supported, and one asks for the cost by private message. No price
+is shown in public, so we do not know what the shop charges. (Commenters' names and the phone number are hidden.)
+
+![Comments under the reel: questions about supported cars and one about the cost](docs/wall-of-shame/coding-at-corner-2026-12-17-comments.png)
+
+Our apps are free for personal use and [may not be sold or released under another name or logo](LICENSE). Versions
+published earlier under the MIT licence must keep the copyright and licence notice.

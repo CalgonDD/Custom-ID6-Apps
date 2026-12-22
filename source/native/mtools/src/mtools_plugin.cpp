@@ -1,7 +1,8 @@
 // MTools: "My vehicle -> MTools" with these things:
-//   - Snow on screen / Rain on screen / Meteor shower (checkboxes, one at a time; rain and meteors added
-//     2026-11-27): run mtools-snow-qnx (--mode snow / rain / meteor), which draws the effect over iDrive, also over
-//     the camera picture (owner 2026-11-27). The choice is kept in /var/opt/hmi/data/ID5/MTools-<mode>.on.
+//   - Effects (2026-12-18, docs/superpowers/specs/2026-12-18-mtools-effects-design.md): the main page's Effects tile
+//     opens page 430: Off + 14 screen effects (one at a time) and Light / Medium / Heavy. mtools-snow-qnx (--mode
+//     <name> --level light|medium|heavy) draws the effect over iDrive, also over the camera picture (owner
+//     2026-11-27). The choice is kept in /var/opt/hmi/data/ID5/MTools-<mode>.on, the level in MTools-effect-level.
 //   - Car picture: install mtools-picture.png from a USB stick as the My vehicle picture, or restore the
 //     factory one (mtools-picture-qnx does the work).
 //   - Restart iDrive: behind a confirmation page, runs the stock /opt/car/bin/OnOffDSICommander appreset.
@@ -29,6 +30,7 @@
 #include "bmw_plugin.h"
 #include "mtools_spawn.h"
 #include "mtools_rescue.h"   // the freeze rescue (2026-11-27: the 12:52 snow freeze)
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #define PICTURE_GUARD_CONSTANTS_ONLY
 #include "picture_guard.h"   // GUARD_HEALTHY_MS: the car picture's probation (2026-11-30)
@@ -56,9 +58,8 @@ namespace {
 
 const char kSnowWorker[] = "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-snow-qnx";
 const char kPictureWorker[] = "/var/opt/hmi/data/ID5/Plugins/MTools/mtools-picture-qnx";
-const char kSnowFlag[] = "/var/opt/hmi/data/ID5/MTools-snow.on";
-const char kRainFlag[] = "/var/opt/hmi/data/ID5/MTools-rain.on";
-const char kMeteorFlag[] = "/var/opt/hmi/data/ID5/MTools-meteor.on";
+const char kFlagPrefix[] = "/var/opt/hmi/data/ID5/MTools-";   // + <mode>.on
+const char kLevelFile[] = "/var/opt/hmi/data/ID5/MTools-effect-level";
 const char kSnowLog[] = "/dev/shmem/mtools-snow.log";
 const char kPictureLog[] = "/dev/shmem/mtools-picture.log";
 const char kProbation[] = "/var/opt/hmi/data/ID5/MTools-picture/probation";
@@ -77,12 +78,12 @@ const char kThemeAutoRestored[] = "/var/opt/hmi/data/ID5/MTools-theme/auto-resto
 const unsigned kTickKey = 0x4D544F4Cu;        // our own data-update key
 const unsigned kDataUpdateMessage = 0x40000003u;
 const unsigned kTickMs = 250u;
-const unsigned kSettleMs = 1500u;              // after a page appears, before writing to it
 const unsigned kSnowStartDelayMs = 20000u;     // after iDrive starts, before snow comes back
-const unsigned kSnowRetryMs = 30000u;
+const unsigned kSnowRetryMs = 30000u, kSnowLockRetryMs = 1000u;
 const unsigned kSnowMaxRetries = 5u;
 const unsigned kDashTickMs = 100u;             // full-screen showing: the program hides after 1 s without "show"
 const unsigned kPageGoneMs = 200u;             // no MTools page this long: the picture goes (not between our pages)
+const unsigned kThemeLongMs = 300000u, kThemeUsedMinutes = 2u;   // a new theme's trial: a long start, one in use
 const unsigned kFocusGoneMs = 200u;            // no MTools page focused this long: it steps aside
 const DashConfig kDash = {"MTools", "/var/opt/hmi/data/ID5/Plugins/MTools/dash-screen-qnx",
                           "/var/opt/hmi/data/ID5/Plugins/MTools/MTools_screen.pak", MTOOLS_SCREEN_CONTROL_PORT,
@@ -90,23 +91,22 @@ const DashConfig kDash = {"MTools", "/var/opt/hmi/data/ID5/Plugins/MTools/dash-s
 
 // States (pages) and events.
 enum { kMainPage = 100u, kPicturePage = 200u, kRestartPage = 300u, kRestartFromPicturePage = 310u, kAccentPage = 400u,
-       kCustomPage = 410u, kThemePage = 420u };
+       kCustomPage = 410u, kThemePage = 420u, kEffectsPage = 430u };
 // Full-screen views (what dash_screen draws) and knob places (tools/make_mtools_fullscreen.py, mtools_accent_pages.py).
-enum { kViewMain, kViewPicture, kViewRestart, kViewColours, kViewCustom, kViewWorking, kViewTheme, kViewThemeWorking, kViews };
+enum { kViewMain, kViewPicture, kViewRestart, kViewColours, kViewCustom, kViewWorking, kViewTheme, kViewThemeWorking,
+       kViewEffects, kViews };
 enum { kPlaceAccentTile = 10u, kPlaceColour0 = 11u, kPlaceCustomTile = 34u, kPlaceHue0 = 35u, kPlaceStrength0 = 71u,
-       kPlaceSet = 76u, kPlaceThemeTile = 77u, kPlaceBmw = 78u, kPlaceM = 79u, kPlaces = 80u };
+       kPlaceSet = 76u, kPlaceThemeTile = 77u, kPlaceBmw = 78u, kPlaceM = 79u, kPlaceEffect0 = 80u, kPlaceLevel0 = 95u,
+       kPlaces = 98u };
 // The theme in use (src/theme_tool.c, --status / --started).
-enum { kThemeUnknown = 0, kThemeBmw = 40, kThemeM = 41, kThemeFactoryM = 42, kThemeOtherVersion = 43 };
+enum { kThemeUnknown = 0, kThemeBmw = 40, kThemeM = 41, kThemeFactoryM = 42, kThemeOtherVersion = 43, kThemeOther = 44 };
 template <unsigned K> struct Place {};
 enum { kEventFocus = 1u, kEventVisible = 11u };
 // raActions.
-enum { kActionSnow = 41u, kActionRain = 42u, kActionMeteor = 43u, kActionInstall = 22u, kActionRestore = 23u, kActionRestart = 32u };
-// Models the plugin writes.
-enum { kModelSnowChecked = 3u, kModelRestartText = 6u, kModelPictureStatus = 8u, kModelRainChecked = 13u, kModelMeteorChecked = 15u };
-// The screen effects (0 = none). One worker program draws whichever is chosen.
-enum { kEffectNone = 0, kEffectSnow = 1, kEffectRain = 2, kEffectMeteor = 3, kEffectLast = 3 };
-const char* const kEffectMode[] = {"", "snow", "rain", "meteor"};
-const char* const kEffectFlag[] = {"", kSnowFlag, kRainFlag, kMeteorFlag};
+enum { kActionInstall = 22u, kActionRestore = 23u, kActionRestart = 32u };
+// The screen effects: 0 none, 1-14 kFxMode (dash_models_MTools.h). One worker program draws whichever is chosen.
+enum { kEffectNone = 0, kLevelMedium = 1 };
+void flagPath(int effect, char* out, size_t size) { snprintf(out, size, "%s%s.on", kFlagPrefix, kFxMode[effect]); }
 
 const char kRestartText[] =
     "iDrive restarts with the stock command. Navigation, phone and music stop until it is back.";
@@ -158,7 +158,7 @@ const char* accentResult(int code) {
     case 18: return "Some factory files were missing; those were left as they are. Restart iDrive.";
     case 19: return "Writing failed and putting factory orange back failed too. Choose Factory orange.";
     case 22: return "The safety check for the new colour could not be set up. Nothing changed.";
-    case 30: return "The colour files on this iDrive are not ones MTools knows. Nothing changed.";
+    case 30: return "The colour files on this iDrive are not ones this app knows. Nothing changed.";
     case 31: return "A recoloured file failed its own check. Nothing changed.";
     default: return "The colour tool stopped unexpectedly. Nothing was confirmed.";
     }
@@ -173,8 +173,8 @@ const char* themeResult(int code) {
     case 15: return "Writing failed. The theme stays as it was.";
     case 16: return "A written file did not check out. The theme stays as it was.";
     case 18:
-    case 30: return "This iDrive version is not one MTools can change. Nothing changed.";
-    case 19: return "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall MTools from the laptop.";
+    case 30: return "This iDrive version is not one this app can change. Nothing changed.";
+    case 19: return "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall this app from the laptop.";
     case 22: return "The safety check for the theme could not be set up. Nothing changed.";
     default: return "The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.";
     }
@@ -187,18 +187,20 @@ unsigned viewOfPage(unsigned page) {
     case kAccentPage: return kViewColours;
     case kCustomPage: return kViewCustom;
     case kThemePage: return kViewTheme;
+    case kEffectsPage: return kViewEffects;
     default: return kViewRestart;
     }
 }
 
 bool placeInView(unsigned k, unsigned view) {
     switch (view) {
-    case kViewMain: return k <= 4u || k == kPlaceAccentTile || k == kPlaceThemeTile;
+    case kViewMain: return k == 0u || k == 3u || k == 4u || k == kPlaceAccentTile || k == kPlaceThemeTile;
     case kViewPicture: return k >= 5u && k <= 7u;
     case kViewRestart: return k == 8u || k == 9u;
     case kViewColours: return k >= kPlaceColour0 && k <= kPlaceCustomTile;
     case kViewCustom: return k >= kPlaceHue0 && k <= kPlaceSet;
     case kViewTheme: return k == kPlaceBmw || k == kPlaceM;
+    case kViewEffects: return k >= kPlaceEffect0 && k < kPlaces;
     default: return false;
     }
 }
@@ -207,15 +209,18 @@ bool placeInView(unsigned k, unsigned view) {
 
 class MTools : public bmw::PluginApp {
     struct Page { bool visible, focused; uint64_t since; };
-    Page main_, picture_, restart_, restartFromPicture_, accent_, custom_, themePage_;
+    Page main_, picture_, restart_, restartFromPicture_, accent_, custom_, themePage_, effects_;
 
     // What the user asked for (set by handlers).
-    int effectWanted_;           // kEffect*
+    int effectWanted_;           // 0 none, 1-14 kFxMode
+    int level_;                  // 0 Light, 1 Medium, 2 Heavy (every effect)
     bool installAsked_, restoreAsked_, restartAsked_;
 
     // What the tick has done.
     int flagWritten_;            // which effect's flag file is on the disk
     int effectRunning_;          // which effect the running worker draws
+    int levelWritten_;           // the level in the level file
+    int levelRunning_;           // the running worker's level
     bool switching_;             // the worker was stopped for a different effect: restart at once, no retry pause
     pid_t snow_, picture_job_, restart_job_;
     bool pictureRestoring_;
@@ -233,18 +238,13 @@ class MTools : public bmw::PluginApp {
     // Text shown on the pages, and what was last sent.
     char pictureStatus_[160];
     char restartText_[160];
-    int sentChecked_;            // snow tick-box as last sent; -1 = never sent
-    int sentRain_;               // rain tick-box as last sent; -1 = never sent
-    int sentMeteor_;             // meteor tick-box as last sent; -1 = never sent
-    char sentPicture_[160];
-    char sentRestart_[160];
 
     // Full-screen.
     DashCtl dash_;
     bool cdsRegistered_;
     bool dashVisible_, dashFocused_;   // what dash_ has been told
     uint64_t noPageSince_, noFocusSince_;
-    unsigned knob_;                    // the tile place the knob is on (0-76)
+    unsigned knob_;                    // the tile place the knob is on (0-97)
     unsigned pageKnob_[kViews];        // each view's last knob place (main, car picture, restart, colours, custom)
 
     // Accent colour (src/accent_tool.c). Colour index: 0 Factory orange, then kAccName / kAccHex.
@@ -265,7 +265,7 @@ class MTools : public bmw::PluginApp {
     char accentMsg_[128];
 
     // iDrive theme (src/theme_tool.c).
-    enum { kThemeJobUser, kThemeJobStart, kThemeJobOpened };
+    enum { kThemeJobUser, kThemeJobStart, kThemeJobOpened, kThemeJobLong, kThemeJobUsed };
     int theme_;                        // kTheme*: what the car's files said at this start
     int themeAsked_;                   // a press waiting for the tick: -1 none, 0 BMW, 1 BMW M
     int themeTarget_;
@@ -274,6 +274,9 @@ class MTools : public bmw::PluginApp {
     bool themeRestartPending_, themeRestarting_, themeShowWorking_, themePutBack_;
     bool themeStartDone_, themeOpenedDone_, userThemeThisRun_;
     bool themeProbationAtStart_;       // this start tests a new theme: not counted against the colour or the picture
+    bool themeLongDone_;               // this start has been reported as long or in use
+    int themeFocus_[3];                // the last highlighted item (screen, item, line); -1 none
+    unsigned themeUsedMinutes_, themeUsedMinute_;   // different minutes in which the knob moved, and the last of them
     char themeTitle_[80];
     char themeMsg_[128];
 
@@ -287,11 +290,9 @@ class MTools : public bmw::PluginApp {
         case kAccentPage: return &accent_;
         case kCustomPage: return &custom_;
         case kThemePage: return &themePage_;
+        case kEffectsPage: return &effects_;
         default: return &restartFromPicture_;
         }
-    }
-    static bool settled(const Page& p, uint64_t now) {
-        return p.visible && p.focused && now - p.since >= kSettleMs;
     }
 
     // ---- handlers: record only ----
@@ -325,13 +326,13 @@ class MTools : public bmw::PluginApp {
     // ---- full-screen ----
     bool anyVisible() const {
         return main_.visible || picture_.visible || restart_.visible || restartFromPicture_.visible || accent_.visible ||
-               custom_.visible || themePage_.visible;
+               custom_.visible || themePage_.visible || effects_.visible;
     }
     bool anyFocused() const {
         return (main_.visible && main_.focused) || (picture_.visible && picture_.focused) ||
                (restart_.visible && restart_.focused) || (restartFromPicture_.visible && restartFromPicture_.focused) ||
                (accent_.visible && accent_.focused) || (custom_.visible && custom_.focused) ||
-               (themePage_.visible && themePage_.focused);
+               (themePage_.visible && themePage_.focused) || (effects_.visible && effects_.focused);
     }
     // Shown / focused at once; gone only after a moment, so moving between our own pages keeps the picture up.
     // focusIn: called for a page's focus-in event - only then may PDC / another screen be undone.
@@ -362,7 +363,7 @@ class MTools : public bmw::PluginApp {
     unsigned currentPage() const {
         const struct { const Page* p; unsigned id; } pages[] = {
             {&restart_, kRestartPage}, {&restartFromPicture_, kRestartFromPicturePage}, {&custom_, kCustomPage},
-            {&accent_, kAccentPage}, {&themePage_, kThemePage}, {&picture_, kPicturePage}, {&main_, kMainPage}};
+            {&accent_, kAccentPage}, {&themePage_, kThemePage}, {&effects_, kEffectsPage}, {&picture_, kPicturePage}, {&main_, kMainPage}};
         const unsigned n = sizeof pages / sizeof pages[0];
         for (unsigned i = 0; i < n; ++i) if (pages[i].p->visible && pages[i].p->focused) return pages[i].id;
         for (unsigned i = 0; i < n; ++i) if (pages[i].p->visible) return pages[i].id;
@@ -391,8 +392,7 @@ class MTools : public bmw::PluginApp {
             const bool here = placeInView(k, view);
             unsigned picture = kFsBlank;
             if (here) {
-                if (k < 3) picture = kFsTileImage0 + 2u * k + (effectWanted_ == static_cast<int>(k) + 1 ? 1u : 0u);
-                else picture = kFsTileImage0 + 3u + k;   // 3 -> car picture ... 9 -> back
+                picture = k == 0 ? kFsTileImage0 : kFsTileImage0 + 3u + k;   // 0 Effects; 3 -> car picture ... 9 -> back
             }
             dash_.image(kFsTileModel0 + k, picture);
             dash_.image(kFsRingModel0 + k, here && k == knob_ ? kFsRingImage[k] : kFsBlank);
@@ -400,8 +400,21 @@ class MTools : public bmw::PluginApp {
         dash_.text(8u, page == kPicturePage ? pictureStatus_ : "");
         dash_.text(6u, view == kViewRestart ? restartText_ : "");
 
+        // the main page's Effects line, and the Effects page: the chosen effect and level framed, the knob ring
+        const bool main = view == kViewMain, fx = view == kViewEffects;
+        char line[48];
+        if (effectWanted_ == kEffectNone) snprintf(line, sizeof line, "%s", "Off");
+        else snprintf(line, sizeof line, "%s - %s", kFxName[effectWanted_], kFxLevelName[level_]);
+        dash_.text(kFxMainLine, main ? line : "");
+        dash_.image(kFxBgModel, fx ? kFxBgImage : kFsBlank);
+        for (unsigned i = 0; i < kPlaces - kPlaceEffect0; ++i) {
+            const int chosen = i < kPlaceLevel0 - kPlaceEffect0 ? effectWanted_ : level_ + static_cast<int>(kPlaceLevel0 - kPlaceEffect0);
+            dash_.image(kFxTileModel0 + i, fx ? kFxTileImage0 + 2u * i + (chosen == static_cast<int>(i) ? 1u : 0u) : kFsBlank);
+            dash_.image(kFxRingModel0 + i, fx && knob_ == kPlaceEffect0 + i ? kFxRingImage : kFsBlank);
+        }
+
         // the main page's Accent colour tile: the colour the files have now
-        const bool main = view == kViewMain, known = accentCurrent_ >= 0;
+        const bool known = accentCurrent_ >= 0;
         dash_.image(kAccTileModel, main ? kAccTileImage : kFsBlank);
         dash_.image(kAccRingModel, main && knob_ == kPlaceAccentTile ? kAccTileRing : kFsBlank);
         dash_.image(kAccMainBar[0], main && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
@@ -453,7 +466,7 @@ class MTools : public bmw::PluginApp {
 
         // the iDrive theme: the main page's tile and the theme page
         const bool themes = view == kViewTheme, isM = theme_ == kThemeM || theme_ == kThemeFactoryM;
-        const bool can = theme_ == kThemeBmw || theme_ == kThemeM;
+        const bool can = theme_ == kThemeBmw || theme_ == kThemeM || theme_ == kThemeOther;
         dash_.image(kThemeBgModel0, themes ? kThemeBgImage0 : kFsBlank);
         dash_.image(kThemeBgModel0 + 1u, themeWorking ? kThemeBgImage0 + 1u : kFsBlank);
         dash_.image(kThemeTileModel, main ? kThemeTileImage : kFsBlank);
@@ -464,17 +477,20 @@ class MTools : public bmw::PluginApp {
             dash_.image(kThemeRing0 + k, themes && knob_ == kPlaceBmw + k ? kThemeRingImage : kFsBlank);
         dash_.image(kThemeBar[0], themes && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
         dash_.image(kThemeBar[1], themes && known ? kAccMainBody0 + accentCurrent_ : kFsBlank);
-        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ != kThemeBmw ? "not available"
+        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ == kThemeOther ? "other theme" : theme_ != kThemeBmw ? "not available"
                                    : themePutBack_ ? "BMW (put back)" : "BMW");
         char kept[64];
         snprintf(kept, sizeof kept, "%s - kept in both themes", name);
         dash_.text(kThemeTextColour, themes ? kept : "");
+        const bool back = themePutBack_ && theme_ == kThemeBmw;
         dash_.text(kThemeTextLine0, !themes ? ""
-                   : can ? "Press the knob on a theme: MTools sets it and restarts iDrive by itself."
+                   : back ? "BMW was put back by itself: this app was not opened after BMW M was set, and iDrive was hardly used."
+                   : can ? "Press the knob on a theme: it is set and iDrive restarts by itself."
                    : theme_ == kThemeFactoryM ? "Your car already has the BMW M theme, so there is nothing to change here."
-                   : "MTools can't change the theme on this iDrive version yet.");
-        dash_.text(kThemeTextLine0 + 1u, themes && can
-                   ? "After choosing BMW M, open MTools once to keep it. Otherwise the normal theme comes back by itself." : "");
+                   : "This app can't change the theme on this iDrive version yet.");
+        dash_.text(kThemeTextLine0 + 1u, !themes || !can ? ""
+                   : back ? "Press BMW M to set it again. After the restart, open this app once and it stays."
+                   : "After choosing BMW M, open this app once to keep it. If the screen stays black, BMW comes back by itself.");
         dash_.text(kThemeTextLine0 + 2u, themes && can
                    ? "Your car's coding is not changed. Choose BMW to go back at any time." : "");
     }
@@ -498,6 +514,8 @@ class MTools : public bmw::PluginApp {
         else if (K >= kPlaceStrength0 && K < kPlaceSet) selStrength_ = K - kPlaceStrength0;
         else if (K == kPlaceSet) askAccent(static_cast<int>(customIndex()));
         else if (K == kPlaceBmw || K == kPlaceM) askTheme(K == kPlaceM ? 1 : 0);
+        else if (K >= kPlaceEffect0 && K < kPlaceLevel0) choose(static_cast<int>(K - kPlaceEffect0), level_);
+        else if (K >= kPlaceLevel0 && K < kPlaces) choose(effectWanted_, static_cast<int>(K - kPlaceLevel0));
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
     }
@@ -526,7 +544,7 @@ class MTools : public bmw::PluginApp {
     // A theme was pressed: as a colour (the tick runs the tool).
     const char* themeName() const { return themeTarget_ == 1 ? "BMW M" : "BMW"; }
     void askTheme(int m) {
-        if (themeBusy() || accentBusy() || (theme_ != kThemeBmw && theme_ != kThemeM)) return;
+        if (themeBusy() || accentBusy() || (theme_ != kThemeBmw && theme_ != kThemeM && theme_ != kThemeOther)) return;
         themeAsked_ = themeTarget_ = m;
         themeShowWorking_ = true;
         snprintf(themeTitle_, sizeof themeTitle_, "Setting %s...", themeName());
@@ -535,32 +553,80 @@ class MTools : public bmw::PluginApp {
     // Car data for full-screen's step-aside rules (as MTemps; registered from a tick, not onInit()).
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
-    bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); themeUse(t); return true; }
+    // A new theme on trial: is the owner using iDrive? Only the highlight moving on one and the same screen counts: the
+    // car changes screens by itself (the reversing camera, car log 2026-12-20).
+    void themeUse(const char* text) {
+        if (!themeProbationAtStart_ || userThemeThisRun_ || themeOpenedDone_ || themeLongDone_) return;
+        static const char* const names[3] = {"\"visibleContext\":", "\"focusIndex\":", "\"listIndex\":"};
+        int now[3];
+        bool good = strstr(text, "GFXIDENTIFIER_INVALID") == 0;
+        for (unsigned i = 0; i < 3u; ++i) {
+            const char* at = strstr(text, names[i]);
+            now[i] = at ? atoi(at + strlen(names[i])) : -1;
+            good = good && now[i] >= 0;
+        }
+        const bool moved = good && now[0] == themeFocus_[0] && (now[1] != themeFocus_[1] || now[2] != themeFocus_[2]);
+        for (unsigned i = 0; i < 3u; ++i) themeFocus_[i] = good ? now[i] : -1;
+        const unsigned minute = static_cast<unsigned>((nowMs() - started_) / 60000u) + 1u;
+        if (!moved || minute == themeUsedMinute_) return;
+        themeUsedMinute_ = minute;
+        ++themeUsedMinutes_;
+    }
+    // Issue 84: iDrive's own unit choices, logged as iDrive sends them so the apps can follow them once the format is known.
+    bool onUnits(const bmw::BasicString<unsigned short>& value) {
+        char t[200], line[230];
+        dash_narrow(value, t, sizeof t);
+        snprintf(line, sizeof line, "cds vehicle.units='%s'", t);
+        trace_event("MTools", line);
+        return true;
+    }
+    // Issue 82: whether iDrive reports the knob's left / right push here; the first 60 changes go to the log.
+    bool onIDrive(const bmw::BasicString<unsigned short>& value) {
+        static unsigned lines = 0;
+        char t[200], line[230];
+        if (lines >= 60u) return true;
+        ++lines;
+        dash_narrow(value, t, sizeof t);
+        snprintf(line, sizeof line, "cds hmi.iDrive='%s'", t);
+        trace_event("MTools", line);
+        return true;
+    }
     void registerCarData() {
         typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
         Cds d;
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MTools", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MTools", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MTools, &MTools::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MTools", context, d);
+        bmw::BasicString<char> units("vehicle.units");
+        d.m_exec = &Cds::execImpl<MTools, &MTools::onUnits>;
+        cds_subscribe(this, "MTools", units, d);
+        bmw::BasicString<char> idrive("hmi.iDrive");
+        d.m_exec = &Cds::execImpl<MTools, &MTools::onIDrive>;
+        cds_subscribe(this, "MTools", idrive, d);
         cdsRegistered_ = true;
-        trace_event("MTools", "cds_registered gear pdc graphicalContext");
+        trace_event("MTools", "cds_registered gear pdc graphicalContext units iDrive");
     }
-    void choose(int effect) {    // ticking one effect unticks the other; ticking it again turns it off
-        effectWanted_ = effectWanted_ == effect ? kEffectNone : effect;
+    // The Effects page (onPress shows it at once): one effect at a time, Off stops it; the level is for every effect.
+    void choose(int effect, int level) {
+        effectWanted_ = effect;
+        level_ = level;
+        {   // issue 83: an effect that sometimes does not start - the pull shows what was pressed and what ran
+            char line[80];
+            snprintf(line, sizeof line, "effect pressed %s %s (running %s)", effect ? kFxMode[effect] : "off",
+                     kFxLevelName[level], snow_ > 0 ? kFxMode[effectRunning_] : "none");
+            trace_event("MTools", line);
+        }
         snowRetries_ = 0;
         snowNextTry_ = 0;
-        if (dash_.available()) { dashValues(); dash_.refresh(); }   // the tile's On / Off at once (a datagram)
     }
-    bool onSnow(const bmw::Parcel&) { choose(kEffectSnow); return true; }
-    bool onRain(const bmw::Parcel&) { choose(kEffectRain); return true; }
-    bool onMeteor(const bmw::Parcel&) { choose(kEffectMeteor); return true; }
     bool onInstall(const bmw::Parcel&) { if (picture_job_ <= 0) installAsked_ = true; return true; }
     bool onRestore(const bmw::Parcel&) { if (picture_job_ <= 0) restoreAsked_ = true; return true; }
     bool onRestart(const bmw::Parcel&) { if (restart_job_ <= 0) restartAsked_ = true; return true; }
@@ -589,28 +655,49 @@ class MTools : public bmw::PluginApp {
     void tickSnow(uint64_t now) {
         int code;
         if (effectWanted_ != flagWritten_) {
-            for (int e = kEffectSnow; e <= kEffectLast; ++e)
-                if (e != effectWanted_) unlink(kEffectFlag[e]);
+            char flag[80];
+            for (int e = 1; e < kFxCount; ++e)
+                if (e != effectWanted_) { flagPath(e, flag, sizeof flag); unlink(flag); }
             if (effectWanted_ != kEffectNone) {
-                FILE* f = fopen(kEffectFlag[effectWanted_], "w");
+                flagPath(effectWanted_, flag, sizeof flag);
+                FILE* f = fopen(flag, "w");
                 if (f) { fputs("1\n", f); fclose(f); }
             }
             flagWritten_ = effectWanted_;
         }
+        if (level_ != levelWritten_) {
+            FILE* f = fopen(kLevelFile, "w");
+            if (f) { fprintf(f, "%d\n", level_); fclose(f); }
+            levelWritten_ = level_;
+        }
         if (snow_ > 0 && mtools_reap(snow_, &code)) {
             snow_ = -1;
-            if (effectWanted_ != kEffectNone && !switching_) snowNextTry_ = now + kSnowRetryMs;   // it died: pause
+            {   // issue 83: 3 = another effect program still running, 4/5 = libraries or screen not ready
+                char line[64];
+                snprintf(line, sizeof line, "effect %s exit %d%s", kFxMode[effectRunning_], code,
+                         switching_ ? " (switching)" : code == 3 ? " (lock busy, retry in 1 s)"
+                         : effectWanted_ ? " (retry in 30 s)" : "");
+                trace_event("MTools", line);
+            }
+            // 3: the program it replaced had not let go of the one-copy lock yet (car 2026-12-19: a switch then
+            // stopped all effects for 30 s). Not a crash: try again shortly.
+            if (effectWanted_ != kEffectNone && !switching_)
+                snowNextTry_ = now + (code == 3 ? kSnowLockRetryMs : kSnowRetryMs);
             switching_ = false;
         }
-        if (snow_ > 0 && effectWanted_ != effectRunning_) {
+        if (snow_ > 0 && (effectWanted_ != effectRunning_ || level_ != levelRunning_)) {
             if (effectWanted_ != kEffectNone) switching_ = true;
             kill(snow_, SIGTERM);               // it hides itself and exits; reaped on a later tick
         } else if (effectWanted_ != kEffectNone && snow_ <= 0 && now - started_ >= kSnowStartDelayMs &&
                    now >= snowNextTry_ && snowRetries_ < kSnowMaxRetries) {
-            const char* argv[] = {kSnowWorker, "--mode", kEffectMode[effectWanted_], "--flag",
-                                  kEffectFlag[effectWanted_], 0};
+            char flag[80];
+            flagPath(effectWanted_, flag, sizeof flag);
+            const char* argv[] = {kSnowWorker, "--mode", kFxMode[effectWanted_], "--level", kFxLevel[level_],
+                                  "--flag", flag, 0};
             snow_ = mtools_spawn(argv, kSnowLog);
             effectRunning_ = effectWanted_;
+            levelRunning_ = level_;
+            if (snow_ <= 0) trace_event("MTools", "effect program did not start");
             ++snowRetries_;
         }
     }
@@ -780,7 +867,8 @@ class MTools : public bmw::PluginApp {
 
     // The theme tool: which theme is on (at each start), a pressed theme, its probation, and the restart after a change.
     // One tool at a time, as tickAccent(). Opening MTools ends the probation: with a blank screen nobody can do that.
-    void tickTheme() {
+    // So do two starts in which the owner used iDrive (theme_tool.c, --used).
+    void tickTheme(uint64_t now) {
         int code;
         if (theme_job_ > 0) {
             if (!mtools_reap(theme_job_, &code)) return;
@@ -788,18 +876,28 @@ class MTools : public bmw::PluginApp {
             {
                 char line[48];
                 snprintf(line, sizeof line, "theme %s exit %d", themeJobKind_ == kThemeJobStart ? "start"
-                         : themeJobKind_ == kThemeJobOpened ? "opened" : themeTarget_ == 1 ? "on" : "off", code);
+                         : themeJobKind_ == kThemeJobOpened ? "opened" : themeJobKind_ == kThemeJobLong ? "long start"
+                         : themeJobKind_ == kThemeJobUsed ? "used" : themeTarget_ == 1 ? "on" : "off", code);
                 trace_event("MTools", line);
+                char trial[64] = "";
+                FILE* f = fopen(kThemeProbation, "r");
+                if (f) { if (!fgets(trial, sizeof trial, f)) trial[0] = 0; fclose(f); }
+                trial[strcspn(trial, "\r\n")] = 0;
+                char state[120];
+                if (trial[0]) snprintf(state, sizeof state, "theme trial %s (put back at pending=4, kept at healthy=2)", trial);
+                else if (code == 0 && themeJobKind_ > kThemeJobStart) snprintf(state, sizeof state, "%s", "theme kept");
+                else state[0] = 0;
+                if (state[0]) trace_event("MTools", state);
             }
             if (themeJobKind_ == kThemeJobStart) {
-                if (code >= kThemeBmw && code <= kThemeOtherVersion) theme_ = code;
+                if (code >= kThemeBmw && code <= kThemeOther) theme_ = code;
                 else if (code == 20 || code == 21) { theme_ = kThemeBmw; themeRestartPending_ = true; }   // put back: show it now
                 else if (code > 0) theme_ = kThemeM;   // putting back failed: still on; tried again at the next start
             } else if (themeJobKind_ == kThemeJobUser) {
                 if (code == 0 || code == 17) {
                     themeRestartPending_ = true;
                     snprintf(themeMsg_, sizeof themeMsg_, "%s", themeTarget_ == 1
-                             ? "Done. iDrive restarts now. Open MTools once afterwards to keep this theme."
+                             ? "Done. iDrive restarts now. Open this app once afterwards to keep this theme."
                              : "Done. iDrive restarts now.");
                 } else {
                     snprintf(themeTitle_, sizeof themeTitle_, "%s %s", themeName(), code == 4 ? "is already set" : "was not set");
@@ -826,19 +924,28 @@ class MTools : public bmw::PluginApp {
         const char* mode = 0;
         if (!themeStartDone_) {
             themeStartDone_ = true;
-            if (fileExists(kThemeAutoRestored)) { themePutBack_ = true; unlink(kThemeAutoRestored); }
+            themePutBack_ = fileExists(kThemeAutoRestored);   // said until MTools has been opened
             mode = fileExists(kThemeProbation) ? "--started" : "--status";
             themeJobKind_ = kThemeJobStart;
         } else if (themeAsked_ >= 0) {
             mode = themeAsked_ == 1 ? "--on" : "--off";
             themeAsked_ = -1;
             userThemeThisRun_ = true;
+            themePutBack_ = false;
             themeJobKind_ = kThemeJobUser;
         } else if (!themeOpenedDone_ && !userThemeThisRun_ && anyVisible()) {
             themeOpenedDone_ = true;
+            unlink(kThemeAutoRestored);
             if (!fileExists(kThemeProbation)) return;
             mode = "--opened";
             themeJobKind_ = kThemeJobOpened;
+        } else if (themeProbationAtStart_ && !themeLongDone_ && !themeOpenedDone_ && !userThemeThisRun_ &&
+                   now - started_ >= kThemeLongMs) {
+            themeLongDone_ = true;
+            if (!fileExists(kThemeProbation)) return;
+            const bool used = themeUsedMinutes_ >= kThemeUsedMinutes;
+            mode = used ? "--used" : "--long";
+            themeJobKind_ = used ? kThemeJobUsed : kThemeJobLong;
         }
         if (!mode) return;
         const char* argv[] = {kThemeWorker, mode, "--brand", brand_, 0};
@@ -897,65 +1004,24 @@ class MTools : public bmw::PluginApp {
                                   : "Could not start the restart command.");
     }
 
-    // At most two model updates, only on a settled page, only when changed.
-    void tickScreen(uint64_t now) {
-        unsigned budget = 2;
-        const int snowOn = effectWanted_ == kEffectSnow ? 1 : 0, rainOn = effectWanted_ == kEffectRain ? 1 : 0;
-        const int meteorOn = effectWanted_ == kEffectMeteor ? 1 : 0;
-        if (settled(main_, now) && sentChecked_ != snowOn && budget) {
-            rescue_write_begin();
-            updateModel(kModelSnowChecked, snowOn != 0);
-            rescue_write_end();
-            sentChecked_ = snowOn;
-            --budget;
-        }
-        if (settled(main_, now) && sentRain_ != rainOn && budget) {
-            rescue_write_begin();
-            updateModel(kModelRainChecked, rainOn != 0);
-            rescue_write_end();
-            sentRain_ = rainOn;
-            --budget;
-        }
-        if (settled(main_, now) && sentMeteor_ != meteorOn && budget) {
-            rescue_write_begin();
-            updateModel(kModelMeteorChecked, meteorOn != 0);
-            rescue_write_end();
-            sentMeteor_ = meteorOn;
-            --budget;
-        }
-        if (settled(picture_, now) && strcmp(sentPicture_, pictureStatus_) != 0 && budget) {
-            rescue_write_begin();
-            updateModel(kModelPictureStatus, bmw::BasicString<char>(pictureStatus_));
-            rescue_write_end();
-            snprintf(sentPicture_, sizeof sentPicture_, "%s", pictureStatus_);
-            --budget;
-        }
-        if ((settled(restart_, now) || settled(restartFromPicture_, now)) &&
-            strcmp(sentRestart_, restartText_) != 0 && budget) {
-            rescue_write_begin();
-            updateModel(kModelRestartText, bmw::BasicString<char>(restartText_));
-            rescue_write_end();
-            snprintf(sentRestart_, sizeof sentRestart_, "%s", restartText_);
-            --budget;
-        }
-    }
-
 public:
     MTools(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned min,
            bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
-        : PluginApp(d, name, maj, min, version, cfg, res), effectWanted_(kEffectNone), installAsked_(false),
-          restoreAsked_(false), restartAsked_(false), flagWritten_(kEffectNone), effectRunning_(kEffectNone),
+        : PluginApp(d, name, maj, min, version, cfg, res), effectWanted_(kEffectNone), level_(kLevelMedium),
+          installAsked_(false), restoreAsked_(false), restartAsked_(false), flagWritten_(kEffectNone), effectRunning_(kEffectNone), levelWritten_(kLevelMedium), levelRunning_(kLevelMedium),
           switching_(false), snow_(-1), picture_job_(-1),
           restart_job_(-1), pictureRestoring_(false), pictureJobKind_(kJobUser), guardStartDone_(false),
           guardHealthyDone_(false), probationAtStart_(false), userPictureThisRun_(false), generation_(0), snowRetries_(0), started_(0), snowNextTry_(0),
-          sentChecked_(-1), sentRain_(-1), sentMeteor_(-1), cdsRegistered_(false), dashVisible_(false),
+          cdsRegistered_(false), dashVisible_(false),
           dashFocused_(true), noPageSince_(0), noFocusSince_(0), knob_(0), accentCurrent_(0), accentPutBack_(false),
           accentAsked_(-1), accentTarget_(-1), accent_job_(-1), accentJobKind_(kAccJobUser), accentRestartPending_(false),
           accentRestarting_(false), accentShowWorking_(false), accentGuardStartDone_(false),
           accentGuardHealthyDone_(false), accentProbationAtStart_(false), userAccentThisRun_(false), selHue_(0),
           selStrength_(kAccStrengths - 1u), theme_(kThemeUnknown), themeAsked_(-1), themeTarget_(0), theme_job_(-1),
           themeJobKind_(kThemeJobStart), themeRestartPending_(false), themeRestarting_(false), themeShowWorking_(false),
-          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false), themeProbationAtStart_(false) {
+          themePutBack_(false), themeStartDone_(false), themeOpenedDone_(false), userThemeThisRun_(false), themeProbationAtStart_(false),
+          themeLongDone_(false), themeUsedMinutes_(0), themeUsedMinute_(0) {
+        themeFocus_[0] = themeFocus_[1] = themeFocus_[2] = -1;
         memset(pageKnob_, 0, sizeof pageKnob_);
         pageKnob_[kViewMain] = 0u;
         pageKnob_[kViewPicture] = 5u;
@@ -963,6 +1029,7 @@ public:
         pageKnob_[kViewColours] = kPlaceColour0;
         pageKnob_[kViewCustom] = kPlaceHue0;
         pageKnob_[kViewTheme] = kPlaceBmw;
+        pageKnob_[kViewEffects] = kPlaceEffect0;
         memset(&main_, 0, sizeof main_);
         memset(&picture_, 0, sizeof picture_);
         memset(&restart_, 0, sizeof restart_);
@@ -970,9 +1037,9 @@ public:
         memset(&accent_, 0, sizeof accent_);
         memset(&custom_, 0, sizeof custom_);
         memset(&themePage_, 0, sizeof themePage_);
+        memset(&effects_, 0, sizeof effects_);
         accentCurrentHex_[0] = accentTitle_[0] = accentMsg_[0] = themeTitle_[0] = themeMsg_[0] = 0;
         brand_[0] = 0;
-        sentPicture_[0] = sentRestart_[0] = 0;
         snprintf(pictureStatus_, sizeof pictureStatus_, "%s",
                  "Put mtools-picture.png (378 x 243 pixels, transparent PNG) in the root of a USB stick, "
                  "then choose Install.");
@@ -989,9 +1056,19 @@ public:
         const char* brand = getenv("HMI_BRAND");
         snprintf(brand_, sizeof brand_, "%s", brand && *brand ? brand : "00");
         started_ = nowMs();
-        effectWanted_ = flagWritten_ = fileExists(kSnowFlag) ? kEffectSnow
-                                     : fileExists(kRainFlag) ? kEffectRain
-                                     : fileExists(kMeteorFlag) ? kEffectMeteor : kEffectNone;
+        for (int e = 1; e < kFxCount && effectWanted_ == kEffectNone; ++e) {
+            char flag[80];
+            flagPath(e, flag, sizeof flag);
+            if (fileExists(flag)) effectWanted_ = e;
+        }
+        flagWritten_ = -1;   // the first tick tidies: only the chosen effect's flag stays
+        {
+            char line[8] = "";
+            FILE* f = fopen(kLevelFile, "r");
+            if (f) { if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); }
+            const bool ok = line[0] >= '0' && line[0] <= '2' && (line[1] == 0 || line[1] == '\n' || line[1] == '\r');
+            level_ = levelWritten_ = ok ? line[0] - '0' : kLevelMedium;   // missing or damaged: Medium
+        }
 
         listen<kMainPage, kEventVisible>();       listen<kMainPage, kEventFocus>();
         listen<kPicturePage, kEventVisible>();    listen<kPicturePage, kEventFocus>();
@@ -1000,6 +1077,7 @@ public:
         listen<kAccentPage, kEventVisible>();     listen<kAccentPage, kEventFocus>();
         listen<kCustomPage, kEventVisible>();     listen<kCustomPage, kEventFocus>();
         listen<kThemePage, kEventVisible>();      listen<kThemePage, kEventFocus>();
+        listen<kEffectsPage, kEventVisible>();    listen<kEffectsPage, kEventFocus>();
         {
             Handler h;
             h.m_obj = this;
@@ -1014,9 +1092,6 @@ public:
             selHue_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) / kAccStrengths;
             selStrength_ = (static_cast<unsigned>(accentCurrent_) - kAccCustom0) % kAccStrengths;
         }
-        action(kActionSnow, &Handler::execImpl<MTools, &MTools::onSnow>);
-        action(kActionRain, &Handler::execImpl<MTools, &MTools::onRain>);
-        action(kActionMeteor, &Handler::execImpl<MTools, &MTools::onMeteor>);
         action(kActionInstall, &Handler::execImpl<MTools, &MTools::onInstall>);
         action(kActionRestore, &Handler::execImpl<MTools, &MTools::onRestore>);
         action(kActionRestart, &Handler::execImpl<MTools, &MTools::onRestart>);
@@ -1046,14 +1121,14 @@ public:
         const uint64_t now = nowMs();
         tickSnow(now);
         tickAccent(now);
-        tickTheme();
+        tickTheme(now);
         tickPicture();
         tickGuard(now);
         tickRestart();
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
         // The pages are plain pictures (package/MTools.xml): nothing is written to iDrive, with or without the
-        // full-screen program (tickScreen() is the list version's, MTools_list_pages.xml).
+        // full-screen program (MTools_list_pages.xml is the old list version, kept for reference).
         if (dash_.available()) {
             dashValues();
             dash_.tick();

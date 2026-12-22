@@ -209,10 +209,16 @@ static long acc_pak_walk(unsigned char* buf, long n, const acc_map* m, int fi, c
         char key[16];
         if (at + 5 > words) return -1;
         id = acc_le32(buf + 4 * at); cw = acc_le32(buf + 4 * (at + 3)); ch = acc_le32(buf + 4 * (at + 4));
-        if (cw > 4096u || ch > 4096u) return -1;
         at += 5;
         snprintf(key, sizeof key, "%u", (unsigned)id);
         for (i = 0; i < m->npics; ++i) if (m->pics[i].file == fi && !strcmp(m->pics[i].key, key)) p = &m->pics[i];
+        if (ch & 0x80000000u) {   /* a compressed picture (src/screen_pack.h, 2026-12-19): never one we recolour */
+            if (p || at + 2 > words) return -1;
+            at += 2 + ((long)acc_le32(buf + 4 * (at + 1)) + 3) / 4;
+            if (at > words) return -1;
+            continue;
+        }
+        if (cw > 4096u || ch > 4096u) return -1;
         if (p && cw && ch) {
             mask = (unsigned char*)malloc((size_t)cw * ch);
             if (!mask) return -3;

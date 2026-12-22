@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 enum {
-    SCREEN_FRAME_PORT = 42923,      /* 42921 MShift plugin, 42868 MTemps, 42869 MLaunch. 42920-42926 since 2026-12-09:
+    SCREEN_FRAME_PORT = 42923,      /* 42921 MShift plugin, 42943 MTemps, 42944 MLaunch. 42920-42926 since 2026-12-09:
                                      * the old 42860-42878 ones are also upstream iDriveDeck's (tests/test_upstream_ports.py) */
     SCREEN_CONTROL_PORT = 42924,
     SCREEN_SURFACE = 1301,          /* 0x515: 256 iDrive, 1280-1282 CarPlay / Android Auto */

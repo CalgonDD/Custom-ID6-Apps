@@ -336,7 +336,7 @@ class CbsResetTest(Base):
         second = subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, timeout=60)
         first.communicate(timeout=60)
         self.assertEqual(len(self.car.sent(prefix="2E")), 1)
-        self.assertIn("E another MService job is running; nothing changed", second.stdout.splitlines())
+        self.assertIn("E another service job is running; nothing changed", second.stdout.splitlines())
 
 
 if __name__ == "__main__":

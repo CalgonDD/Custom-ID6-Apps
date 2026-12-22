@@ -40,7 +40,7 @@ MTemp was added on 2026-11-23, built on this project's freeze rules. **It hasn't
 ```
  libMTemp.so (plugin)                         mtemp-qnx (worker)
  ┌───────────────────────────────────┐  UDP      ┌───────────────────────────────────────┐
- │ handlers → state only             │ :42868    │ every 1 s:                             │
+ │ handlers → state only             │ :42943    │ every 1 s:                             │
  │ tick 250 ms:                      │◄──────────│  DME 01 5C oil, 01 05 coolant          │
  │  validity (stale 4.5 s / 6.5 MOST)│ warm_frame│  EGS 22 DA12 gearbox (also via MOST)   │
  │  WarmProgress → estimate          │ (binary)  │ -3 → pause that signal (gearbox 30 s,  │
@@ -181,7 +181,7 @@ struct warm_frame { uint64_t sample[3]; double celsius[3]; int32_t via_most; }; 
 | Connector / weight | 115 / 210 |
 | Worker | `mtemp-qnx`, 1 Hz, 450 ms per request |
 | Requests | DME 0x12: `01 5C`, `01 05`; EGS 0x18: `22 DA12` |
-| UDP | 42868, `warm_frame` |
+| UDP | 42943, `warm_frame` |
 | Stale | 4500 ms (HSFZ) / 6500 ms (MOST) |
 | Pauses | 2 s; gearbox 30 s |
 | Targets / clear | 85/75/40 °C · 81/70/35 °C |

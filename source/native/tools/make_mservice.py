@@ -29,7 +29,7 @@ NATIVE = Path(__file__).resolve().parents[1]
 APP = "MService"
 CONNECTOR = 250          # free: no app here or in the Doom fork uses it
 WEIGHT = 214             # tools/set_list_order.py keeps every app's weight in alphabetical order
-BG = 0x08090B
+BG = fs_tiles.BG
 W, H = 1280, 480
 TEXT, DIM = fs_tiles.TEXT, fs_tiles.DIM
 PAGES = (100, 101, 102, 103, 105, 106, 107, 108, 109, 110)
@@ -169,10 +169,10 @@ def background(page):
     d = ImageDraw.Draw(im)
     d.text((W - 24, 22), CORNER[page], font=fs_tiles.font(18), fill=DIM, anchor="rm")
     if page in (100, 101, 102, 105, 107, 109):
-        d.rounded_rectangle([40, 56, W - 40, 92], 8, fill=(26, 30, 38))
+        fs_tiles.panel(im, [40, 56, W - 40, 92], "bar")
     if page in (100, 109):
         for i, y in enumerate(ROW_Y):
-            d.rounded_rectangle([40, y, W - 40, y + 40], 6, fill=(20, 23, 29) if i % 2 == 0 else (16, 18, 23))
+            fs_tiles.panel(im, [40, y, W - 40, y + 40], f"row{i % 2}")
     elif page == 101:
         d.text((W // 2, 278), "Push an item to add it, push again to take it off.  Every entry is saved as done on time.",
                font=fs_tiles.font(17), fill=DIM, anchor="mm")

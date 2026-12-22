@@ -33,28 +33,20 @@ once you have the parts.
 
 ## 3. Enable temporary SSH
 
-Run your SSH unlock tool with the same cable connected and follow its steps. Note the **root SSH password** it
-gives you. SSH stays on until iDrive restarts, so install before switching the car off.
+Run your SSH unlock tool with the same cable connected and follow its steps. With the Bavarian app, choose
+**Enable SSH** and wait for **SSH: enabled**; the temporary **root SSH password** is **`ts&SK412`**. The
+[Windows guide](WINDOWS_GUIDE.md) shows it with pictures. SSH stays on until iDrive restarts, so install before switching the car off.
 
 ## 4. Install the apps
 
 Open **ID6 App Installer.exe**.
 
-1. **Connect by ENET cable or Wi-Fi:** choose **Find car**. The installer looks for the car on the cable and fills in:
-   - **Diagnostic gateway IP**: the car's gateway. You can leave this empty.
-   - **Head unit SSH IP**: this must be the main processor, usually **169.254.199.119**. If it shows
-     **169.254.199.99**, that is the co-processor (J5): change it to **169.254.199.119**.
-2. **Identify and install:**
-   - Enter the **Root SSH password** from your unlock tool.
-   - Choose your **iDrive display resolution**. Most cars are **1280 × 480**. Wider screens, such as the
-     7 Series (G12) and the M6 (F13), are **1440 × 540**. If you are not sure, pick 1280 × 480: **Check
-     compatibility** shows your screen's real size under Status, and refuses a size that doesn't match, so you can
-     pick the right one and check again.
-   - Choose **Connect**, check the **SSH host key fingerprint**, then choose **Trust**.
-   - Choose **Check compatibility**. The installer reads your firmware and checks it before changing anything.
-   - Tick the apps you want, then choose **Install selected apps**. Every file is read back to check it.
-3. When the installer says the files are verified, choose **Restart iDrive**. iDrive is back after about a
-   minute. Navigation, phone and music stop until then.
+1. Choose **Find car**. The installer looks for the car on the cable or Wi-Fi, reads its iDrive version and screen size
+   and checks its files before changing anything. The Bavarian app's password is filled in already. If another tool
+   unlocked your car, open **For experts** first and type its password there.
+2. Add the apps you want, then choose **Install**. Every file is read back to check it.
+3. When it says **All done**, choose **Restart iDrive now**. iDrive is back after about a minute. Navigation, phone
+   and music stop until then.
 4. Open the apps from **My Vehicle**.
 
 To update later, install the new version over the old one the same way. You do not need to uninstall first.
@@ -70,32 +62,33 @@ You can do all of this from an Android phone (Android 10 or later) instead of a 
    phone and open it. Android asks you to allow installs from your browser. Play Protect may warn that it doesn't
    know the app: choose **Install anyway**.
 3. **Get the apps:** the phone app downloads the apps from GitHub, so do this **before** you go to the car, on
-   Wi-Fi or mobile data. Open the app and choose **Download** on the "Get the apps" bar, or use **File > Check for app updates**. The
-   same menu lets you choose an older version.
+   Wi-Fi or mobile data. Open the app and choose **Download** on the "Get the apps" bar, or tap **Updates** at the top. When you
+   have the newest apps, the same bar lets you choose an older version.
 4. **Turn SSH on:** with the cable connected, use Bavarian's phone SSH installer (ssh.bavarian-aa.uk) and note the
    root SSH password.
-5. **Install:** in our app, follow step 4 above (Find car, Connect, Trust, Check compatibility, Install). You can
+5. **Install:** in our app, follow step 4 above (Find car, choose your apps, Install). You can
    leave the app or lock the screen while it works: a notification shows it is still running. Keep the cable
    connected.
-6. **Diagnostics:** **Pull diagnostics** saves a zip to your phone's **Downloads** folder, and **Share
-   diagnostics** sends it by email or chat.
+6. **Diagnostics:** **Get diagnostics** saves a zip to your phone's **Downloads** folder, and **Share
+   report** sends it by email.
 
 ## If something goes wrong
 
+The installer says what happened, why, and what to do. The most common ones:
+
 | What you see | What to do |
 | --- | --- |
-| *No 169.254.x.x network adapter found* | The laptop has no ENET connection. Check both ends of the cable, the ignition, and that the Ethernet adapter is enabled in Windows. Wait a minute after plugging in. |
-| *The car did not reply*, or *no ENET gateway replied* | Check the cable and ignition, and allow the installer through the Windows firewall. You can also type the **Head unit SSH IP** your SSH tool shows and press **Connect**; the gateway can stay empty. |
-| *Could not read libAppFramework.A.so* or *Use the main processor's address* | The installer reached the co-processor. Set **Head unit SSH IP** to **169.254.199.119**. If SSH is refused there, your unlock tool only opened SSH on the co-processor: use a tool for your exact firmware. |
-| SSH connection refused or timed out | SSH is off, usually because iDrive restarted. Run the unlock tool again. |
-| *The chosen resolution differs from the active iDrive resolution* | Pick the size the message names, then choose **Check compatibility** again. |
-| *An install is already in progress or left an unresolved lock* | Close any other installer windows, then choose **Clear lock and install**. |
-| Apps not full screen, or the picture is the wrong size | Install again with the right **iDrive display resolution**. |
-| Anything else | Tick every box under **Diagnostics**, choose **Pull diagnostics**, zip the folder it saves on your Desktop and attach it to a new [GitHub issue](../../../issues) with your car model and a photo. Check the report first and remove anything you would rather not share. |
+| **No cable or car Wi-Fi found** | The laptop has no ENET connection. Check both ends of the cable, the ignition, and that the Ethernet adapter is enabled in Windows. Wait a minute after plugging in. |
+| **The car isn't answering** | Check the cable and ignition, turn off any VPN, and allow the installer through the Windows firewall. You can also type the head unit address your SSH tool shows under **For experts** and choose **Check car**. |
+| **Your car is still locked** | SSH is off, usually because iDrive restarted. Run the unlock tool again. |
+| **We reached the wrong part of iDrive** | The address is the co-processor's. The main processor is usually **169.254.199.119**. If the car is still locked there, your unlock tool only opened the co-processor: use a tool for your exact firmware. |
+| **The screen size doesn't match** | Pick the size the message names under **For experts**, then choose **Check car**. |
+| **An earlier install didn't finish** | Close any other installer windows, then choose **Clean up and install**. |
+| Anything else | Choose **Get diagnostics** and email the zip it saves on your Desktop to calgondd@gmail.com with your car model and a photo. Check the report first and remove anything you would rather not share. |
 
 ## Removing the apps
 
-In the installer, connect as above, then use **Uninstall selected apps** or **Uninstall everything**. A backup of
+In the installer, connect as above, then choose **Remove** next to an app, or **Remove all apps**. A backup of
 anything removed is kept on the car.
 
 ## Safety

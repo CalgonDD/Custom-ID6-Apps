@@ -123,7 +123,7 @@ int dsi_request_allowed(uint32_t id)
 int dsi_message_allowed(uint8_t fblock, uint8_t inst, uint16_t fkt, uint8_t op)
 {
     if (fblock == 0x06 && inst == 0xF0 && fkt == 0x050) return 1;
-    if (fblock == 0x05 && inst == 0x00) return op == 1 || (op == 0 && fkt == 0x001);
+    if (fblock == 0x05 && inst == 0x00) return op == 1;   /* Get only: a Notification Set rebooted an M car (issue 24) */
     if (fblock == 0x15 && inst == 0x0C) return op == 1 && fkt == 0xC02;   /* memory_buttons.c */
     return 0;
 }

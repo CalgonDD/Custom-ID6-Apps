@@ -4,7 +4,7 @@ Run commands from `source/`. Native changes require a licensed QNX SDP 6.5 toolc
 
 ## Host tests
 
-The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
+The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On the build PC this is MSYS2's POSIX toolchain: put `/c/tools/msys64/usr/bin` first on PATH (QNX's make and cc must not come first), then run `make test PYTHON=python` in `native/` and `go test ./...` in `source/` (the full native run takes about 40 minutes). The older notes below describe a Cygwin setup; on Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
 
 On Windows, `python tools/test_windows.py --posix-bin "C:/path/to/cygwin/bin"` runs the suites below with explicit compiler selection. Install Cygwin `gcc-g++` alongside GCC. An optional `--cxx-prefix "C:/path/to/matching/cc1plus-directory"` (or `ID6_CXX_PREFIX`) lets the existing GCC driver use an isolated matching C++ frontend without modifying the Cygwin installation; the directory must contain `cc1plus.exe`. The MinGW executable is named `x86_64-w64-mingw32-gcc.exe`, not `gcc.exe`; the latter is Cygwin's POSIX compiler. The runner launches continuous-worker tests through Cygwin Bash and Cygwin Python so their parent-process guard sees a valid Cygwin parent. Launching those tests with native Windows Python can make the shift worker exit as an orphan. No production orphan guard is disabled.
 
@@ -91,12 +91,55 @@ the current changes and target checks still required.
 ```sh
 python3 native/tools/make_bars.py
 python3 native/tools/make_drive_apps.py
-python3 tools/build_native.py
+# copy native/ (without build, out, build_host_mtools_accent) to C:/qnxbuild/<dir>, run "sh build.sh" there with
+# QNX_HOST, QNX_TARGET, QNX_CONFIGURATION set and C:/QNX650/host/win32/x86/usr/bin first on PATH, then copy its
+# out/* back into native/out
 python3 tools/stage_payload.py
+python3 native/tools/make_nom_current.py   # every app without M branding (plugin/looks/<App>/Current-noM)
+python3 tools/stage_payload.py             # again: copies plugin/looks to payload/looks
 python3 tools/stage_payload.py --check
 ```
 
-The builder compiles and links four shared libraries, four worker executables and the static file-operations helper with `-Wall -Wextra -Werror`. Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
+## Looks and the M branding switch
+
+The installer offers a look per app ("Current" first) and an M branding switch (install.go `appLooks`, `payloadPath`,
+`noMBrandingXML`). A look is a folder `native/plugin/looks/<App>/<Look>/` with the files it swaps in; `<Look>-noM/`
+is the same without M branding. `Current-noM/` is made by `native/tools/make_nom_current.py` from the staged payload
+(not kept in git). With M branding off the installer also drops the M from our app names in iDrive (MBoost -> Boost).
+
+Looks from a design (the design-to-screen tool):
+
+```sh
+# 1. draw the app with the design kit in a browser (needs the internet for the design font)
+python3 native/tools/design/serve.py <design>/source <export folder>
+#    open http://127.0.0.1:8790/tool/export.html?app=MTemps and again with &nom=1 (the version without M)
+# 2. check against the car's limits and write the screen pack
+python3 native/tools/make_design_pack.py <export folder> MTemps Clean
+python3 native/tools/make_design_pack.py <export folder> MTemps Clean --nom
+# 3. see it as the car draws it (the PC build of the screen program, build/dash-screen.exe)
+python3 native/tools/design/render_pack.py native/plugin/looks/MTemps/Clean/MTemps_screen.pak MTemps out.png '{"texts": {"53": "Ready"}}'
+```
+
+What an app shows on the car is in `native/tools/design/apps/<App>.js`: which model ids the app sends and how each
+picture is drawn with the design's own parts. A new design for an app that has such a file only needs a new design
+folder; a new app needs its file. `web/looks/<App>-<Look>[-noM].jpg` is the picture the installer shows for a look.
+
+The menu apps (MCodes, MTools, MService, MHybrid, MStrobe, SaveDiag) are drawn by their own page makers in each look's
+colours, font and buttons; their looks are not kept in git (needs the internet once, for the fonts):
+The main pages of MTools, MHybrid and SaveDiag have a layout of their own in each look (`tools/design/looks/redesign.js`):
+export those three first, as in step 1 above, with `native/build/redesign` as the export folder and `&look=<Look>`
+(the plain export only; menu_look.py makes the version without the M).
+
+```sh
+cd native
+python3 tools/menu_look.py Neon MCodes    # each look, each app: the screen, and a patch with the title without the M
+python3 tools/menu_look.py Neon cars      # each look: MStrobe's other car pictures, as patches
+python3 tools/menu_look.py Neon stills    # each look and Clean, last: iDrive's own pages behind the screen, every app
+```
+
+`look_pictures.go` puts the patches and the page pictures into the look's files while installing.
+
+`native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). `ID6_BUILD_ID` puts the release's build number in every app, program and installer (unset: `dev`). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
 
 ## Airplay receiver
 

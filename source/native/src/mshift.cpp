@@ -8,6 +8,7 @@
 #include "screen_control.h"
 #include "shift_assets.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "small_file.h"
@@ -94,7 +95,7 @@ const unsigned kRampMs=HMI_FAST_DRAW ? 1000u : 5000u;   // lean draw: 1 write pe
 // Full-screen comes up this long after the page opens or gets the focus back (iDrive's page slide-in), instead of
 // after the 1.5 s write settle (car 2026-11-26: ~2 s of the old page first). The program is started at page open,
 // so it loads its pictures meanwhile. Showing the layer is no iDrive write; the settle still holds for those.
-const unsigned kWarmMs=250u, kLingerMs=1000u;   // the list preview (see preview_)
+const unsigned kWarmMs=150u, kLingerMs=1000u;   // the list preview (see preview_)
 const unsigned kScreenShowMs=100u;   // 2026-12-13, was 300 (owner: "it needs to be almost instant")
 // The page-open handler only sets state, so the first visible tick is whatever hidden tick comes next: 1 s would
 // delay full-screen by up to 1 s. With full-screen installed the hidden tick runs every 200 ms (it only reaps).
@@ -323,12 +324,12 @@ class MShift : public bmw::PluginApp {
         if (socket_>=0) { close(socket_); socket_=-1; }
         if (screen_socket_>=0) { close(screen_socket_); screen_socket_=-1; }
     }
-    void postPoll() {
+    void postPoll(bool at_once=false) {   // at_once: the page just opened, its first turn is not a poll later (2026-12-21)
         bmw::Parcel data;
         data.writeUInt32(kShiftPoll);
         data.writeUInt32(generation_);
         // 40 ms flooded HmiMain3D with model updates and froze the head unit.
-        post(bmw::Message(0x40000003u,data),visible_ || settings_visible_ || units_visible_ ? kVisiblePollMs :
+        post(bmw::Message(0x40000003u,data),at_once ? 0u : visible_ || settings_visible_ || units_visible_ ? kVisiblePollMs :
                                             preview_ || screen_child_>0 || screen_asked_ || screen_state_==SCREEN_UP ? kHiddenScreenPollMs : kHiddenPollMs);
     }
     // ---- full-screen control ----
@@ -400,7 +401,7 @@ class MShift : public bmw::PluginApp {
         gear_=gear;
         snprintf(gear_raw_,sizeof gear_raw_,"%.40s",text);
         snprintf(event,sizeof event,"cds driving.gear='%.120s' gear=%d",text,gear);
-        trace_event("MShift",event);
+        if (visible_ || was_reverse || gear==kReverseGear) trace_event("MShift",event);   // as dash_ctl.h
         if (gear==kReverseGear) screenHide("reverse");
         else if (was_reverse) holdScreen();   // out of R: the camera view is still closing
         return true;
@@ -450,13 +451,13 @@ class MShift : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "MShift", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "MShift", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onGraphicalContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "MShift", context, d);
         cds_registered_=true;
         trace_event("MShift","cds_registered gear pdc graphicalContext");
     }
@@ -549,7 +550,7 @@ class MShift : public bmw::PluginApp {
     // what was last sent).
     void draw(uint64_t now, unsigned budget) {
         bool live=visible_ && frame_.sampled_ms && frame_.sampled_ms<=now &&
-                  now-frame_.sampled_ms<DRIVE_STALE_MS;
+                  now-frame_.sampled_ms<DRIVE_HOLD_MS;
         int rpm=live ? frame_.rpm : -1;
         int kph=live ? frame_.kph : -1;
         int target=static_cast<int>(targetRpm(target_));
@@ -671,7 +672,7 @@ class MShift : public bmw::PluginApp {
         // Only state changes here: the HMI is mid-transition, so no updateModel.
         if (show) {
             retry_at_=0; backoff_.reset(); settle_until_=hmi_defer_until(settle_until_,bd_mono_ms(),kSettleMs);
-            ++generation_; postPoll();   // the page-open tick now, not the next (slow) hidden one
+            ++generation_; postPoll(true);   // the page-open tick now, not the next (slow) hidden one
             linger_until_=0;
             screen_at_=hmi_defer_until(screen_at_,bd_mono_ms(),kScreenShowMs);
             screen_blocked_=false;
