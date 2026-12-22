@@ -54,7 +54,7 @@
 #     (ssh-rsa host keys, 3des/aes cbc, hmac-sha1). OpenSSH >= 9.x
 #     disables some of them by default; this script passes them explicitly.
 
-set -euo pipefail
+set -u
 
 # ---------- defaults / args ----------
 HEAD="169.254.199.119"
@@ -202,179 +202,140 @@ toggle_uninstall() {
 
 if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
   # ─────────────────────────────────────────────────────────────────────
-  # Interactive menu — spacebar toggles, modern themed UI
+  # Interactive menu — screenshot-style: radio items, cursor arrow,
+  # a bottom "Done" row that confirms. Space/Enter toggles the item
+  # under the cursor; ↑↓/jk move; ESC cancels.
   # ─────────────────────────────────────────────────────────────────────
   [ -t 0 ] && [ -t 1 ] || { echo "menu needs a terminal; use the flags instead" >&2; exit 1; }
   APPS_MENU=""
   UN_MENU=""
-  CUR=0                  # current cursor row (0-indexed)
-  OPTS=0                 # 0 = app list, 1 = options screen
-  ASK_PW=0               # w was pressed -> prompt for pw after confirm
 
-  # Pre-select the five individual apps by default
-  # — "always opt for defaults, flags overrule"
+  # Pre-select the five individual apps by default (flags overrule)
   for _d in $FIVE; do toggle_install "$_d"; done
 
-  # gateway check (fast, non-blocking prompt)
-  echo "${C_ACC}⟡ ID6 Apps · Linux Installer${C_RST}"
-  echo "${C_DIM}Car: parked · ignition on · iDrive started · ENET cable · SSH enabled${C_RST}"
-  echo
-  read -r -p "  Head unit IP [${HEAD}]: " H_IN
-  [ -n "${H_IN:-}" ] && HEAD="$H_IN"
-  if timeout 2 curl -s -o /dev/null "http://$HEAD:6801/" 2>/dev/null; then
-    echo "  ${C_OK}● $HEAD reachable${C_RST}"
-  else
-    echo "  ${C_WARN}● $HEAD not reachable — check ENET cable / ignition / iDrive${C_RST}"
-  fi
-  echo
+  # gateway reachability check — silent, no confirmation prompt;
+  # --head <ip> overrules the default IP.
+  GW_OK=0
+  timeout 2 curl -s -o /dev/null "http://$HEAD:6801/" 2>/dev/null && GW_OK=1
 
-  # ── draw helper ─────────────────────────────────────────────────────────
-  draw_apps() {
+  CUR=0
+  TOTAL=$(( $(echo $APPS_LIST | wc -w) + 1 ))   # app rows + the Done row
+
+  draw() {
     clear_screen
-    echo "${C_ACC}  ⟡ ID6 Apps · Linux Installer${C_RST}  ${C_DIM}·  v2.0.1${C_RST}"
+    # ── header: yellow prompt + gray keymap (screenshot style) ──
+    echo "  ${C_YLW}Select apps to install / uninstall:${C_RST}"
     echo
-    # app list
+    echo "  ${C_DIM}↑↓/jk navigate   space/enter select   a select all   e solo   esc cancel${C_RST}"
+    echo
+    # ── app rows:  → (o) AppName (badge)   → (•) when selected ──
     local n=0
     for a in $APPS_LIST; do
       n=$((n+1))
-      # exclusion badges
       local badge=""
       case "$a" in
-        MApps) badge=" ${C_DIM}(bundle)${C_RST}" ;;
-        MShift|MBoost|MTemps|MLaunch|MStrobe) badge=" ${C_DIM}· M Apps member${C_RST}" ;;
-        BM3) badge=" ${C_DIM}⚡ car tune${C_RST}" ;;
-        MGFlasher) badge=" ${C_DIM}⚡ engine flasher${C_RST}" ;;
+        MApps) badge="${C_DIM} · bundle${C_RST}" ;;
+        MShift|MBoost|MTemps|MLaunch|MStrobe) badge="${C_DIM} · M Apps member${C_RST}" ;;
+        BM3) badge="${C_DIM} · car tune${C_RST}" ;;
+        MGFlasher) badge="${C_DIM} · engine flasher${C_RST}" ;;
       esac
 
+      local radio="(o)"
+      sel_install "$a" && radio="${C_GRN}(•)${C_RST}"
+
       if [ "$n" -eq "$((CUR+1))" ]; then
-        local li=" "; lu=" "
-        sel_install "$a"    && li="${C_SEL}●${C_RST} "
-        sel_uninstall "$a"  && lu="${C_ERR}●${C_RST} "
-        printf "  %s %s  ${C_BLD}%s${C_RST}  ${C_DIM}%-12s${C_RST}%s\n" "$li" "$lu" "$n" "$a" "$badge"
+        printf "  ${C_GRN}→${C_RST} %-16s %s%s\n" "$radio" "$a" "$badge"
       else
-        local li="  "
-        local lu="  "
-        sel_install "$a"    && li="${C_SEL}● "
-        sel_uninstall "$a"  && lu="${C_ERR}● "
-        printf "  %s %s  ${C_DIM}%s${C_RST}  %s\n" "$li" "$lu" "$n" "$a" "$badge"
+        printf "  %s %-16s %s%s\n" "  " "$radio" "$a" "$badge"
       fi
     done
-    echo
-    echo "  ${C_DIM}────────────────────────────────────────────────────────────────────────────────────${C_RST}"
-    local ic=0; for x in $APPS_MENU; do ic=$((ic+1)); done
-    local uc=0; for x in $UN_MENU;   do uc=$((uc+1)); done
-    echo "  ${C_DIM}  [i]nstall: ${C_RST}${C_GRN}$ic selected${C_RST}   ${C_DIM}  [u]nstall: ${C_RST}${C_RED}$uc selected${C_RST}"
-    echo
-    echo "  ${C_DIM}↑↓/jk move  space toggle  a all  e exclusive  r/v/f options  Enter run  q quit${C_RST}"
-    echo "  ${C_DIM}↑↓: cursor · space: toggle app at cursor · a: select all · e: solo current${C_RST}"
-    echo "  ${C_DIM}r: toggle restart · v: toggle verify · f: toggle force · Enter: confirm · q: quit${C_RST}"
-  }
-
-  draw_opts() {
-    clear_screen
-    echo "${C_ACC}  ⟡ Options${C_RST}  ${C_DIM}· ID6 Apps · Linux Installer${C_RST}"
-    echo
-    local rstate="on" vstate="on" fstate="off"
-    [ "$RESTART" = "0" ] && rstate="OFF"
-    [ "$VERIFY"  = "0" ] && vstate="OFF"
-    [ "$FORCE"   = "1" ] && fstate="ON"
-    printf "   r  restart iDrive after install   ${C_GRN}%s${C_RST}\n" "$rstate"
-    printf "   v  verify uploads byte-for-byte   %s\n" "$vstate"
-    printf "   f  force past firmware gate       %s\n" "$fstate"
-    echo
-    # root password
-    echo "  root password: ${C_DIM}${ROOTPW:0:4}***${C_RST}  ${C_DIM}(press R to override)${C_RST}"
-    echo
-    # payload
-    if [ -z "$PAYLOAD" ]; then
-      for c in "$(dirname "$0")/ID6-App-Files.zip" "ID6-App-Files.zip" "../ID6-App-Files.zip" \
-               "$(dirname "$0")/id6-app-files.zip" "id6-app-files.zip"; do
-        [ -f "$c" ] && { PAYLOAD="$c"; break; }
-      done
-    fi
-    if [ -n "$PAYLOAD" ]; then
-      echo "  payload: ${C_DIM}$PAYLOAD${C_RST}"
+    # ── bottom: Done row (the confirm target) ──
+    if [ "$TOTAL" -eq "$((CUR+1))" ]; then
+      printf "  ${C_GRN}→${C_RST} %-16s %s\n" "(•)" "Done"
     else
-      echo "  payload: ${C_WARN}not found — pass --payload${C_RST}"
+      printf "  %s %-16s %s\n" "  " "(o)" "Done"
     fi
     echo
-    echo "  ${C_DIM}space toggle · p/n next/prev · Enter back · q quit${C_RST}"
+    # ── status + state line ──
+    local ic=0 uc=0
+    for x in $APPS_MENU; do ic=$((ic+1)); done
+    for x in $UN_MENU;   do uc=$((uc+1)); done
+    echo "  ${C_DIM}──────────────────────────────────────────────────────────────────────────────${C_RST}"
+    echo "  ${C_DIM}head:${C_RST} ${C_GRN}${HEAD}${C_RST}${C_DIM} (default, overwrite with --head)   ${C_DIM}pw:${C_RST} ${C_DIM}${ROOTPW:0:4}***${C_RST}"
+    [ "$GW_OK" = "1" ] && echo "  ${C_OK}● $HEAD:6801 reachable${C_RST}" || echo "  ${C_WARN}● $HEAD:6801 not reachable — check ENET cable / ignition / iDrive${C_RST}"
+    echo
+    echo "  ${C_DIM}install: ${C_RST}${C_GRN}$ic${C_RST}   ${C_DIM}uninstall: ${C_RST}${C_RED}$uc${C_RST}   ${C_DIM}restart: ${C_RST}$RESTART  ${C_DIM}verify: ${C_RST}$VERIFY  ${C_DIM}force: ${C_RST}$FORCE"
+    echo
+    echo "  ${C_DIM}r toggle restart · v toggle verify · f toggle force · w new root pw · ↑↓ to Done${C_RST}"
   }
 
   # ── main loop ────────────────────────────────────────────────────────────
-  k=""; a=""
-  NAPP=$(echo $APPS_LIST | wc -w)
+  k=""
   stty -echo 2>/dev/null
 
   while true; do
-    if [ "$OPTS" = "0" ]; then
-      draw_apps
-    else
-      draw_opts
-    fi
+    draw
 
-    # read one raw keypress
     IFS= read -rsn1 k || { stty sane; echo; echo "Aborted."; exit 0; }
 
-    # arrow keys arrive as ESC [ A / ESC [ B
+    # arrow keys: ESC then two more bytes ("[A" / "[B")
     if [ "$k" = $'\033' ]; then
-      IFS= read -rsn2 k 2>/dev/null
+      IFS= read -rsn2 k 2>/dev/null || { IFS= read -rsn1 k; }
       case "$k" in
         "[A") CUR=$((CUR-1)); [ "$CUR" -lt 0 ] && CUR=0 ;;
-        "[B") CUR=$((CUR+1)); [ "$CUR" -ge "$NAPP" ] && CUR=0 ;;
+        "[B") CUR=$((CUR+1)); [ "$CUR" -ge "$TOTAL" ] && CUR=0 ;;
       esac
       continue
     fi
 
+    # ESC alone cancels; Ctrl-C aborts
+    case "$k" in
+      \003) stty sane; echo; echo "Cancelled."; exit 0 ;;
+    esac
+
     case "$k" in
       " ")
-        # toggle the app at cursor position
-        a=$(echo "$APPS_LIST" | cut -d' ' -f$((CUR+1)))
-        toggle_install "$a"
-        ;;
-      a|A)
-        # select all: full list, then resolve exclusions by dropping the
-        # later-listed member of each conflicting pair (five beats MApps,
-        # BM3 beats MGFlasher)
-        APPS_MENU="$APPS_LIST"
-        for x in $FIVE; do APPS_MENU="${APPS_MENU// $x/}"; done  # MApps kept → drop the five
-        APPS_MENU="${APPS_MENU// MGFlasher/}"      # BM3 kept → drop MGFlasher
-        ;;
-      e|E)
-        # exclusive: clear all, solo the app under the cursor
-        APPS_MENU=""
-        a=$(echo "$APPS_LIST" | cut -d' ' -f$((CUR+1)))
-        toggle_install "$a"
+        # space: toggle the item under the cursor
+        if [ "$CUR" -lt "$(echo $APPS_LIST | wc -w)" ]; then
+          a=$(echo "$APPS_LIST" | cut -d' ' -f$((CUR+1)))
+          toggle_install "$a"
+        fi
         ;;
       ""|\n)
-        # EOF (pipe closed) → confirm with current selection
-        break
+        # enter / empty: on an app row → toggle; on Done row → confirm
+        if [ "$CUR" -lt "$(echo $APPS_LIST | wc -w)" ]; then
+          a=$(echo "$APPS_LIST" | cut -d' ' -f$((CUR+1)))
+          toggle_install "$a"
+        else
+          break
+        fi
         ;;
-      j|J|\n)
-        CUR=$((CUR+1)); [ "$CUR" -ge "$NAPP" ] && CUR=0
+      a|A)
+        APPS_MENU="$APPS_LIST"
+        for x in $FIVE; do APPS_MENU="${APPS_MENU// $x/}"; done
+        APPS_MENU="${APPS_MENU// MGFlasher/}"
+        ;;
+      e|E)
+        APPS_MENU=""
+        [ "$CUR" -lt "$(echo $APPS_LIST | wc -w)" ] && {
+          a=$(echo "$APPS_LIST" | cut -d' ' -f$((CUR+1)))
+          toggle_install "$a"
+        }
+        ;;
+      j|J)
+        CUR=$((CUR+1)); [ "$CUR" -ge "$TOTAL" ] && CUR=$((TOTAL-1))
         ;;
       k|K)
-        CUR=$((CUR-1)); [ "$CUR" -lt 0 ] && CUR=$((NAPP-1))
+        CUR=$((CUR-1)); [ "$CUR" -lt 0 ] && CUR=0
         ;;
-      r|R)
-        RESTART=$((1-RESTART))
-        ;;
-      v|V)
-        VERIFY=$((1-VERIFY))
-        ;;
-      f|F)
-        FORCE=$((1-FORCE))
-        ;;
+      r|R) RESTART=$((1-RESTART)) ;;
+      v|V) VERIFY=$((1-VERIFY)) ;;
+      f|F) FORCE=$((1-FORCE)) ;;
       w|W)
-        # mark for pw prompt after confirm
         ASK_PW=1
         ;;
-      o|O)
-        OPTS=$((1-OPTS))
-        CUR=0
-        ;;
-      q|Q|\003)
-        stty sane; echo; echo "Aborted."; exit 0
+      q|Q)
+        stty sane; echo; echo "Cancelled."; exit 0
         ;;
     esac
   done
@@ -393,14 +354,11 @@ if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
   echo "  ${C_BLD}Selected:${C_RST} ${C_GRN}+ install: $APPS${C_RST}  ${C_RED}− uninstall: ${UNAPPS:-none}${C_RST}"
   echo "  ${C_DIM}Restart: $RESTART · Verify: $VERIFY · Force: $FORCE · Head: $HEAD${C_RST}"
 
-  if [ "$ASK_PW" = "1" ]; then
-    stty sane 2>/dev/null
+  if [ "${ASK_PW:-0}" = "1" ]; then
     echo
     echo "  root password: ${C_DIM}${ROOTPW:0:4}***${C_RST} ${C_DIM}(Enter to keep, type to change)${C_RST}"
-    read -r -s NEWPW
-    echo
-    [ -n "${NEWPW:-}" ] && ROOTPW="$NEWPW"
-    [ -n "${NEWPW:-}" ] && echo "  ${C_OK}root password updated${C_RST}"
+    read -r -s NEWPW; echo
+    [ -n "${NEWPW:-}" ] && ROOTPW="$NEWPW" && echo "  ${C_OK}root password updated${C_RST}"
   fi
   echo
 fi

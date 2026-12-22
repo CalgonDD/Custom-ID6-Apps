@@ -74,35 +74,39 @@ The menu is the default — just run it:
 curl -LO https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/v2.0.1/ID6-App-Files.zip
 
 # 2. enable SSH on the car (Bavarian tool / Android APK), then:
-./id6-install.sh          # interactive menu
+./id6-install.sh          # interactive menu, no prompts — just pick and go
 ```
+
+The menu uses the head unit's default IP (`169.254.199.119`) without asking;
+pass `--head <ip>` to overrule it. It shows a live gateway-reachability
+indicator, the current option states (restart / verify / force), and a
+bottom **Done** row that confirms.
 
 **Menu keys**
 
 | key | action |
 |-----|--------|
 | `↑↓` / `j k` | move the cursor |
-| `space` | toggle the app under the cursor |
+| `space` / `Enter` | toggle the item under the cursor (app rows: select/deselect; **Done** row: confirm and run) |
 | `a` | select all — exclusions auto-resolved (M Apps kept, five dropped; BM3 kept, MG Flasher dropped) |
 | `e` | exclusive — clear all, solo the app under the cursor |
 | `r` | toggle restart iDrive after install |
 | `v` | toggle byte-for-byte upload verification |
 | `f` | toggle force-past-firmware-gate |
-| `o` | options screen (root password, payload path) |
-| `w` | ask for a new root password after confirming |
-| `Enter` | confirm and run |
+| `w` | prompt for a new root password after confirming |
 | `q` / `Ctrl-C` | abort |
 
 **Defaults:** the five individual apps (MShift, MBoost, MTemps, MLaunch,
 MStrobe) are pre-selected; restart and verify are on, force is off; the
-root password is the community default `ts&SK412`.
+root password is the community default `ts&SK412`; the head IP is
+`169.254.199.119`.
 
 **Flags overrule the defaults** — any of `--apps`, `--uninstall`, `--head`,
 `--rootpw`, `--payload`, `--restart` / `--no-restart`, `--no-verify`,
 `--force` skips the interactive picker for that value:
 
 ```bash
-./id6-install.sh --apps MShift,MTools --no-verify
+./id6-install.sh --head 169.254.199.119 --apps MShift,MTools --no-verify
 ./id6-install.sh --uninstall MCodes,MTools
 ./id6-install.sh --apps MApps --restart --force
 ```
