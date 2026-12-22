@@ -17,6 +17,13 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    if (argc == 4 && strcmp(argv[1], "link") == 0) {
+        if (link(argv[2], argv[3]) == 0)
+            return 0;
+        perror(argv[3]);
+        return 1;
+    }
+
     if (argc == 4 && strcmp(argv[1], "move") == 0) {
         struct stat destination;
         if (lstat(argv[3], &destination) == 0) {
@@ -34,6 +41,6 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    fputs("Usage: appinstaller-fileops check | unlock DIR | move SOURCE DEST\n", stderr);
+    fputs("Usage: appinstaller-fileops check | unlock DIR | move SOURCE DEST | link SOURCE DEST\n", stderr);
     return 2;
 }

@@ -63,6 +63,19 @@ old backups when you no longer need them.
 
 ## Safety
 
+**MCodes flap preferences.** The installer sets the initial restart preference. To change it later, press
+**OPTION** on the MCodes menu or Exhaust flap page and choose **Restore forced flap after restart** (default)
+or **Release flap after restart**. This changes what happens at the next iDrive restart, not the current flap
+position. Restore also resumes **Opens with revs** if it was selected. Release turns that mode off at startup
+and returns any forced position to the car, so revving the engine doesn't force the flap again. Updates leave
+the saved restart preference alone.
+
+**Advanced only:** MCodes re-sends a forced flap command every 15 seconds by default because some cars
+drop the request after about 20 seconds. Only if you have verified that your car holds the flap longer,
+put `resend=<seconds>` (15–600, e.g. `resend=300`) in
+`/var/opt/hmi/data/ID5/MCodes-flap-resend` on the head unit. MCodes reads this file at each iDrive startup.
+The installer never edits it. To restore the 15-second default, remove the file and restart iDrive.
+
 Install and test parked. MStrobe, MHDLive and the MCodes flap control change how the car behaves; check your local
 rules before using them on the road. You use this software at your own risk.
 

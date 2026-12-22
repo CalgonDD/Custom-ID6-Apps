@@ -301,6 +301,9 @@ build/bm3-host: src/bm3_worker.c $(BM3_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | 
 build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_bm3_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
+build/test-mcodes-flap: tests/test_mcodes_flap.cpp tests/stubs/bmw_list.h src/mcodes.cpp src/flap_settings.h src/dash_models_MCodes.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h data/dme_descriptions.h build/hmi-test-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mcodes_flap.cpp -x none build/hmi-test-core.o -lm -o $@
+
 # MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): the pure protocol module.
 HYBRID_PROTO = src/hybrid_proto.c src/hybrid_proto.h
 build/test-hybrid-proto: tests/test_hybrid_proto.c $(HYBRID_PROTO) | build
@@ -337,12 +340,14 @@ build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflashe
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
+test: build/test-mcodes-flap
 test: test-hmi build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-screen-layer build/test-dash-view-fit build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
 	./build/test-core
 	./build/test-engine-slot
 	./build/test-bm3-proto
 	$(PYTHON) -B tests/test_bm3_worker.py
 	./build/test-bm3-page
+	./build/test-mcodes-flap
 	./build/test-mgf-proto
 	./build/test-hybrid-proto
 	./build/test-mhybrid-page
