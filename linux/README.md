@@ -87,19 +87,30 @@ bottom **Done** row that confirms.
 | key | action |
 |-----|--------|
 | `↑↓` / `j k` | move the cursor |
-| `space` / `Enter` | toggle the item under the cursor (app rows: select/deselect; **Done** row: confirm and run) |
+| `space` / `Enter` | toggle the item under the cursor (app rows: select/deselect; the **Done** row at the bottom: confirm and run) |
+| `u` | **switch the operation: install ⇄ uninstall** — the same selection list applies to whichever mode is active |
 | `a` | select all — exclusions auto-resolved (M Apps kept, five dropped; BM3 kept, MG Flasher dropped) |
 | `e` | exclusive — clear all, solo the app under the cursor |
-| `r` | toggle restart iDrive after install |
-| `v` | toggle byte-for-byte upload verification |
-| `f` | toggle force-past-firmware-gate |
-| `w` | prompt for a new root password after confirming |
+| `r` | toggle restart iDrive after install (footer shows **yes**/**no**) |
+| `v` | toggle byte-for-byte upload verification (footer shows **yes**/**no**) |
+| `f` | toggle force-past-firmware-gate (footer shows **yes**/**no**) |
 | `q` / `Ctrl-C` | abort |
 
+The **Done** row is a separate confirm target below the footer, not part of
+the app list. The root password and head IP have no menu keys — they are
+flags: `--rootpw`, `--head`.
+
+**Uninstall from the menu:** select the apps you want removed, press `u`
+(the header flips to "Select apps to uninstall"), confirm on the Done row.
+Plugin folders and settings move into the transaction backup dir — nothing
+is deleted, so a later reinstall restores them. MCodes with an armed
+exhaust-flap override is released first; MTools restores the factory car
+picture / accent / theme.
+
 **Defaults:** the five individual apps (MShift, MBoost, MTemps, MLaunch,
-MStrobe) are pre-selected; restart and verify are on, force is off; the
-root password is the community default `ts&SK412`; the head IP is
-`169.254.199.119`.
+MStrobe) are pre-selected in install mode; restart and verify are **yes**,
+force is **no**; the root password is the community default `ts&SK412`;
+the head IP is `169.254.199.119` (no confirmation prompt).
 
 **Flags overrule the defaults** — any of `--apps`, `--uninstall`, `--head`,
 `--rootpw`, `--payload`, `--restart` / `--no-restart`, `--no-verify`,

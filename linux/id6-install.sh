@@ -219,14 +219,17 @@ if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
   timeout 2 curl -s -o /dev/null "http://$HEAD:6801/" 2>/dev/null && GW_OK=1
 
   CUR=0
+  OP="install"               # u toggles install ⇄ uninstall
   TOTAL=$(( $(echo $APPS_LIST | wc -w) + 1 ))   # app rows + the Done row
 
   draw() {
     clear_screen
     # ── header: yellow prompt + gray keymap (screenshot style) ──
-    echo "  ${C_YLW}Select apps to install / uninstall:${C_RST}"
+    local mode_label="install"
+    [ "$OP" = "uninstall" ] && mode_label="uninstall"
+    echo "  ${C_YLW}Select apps to $mode_label:${C_RST} ${C_DIM}([u] switch install ⇄ uninstall)${C_RST}"
     echo
-    echo "  ${C_DIM}↑↓/jk navigate   space/enter select   a select all   e solo   esc cancel${C_RST}"
+    echo "  ${C_DIM}↑↓/jk navigate   space/enter select   a select all   e solo   u switch mode   esc cancel${C_RST}"
     echo
     # ── app rows:  → (o) AppName (badge)   → (•) when selected ──
     local n=0
@@ -249,24 +252,27 @@ if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
         printf "  %s %-16s %s%s\n" "  " "$radio" "$a" "$badge"
       fi
     done
-    # ── bottom: Done row (the confirm target) ──
+    # ── footer: options state (yes/no), gateway, then the Done confirm row ──
+    local ic=0
+    for x in $APPS_MENU; do ic=$((ic+1)); done
+    local rst="yes"; [ "$RESTART" = "0" ] && rst="no"
+    local vfy="yes"; [ "$VERIFY"  = "0" ] && vfy="no"
+    local fce="no";  [ "$FORCE"   = "1" ] && fce="yes"
+    echo
+    echo "  ${C_DIM}restart iDrive: ${C_RST}${rst}${C_DIM}   ·   verify uploads: ${C_RST}${vfy}${C_DIM}   ·   force firmware gate: ${C_RST}${fce}"
+    echo
+    echo "  ${C_DIM}head:${C_RST} ${C_GRN}${HEAD}${C_RST}${C_DIM} (overwrite with --head)   ${C_DIM}root pw:${C_RST} ${C_DIM}${ROOTPW:0:4}***${C_DIM} (overwrite with --rootpw)${C_RST}"
+    [ "$GW_OK" = "1" ] && echo "  ${C_OK}● $HEAD:6801 reachable${C_RST}" || echo "  ${C_WARN}● $HEAD:6801 not reachable — check ENET cable / ignition / iDrive${C_RST}"
+    echo "  ${C_DIM}uninstall = pick apps above, press u, confirm on Done. Settings are kept in the backup dir.${C_RST}"
+    echo "  ${C_DIM}──────────────────────────────────────────────────────────────────────────────${C_RST}"
+    # ── Done row: separated confirm target, not part of the app list ──
     if [ "$TOTAL" -eq "$((CUR+1))" ]; then
-      printf "  ${C_GRN}→${C_RST} %-16s %s\n" "(•)" "Done"
+      printf "  ${C_GRN}→${C_RST} ${C_GRN}(•)${C_RST}  %s\n" "${C_BLD}Done${C_RST}${C_DIM} — run ($ic selected, $mode_label)${C_RST}"
     else
-      printf "  %s %-16s %s\n" "  " "(o)" "Done"
+      printf "  %s (o)  %s\n" "   " "${C_DIM}Done — run (${ic} selected, $mode_label)${C_RST}"
     fi
     echo
-    # ── status + state line ──
-    local ic=0 uc=0
-    for x in $APPS_MENU; do ic=$((ic+1)); done
-    for x in $UN_MENU;   do uc=$((uc+1)); done
-    echo "  ${C_DIM}──────────────────────────────────────────────────────────────────────────────${C_RST}"
-    echo "  ${C_DIM}head:${C_RST} ${C_GRN}${HEAD}${C_RST}${C_DIM} (default, overwrite with --head)   ${C_DIM}pw:${C_RST} ${C_DIM}${ROOTPW:0:4}***${C_RST}"
-    [ "$GW_OK" = "1" ] && echo "  ${C_OK}● $HEAD:6801 reachable${C_RST}" || echo "  ${C_WARN}● $HEAD:6801 not reachable — check ENET cable / ignition / iDrive${C_RST}"
-    echo
-    echo "  ${C_DIM}install: ${C_RST}${C_GRN}$ic${C_RST}   ${C_DIM}uninstall: ${C_RST}${C_RED}$uc${C_RST}   ${C_DIM}restart: ${C_RST}$RESTART  ${C_DIM}verify: ${C_RST}$VERIFY  ${C_DIM}force: ${C_RST}$FORCE"
-    echo
-    echo "  ${C_DIM}r toggle restart · v toggle verify · f toggle force · w new root pw · ↑↓ to Done${C_RST}"
+    echo "  ${C_DIM}r restart · v verify · f force · u mode · q quit${C_RST}"
   }
 
   # ── main loop ────────────────────────────────────────────────────────────
@@ -331,8 +337,8 @@ if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
       r|R) RESTART=$((1-RESTART)) ;;
       v|V) VERIFY=$((1-VERIFY)) ;;
       f|F) FORCE=$((1-FORCE)) ;;
-      w|W)
-        ASK_PW=1
+      u|U)
+        [ "$OP" = "install" ] && OP="uninstall" || OP="install"
         ;;
       q|Q)
         stty sane; echo; echo "Cancelled."; exit 0
@@ -344,6 +350,11 @@ if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
 
   APPS="$(echo $APPS_MENU | xargs)"
   UNAPPS="$(echo $UN_MENU | xargs)"
+  # OP decides what the selection means: install -> APPS, uninstall -> UNAPPS
+  if [ "$OP" = "uninstall" ]; then
+    UNAPPS="$APPS"
+    APPS=""
+  fi
 
   if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
     echo
@@ -351,15 +362,8 @@ if [ -z "$APPS" ] && [ -z "$UNAPPS" ]; then
     exit 0
   fi
   echo
-  echo "  ${C_BLD}Selected:${C_RST} ${C_GRN}+ install: $APPS${C_RST}  ${C_RED}− uninstall: ${UNAPPS:-none}${C_RST}"
-  echo "  ${C_DIM}Restart: $RESTART · Verify: $VERIFY · Force: $FORCE · Head: $HEAD${C_RST}"
-
-  if [ "${ASK_PW:-0}" = "1" ]; then
-    echo
-    echo "  root password: ${C_DIM}${ROOTPW:0:4}***${C_RST} ${C_DIM}(Enter to keep, type to change)${C_RST}"
-    read -r -s NEWPW; echo
-    [ -n "${NEWPW:-}" ] && ROOTPW="$NEWPW" && echo "  ${C_OK}root password updated${C_RST}"
-  fi
+  echo "  ${C_BLD}Selected:${C_RST} ${C_GRN}+ install: ${APPS:-none}${C_RST}  ${C_RED}− uninstall: ${UNAPPS:-none}${C_RST}"
+  echo "  ${C_DIM}Restart: $( [ "$RESTART" = "1" ] && echo yes || echo no ) · Verify: $( [ "$VERIFY" = "1" ] && echo yes || echo no ) · Force: $( [ "$FORCE" = "1" ] && echo yes || echo no ) · Head: $HEAD${C_RST}"
   echo
 fi
 
