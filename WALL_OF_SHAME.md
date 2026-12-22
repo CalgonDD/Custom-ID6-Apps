@@ -42,5 +42,23 @@ and LaunchDeck. The post does not mention either project, or that the apps can b
 
 (Three screenshots of the one post, joined. The phone number is hidden.)
 
+## Coding at Corner (Pangyo, South Korea)
+
+- Instagram: [@coding_at_corner](https://www.instagram.com/coding_at_corner/)
+- Posts: five reels, 17 to 21 December 2026, for example [17 December](https://www.instagram.com/reel/DhAJdauzK6n/)
+  and [20 December](https://www.instagram.com/reel/DhICuJCsvIq/)
+
+Their reels announce "iD6 custom app installation complete" on an F80 M3, an F87 M2 and a G30 530i, and list our apps
+by name: the M Apps menu, MShift, MBoost, MTemps, MLaunch, MStrobe, MTools, MHDLive and MCodes. The videos show our
+screens. Each post asks people to book through the shop's Naver Place page and to send questions to its Kakao channel.
+None of the posts mentions this project, or that the apps can be downloaded here for free.
+
+![Coding at Corner reel, 17 December 2026: our MTemps screen, with a caption listing our apps and how to book](docs/wall-of-shame/coding-at-corner-2026-12-17.png)
+
+In the comments, people ask whether their car is supported, and one asks for the cost by private message. No price
+is shown in public, so we do not know what the shop charges. (Commenters' names and the phone number are hidden.)
+
+![Comments under the reel: questions about supported cars and one about the cost](docs/wall-of-shame/coding-at-corner-2026-12-17-comments.png)
+
 Our apps are free for personal use and [may not be sold or released under another name or logo](LICENSE). Versions
 published earlier under the MIT licence must keep the copyright and licence notice.
