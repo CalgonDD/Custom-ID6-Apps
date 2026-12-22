@@ -67,30 +67,50 @@ five, not both").
 
 ## Usage
 
+The menu is the default — just run it:
+
 ```bash
-# 1. download the payload for the release you want
+# 1. download the payload once
 curl -LO https://github.com/CalgonDD/Custom-ID6-Apps/releases/download/v2.0.1/ID6-App-Files.zip
 
 # 2. enable SSH on the car (Bavarian tool / Android APK), then:
-
-# interactive menu (install + uninstall + options in one pass)
-./id6-install.sh
-
-# or explicitly:
-./id6-install.sh --apps MShift,MBoost --payload ID6-App-Files.zip --restart
-./id6-install.sh --uninstall MTools,MStrobe --payload ID6-App-Files.zip
+./id6-install.sh          # interactive menu
 ```
 
-The menu (the default when no `--apps`/`--uninstall` list is given) asks
-for the SSH IP, lets you tick apps to **install** and apps to
-**uninstall** (M Apps clears its five and vice versa; BM3 clears MG
-Flasher and vice versa), offers `--no-verify`/`--force`/restart
-toggles, and auto-finds `ID6-App-Files.zip` next to the script.
+**Menu keys**
+
+| key | action |
+|-----|--------|
+| `↑↓` / `j k` | move the cursor |
+| `space` | toggle the app under the cursor |
+| `a` | select all — exclusions auto-resolved (M Apps kept, five dropped; BM3 kept, MG Flasher dropped) |
+| `e` | exclusive — clear all, solo the app under the cursor |
+| `r` | toggle restart iDrive after install |
+| `v` | toggle byte-for-byte upload verification |
+| `f` | toggle force-past-firmware-gate |
+| `o` | options screen (root password, payload path) |
+| `w` | ask for a new root password after confirming |
+| `Enter` | confirm and run |
+| `q` / `Ctrl-C` | abort |
+
+**Defaults:** the five individual apps (MShift, MBoost, MTemps, MLaunch,
+MStrobe) are pre-selected; restart and verify are on, force is off; the
+root password is the community default `ts&SK412`.
+
+**Flags overrule the defaults** — any of `--apps`, `--uninstall`, `--head`,
+`--rootpw`, `--payload`, `--restart` / `--no-restart`, `--no-verify`,
+`--force` skips the interactive picker for that value:
+
+```bash
+./id6-install.sh --apps MShift,MTools --no-verify
+./id6-install.sh --uninstall MCodes,MTools
+./id6-install.sh --apps MApps --restart --force
+```
 
 | Flag | Meaning |
 | --- | --- |
 | `--apps LIST` | Comma-separated app names, e.g. `MApps`, `MBoost`, `MHDLive`, `MCodes`, `MService`, `MStrobe`, `MTemps`, `MLaunch`, `MTools`, `Airplay`, `BM3`, `MGFlasher`, `MHybrid`, `SaveDiag`. `MApps` and its five constituent apps are mutually exclusive — the script refuses a mixed selection. |
-| `--uninstall [LIST]` | Remove apps, keeping their plugin folder **and** settings files in the transaction backup dir (nothing is deleted; a later reinstall restores them). A bare `--uninstall` opens the menu picker. MCodes with an armed exhaust-flap override is released first (a stuck flap is the one removal step that matters); MTools restores the factory car picture / accent colour / iDrive theme before its plugin goes. |
+| `--uninstall [LIST]` | Remove apps, keeping their plugin folder **and** settings files in the transaction backup dir (nothing is deleted; a later reinstall restores them). A bare `--uninstall` (no list) opens the interactive menu picker. MCodes with an armed exhaust-flap override is released first (a stuck flap is the one removal step that matters); MTools restores the factory car picture / accent colour / iDrive theme before its plugin goes. |
 | `--payload FILE` | The release `ID6-App-Files.zip`. Needed for install; for uninstall it supplies the file-operations helper (otherwise it is downloaded from the release). |
 | `--head IP` | Head unit SSH address. Default `169.254.199.119` (main processor). `169.254.199.99` is the J5 co-processor and has no plugins. |
 | `--rootpw PASS` | Root SSH password from the unlock tool. Defaults to the community password printed by the Bavarian tool; pass it explicitly if yours differs. |
