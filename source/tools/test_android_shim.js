@@ -10,7 +10,7 @@ const ID6Native = { call(name, argsJson) { sent.push(argsJson); return JSON.stri
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../android/app/src/main/assets/shim.js"), "utf8"),
   { window, ID6Native, JSON, Promise, Array });
 const password = "pässwörd-é-€-😀\"\\";
-window.goConnect({ Password: password });
+window.goDoAction({ Password: password });
 assert.equal(sent.length, 1);
 assert.match(sent[0], /^[\x20-\x7e]*$/, "non-ASCII reached the JNI call: " + sent[0]);
 assert.deepEqual(JSON.parse(sent[0]), [{ Password: password }]);
@@ -21,7 +21,7 @@ const strings = (lang) => JSON.parse(fs.readFileSync(path.join(web, "i18n", lang
 for (const file of fs.readdirSync(path.join(web, "i18n"))) {
   const state = { strings: strings(file.replace(".json", "")), fallbackStrings: strings("en") };
   const on = (win) => vm.runInNewContext(tSource + ";t", { state, window: win });
-  for (const key of ["connectHint", "rememberLabel", "rememberTooltip", "diagnosticsHint"]) {
+  for (const key of ["rememberLabel", "rememberTooltip", "diagnosticsHint"]) {
     assert.equal(on({})(key), state.strings[key], file + " " + key);
     const phone = on({ ID6Native })(key);
     assert.ok(phone && phone === state.strings[key + "Phone"] && phone !== state.strings[key], file + " " + key + ": " + phone);

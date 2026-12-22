@@ -3,14 +3,14 @@ package main
 import "encoding/json"
 
 // uiHost is whatever shows the page: the WebView2 window on Windows (main.go), or the Android app, which reads
-// events from a queueHost. Every page event goes through send; quit closes the window or app.
+// events from a queueHost. Every page event goes through send.
 type uiHost interface {
 	send(kind string, payloadJSON []byte)
-	quit()
-	carState(busy bool) // a car action started (true) or finished (false); the Android app keeps itself alive meanwhile
+	showFile(path string) // the diagnostics zip: shown in its folder, or the phone's Share sheet
+	carState(busy bool)   // a car action started (true) or finished (false); the Android app keeps itself alive meanwhile
 }
 
-// hostEvent is one item for the Android app: a page event, or "quit" / "busy" / "idle" for the app itself.
+// hostEvent is one item for the Android app: a page event, or "share" / "busy" / "idle" for the app itself.
 type hostEvent struct {
 	Kind    string
 	Payload json.RawMessage
@@ -38,7 +38,7 @@ func (q *queueHost) push(ev hostEvent) {
 func (q *queueHost) send(kind string, payloadJSON []byte) {
 	q.push(hostEvent{Kind: kind, Payload: json.RawMessage(payloadJSON)})
 }
-func (q *queueHost) quit() { q.push(hostEvent{Kind: "quit"}) }
+func (q *queueHost) showFile(string) { q.push(hostEvent{Kind: "share"}) } // Share.kt has its own copy
 func (q *queueHost) carState(busy bool) {
 	if busy {
 		q.push(hostEvent{Kind: "busy"})

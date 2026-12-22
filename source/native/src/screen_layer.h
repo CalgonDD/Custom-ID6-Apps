@@ -70,7 +70,8 @@ typedef struct {
     int shown;
     int lw, lh;           /* window and buffer size = iDrive's layer (0 before sl_open) */
     int fx, fy, fw, fh;   /* where the 1280x480 picture goes in it */
-    uint32_t *frame;      /* the 1280x480 drawing when the layer is another size (else 0: drawn straight in) */
+    uint32_t *frame;      /* the 1280x480 drawing, in ordinary memory: blending straight in the window's buffer took
+                             three times as long (2026-12-21); 0 only if there was no memory for it on a 1280x480 layer */
     int *xmap, *ymap;     /* source column / row of each fitted column / row, x 256 (low byte: weight of the next) */
 } sl_layer;
 
@@ -192,10 +193,14 @@ static void sl_fit_region(sl_layer *l) {
     char out[2048];
     const char *k;
     unsigned lw = 0, lh = 0;
-    sl_lm(l, out, sizeof out, "get layer " SL_HMI_LAYER);
-    k = strstr(out, "original size:");
-    if (!k || sscanf(k, "original size: x=%u, y=%u", &lw, &lh) != 2 || lw < 640 || lh < 240 || lw > 4096 || lh > 4096)
+    int tries;
+    for (tries = 0; tries < 3; ++tries) {   /* one lost answer would leave a 1440x540 screen partly empty (2026-12-21) */
+        sl_lm(l, out, sizeof out, "get layer " SL_HMI_LAYER);
+        k = strstr(out, "original size:");
+        if (k && sscanf(k, "original size: x=%u, y=%u", &lw, &lh) == 2 && lw >= 640 && lh >= 240 && lw <= 4096 && lh <= 4096)
+            break;
         lw = SL_W, lh = SL_H;
+    }
     l->lw = (int)lw;
     l->lh = (int)lh;
     l->fw = l->lw < l->lh * SL_W / SL_H ? l->lw : l->lh * SL_W / SL_H;
@@ -230,8 +235,8 @@ static int sl_open(sl_layer *l) {
     sl_fit_region(l);
     size[0] = l->lw;
     size[1] = l->lh;
+    l->frame = (uint32_t *)calloc((size_t)SL_W * SL_H, 4u);
     if (l->lw != SL_W || l->lh != SL_H) {
-        l->frame = (uint32_t *)calloc((size_t)SL_W * SL_H, 4u);
         l->xmap = (int *)malloc((size_t)l->fw * sizeof(int));
         l->ymap = (int *)malloc((size_t)l->fh * sizeof(int));
         if (!l->frame || !l->xmap || !l->ymap) {
@@ -276,13 +281,15 @@ static int sl_open(sl_layer *l) {
     return 0;
 }
 
-/* Where to draw the next 1280x480 frame (stride 1280): the buffer itself on a 1280x480 layer, else the drawing
- * that sl_post scales (this unit's libscreen has no buffer stride call, so buffers are stride = width). */
+/* Where to draw the next 1280x480 frame (stride 1280): sl_post copies or scales it into the window's buffer (this
+ * unit's libscreen has no buffer stride call, so buffers are stride = width). */
 static uint32_t *sl_back(sl_layer *l) { return l->frame ? l->frame : l->px[l->back]; }
 
 static int sl_post(sl_layer *l) {
     int rect[4] = {0, 0, l->lw, l->lh}, rc, x, y;
-    if (l->frame) {   /* blended (bilinear) into the fitted place: nearest pixel doubled every 8th line on 1440x540
+    if (l->frame && !l->xmap) {
+        memcpy(l->px[l->back], l->frame, (size_t)SL_W * SL_H * 4u);
+    } else if (l->frame) {   /* blended (bilinear) into the fitted place: nearest pixel doubled every 8th line on 1440x540
                          and made text look rough (GitHub issue 28, 2026-12-12) */
         uint32_t *dst = l->px[l->back];
         for (y = 0; y < l->fh; ++y) {

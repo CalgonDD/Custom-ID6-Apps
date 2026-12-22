@@ -44,7 +44,7 @@ groundwork.
 ```
  libMLaunch.so (plugin)                                   mlaunch-qnx (= mshift-qnx --speed-only)
  ┌─────────────────────────────────────────────┐   UDP       ┌───────────────────────────────┐
- │ handlers (page, focus, 4 mode buttons)      │  :42869     │ every 40 ms: 01 0D speed       │
+ │ handlers (page, focus, 4 mode buttons)      │  :42944     │ every 40 ms: 01 0D speed       │
  │   → state only (pendingMode_)               │◄────────────│ sends {sampled_ms, -1, kph}    │
  │ tick 100 ms:                                │ drive_frame │ HSFZ (MOST fallback)            │
  │   feed EVERY frame, in order, with its own  │             └───────────────────────────────┘
@@ -86,7 +86,7 @@ groundwork.
 
 #### Step 3: The worker
 
-There's no new code: the MShift worker built as `mlaunch-qnx` and run with `--speed-only --udp-port 42869`.
+There's no new code: the MShift worker built as `mlaunch-qnx` and run with `--speed-only --udp-port 42944`.
 Speed every 40 ms, RPM sent as `-1`.
 
 #### Step 4: The screen (`plugin/MLaunch.xml`, `launch_assets.h`)
@@ -198,7 +198,7 @@ Glyphs: `0–9`, `.` and blank (12 per set). Mode buttons are actions **41–44*
 | --- | --- |
 | Connector / weight | 120 / 211 |
 | Worker | `mlaunch-qnx --speed-only` (OBD 01 0D every 40 ms) |
-| UDP | 42869, `drive_frame`, stale 750 ms |
+| UDP | 42944, `drive_frame`, stale 750 ms |
 | Tick / hidden | 100 ms / 1000 ms |
 | Settle / ramp / quiet | 1.5 s / 1 s / 0.4 s |
 | Budget | 4 writes per tick |

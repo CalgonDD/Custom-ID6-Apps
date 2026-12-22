@@ -13,7 +13,7 @@ Everything is made from the five apps' own outputs in plugin/, so each app looks
                                  well under ~1 MiB): each app's plain picture redrawn with the strip,
                                  the transparent button pictures and MShift's preview
   plugin/MApps_ALL_Texts.zip     MShift's
-  plugin/MApps.manifest          connector 249
+  plugin/MApps.manifest          connector 206
   plugin/MApps_<App>_screen.pak  each app's own full-screen pack, its page under the title band scaled evenly (or only
                                  moved) to fit right of the strip, then the strip picture (this app's button lit) and
                                  five knob-ring layers. Ring models: 250-254 in MShift's version-1 pack (models are
@@ -40,7 +40,7 @@ PLUGIN = NATIVE / "plugin"
 W, H, BAND = 1280, 480, 44
 APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
 OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe": 9000}
-CONNECTOR = "249"
+CONNECTOR = "206"
 # Host ids (5400-5999 are used by none of the five apps).
 # Single page (2026-12-08, owner: "it should all be one app"; the car trace showed iDrive previewing and keeping in its
 # BACK history every page a strip button opened): ONE iDrive page for all five apps. The strip buttons only tell the
@@ -66,7 +66,7 @@ RING_MODEL0_V1, RING_MODEL0_V2, STRIP_MODEL_V1, STRIP_MODEL_V2 = 250, 7990, 249,
 RING_OFF, RING_ON, STRIP_IMAGE = 60000, 60001, 60002
 # What each app draws under the band today (measured from the real programs' frames, tools/mockup_mapps.py):
 # x0, y0, x1, y1. The transform keeps the page's centre where it can and scales only what does not fit.
-CONTENT = {"MShift": (38, 44, 1188, 434), "MBoost": (63, 44, 1160, 478), "MTemps": (0, 46, 1280, 435),
+CONTENT = {"MShift": (68, 44, 1218, 434), "MBoost": (91, 44, 1188, 478), "MTemps": (0, 46, 1280, 435),
            "MLaunch": (0, 44, 1280, 470), "MStrobe": (75, 50, 1205, 448)}
 
 
@@ -76,7 +76,8 @@ def strip_box(k):
 
 
 # Owner 2026-12-07: MStrobe's FRONT tile touched the strip - its page moves this much further right (still fits).
-SHIFT_X = {"MStrobe": 18}
+# Owner 2026-12-21: MShift and MBoost in the middle of the room beside the strip (as much black left as right).
+SHIFT_X = {"MStrobe": 18, "MShift": 16, "MBoost": 45}
 
 
 class Transform:
@@ -104,19 +105,20 @@ def font(size, bold=False):
     return ImageFont.truetype(str(FONTS / ("arialbd.ttf" if bold else "arial.ttf")), size)
 
 
-def strip_picture(active):
-    """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit."""
-    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), (13, 15, 19, 255))
+def strip_picture(active, names=APPS):
+    """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit (names: without M branding). The lit button follows the
+    MTools accent (make_accent_maps.py, ring rule: bluish pixels), so every other colour here is a neutral grey."""
+    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), (14, 15, 17, 255))
     d = ImageDraw.Draw(im)
-    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=(44, 48, 56, 255), width=1)
-    for k, name in enumerate(APPS):
+    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=(46, 48, 53, 255), width=1)
+    for k, name in enumerate(names):
         x0, y0, x1, y1 = strip_box(k)
         box = (x0, y0 - BAND, x1, y1 - BAND)
         if k == active:
             d.rounded_rectangle(box, radius=6, fill=(30, 52, 78, 255))
             d.rectangle((x0, box[1] + 8, x0 + 3, box[3] - 8), fill=BLUE + (255,))
         else:
-            d.rounded_rectangle(box, radius=6, fill=(26, 29, 35, 255))
+            d.rounded_rectangle(box, radius=6, fill=(27, 29, 32, 255))
         d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=font(16, True), anchor="mm",
                fill=(240, 242, 246, 255) if k == active else (160, 166, 176, 255))
     return im
@@ -132,9 +134,7 @@ def ring_picture():
 # ---- packs -----------------------------------------------------------------------------------------------------
 
 def read_words(path):
-    raw = path.read_bytes()
-    w = list(struct.unpack(f"<{len(raw) // 4}I", raw))
-    return w[:w[-3]] if w and w[-1] == pack_index.INDEX_MAGIC else w   # the pack without its index
+    return pack_index.plain(path.read_bytes())   # the pack without its index, every picture uncompressed
 
 
 def read_picture(w, at):
@@ -316,7 +316,7 @@ def plain_picture(app, k, original):
     if t.s != 1.0:
         body = body.resize((t.size(W), t.size(H - BAND)), Image.LANCZOS)
     out.paste(body, (t.x(0), t.y(BAND)))
-    out.paste(Image.new("RGBA", (RAIL_W + 1, H - BAND), (13, 15, 19, 255)), (0, BAND))
+    out.paste(Image.new("RGBA", (RAIL_W + 1, H - BAND), (14, 15, 17, 255)), (0, BAND))
     out.alpha_composite(strip_picture(k), (0, BAND))
     out.paste(src.crop((0, 0, W, BAND)), (0, 0))
     return out
@@ -445,7 +445,10 @@ def build_xml():
                     if c.get("selectAction"):
                         selects.append(int(c.get("selectAction")))
                     buttons.append(int(c.get("id")))
-                    presses.append(int(c.get("action")))
+                    # a combinedAction (MStrobe's PATTERNS: its action + page 101): the app's own action inside it
+                    combined = {x.get("id"): x for x in actions if x.tag == "combinedAction"}.get(c.get("action"))
+                    presses.append(int(combined.find("actions/raAction").get("id")) if combined is not None
+                                   else int(c.get("action")))
                     content.append(c)
                 continue   # the app's own main page is gone: the one page replaces it
             if any(c.tag == "image" and c.get("model") == str(int(plain_old) + off) for c in s.iter()):
@@ -521,6 +524,7 @@ OPTION_LABEL = {
     ("MBoost", "MBoost settings"): "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
     ("MTemps", "Temperature units"): "MTemps: Temperature units (C / F)",
     ("MTemps", "Target temperatures"): "MTemps: Target temperatures",
+    ("MTemps", "Third dial: gearbox or M differential"): "MTemps: Third dial (gearbox / M differential)",
     ("MLaunch", "Units: mph"): "MLaunch: Units mph",
     ("MLaunch", "Units: km/h"): "MLaunch: Units km/h",
     ("MStrobe", "Button 1: choose pattern"): "MStrobe: Button 1, choose its pattern",

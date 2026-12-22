@@ -25,7 +25,7 @@ OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe
 MAPPS_TEXTS = [
     "MShift: Shift light setting", "MShift: Speed units (mph / km/h)",
     "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
-    "MTemps: Temperature units (C / F)", "MTemps: Target temperatures",
+    "MTemps: Temperature units (C / F)", "MTemps: Target temperatures", "MTemps: Third dial (gearbox / M differential)",
     "MLaunch: Units mph", "MLaunch: Units km/h",
     "MStrobe: Button 1, choose its pattern", "MStrobe: Button 2, choose its pattern",
     "MStrobe: Button 3, choose its pattern", "MStrobe: Button 4, choose its pattern",   # the owner's, 2026-12-12
@@ -122,11 +122,11 @@ class OnePageTest(unittest.TestCase):
             self.assertEqual(place(b), place(by_action[b.get("action")]), b.get("id"))
 
     def test_every_option_in_strip_order(self):
-        self.assertEqual(len(self.entries), 18)
+        self.assertEqual(len(self.entries), 19)
         oc = list(self.states[self.page].find("optionComponents"))
         self.assertEqual([b.get("text") for b in oc], MAPPS_TEXTS)
         own = {"MShift": ["Shift light setting", "Speed units"], "MBoost": ["MBoost settings"],
-               "MTemps": ["Temperature units", "Target temperatures"], "MLaunch": ["Units: mph", "Units: km/h"]}
+               "MTemps": ["Temperature units", "Target temperatures", "Third dial: gearbox or M differential"], "MLaunch": ["Units: mph", "Units: km/h"]}
         for k, app in enumerate(APPS[:4]):
             self.assertEqual([e[1] for e in self.entries if e[0] == k], own[app])   # the apps' own menus unchanged
         ids = [b.get("id") for b in oc]

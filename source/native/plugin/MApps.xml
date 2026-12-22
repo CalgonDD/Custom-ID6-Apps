@@ -544,6 +544,24 @@
           <hmiAction id="4532" target="500" />
         </actions>
       </combinedAction>
+      <combinedAction id="3533">
+        <actions>
+          <raAction id="633" />
+          <hmiAction id="4533" target="500" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="3534">
+        <actions>
+          <raAction id="634" />
+          <hmiAction id="4534" target="500" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="3535">
+        <actions>
+          <raAction id="635" />
+          <hmiAction id="4535" target="500" />
+        </actions>
+      </combinedAction>
       <hmiAction id="510" target="510" />
       <hmiAction id="511" target="511" />
       <hmiAction id="512" target="512" />
@@ -562,6 +580,9 @@
       <hmiAction id="7045" target="7104" />
       <hmiAction id="7046" target="7105" />
       <raAction id="7047" />
+      <hmiAction id="7048" target="7106" />
+      <raAction id="7049" />
+      <raAction id="7050" />
       <combinedAction id="7400">
         <actions>
           <raAction id="7200" />
@@ -819,7 +840,6 @@
       <raAction id="9022" />
       <raAction id="9023" />
       <raAction id="9024" />
-      <raAction id="9033" />
       <raAction id="9040" />
       <raAction id="9041" />
       <raAction id="9042" />
@@ -860,6 +880,12 @@
       <raAction id="9454" />
       <raAction id="9455" />
       <raAction id="9456" />
+      <combinedAction id="9118">
+        <actions>
+          <raAction id="9033" />
+          <hmiAction id="9119" target="9101" />
+        </actions>
+      </combinedAction>
       <raAction id="9026" />
       <raAction id="9027" />
       <raAction id="9028" />
@@ -897,14 +923,14 @@
           <hmiAction id="5654" target="7102" />
         </actions>
       </combinedAction>
-      <raAction id="5585" />
-      <raAction id="5586" />
-      <combinedAction id="5567">
+      <combinedAction id="5565">
         <actions>
-          <raAction id="5587" />
-          <hmiAction id="5657" target="9101" />
+          <raAction id="5585" />
+          <hmiAction id="5655" target="7106" />
         </actions>
       </combinedAction>
+      <raAction id="5586" />
+      <raAction id="5587" />
       <combinedAction id="5568">
         <actions>
           <raAction id="5588" />
@@ -923,13 +949,19 @@
           <hmiAction id="5660" target="9101" />
         </actions>
       </combinedAction>
-      <raAction id="5591" />
+      <combinedAction id="5571">
+        <actions>
+          <raAction id="5591" />
+          <hmiAction id="5661" target="9101" />
+        </actions>
+      </combinedAction>
       <raAction id="5592" />
       <raAction id="5593" />
       <raAction id="5594" />
       <raAction id="5595" />
       <raAction id="5596" />
       <raAction id="5597" />
+      <raAction id="5598" />
     </actions>
     <models>
       <imageIdModel id="5990" imageId="50001" />
@@ -1069,6 +1101,9 @@
       <raBoolModel id="5330" />
       <raBoolModel id="5331" />
       <raBoolModel id="5332" />
+      <raBoolModel id="5333" />
+      <raBoolModel id="5334" />
+      <raBoolModel id="5335" />
       <raDataModel id="300" modelType="Richtext" />
       <raDataModel id="340" modelType="Richtext" />
       <raDataModel id="370" modelType="Richtext" />
@@ -1100,6 +1135,7 @@
       <raDataModel id="7053" modelType="Richtext" />
       <raDataModel id="7055" modelType="Richtext" />
       <raDataModel id="7056" modelType="Richtext" />
+      <raDataModel id="7057" modelType="Richtext" />
       <imageIdModel id="8017" imageId="50008" />
       <raDataModel id="9051" modelType="Richtext" />
       <imageIdModel id="9065" imageId="50010" />
@@ -1112,19 +1148,20 @@
           <button id="33" action="5562" text="MBoost: Settings and units (bar/psi, C/F, mph/km/h)" />
           <button id="7030" action="5563" text="MTemps: Temperature units (C / F)" />
           <button id="7031" action="5564" text="MTemps: Target temperatures" />
-          <button id="8030" action="5585" text="MLaunch: Units mph" />
-          <button id="8031" action="5586" text="MLaunch: Units km/h" />
-          <button id="9290" action="5567" text="MStrobe: Button 1, choose its pattern" />
-          <button id="9291" action="5568" text="MStrobe: Button 2, choose its pattern" />
-          <button id="9292" action="5569" text="MStrobe: Button 3, choose its pattern" />
-          <button id="9293" action="5570" text="MStrobe: Button 4, choose its pattern" />
-          <button id="9232" action="5591" text="MStrobe pattern: Wig-wag (high beams L/R)" />
-          <button id="9233" action="5592" text="MStrobe pattern: Side chase (indicators L/R)" />
-          <button id="9234" action="5593" text="MStrobe pattern: Police (L/R)" />
-          <button id="9235" action="5594" text="MStrobe pattern: UK Covert" />
-          <button id="9237" action="5595" text="MStrobe pattern: Rear wig-wag (brake lights L/R)" />
-          <button id="9231" action="5596" text="MStrobe: High beam left/right test" />
-          <button id="9236" action="5597" text="MStrobe: Rear lamp test (brake/indicator/reverse L/R)" />
+          <button id="7032" action="5565" text="MTemps: Third dial (gearbox / M differential)" />
+          <button id="8030" action="5586" text="MLaunch: Units mph" />
+          <button id="8031" action="5587" text="MLaunch: Units km/h" />
+          <button id="9290" action="5568" text="MStrobe: Button 1, choose its pattern" />
+          <button id="9291" action="5569" text="MStrobe: Button 2, choose its pattern" />
+          <button id="9292" action="5570" text="MStrobe: Button 3, choose its pattern" />
+          <button id="9293" action="5571" text="MStrobe: Button 4, choose its pattern" />
+          <button id="9232" action="5592" text="MStrobe pattern: Wig-wag (high beams L/R)" />
+          <button id="9233" action="5593" text="MStrobe pattern: Side chase (indicators L/R)" />
+          <button id="9234" action="5594" text="MStrobe pattern: Police (L/R)" />
+          <button id="9235" action="5595" text="MStrobe pattern: UK Covert" />
+          <button id="9237" action="5596" text="MStrobe pattern: Rear wig-wag (brake lights L/R)" />
+          <button id="9231" action="5597" text="MStrobe: High beam left/right test" />
+          <button id="9236" action="5598" text="MStrobe: Rear lamp test (brake/indicator/reverse L/R)" />
         </optionComponents>
         <components>
           <image id="5610" model="5991">
@@ -1257,7 +1294,7 @@
               <property id="3" value="false" />
             </properties>
           </button>
-          <button id="9214" action="9033" selectAction="9424" imageModel="9065">
+          <button id="9214" action="9118" selectAction="9424" imageModel="9065">
             <properties>
               <property id="20" value="880" />
               <property id="21" value="360" />
@@ -1640,6 +1677,9 @@
           <radiobutton id="3530" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3531" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3532" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3533" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3534" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3535" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="511" parentId="500" text="Gauge 2">
@@ -1677,6 +1717,9 @@
           <radiobutton id="3570" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3571" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3572" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3573" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3574" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3575" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="512" parentId="500" text="Gauge 3">
@@ -1714,6 +1757,9 @@
           <radiobutton id="3610" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3611" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3612" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3613" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3614" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3615" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="513" parentId="500" text="Gauge 4">
@@ -1751,6 +1797,9 @@
           <radiobutton id="3650" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3651" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3652" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3653" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3654" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3655" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="514" parentId="500" text="Gauge 5">
@@ -1788,6 +1837,9 @@
           <radiobutton id="3690" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3691" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3692" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3693" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3694" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3695" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="515" parentId="500" text="Gauge 6">
@@ -1825,6 +1877,9 @@
           <radiobutton id="3730" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3731" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3732" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3733" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3734" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3735" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="516" parentId="500" text="Gauge 7">
@@ -1862,6 +1917,9 @@
           <radiobutton id="3770" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3771" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3772" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3773" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3774" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3775" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="517" parentId="500" text="Gauge 8">
@@ -1899,6 +1957,9 @@
           <radiobutton id="3810" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3811" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3812" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3813" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3814" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3815" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="518" parentId="500" text="Gauge 9">
@@ -1936,6 +1997,9 @@
           <radiobutton id="3850" action="3530" model="5330" text="Throttle target" />
           <radiobutton id="3851" action="3531" model="5331" text="Charge air" />
           <radiobutton id="3852" action="3532" model="5332" text="Oil pan temp" />
+          <radiobutton id="3853" action="3533" model="5333" text="Diesel lambda" />
+          <radiobutton id="3854" action="3534" model="5334" text="Exhaust temp" />
+          <radiobutton id="3855" action="3535" model="5335" text="Engine torque" />
         </components>
       </hmiState>
       <hmiState id="7101" parentId="5450" text="Temperature units">
@@ -2007,6 +2071,13 @@
           <button id="7360" action="7453" text="95 C  /  203 F" />
           <button id="7361" action="7454" text="100 C  /  212 F" />
           <button id="7362" action="7455" text="105 C  /  221 F" />
+        </components>
+      </hmiState>
+      <hmiState id="7106" parentId="5450" text="Third dial">
+        <components>
+          <label id="7370" model="7057" />
+          <button id="7371" action="7049" text="Gearbox (default)" />
+          <button id="7372" action="7050" text="M differential (M cars, e.g. M2 DKG)" />
         </components>
       </hmiState>
       <hmiState id="9101" parentId="5450" text="MStrobe">

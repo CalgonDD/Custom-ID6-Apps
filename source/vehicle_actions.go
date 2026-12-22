@@ -5,6 +5,7 @@ package main
 // the redesign - only how it's called did.
 
 import (
+	"archive/zip"
 	"errors"
 	"fmt"
 	"os"
@@ -55,9 +56,14 @@ func (l *carLink) runLong(cmd string, input []byte, limit int) ([]byte, error) {
 	return l.do(cmd, input, limit, true)
 }
 
+// errLostCar: the link dropped mid-action and one reconnect failed. The action log has the failing command and its timing.
+var errLostCar = errors.New("lost the SSH connection to the head unit and could not reconnect. Usual causes: the " +
+	"ignition or iDrive went off, iDrive restarted, or the ENET cable / Wi-Fi adapter dropped. Check those, press Find " +
+	"car, then run the same action again: an interrupted install is rolled back or offered for recovery")
+
 func (l *carLink) do(cmd string, input []byte, limit int, long bool) ([]byte, error) {
 	if l.dead {
-		return nil, errors.New("lost the SSH connection to the head unit and could not reconnect")
+		return nil, errLostCar
 	}
 	if l.broken {
 		if l.progress != nil {
@@ -67,7 +73,7 @@ func (l *carLink) do(cmd string, input []byte, limit int, long bool) ([]byte, er
 		next, ok := l.dial()
 		if !ok {
 			l.dead = true
-			return nil, errors.New("lost the SSH connection to the head unit and could not reconnect")
+			return nil, errLostCar
 		}
 		l.current, l.broken = next, false
 	}
@@ -94,8 +100,31 @@ type diagChoice struct {
 	libraries bool
 }
 
-// phoneDiagnosticsInDownloads is set by the Android app, which keeps the folder in its private storage (not
-// browsable) and saves a zip copy of it to Downloads (Share.kt) once the pull is done.
+// desktopDir is where the report goes. main.go asks Windows, as OneDrive can have moved the Desktop.
+var desktopDir = func() (string, error) {
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, "Desktop"), err
+}
+
+// zipFolder packs dir into dir.zip and removes dir, so there is one file to send. On an error dir stays.
+func zipFolder(dir string) (string, error) {
+	name := dir + ".zip"
+	out, err := os.Create(name)
+	if err != nil {
+		return "", err
+	}
+	w := zip.NewWriter(out)
+	err = errors.Join(w.AddFS(os.DirFS(dir)), w.Close(), out.Close())
+	if err != nil {
+		_ = os.Remove(name)
+		return "", err
+	}
+	_ = os.RemoveAll(dir)
+	return name, nil
+}
+
+// phoneDiagnosticsInDownloads is set by the Android app, which has the zip in its private storage (not
+// browsable) and copies it to Downloads (Share.kt) once the pull is done.
 var phoneDiagnosticsInDownloads = false
 
 // diagnosticsSavedWhere is where the message tells the user the diagnostics are.
@@ -103,24 +132,25 @@ func diagnosticsSavedWhere(dir string) string {
 	if phoneDiagnosticsInDownloads {
 		return "your Downloads folder as " + filepath.Base(dir) + ".zip"
 	}
-	return dir
+	return dir + ".zip"
 }
 
 // gatherDiagnostics collects what the tick boxes asked for into one new
-// folder on the Desktop (ID6-App-Installer-diagnostics-<time>): report.txt,
+// zip on the Desktop (ID6-App-Installer-diagnostics-<time>.zip): report.txt,
 // the preferred available crash dump, and the car's libraries under lib\. Read-only on
 // the car. progress reports each step to the status box.
-func gatherDiagnostics(target longRunner, choice diagChoice, progress func(string)) (summary, report string, err error) {
+func gatherDiagnostics(target longRunner, choice diagChoice, progress func(string)) (file, summary string, err error) {
 	stamp := time.Now().Format("2006-01-02_15-04-05")
-	home, err := os.UserHomeDir()
+	desktop, err := desktopDir()
 	if err != nil {
 		return "", "", err
 	}
-	dir := filepath.Join(home, "Desktop", "ID6-App-Installer-diagnostics-"+stamp)
+	dir := filepath.Join(desktop, "ID6-App-Installer-diagnostics-"+stamp)
 	if err := os.MkdirAll(filepath.Join(dir, "lib"), 0o755); err != nil {
 		return "", "", err
 	}
 	var lines []string
+	var report string
 	// Order matters on a struggling head unit: the crash dump and the whole watchdog logs are the
 	// evidence a later crash overwrites, so they come first; the report sections (which re-read
 	// state that is still there next time) and the libraries come after.
@@ -136,7 +166,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 				lines = append(lines, fmt.Sprintf("The crash dump %s is the same one already pulled on %s (sha256 %s): no new crash since. Not saved again.", name, when, sum[:16]))
 			} else {
 				if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
-					return "", report, fmt.Errorf("could not save crash dump: %w", err)
+					return "", "", fmt.Errorf("could not save crash dump: %w", err)
 				}
 				rememberCore(sum, stamp, name)
 				lines = append(lines, fmt.Sprintf("Saved the crash dump %s (sha256 %s). This computer had not pulled it before; the crash itself can be old.", name, sum[:16]))
@@ -153,12 +183,12 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		} else {
 			if len(logs) > 0 {
 				if err := os.MkdirAll(filepath.Join(dir, "watchdog"), 0o755); err != nil {
-					return "", report, err
+					return "", "", err
 				}
 			}
 			for name, data := range logs {
 				if err := os.WriteFile(filepath.Join(dir, "watchdog", name), data, 0o644); err != nil {
-					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+					return "", "", fmt.Errorf("could not save %s: %w", name, err)
 				}
 			}
 			line := fmt.Sprintf("Saved %d whole watchdog log(s) under watchdog\\.", len(logs))
@@ -176,12 +206,12 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		} else {
 			if len(snaps) > 0 {
 				if err := os.MkdirAll(filepath.Join(dir, "SaveDiag-snapshots"), 0o755); err != nil {
-					return "", report, err
+					return "", "", err
 				}
 			}
 			for name, data := range snaps {
 				if err := os.WriteFile(filepath.Join(dir, "SaveDiag-snapshots", name), data, 0o644); err != nil {
-					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+					return "", "", fmt.Errorf("could not save %s: %w", name, err)
 				}
 			}
 			line := fmt.Sprintf("Saved %d Save Diagnostics snapshot(s) under SaveDiag-snapshots\\.", len(snaps))
@@ -202,11 +232,11 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 			lines = append(lines, "M theme: MTools supports this iDrive version.")
 		} else {
 			if err := os.MkdirAll(filepath.Join(dir, "theme"), 0o755); err != nil {
-				return "", report, err
+				return "", "", err
 			}
 			for name, data := range files {
 				if err := os.WriteFile(filepath.Join(dir, "theme", name), data, 0o644); err != nil {
-					return "", report, fmt.Errorf("could not save %s: %w", name, err)
+					return "", "", fmt.Errorf("could not save %s: %w", name, err)
 				}
 			}
 			line := fmt.Sprintf("M theme: MTools does not support this iDrive version yet. Saved %d file(s) needed to add it under theme\\.", len(files))
@@ -224,7 +254,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		// empty report is no reason to throw the folder away.
 		if report != "" {
 			if err := os.WriteFile(filepath.Join(dir, "report.txt"), []byte(report), 0o644); err != nil {
-				return "", report, fmt.Errorf("collected diagnostics but could not save them: %w", err)
+				return "", "", fmt.Errorf("collected diagnostics but could not save them: %w", err)
 			}
 		}
 		switch {
@@ -242,7 +272,7 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 		})
 		for name, data := range libs {
 			if err := os.WriteFile(filepath.Join(dir, "lib", name), data, 0o644); err != nil {
-				return "", report, fmt.Errorf("could not save %s: %w", name, err)
+				return "", "", fmt.Errorf("could not save %s: %w", name, err)
 			}
 		}
 		line := fmt.Sprintf("Saved %d car libraries.", len(libs))
@@ -255,7 +285,13 @@ func gatherDiagnostics(target longRunner, choice diagChoice, progress func(strin
 	summary = "Saved to " + diagnosticsSavedWhere(dir) + "\n" + strings.Join(lines, "\n")
 	// The status box is gone after the next action; keep what this pull found beside its files.
 	_ = os.WriteFile(filepath.Join(dir, "pull-summary.txt"), []byte(summary+"\n"), 0o644)
-	return summary, report, nil
+	if file, err = zipFolder(dir); err != nil {
+		return "", summary, err
+	}
+	if link, ok := target.(*carLink); ok && link.dead { // what came through before that is in the zip
+		return file, summary, because("diaglost", errLostCar)
+	}
+	return file, summary, nil
 }
 
 // pulledCoresPath records every crash dump already downloaded (sha256, pull time, name), next to
@@ -305,6 +341,17 @@ func rememberCore(sum, stamp, name string) {
 // connection for one request/response cycle, mirroring what the old local
 // HTTP handler did per request.
 func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
+	result := runVehicleAction(action, in, remount)
+	// A failure without a reason still says so: the page then shows Result itself. An untrusted key is no failure.
+	asksTrust := in.Fingerprint == "" && result.Fingerprint != ""
+	failed := action == "inspect" && !result.Ready || (action == "install" || action == "recover") && !result.OfferRestart
+	if failed && result.Problem == "" && !asksTrust {
+		result.Problem = "unknown"
+	}
+	return result
+}
+
+func runVehicleAction(action string, in vehicleInput, remount bool) inspection {
 	target, trust, ok := connectToCar(in)
 	if !ok {
 		return trust
@@ -312,7 +359,7 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 	defer target.client.Close()
 	// On the J5 co-processor nothing here may run, not even the remount (install.go j5Refusal).
 	if msg, onJ5 := j5Refusal(target, in.Head); onJ5 {
-		return inspection{Result: msg}
+		return inspection{Problem: "wrongpart", Result: msg}
 	}
 	var remountNote string
 	if remount {
@@ -333,8 +380,10 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 		result := inspection{}
 		switch {
 		case err != nil:
+			result.fail(err)
 			result.Result = "Delete backups stopped. " + err.Error()
 		case len(removed) == 0:
+			result.Problem = "nobackups"
 			result.Result = "There were no backups on the car."
 		default:
 			result.Result = fmt.Sprintf("Deleted %d backup folder(s): %s", len(removed), strings.Join(removed, ", "))
@@ -350,12 +399,14 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 				// selectedApps treats an empty list as "every app" (install's
 				// own "nothing ticked means unchanged" convention) - exactly
 				// wrong here, where nothing ticked must mean nothing removed.
+				result.Problem = "unknown"
 				result.Result = remountNote + "Choose at least one app to uninstall."
 				return result
 			}
 			var err error
 			selected, err = selectedApps(in.UninstallApps)
 			if err != nil {
+				result.fail(err)
 				result.Result = remountNote + err.Error()
 				return result
 			}
@@ -363,11 +414,13 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 		tx, removed, err := uninstall(target, selected)
 		switch {
 		case err != nil:
+			result.fail(err)
 			result.Result = "Uninstall stopped. " + err.Error()
 			if tx != "" {
 				result.Result += " Backups (if any) are at " + tx + "."
 			}
 		case len(removed) == 0:
+			result.Problem = "nothing"
 			result.Result = "Nothing was installed. There is nothing to remove."
 		default:
 			result.Result = "Removed: " + strings.Join(displayNames(removed), ", ") + ". A backup was kept at " + tx + ". " + restartNote("")
@@ -384,26 +437,38 @@ func doVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			err = tuneAppsAllowed(selected, in.TuneConfirmed)
 		}
 		if err != nil {
+			checked.fail(err)
 			checked.Result = remountNote + err.Error()
 			checked.Ready = false
 			return checked
 		}
-		backup, err := installWithChoices(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
-			in.MHDLiveLook)
+		looks := map[string]string{}
+		for app, look := range in.Looks {
+			looks[app] = look
+		}
+		if in.MHDLiveLook != "" {
+			looks["MHDLive"] = in.MHDLiveLook
+		}
+		backup, err := installWithLooks(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
+			looks, in.NoMBranding)
 		if err != nil {
+			checked.fail(err)
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
+			var published *publishedUnchecked
+			if errors.As(err, &published) {
+				checked.Problem = "unchecked"
+				checked.Result = err.Error()
+			}
 			var blocked *blockedInstall
 			if errors.As(err, &blocked) {
 				checked.CanRecover = blocked.canRecover
+				checked.Problem = "leftoverbig"
+				if blocked.canRecover {
+					checked.Problem = "leftover"
+				}
 				// Say which case this is in the text too, so a pasted status shows it (2026-11-18: the
 				// Recover button sits below the report and was easy to miss).
-				if blocked.canRecover {
-					checked.Result = "Install stopped: an earlier install or uninstall left its lock behind without leaving any app half-changed. " +
-						"Press \"Clear lock and install\" (below this report) to clean up and install. " + err.Error()
-				} else {
-					checked.Result = "Install stopped: an earlier install or uninstall needs review before anything else " +
-						"is changed (no automatic recovery for this case). " + err.Error()
-				}
+				checked.Result = "Install stopped. " + lockAdvice(blocked.canRecover) + " " + err.Error()
 			}
 			if backup != "" {
 				checked.Result += " Staging or backups are at " + backup + "."
@@ -433,11 +498,14 @@ func connectToCar(in vehicleInput) (target remote, trust inspection, ok bool) {
 	client, socket, fingerprint, err := sshConnect(in)
 	if err != nil {
 		trust = inspection{Result: err.Error()}
+		trust.Problem, trust.Vars = connectProblem(err)
 		if fingerprint != "" && fingerprint != in.Fingerprint {
 			trust.Fingerprint = fingerprint
+			trust.Problem = ""
 			trust.Result = "Verify the SSH fingerprint for this head unit before continuing."
 			if in.Fingerprint != "" {
 				trust.Fingerprint = ""
+				trust.Problem = "keychanged"
 				trust.Result = "The SSH key changed. Confirm that the IP still belongs to your head unit, then start again."
 			}
 		}

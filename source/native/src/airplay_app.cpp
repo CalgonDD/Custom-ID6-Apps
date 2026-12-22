@@ -15,6 +15,7 @@
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "screen_control.h"
 #include "carplay_handover.h"   // phase 1 probe (2026-11-30): read-only, nothing sent to CarPlay
@@ -32,7 +33,7 @@ namespace {
 const unsigned kTick = 0x41495250u;     // "AIRP": the app's one timer
 const unsigned kTickMs = 100u;          // while the page is open or the receiver runs (it hides after 1 s with no show)
 const unsigned kIdleTickMs = 1000u;     // otherwise (trace flood, 2026-11-27); opening the page posts its own tick
-const unsigned kShowMs = 300u;          // the picture may come up this long after the page opens or gets the focus back
+const unsigned kShowMs = 100u;          // the picture may come up this long after the page opens or gets the focus back
 const unsigned kSettleMs = 1500u;       // after reverse / PDC end
 #ifndef AIRPLAY_RECEIVER                // host tests point these at files that exist
 #define AIRPLAY_RECEIVER "/var/opt/hmi/data/ID5/Plugins/Airplay/airplay-receiver-qnx"
@@ -200,7 +201,7 @@ class Airplay : public bmw::PluginApp {
             retry_at_=0;
             ++generation_;          // the page-open tick now, not the next idle one
             tickRunning_=false;
-            postTick(kTickMs);
+            postTick(0u);           // the receiver starts on the first turn, not a poll later (2026-12-21)
         } else {
             hide("page_hidden");
             stopReceiver();
@@ -251,7 +252,7 @@ class Airplay : public bmw::PluginApp {
         gear_=gear;
         snprintf(gear_raw_,sizeof gear_raw_,"%.40s",text);
         snprintf(event,sizeof event,"cds driving.gear='%.120s' gear=%d",text,gear);
-        trace_event("Airplay",event);
+        if (visible_ || was_reverse || gear==kReverseGear) trace_event("Airplay",event);   // as dash_ctl.h
         cph::blocked(gear_==kReverseGear || pdc_==kPdcActive);
         if (gear==kReverseGear) hide("reverse");
         else if (was_reverse) at_=hmi_defer_until(at_,nowMs(),kSettleMs);
@@ -296,13 +297,13 @@ class Airplay : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<Airplay,&Airplay::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "Airplay", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<Airplay,&Airplay::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "Airplay", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<Airplay,&Airplay::onGraphicalContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "Airplay", context, d);
         cds_registered_=true;
         trace_event("Airplay","cds_registered gear pdc graphicalContext");
     }

@@ -31,6 +31,14 @@ class PluginXmlTest(unittest.TestCase):
             with self.subTest(app=app):
                 self.check(app)
 
+    def test_every_car_data_subscription_is_watched_by_the_freeze_rescue(self):
+        # 2026-12-21: one that was not froze iDrive. mapps.cpp only passes on what its apps already sent through here.
+        sources = [*(NATIVE / "src").glob("*.cpp"), NATIVE / "mtools" / "src" / "mtools_plugin.cpp"]
+        self.assertGreater(len(sources), 12)
+        for source in sources:
+            if source.name != "mapps.cpp":
+                self.assertNotIn("cdsAddPropertyChangedEventHandler", source.read_text(encoding="utf-8"), source.name)
+
     def check(self, app):
         pa = ET.parse(NATIVE / "plugin" / f"{app}.xml").getroot().find("pluginApp")
         actions = Counter(e.get("id") for a in pa.find("actions") for e in a.iter() if e.get("id"))

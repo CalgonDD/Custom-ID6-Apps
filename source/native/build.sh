@@ -19,7 +19,8 @@ done
 ntoarm-gcc -dumpversion
 ntoarm-gcc -dumpmachine
 c() { qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 -Wall -Wextra -Werror "$@"; }
-cxx() { qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra -Werror "$@"; }
+cxx() { qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra -Werror "$@" out/build_id.o; }
+c -O2 -fPIC -DBUILD_ID="\"${ID6_BUILD_ID:-dev}\"" -c src/build_id.c -o out/build_id.o   # in every app and program
 # Every worker carries the HSFZ-then-MOST link (diag_link.c + most/*.c), same
 # as a shared worker() helper - including MCodes, which never calls
 # into it (its jobs write to the car, so they stay on plain HSFZ, like
@@ -29,7 +30,7 @@ cxx() { qcc -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra 
 # binary instead of needing a per-app exception. dlopen and pthreads are in
 # QNX libc; the DSI library itself is opened only at run time, so nothing
 # private is linked.
-worker() { c -Isrc -O2 "$@" src/diag_link.c src/most/*.c -Lout -lm -lsocket; }
+worker() { c -Isrc -O2 "$@" out/build_id.o src/diag_link.c src/most/*.c -Lout -lm -lsocket; }
 # Freeze rescue for MBoost, MHDLive and MCodes (MShift has its own switch below):
 #   APPS_RESCUE=1|0  on / off (default on). Car test: FREEZE_AB_TEST_RESULTS_2026-11-18.md
 apps_rescue=""
@@ -64,7 +65,7 @@ worker -DMSHIFT_ONLY src/collector.c out/core.o -o out/mshift-qnx
 cxx -Isrc -Iprivate -Idata -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mcodes.cpp \
     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMCodes.so -o out/libMCodes.so
-worker -DDIAG_ONLY src/collector.c src/gauge_core.c -o out/mcodes-qnx
+worker -DDIAG_ONLY src/collector.c src/most_vehicle.c src/wheel_hold.c src/gauge_core.c -o out/mcodes-qnx
 # MService (2026-12-08, approved design v2): the plugin draws full-screen only; mservice-qnx does all the slow work
 # (the history file, its copies, the km over MOST, the ADD / ERASE requests to 0x63). sh_request.c is C: built once.
 c -Isrc -O2 -fPIC -c src/sh_request.c -o out/sh_request.o
@@ -109,7 +110,7 @@ cxx -Isrc -Isdk -O2 -fno-strict-aliasing -fno-exceptions -fPIC -shared $apps_res
     out/launch_timer.o out/core.o "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMApps.so -o out/libMApps.so
 # The picture programs step aside for iDrive's memory button preview (src/memory_buttons.c, issue 49).
-screen() { c -Isrc -O2 "$@" src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c; }
+screen() { c -Isrc -O2 "$@" out/build_id.o src/memory_buttons.c src/most/dsi_client.c src/most/dsi_bind.c -lz; }   # -lz: compressed packs (2026-12-19)
 # MShift full-screen (2026-11-26): draws the page over the whole panel; libscreen is opened at run time.
 screen src/mshift_screen.c -lsocket -o out/mshift-screen-qnx
 # MHDLive full-screen (2026-11-27): the nine MHD controls over the whole panel, same layer code as MShift.

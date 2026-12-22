@@ -65,7 +65,8 @@ static inline pid_t launch(const char* const* args,int output,bool=false){
 }
 static inline void reap_worker(pid_t& child){if(child!=4242)child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static int gear_lines;   // a closed app must not write a line to the car's storage at every gear change (125d log, 2026-12-21)
+static inline void trace_event(const char*,const char* e){if(strstr(e,"driving.gear="))++gear_lines;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -124,6 +125,7 @@ int main(){
     assert(app->onInit());
     run(app,400);
     assert(app->cds("driving.gear","{\"gear\":1}") && app->cds("sensors.PDCStatus","{\"PDCStatus\":0}"));
+    assert(gear_lines==0);app->cds("driving.gear","{\"gear\":7}");app->cds("driving.gear","{\"gear\":1}");assert(gear_lines==0);
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
 
     // Page 100 opens: nothing known yet, then the page-open read brings the state and the readings.
@@ -168,6 +170,26 @@ int main(){
     assert(last_show_is(2,2,1,"Accepted by DME: Map 2\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
     status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";
     run(app,10500);
+    assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+
+    // Full review S8 + owner 2026-12-21: a read that ends without a LIVE line (gateway unavailable) keeps the last
+    // readings, asks again after 3 s, and shows "--" once they are 20 s old.
+    status_reply="STATE 0 0 0\nDiagnostic gateway unavailable\n";
+    run(app,10500);
+    count("");assert(strstr(last_command,"14.1 V     OIL: 95"));
+    const unsigned failed=status_runs;
+    run(app,3500);assert(status_runs==failed+1);
+    run(app,8000);
+    count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
+    status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";   // back to the reply the next part expects
+    // ...and when the page is opened again later, until its own read is back (S8).
+    run(app,10500);assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+    app->event(100,11,false);run(app,2000);
+    slow=true;app->event(100,11,true);app->event(100,1,true);
+    run(app,1500);
+    count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
+    ssize_t r=write(held,status_reply,strlen(status_reply));(void)r;close(held);slow=false;
+    run(app,800);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
     app->event(100,11,false);

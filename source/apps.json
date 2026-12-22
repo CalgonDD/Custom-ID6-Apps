@@ -57,7 +57,7 @@
   {
     "name": "MCodes",
     "worker": "mcodes-qnx",
-    "slot": "105",
+    "slot": "200",
     "extras": [
       "dash-screen-qnx",
       "MCodes_screen.pak"
@@ -82,7 +82,7 @@
   {
     "name": "MStrobe",
     "worker": "mstrobe-qnx",
-    "slot": "243",
+    "slot": "201",
     "extras": [
       "dash-screen-qnx",
       "MStrobe_screen.pak"
@@ -139,7 +139,7 @@
   {
     "name": "MTools",
     "worker": "mtools-snow-qnx",
-    "slot": "247",
+    "slot": "204",
     "extras": [
       "mtools-picture-qnx",
       "dash-screen-qnx",
@@ -149,12 +149,24 @@
       "mtools-theme-qnx"
     ],
     "display": {
-      "en": "MTools (snow, car picture, restart iDrive)"
+      "en": "MTools (screen effects, car picture, restart iDrive)"
     },
     "settings": [
       "MTools-snow.on",
       "MTools-rain.on",
-      "MTools-meteor.on"
+      "MTools-meteor.on",
+      "MTools-leaves.on",
+      "MTools-blossom.on",
+      "MTools-fireflies.on",
+      "MTools-warp.on",
+      "MTools-aurora.on",
+      "MTools-fog.on",
+      "MTools-fireworks.on",
+      "MTools-bubbles.on",
+      "MTools-confetti.on",
+      "MTools-lights.on",
+      "MTools-bats.on",
+      "MTools-effect-level"
     ],
     "accent": true
   },
@@ -178,7 +190,7 @@
   {
     "name": "Airplay",
     "worker": "airplay-receiver-qnx",
-    "slot": "248",
+    "slot": "205",
     "extras": [
       "Airplay_screen.pak"
     ],
@@ -231,7 +243,7 @@
   {
     "name": "MHybrid",
     "worker": "mhybrid-qnx",
-    "slot": "244",
+    "slot": "202",
     "extras": [
       "dash-screen-qnx",
       "MHybrid_screen.pak"
@@ -254,7 +266,7 @@
   {
     "name": "SaveDiag",
     "worker": "savediag-snapshot.sh",
-    "slot": "246",
+    "slot": "203",
     "extras": [
       "dash-screen-qnx",
       "SaveDiag_screen.pak"
@@ -270,7 +282,7 @@
   {
     "name": "MApps",
     "worker": "mshift-qnx",
-    "slot": "249",
+    "slot": "206",
     "extras": [
       "mapps-screen-qnx",
       "mboost-collector-qnx",

@@ -367,6 +367,35 @@ void diag_link_drop(struct diag_link *l) {
     if (l->cfg.session) l->retry_at = bd_mono_ms()+DIAGNOSTIC_RETRY_MS;
 }
 
+/* Issue 87: when another tester connects the gateway asks every connection whether it is alive (ctrl 0x12). An idle
+   link used to answer only at its next request, up to 3 s later on MTemps, and that loses connections. */
+int diag_link_wait(struct diag_link *l, unsigned ms) {
+    const uint64_t end = bd_mono_ms() + ms;
+    while (diag_running) {
+        const uint64_t now = bd_mono_ms();
+        const int wait = end - now > 100 ? 100 : (int)(end - now);
+        struct pollfd p;
+        if (now >= end) break;
+        p.fd = l->on_most ? -1 : l->fd;
+        p.events = POLLIN;
+        p.revents = 0;
+        if (p.fd < 0) { poll(0, 0, wait); continue; }
+        if (poll(&p, 1, wait) > 0) {
+            unsigned char header[6], body[4096];
+            const uint64_t deadline = bd_mono_ms() + 500;
+            uint32_t len;
+            if (!transfer(l->fd, header, 6, 0, deadline)) { diag_link_drop(l); return -1; }
+            len = ((uint32_t)header[0] << 24) | ((uint32_t)header[1] << 16) | ((uint32_t)header[2] << 8) | header[3];
+            if (len > sizeof body || !transfer(l->fd, body, len, 0, deadline)) { diag_link_drop(l); return -1; }
+            if (header[4] == 0 && header[5] == 0x12) {
+                unsigned char alive[8] = {0, 0, 0, 2, 0, 0x13, 0, 0xf4};
+                if (!transfer(l->fd, alive, 8, 1, deadline)) { diag_link_drop(l); return -1; }
+            }   /* anything else unasked (a late reply) is dropped, as the request path does */
+        }
+    }
+    return 0;
+}
+
 int diag_link_on_most(const struct diag_link *l) { return l->on_most; }
 int diag_link_lost(const struct diag_link *l) { return l->lost; }
 

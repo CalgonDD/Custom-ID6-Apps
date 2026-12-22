@@ -59,4 +59,15 @@ for old, new in (("V20153I", "Y24073J"), ("S19221I", "X20511I"), ("Y24073J", "V2
 # an update to a version we do not know
 fresh("V20153I"); run("--on"); odd = VERSIONS["V20153I"][0][:-1] + b"\x7f"; put(L, odd)
 check([run("--started") for _ in range(4)] == [43] * 4 and not has("probation") and live(L) == odd, "an update to an unknown version: left alone")
+# a theme another MTools build set (another brand number at the same words): MTools can go back, or on to BMW M
+for v in VERSIONS:
+    fresh(v); run("--on"); m = bytearray(live(L)); shutil.rmtree(os.path.join(work, "var"))
+    at = next(i for i in range(0, len(m), 4) if m[i:i + 4] == b"\x10\x10\x81\xe3" and VERSIONS[v][0][i:i + 4] != m[i:i + 4])
+    m[at] = 4; other = bytes(m)
+    def another(): fresh(v); put(L, other)
+    another(); check(run("--status") == 44 and run("--started") == 44 and live(L) == other, v + ": another build's theme is seen, not touched")
+    check(run("--off") == 0 and is_off(v) and run("--status") == 40, v + ": another build's theme -> BMW")
+    another(); check(run("--on") == 0 and is_on(v) and run("--off") == 0 and is_off(v), v + ": another build's theme -> BMW M -> BMW")
+    bad = bytearray(other); bad[-1] ^= 1; another(); put(L, bytes(bad))
+    check(run("--status") == 43 and run("--off") == 18 and run("--on") == 30 and live(L) == bytes(bad), v + ": anything else changed: refused")
 print("%d passed, %d failed" % (passes, fails)); sys.exit(1 if fails else 0)

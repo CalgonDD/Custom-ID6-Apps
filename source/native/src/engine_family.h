@@ -4,7 +4,10 @@
  * petrol DIDs are only sent once no DDE answered. From BMW's SGBDs (ISTA 4.49.23; DIESEL_DIDS_2026-12-12.md):
  *   A  DDE7.x / DDE8.x (d70bx7a0, d75bx7a0, d73n57e0, d83bx7c0): N47, N57, B37, B47, B57 in F- and G-series.
  *      Ambient 22 4CF0 (u16 x 0.0305 hPa), boost 22 4841 (u16 x 0.1526 hPa absolute).
- *   A_N57  the same, but d73n57e0, d73n57a0 and d72n47a0 (also N47: F25, F10) scale 4841 by 0.091554: at rest it then reads about 0.6 x ambient.
+ *   A_N57  the same, but d73n57e0, d73n57a0 and d72n47a0 (also N47: F25, F10) scale 4841 by 0.091554: at rest
+ *          4841 x 0.15259 then reads about 1.67 x ambient (GitHub issue 78; 0.6 x was wrong).
+ * 22 F150 names the DDE first (T_GRTB.PRG, group G_MOTOR, checked 2026-12-18), so the scale is not guessed; an index
+ * not in engine_index[] falls back to the reads below.
  *   B  DDE9.x (d94bx7a0): B37/B47/B57 TU from 2019. Ambient 22 42AF, boost 22 4210 (s16 hPa).
  * A family is only believed when both its ambient and boost reads answer 2 bytes with plausible pressures.
  *
@@ -72,32 +75,77 @@ __attribute__((unused)) static int engine_read2(struct diag_link *link, unsigned
     return n;
 }
 
-/* A diesel's engine oil temperature: 22 4517 (DDE7/8) or 22 4A07 (DDE9). A B47D20B (GitHub issue 68) answers 4517 with
- * exactly 0.0 C for ever, so then, or when it is refused, 22 4B60 is read: the DDE7/8's plain oil temperature.
- * Returns as engine_read2. */
+/* A diesel's engine oil temperature. DDE9: 22 4A07. DDE7/8: 22 428E, the value it sends on the bus for the cluster (BMW:
+ * "Ausgabewert Motoroeltemperatur fuer LoCAN"), so the app agrees with the cluster; 22 4517 (filtered) read 13 C lower on
+ * a warm 125d. A refused or implausible value, or exactly 0.0 C (a B47D20B answers 4517 so for ever, GitHub issue 68),
+ * means the next one: 4517, then 4B60 (oil pan). Returns as engine_read2. */
 __attribute__((unused)) static int engine_oil_temperature(struct diag_link *link, int family, double *out) {
-    unsigned did = family == ENG_DDE_B ? 0x4a07 : 0x4517, raw = 0;
-    unsigned char data[2];
-    int rc = engine_read2(link, did, &raw);
-    if (family != ENG_DDE_B && (rc == 0 || (rc == 1 && raw == 10000))) rc = engine_read2(link, did = 0x4b60, &raw);
-    if (rc != 1) return rc;
-    data[0] = (unsigned char)(raw >> 8);
-    data[1] = (unsigned char)raw;
-    return bd_decode_did(did, data, 2, out);
+    static const unsigned dids[] = {0x428e, 0x4517, 0x4b60, 0x4a07};
+    const unsigned last = family == ENG_DDE_B ? 3 : 2;
+    unsigned i, raw = 0;
+    for (i = family == ENG_DDE_B ? 3 : 0; i <= last; ++i) {
+        unsigned char data[2];
+        double value;
+        const int rc = engine_read2(link, dids[i], &raw);
+        if (rc < 0) return rc;
+        data[0] = (unsigned char)(raw >> 8);
+        data[1] = (unsigned char)raw;
+        if (rc != 1 || !bd_decode_did(dids[i], data, 2, &value)) continue;
+        if (i < last && value > -0.005 && value < 0.005) continue;   /* never filled in */
+        *out = value;
+        return 1;
+    }
+    return 0;
+}
+
+/* The DDE family for a 22 F150 index, ENG_UNKNOWN when not listed. 4841 scale checked in each SGBD's SG_FUNKTIONEN. */
+__attribute__((unused)) static int engine_index(unsigned long index) {
+    static const struct { unsigned long index; int family; } dde[] = {
+        {0x0F1F90, ENG_DDE_A}, {0x0F1FA0, ENG_DDE_A},                                         /* d70bx7a0 */
+        {0x0F1F70, ENG_DDE_A}, {0x0F1F80, ENG_DDE_A},                                         /* d75bx7a0 */
+        {0x0F1FE8, ENG_DDE_A}, {0x0F1FF0, ENG_DDE_A}, {0x0F1FF4, ENG_DDE_A}, {0x0F1FF8, ENG_DDE_A},
+        {0x0F2670, ENG_DDE_A}, {0x0F2674, ENG_DDE_A}, {0x0F2678, ENG_DDE_A}, {0x0F267C, ENG_DDE_A}, /* d83bx7c0 */
+        {0x0F1740, ENG_DDE_A_N57}, {0x0F18A0, ENG_DDE_A_N57}, {0x0F1920, ENG_DDE_A_N57},      /* d72n47a0 */
+        {0x0F10A0, ENG_DDE_A_N57},                                                            /* d73n57a0 */
+        {0x0F17B0, ENG_DDE_A_N57}, {0x0F17B4, ENG_DDE_A_N57}, {0x0F17B8, ENG_DDE_A_N57},
+        {0x0F17BC, ENG_DDE_A_N57}, {0x0F1EF0, ENG_DDE_A_N57},                                 /* d73n57e0 */
+        {0x0F2C80, ENG_DDE_B}};   /* d94bx7a0: from issue 78's newer T_GRTB, not in our 2018 copy */
+    unsigned i;
+    for (i = 0; i < sizeof dde / sizeof dde[0]; ++i)
+        if (dde[i].index == index) return dde[i].family;
+    return ENG_UNKNOWN;
 }
 
 /* ENG_UNKNOWN when the link failed before an answer. */
 __attribute__((unused)) static int engine_probe(struct diag_link *link) {
-    unsigned amb = 0, boost = 0;
-    int rc = engine_read2(link, 0x4cf0, &amb);
+    static const unsigned char ask_index[] = {0x22, 0xf1, 0x50}, index_ok[] = {0x62, 0xf1, 0x50};
+    unsigned char reply[16];
+    unsigned amb = 0, boost = 0, negative;
+    int rc = diag_link_request(link, 0x12, ask_index, 3, index_ok, 3, reply, sizeof reply, 500, &negative);
+    if (rc == -1) return ENG_UNKNOWN;
+    if (rc == 6) {
+        const int family = engine_index((unsigned long)reply[3] << 16 | (unsigned long)reply[4] << 8 | reply[5]);
+        if (family != ENG_UNKNOWN) return family;
+    }
+    rc = engine_read2(link, 0x4cf0, &amb);
     if (rc < 0) return ENG_UNKNOWN;
     if (rc == 1 && amb * 0.03051804 >= 700 && amb * 0.03051804 <= 1100) {
         rc = engine_read2(link, 0x4841, &boost);
         if (rc < 0) return ENG_UNKNOWN;
         if (rc == 1) {
             const double ratio = boost * 0.15259022 / (amb * 0.03051804);
-            /* shortcut: N57 told apart by its scale at rest (INFERRED, not car-tested); SVK/KIS would be exact */
-            if (ratio > .45 && ratio < .75) return ENG_DDE_A_N57;
+            /* shortcut: an unlisted index; N57 told apart by its scale at rest (0.15259 / 0.091554 = 1.67, not car-tested).
+               Only at 0 km/h (full review S9): a DDE7/8 driving at 1.4-1.95 bar abs reads the same; it keeps its own
+               scale, and the next page open (a fresh worker) asks again. */
+            if (ratio > 1.4 && ratio < 1.95) {
+                static const unsigned char ask_speed[] = {0x01, 0x0d}, speed_ok[] = {0x41, 0x0d};
+                unsigned char speed[8];
+                rc = diag_link_request(link, 0x12, ask_speed, 2, speed_ok, 2, speed, sizeof speed, 500, &negative);
+                if (rc == -1) return ENG_UNKNOWN;
+                if (rc >= 3 && speed[2] == 0) return ENG_DDE_A_N57;
+                diag_link_event(link, "engine: unlisted diesel at %.2f x ambient while not at rest, DDE7/8 scale kept",
+                                ratio);
+            }
             if (boost * 0.15259022 >= 500 && boost * 0.15259022 <= 4500) return ENG_DDE_A;
         }
     }
@@ -140,13 +188,7 @@ __attribute__((unused)) static int engine_family(struct diag_link *link) {
     /* A diesel that answers neither way gets dashes; the petrol DIDs mean other things on it. */
     if (family == ENG_PETROL && engine_diesel) family = ENG_DDE_A;
     if (family != ENG_UNKNOWN) diag_link_event(link, "engine: %s", engine_name(family));
-    if (family != ENG_UNKNOWN && engine_diesel) {   /* which DDE (issue 54): only for the log, log_answers writes it */
-        static const unsigned char index[] = {0x22, 0xf1, 0x50}, ok[] = {0x62, 0xf1, 0x50};
-        unsigned char reply[16];
-        unsigned negative;
-        if (diag_link_request(link, 0x12, index, 3, ok, 3, reply, sizeof reply, 500, &negative) == -1) diag_link_drop(link);
-    }
-    return family;
+    return family;   /* engine_probe asked 22 F150 first: the log has which DDE (issue 54) */
 }
 
 #endif

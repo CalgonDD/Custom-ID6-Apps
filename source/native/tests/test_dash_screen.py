@@ -70,7 +70,12 @@ def reference(app, models, texts):
             draw.text((tx, y + (h - size) / 2 - 2), text, font=font, fill=colour)
         else:
             draw.text((x, y + h / 2), text, font=font, fill=colour, anchor="lm")
-    return preview_fs_header.with_header(canvas, cfg["name"], cfg["room"])
+    out = preview_fs_header.with_header(canvas, cfg["name"], cfg["room"]).convert("RGB")
+    if app == "MBoost":   # the page under the band 28 px to the right: as much black left as right
+        rows = out.crop((0, 44, 1252, 480))
+        out.paste((bg >> 16 & 255, bg >> 8 & 255, bg & 255), (0, 44, 1280, 480))
+        out.paste(rows, (28, 44))
+    return out
 
 
 def mlaunch_reference(models, texts):
@@ -239,6 +244,9 @@ class DashScreenTest(unittest.TestCase):
         m = {320: 55000 + 3 * 16 + 9, 321: 55000 + 3 * 16 + 12}
         self.assertIn((1, 1), self.show(0.8, 1, m, texts))
         self.check("MBoost", m, texts, 255, 3.6)   # text drawn sharp at the scaled size, not shrunk
+        frame = Image.open(Path(self.dir) / "frame.ppm").convert("L").crop((0, 60, 1280, 480))
+        box = frame.point(lambda v: 255 if v > 45 else 0).getbbox()
+        self.assertLessEqual(abs(box[0] - (1280 - box[2])), 4, box)   # as much black left as right (owner 2026-12-21)
         # The alert: banner text in light red while model 68 shows the alert strip.
         m2 = dict(m)
         m2[68] = 58399

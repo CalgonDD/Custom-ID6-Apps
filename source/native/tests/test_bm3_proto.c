@@ -149,12 +149,29 @@ int main(void) {
         CHECK(!bm3_s55_has_marker(m));
         memcpy(m + 124, "#500_S55_", 9);
         CHECK(bm3_s55_has_marker(m));
-        CHECK(bm3_s55_match(m, known) == idx("020000"));     /* this software was tried on cars */
-        CHECK(bm3_s55_match(m, other) == -1);                /* another one: no map or burble addresses */
+        CHECK(bm3_s55_match(m, known) == idx("020000"));
+        CHECK(bm3_s55_match(m, other) == idx("020000"));     /* any S55 marker: 020000 (020001 has the same addresses) */
         memcpy(m + 116, "020001", 6);
-        CHECK(bm3_s55_match(m, other) == idx("020001"));     /* unless bootmod3 names a ROM we know */
+        CHECK(bm3_s55_match(m, other) == idx("020001"));     /* when bootmod3 names it */
         memcpy(m + 116, "0200019", 7);
-        CHECK(bm3_s55_match(m, other) == -1);
+        CHECK(bm3_s55_match(m, other) == idx("020000"));
+        /* 2026-12-18 S55 (Y21432J, bootmod3 shows ROM 020000): software 08000040051E0001, the stock software id at
+           +116, not a ROM. Only the text the match reads is copied from the car's reply. */
+        memset(m, 0, sizeof m);
+        memcpy(m + 9, "#MEVD17.2.G________#C1#DST#BM3_", 31);
+        memcpy(m + 104, "~|~________#6MC9ECCB#500_S55_BG2_EU6_DKG_239", 44);
+        {
+            static const unsigned char car[8] = {0x08, 0x00, 0x00, 0x40, 0x05, 0x1E, 0x00, 0x01};
+            CHECK(bm3_s55_has_marker(m) && bm3_s55_match(m, car) == idx("020000"));
+        }
+        /* Issue 71 (2026-12-18, M4 Competition, software 08000060131E0001): its marker names calibration 509, not 500.
+           Only the text the match reads is copied from the car's reply. */
+        memcpy(m + 104, "~|~________#6MC9EEEB#509_S55_Comp_EU6c_DKG_OPF_42_", 50);
+        CHECK(bm3_s55_has_marker(m) && bm3_s55_match(m, other) == idx("020000"));
+        memcpy(m + 124, "#5x9_S55_", 9);
+        CHECK(!bm3_s55_has_marker(m));                       /* still three digits */
+        memcpy(m + 124, "#509_S58_", 9);
+        CHECK(!bm3_s55_has_marker(m));                       /* and still an S55 */
     }
 
     /* Maps */

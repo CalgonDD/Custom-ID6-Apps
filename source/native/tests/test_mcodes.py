@@ -34,8 +34,8 @@ class MCodesTest(unittest.TestCase):
                                 data = exact(conn, size)
                                 ecu, request = data[1], data[2:]
                                 requests.append((ecu, request))
-                                if ecu == 0x10 and request == bytes.fromhex("223f07"):
-                                    replies = [bytes.fromhex("623f070000") + bytes(modules)]
+                                if modules is not None and ecu == 0x10 and request == bytes.fromhex("223f07"):
+                                    replies = [bytes.fromhex("623f07") + len(modules).to_bytes(2, "big") + bytes(modules)]
                                 else:
                                     replies = respond(ecu, request)
                                 if replies is None:
@@ -103,6 +103,38 @@ class MCodesTest(unittest.TestCase):
         self.assertIn("F 12 1F0549 27 -1\n", out)
         self.assertIn("R 1 1 1\n", out)
         self.assertNotIn("\nT\n", out)
+
+    def test_scan_all_reads_each_listed_module_once_and_writes_nothing(self):
+        def reply(ecu, req):
+            self.assertEqual(req, bytes.fromhex("19020c"), "anything but a fault read")
+            if ecu == 0x29:
+                return [bytes.fromhex("7f1931")]       # refuses: not read, never "no codes"
+            return [bytes.fromhex("5902ff" + ("cd048728" if ecu == 0x10 else ""))]
+        # Tester/broadcast addresses, 00 and repeats in the list are never asked.
+        out, requests = self.run_scan([0x10, 0x12, 0x29, 0x78, 0x78, 0x00, 0xDF, 0xF4], reply, ["--scan-all"])
+        self.assertEqual(requests[0], (0x10, bytes.fromhex("223f07")))
+        self.assertEqual([ecu for ecu, _ in requests[1:]], [0x12, 0x10, 0x29, 0x78])
+        self.assertIn("F 10 CD0487 28 -1\nM 10 1 -1\n", out)
+        self.assertIn("M 12 0 -1\n", out)
+        self.assertIn("X 29\n", out)
+        self.assertIn("R 4 3 1\n", out)
+        self.assertNotIn("\nT\n", out)              # every module was asked: complete, one just refused
+
+    def test_scan_all_without_a_module_list_asks_the_usual_addresses(self):
+        for listing in ("7f2231", "623f07000512"):    # refused; a count that does not match its list
+            with self.subTest(listing=listing):
+                def reply(ecu, req):
+                    return [bytes.fromhex("5902ff")]
+                asked = []
+                def respond(ecu, req):
+                    asked.append((ecu, req))
+                    return [bytes.fromhex(listing)] if req[0] == 0x22 else reply(ecu, req)
+                out, _ = self.run_scan(None, respond, ["--scan-all"])
+                ecus = [ecu for ecu, req in asked if req[0] == 0x19]
+                self.assertEqual(len(ecus), len(set(ecus)))
+                self.assertTrue({0x12, 0x13, 0x10, 0x18, 0x29, 0x60, 0x63, 0x78} <= set(ecus))
+                self.assertEqual({req[0] for _, req in asked}, {0x19, 0x22})
+                self.assertIn(f"R {len(ecus)} {len(ecus)} 0\n", out)
 
     def test_clear_erases_the_engine_only_then_reads_it_again(self):
         def reply(ecu, req):
@@ -419,6 +451,8 @@ class FlapEnginesTest(unittest.TestCase):
         out, requests = self.run_scan([], reply, ["--flap", "1"])
         self.assertEqual([r.hex() for _, r in requests], ["2f60fd00", "2f60fd0303e8"])
         self.assertIn("P E NRC 33\n", out)
+        # Full review S4: a definite refusal leaves nothing forced, so the flap is not "held" for BM3 or re-sent.
+        self.assertEqual(self.saved("MCodes-flap-mode"), "0")
 
     def test_60fd_refusal_without_regulated_flap_reports_the_60fd_nrc(self):
         def reply(ecu, req):
@@ -433,6 +467,15 @@ class FlapEnginesTest(unittest.TestCase):
         out, requests = self.run_scan([], reply, ["--flap", "0"])
         self.assertEqual([r.hex() for _, r in requests], ["2f611e00", "2f60fd00"])
         self.assertIn("P E OK\n", out)
+
+    def test_wheel_options_need_no_gateway_and_check_their_key(self):
+        # No DSI library on a PC: the learner reports nothing heard, without a gateway or any request.
+        result = subprocess.run([str(BUILD / "mcodes"), "--wheel-learn"], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("WHEEL no DSI library", result.stdout)
+        self.assertTrue(result.stdout.endswith("NOTHING\n"), result.stdout)
+        for bad in (["--wheel", "15 02"], ["--wheel", "15 02 516 C 9 00"], ["--wheel"], ["--wheel-probe", "x"]):
+            self.assertEqual(subprocess.run([str(BUILD / "mcodes"), *bad], capture_output=True, timeout=20).returncode, 2)
 
 
 if __name__ == "__main__":

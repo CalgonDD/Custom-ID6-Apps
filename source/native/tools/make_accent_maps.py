@@ -51,13 +51,13 @@ RING = (96, 170, 236)   # tools/fs_tiles.py RING
 
 # (app, file kind, picture, rule, twin): kind "zip", "pak", or one of M Apps' five packs by its app name; twin = the not-active picture for rule g.
 PICS = []
-for active, twin in ((55941, 55940), (55943, 55942), (55945, 55944)):
-    PICS.append(("MTools", "pak", active, "g", twin))
-for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009, 63024):
+for k in range(18):   # Effects page (tools/mtools_effects_page.py): chosen tile 63041 + 2k (orange bar) vs 63040 + 2k
+    PICS.append(("MTools", "pak", 63041 + 2 * k, "g", 63040 + 2 * k))
+for ring in (55930, 55931, 55932, 55933, 55934, 63002, 63004, 63005, 63007, 63008, 63009, 63024, 63031):
     PICS.append(("MTools", "pak", ring, "r", None))
-for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921)):
+for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921), (56927, 56926)):
     PICS.append(("MCodes", "pak", active, "g", twin))
-for ring in range(56940, 56945):
+for ring in range(56940, 56946):
     PICS.append(("MCodes", "pak", ring, "r", None))
 for active, twin in ((57010, 57011), (57011, 57012), (57012, 57010)):
     PICS.append(("MCodes", "zip", active, "g", twin))
@@ -88,9 +88,11 @@ for app, first, sizes, kind, twin in (("MService", 56980, 11, "r", None), ("MHyb
                                       ("MGFlasher", 57210, 10, "w", None)):
     for k in range(sizes):
         PICS.append((app, "pak", first + k, kind, twin))
-# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs.
+# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs, and the strip itself
+# (STRIP_IMAGE: its lit button, issue 60; the rest of the strip is neutral grey, which the ring rule leaves alone).
 for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
     PICS.append(("MApps", member, 60001, "r", None))
+    PICS.append(("MApps", member, 60002, "r", None))
 
 
 def file_name(app, kind):
@@ -100,7 +102,8 @@ def file_name(app, kind):
 # ---------- pictures ----------
 def pak_images(data):
     """{id: (ox, oy, w, h, {(x, y): (r, g, b, a)} straight colour)} - unpremultiplied round-to-nearest like C."""
-    words = struct.unpack(f"<{len(data) // 4}I", data)
+    import pack_index   # compressed pictures (2026-12-19): walk the plain layout (the listed ones are never compressed)
+    words = pack_index.plain(data)
     assert words[0] == 0x3150534D
     ncomp, nmod, nimg = words[3], words[4], words[5]
     at = 6 + 5 * ncomp + 2 * nmod

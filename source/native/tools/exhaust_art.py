@@ -5,6 +5,7 @@ A chrome tailpipe seen end-on with its butterfly valve inside:
   auto   - the plate half turned (the car decides), a small "A" badge
   open   - the plate edge-on, gas flowing out (warm streaks)
   closed - the plate face-on, sealing the pipe
+  revs   - half turned, a small rev-counter badge (opens with the revs)
 tile(state, title, active) draws the whole tile: dark polygon background like the MHD tiles, the valve, the title
 and, when active, the orange frame and "Active" badge."""
 import math
@@ -63,7 +64,7 @@ def valve(state, size):
         im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(S * 0.06)))
         d = ImageDraw.Draw(im)
     # the butterfly plate: a disc on a vertical spindle; how wide it looks = how far it is turned
-    open_frac = {"closed": 1.0, "auto": 0.45, "open": 0.07}[state]
+    open_frac = {"closed": 1.0, "auto": 0.45, "revs": 0.45, "open": 0.07}[state]
     pw = r * 0.96 * open_frac
     plate = (170, 176, 186, 255) if state != "closed" else (196, 202, 212, 255)
     d.ellipse([c - pw, c - r * 0.96, c + pw, c + r * 0.96], fill=plate)
@@ -82,6 +83,15 @@ def valve(state, size):
         d.ellipse([bx - b, by - b, bx + b, by + b], fill=(60, 130, 200, 255), outline=(255, 255, 255, 255),
                   width=int(S * 0.01))
         d.text((bx, by), "A", font=_font(int(b * 1.3)), fill=(255, 255, 255, 255), anchor="mm")
+    if state == "revs":                                                       # a rev counter: needle near the red
+        b = S * 0.13
+        bx, by = c + R * 0.72, c - R * 0.72
+        d.ellipse([bx - b, by - b, bx + b, by + b], fill=(20, 22, 28, 255), outline=(255, 255, 255, 255), width=int(S * 0.01))
+        dial = [bx - b * 0.72, by - b * 0.72, bx + b * 0.72, by + b * 0.72]
+        d.arc(dial, 150, 320, fill=(200, 206, 216, 255), width=int(S * 0.018))
+        d.arc(dial, 320, 390, fill=ORANGE + (255,), width=int(S * 0.018))
+        a = math.radians(315)
+        d.line([(bx, by), (bx + b * 0.62 * math.cos(a), by + b * 0.62 * math.sin(a))], fill=(255, 255, 255, 255), width=int(S * 0.014))
     if state == "closed":                                                     # a lock bar across: sealed
         d.rounded_rectangle([c - r * 0.55, c - S * 0.025, c + r * 0.55, c + S * 0.025], int(S * 0.02),
                             fill=(236, 84, 32, 255))

@@ -9,6 +9,17 @@
 /native/runtime/
 /native/plugin/*_ALL_Images.zip
 /native/plugin/mstrobe_cars/*/*_ALL_Images.zip
+# The current look without M branding: made from the staged payload (native/tools/make_nom_current.py).
+/native/plugin/looks/*/Current-noM/
+/native/plugin/looks/mstrobe-cars/
+# The menu apps' looks and every look's page pictures (native/tools/menu_look.py).
+/native/plugin/looks/MCodes/
+/native/plugin/looks/MHybrid/
+/native/plugin/looks/MService/
+/native/plugin/looks/MStrobe/
+/native/plugin/looks/MTools/
+/native/plugin/looks/SaveDiag/
+/native/plugin/looks/*/*/*_stills.zip
 __pycache__/
 .venv/
 .DS_Store

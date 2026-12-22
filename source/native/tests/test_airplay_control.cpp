@@ -1,5 +1,5 @@
 // Airplay app control in the real plugin class (src/airplay_app.cpp, 2026-11-27): the receiver is started when the
-// page opens and told "show" from 300 ms on; it is told to "hide" AT ONCE (inside the handler) for reverse, park
+// page opens and told "show" from 100 ms on; it is told to "hide" AT ONCE (inside the handler) for reverse, park
 // distance control, another iDrive screen, focus loss and a hidden page, and stopped when the page goes; a receiver
 // that stops while its picture is up gets "--restore"; the iDrive page is never written. Control messages are read
 // from the real loopback port; the receiver itself is not started (launch is a stand-in).
@@ -43,7 +43,8 @@ static inline pid_t launch(const char* const* args,int,bool=false){
 }
 static inline void reap_worker(pid_t& child){if(child==4243 || (child==4242 && receiver_dead) || child!=4242)child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static int gear_lines;   // a closed app must not write a line to the car's storage at every gear change (125d log, 2026-12-21)
+static inline void trace_event(const char*,const char* e){if(strstr(e,"driving.gear="))++gear_lines;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -91,14 +92,15 @@ int main(){
     assert(app->onInit());
     run(app,400);
     assert(app->cds("driving.gear","{\"gear\":3}") && app->cds("sensors.PDCStatus","{\"PDCStatus\":2}"));
+    assert(gear_lines==0);app->cds("driving.gear","{\"gear\":7}");app->cds("driving.gear","{\"gear\":3}");assert(gear_lines==0);
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
     assert(launches==0 && count("show")==0);                          // nothing until the page opens
 
-    // Page opens: the receiver starts at once ("--app <dir>"), "show" from 300 ms on, and keeps coming.
+    // Page opens: the receiver starts at once ("--app <dir>"), "show" from 100 ms on (2026-12-21, was 300), and keeps coming.
     app->event(100,11,true);app->event(100,1,true);
-    run(app,250);
+    run(app,50);
     assert(launches==1 && strstr(last_args,"--app") && count("show")==0);
-    run(app,200);
+    run(app,150);
     assert(count("show ")>=1);
     run(app,1000);
     assert(count("show ")>=8);
@@ -146,13 +148,13 @@ int main(){
     app->event(100,1,false);app->event(100,1,true);
     run(app,600);assert(count("show")>=1);
     status(1);
-    // Focus lost (OPTION, a menu): hidden at once; back 300 ms after the focus returns.
+    // Focus lost (OPTION, a menu): hidden at once; back 100 ms after the focus returns.
     app->event(100,1,false);
     assert(count("hide")==1);
     status(0);
     app->event(100,1,true);
-    run(app,250);assert(count("show")==0);
-    run(app,300);assert(count("show")>=1);
+    run(app,50);assert(count("show")==0);
+    run(app,200);assert(count("show")>=1);
     status(1);
 
     // The receiver stops while its picture is up: "--restore <dir>", then no relaunch for 5 s.
@@ -177,7 +179,7 @@ int main(){
     // The iDrive page is never written.
     assert(hmi_test_write_count==0);
     assert(app->onFinalize());pluginAppInfo.destroy(app);
-    printf("Airplay control: receiver started with the page, shown 300 ms later, hidden at once for reverse, park "
+    printf("Airplay control: receiver started with the page, shown 100 ms later, hidden at once for reverse, park "
            "distance control, another iDrive screen and focus loss, restored after a crash, stopped with the page; "
            "the iDrive page is never written.\n");
     close(control);close(sender);

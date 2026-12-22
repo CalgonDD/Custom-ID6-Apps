@@ -1,4 +1,4 @@
-/* MBoost signal decoding and frame format (33 signals,
+/* MBoost signal decoding and frame format (36 signals,
    frame NBG7), adopted 2026-11-23 for the MBoost redesign. The first nine signals keep their old order. */
 #define _POSIX_C_SOURCE 200809L
 #include "gauge_core.h"
@@ -46,10 +46,14 @@ int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
        engine_family.h): the same units as the petrol DIDs above (kPa, lambda, degC, bar). */
     case 0x4cf0: x = r * 0.003051804; lo = 70; hi = 110; break;              /* ambient kPa */
     case 0x4841: x = r * 0.015259022; lo = 20; hi = 450; break;              /* boost kPa absolute */
+    case BD_DID_N57_BOOST: x = r * 0.0091554; lo = 20; hi = 450; break;     /* the same on an N57 (issue 78) */
     case 0x4af4: x = r / 1000.0; lo = .5; hi = 30; break;                    /* lambda */
     case 0x4843: case 0x4517: case 0x461b: case 0x4b60: x = r / 100.0 - 100; lo = -40; hi = 160; break;
+    case 0x428e: x = r * 0.00541695277 - 100; lo = -40; hi = 160; break;     /* engine oil as sent to the cluster */
     case 0x4748: x = r * 0.04577707; lo = 0; hi = 3000; break;               /* rail bar */
-    case 0x4b5e: x = r / 1000.0; lo = 0; hi = 20; break;                     /* oil bar (hPa / 1000) */
+    case 0x4b5e: x = r / 1000.0; lo = 0; hi = 20; break;
+    case 0x4500: x = r * 0.031281 - 50; lo = -40; hi = 1100; break;          /* exhaust before the catalyst, degC (issue 78) */
+    case 0x48a5: x = r * 0.114443 - 2500; lo = -500; hi = 2000; break;       /* actual engine torque, Nm (issue 78) */                     /* oil bar (hPa / 1000) */
     case 0x42af: x = (int16_t)r / 10.0; lo = 70; hi = 110; break;
     case 0x4210: x = (int16_t)r / 10.0; lo = 20; hi = 450; break;
     case 0x436d: x = (int16_t)r / 1000.0; lo = .5; hi = 30; break;
@@ -200,12 +204,30 @@ int bd_is_fresh(const bd_frame *f, unsigned i, uint64_t elapsed) {
 }
 
 enum signal_unit { NUMBER, PRESSURE_PSI, PRESSURE_BAR, PRESSURE_KPA, DEGREES,
-                   TEMPERATURE, PERCENT, VOLTS, RPM, SPEED, MASS_FLOW, FUEL_FLOW };
+                   TEMPERATURE, PERCENT, VOLTS, RPM, SPEED, MASS_FLOW, FUEL_FLOW, TORQUE };
 static const struct { const char *name; double lo, hi; enum signal_unit unit; } signals[] = {
 #define SIGNAL(id, name, lo, hi, unit, wide, narrow) {name, lo, hi, unit},
 #include "boost_signals.def"
 #undef SIGNAL
 };
+
+int bd_is_shown(const bd_frame *f, unsigned i, uint64_t elapsed) {
+    unsigned limit;
+    if (i >= BD_COUNT || !(f->valid & BD_BIT(i))) return 0;
+    limit = signals[i].unit == TEMPERATURE || i == BD_ETHANOL ? BD_TEMP_HOLD_MS : BD_HOLD_MS;
+    return elapsed < limit && f->age_ms[i] < limit - elapsed;
+}
+
+void bd_hold(bd_frame *next, const bd_frame *old) {
+    const uint64_t passed = next->sent_ms - old->sent_ms;
+    unsigned i;
+    for (i = 0; i < BD_COUNT; ++i) {
+        if ((next->valid & BD_BIT(i)) || !bd_is_shown(old, i, passed)) continue;
+        next->value[i] = old->value[i];
+        next->age_ms[i] = old->age_ms[i] + (unsigned)passed;
+        next->valid |= BD_BIT(i);
+    }
+}
 
 const char *bd_name(unsigned i) { return i < BD_COUNT ? signals[i].name : ""; }
 
@@ -234,6 +256,7 @@ const char *bd_unit(unsigned i, int metric) {
     case SPEED: return metric ? "km/h" : "mph";
     case MASS_FLOW: return "g/s";
     case FUEL_FLOW: return "L/h";
+    case TORQUE: return "Nm";   /* shortcut: no unit picture for the tall tile yet; add one to make_mboost_art.py if wanted */
     default: return "";
     }
 }

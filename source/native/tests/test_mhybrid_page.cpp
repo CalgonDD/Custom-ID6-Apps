@@ -74,6 +74,9 @@ static void read_file(const char* path,char* out,size_t room){
 static void write_file(const char* path,const char* text){FILE* f=fopen(path,"w");assert(f);fputs(text,f);fclose(f);}
 static void open_page(MHybrid* app,unsigned page){app->event(page,11,true);app->event(page,1,true);app->advance(hmi_test_now+300);}
 static void leave_page(MHybrid* app,unsigned page){app->event(page,1,false);app->event(page,11,false);app->advance(hmi_test_now+300);}
+static void open_detail(MHybrid* app){   // the new page first, or page 100 away first: both without stopping the worker
+    app->event(100u,1,false);app->event(100u,11,false);app->event(103u,11,true);app->event(103u,1,true);
+}
 static void press(MHybrid* app,unsigned id,unsigned times=1){for(unsigned i=0;i<times;++i)app->event(0,id,true);}
 static void tick(MHybrid* app,unsigned ms=300){app->advance(hmi_test_now+ms);}
 static const char* text(MHybrid* app,unsigned model){app->fillTexts(app->lastPage_);return app->text_[model-kFirstText];}
@@ -109,16 +112,20 @@ int main(){
     assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP HIGH"));
     assert(!strcmp(text(app,kTButton),"Battery detail"));
 
-    // Values from a frame; stale after three cycles.
+    // Values from a frame; a missed one keeps its last value for 5 s (owner 2026-12-21), also over a worker restart.
+    send_frame(frame(8));tick(app);
     {hybrid_frame f=frame(10);f.sample_cycle[HYB_CHARGE]=8;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTValue0),"78"));
     assert(!strcmp(text(app,kTValue0+3u),"-12.3"));
     assert(!strcmp(text(app,kTDial),"-4.3"));
-    {hybrid_frame f=frame(10);f.sample_cycle[HYB_CHARGE]=7;send_frame(f);tick(app);}
-    assert(!strcmp(text(app,kTValue0),"--"));
+    {hybrid_frame f;memset(&f,0,sizeof f);f.cycle=1;send_frame(f);tick(app);}   // a new worker has read nothing yet
+    assert(!strcmp(text(app,kTValue0),"78") && !strcmp(text(app,kTValue0+3u),"-12.3"));
+    tick(app,5001);
+    assert(!strcmp(text(app,kTValue0),"--") && !strcmp(text(app,kTValue0+3u),"--"));
     {hybrid_frame f=frame(11);send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTStatus),"OK - hybrid battery answering"));
     // No battery reading yet (no car, emulator 2026-12-16): the worker's frames come, but nothing has answered.
+    tick(app,5001);
     {hybrid_frame f=frame(11);for(unsigned r=0;r<HYB_COUNT;++r)if(r!=HYB_ENG_COOL&&r!=HYB_12V)f.sample_cycle[r]=0;f.sgbd[0]=0;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTStatus),"Waiting for the car"));
 
@@ -136,30 +143,36 @@ int main(){
     leave_page(app,102u);open_page(app,100u);send_frame(frame(13));tick(app);
     assert(!strcmp(text(app,kTValue0+7u),"22.5"));
     assert(!strcmp(text(app,kTUnit0+7u),"\xb0" "F"));
+    tick(app,5001);
     {hybrid_frame f=frame(14);f.sample_cycle[HYB_CELL_MIN]=0;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTValue0+7u),"--"));
 
-    // detail_poll_set and detail_toggle_bash: 200 presses in one tick are one change; none while focus is out.
+    // detail_poll_set
     const unsigned writes=hmi_test_write_count;
-    press(app,kDetail,200);tick(app);
-    assert(app->detail_);
+    // Battery detail is a page of its own (emulator 2026-12-21: iDrive's Back left the app and it reopened there).
+    open_detail(app);tick(app);
+    assert(app->detail_ && app->lastPage_==100u && worker_running);
+    assert(app->knob_==0u);
     {char t[64];read_file(kPoll,t,sizeof t);assert(!strcmp(t,"1 8 9 10 11 12 13 14 15\n"));}
     assert(!strcmp(text(app,kTButton),"Back"));
     send_frame(frame(15));tick(app);
     assert(!strcmp(text(app,kTDetail0),"78.4 %"));
     assert(!strcmp(text(app,kTDetailOk0),"CLOSED"));
     assert(!strcmp(text(app,kTDetail0+7u),"SME_F15"));
-    press(app,kDetail);tick(app);
-    assert(!app->detail_);
+    app->event(103u,1,false);app->event(103u,11,false);                // Back: iDrive shows page 100 again
+    app->event(100u,11,true);app->event(100u,1,true);tick(app);
+    assert(!app->detail_ && worker_running && n_kills==0);
     {char t[64];read_file(kPoll,t,sizeof t);assert(!strcmp(t,"0 2 3 4 5 6 7 8\n"));}
-    app->event(100u,1,false);press(app,kDetail);tick(app);
-    assert(!app->detail_);
-    app->event(100u,1,true);tick(app);
+    open_detail(app);tick(app);leave_page(app,103u);                   // left the app from there: it opens on its first page
+    open_page(app,100u);tick(app,3000);
+    assert(!app->detail_ && worker_running);
+    n_kills=0;n_starts=1;
+    send_frame(frame(15));tick(app);
     assert(hmi_test_write_count==writes);
 
     // silent_battery_status
     {hybrid_frame f=frame(16);f.battery_silent=1;f.sample_cycle[HYB_CHARGE]=0;send_frame(f);tick(app);}
-    assert(!strcmp(text(app,kTWarn),"Hybrid battery not answering - pull diagnostics and send them"));
+    assert(!strcmp(text(app,kTWarn),"Hybrid battery not answering - get diagnostics and send them"));
     assert(!text(app,kTStatus)[0]);
     assert(!strcmp(text(app,kTValue0+5u),"190"));
     {hybrid_frame f=frame(17);strcpy(f.sgbd,"0F1234");send_frame(f);tick(app);}

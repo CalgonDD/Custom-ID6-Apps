@@ -279,7 +279,7 @@ int main(int argc, char **argv) {
         frame.cycle = cycle;
         (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);
         ++count;
-        if (!cycles || count < cycles) sleep_ms(CYCLE_MS);
+        if (!cycles || count < cycles) (void)diag_link_wait(&link, CYCLE_MS);   /* answers alive checks (issue 87) */
     }
     lost = diag_link_lost(&link);
     diag_link_close(&link);

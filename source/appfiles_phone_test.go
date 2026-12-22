@@ -79,7 +79,7 @@ func TestEveryLanguageHasThePhoneAppLines(t *testing.T) {
 // names the copy in Downloads instead.
 func TestThePhoneNamesTheDiagnosticsCopyInDownloads(t *testing.T) {
 	dir := filepath.Join("x", "Desktop", "ID6-App-Installer-diagnostics-2026-12-14_18-00-00")
-	if got := diagnosticsSavedWhere(dir); got != dir {
+	if got := diagnosticsSavedWhere(dir); got != dir+".zip" {
 		t.Fatalf("PC: %q", got)
 	}
 	old := phoneDiagnosticsInDownloads

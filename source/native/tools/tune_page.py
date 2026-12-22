@@ -38,7 +38,8 @@ THEME = {
     # MHybrid (2026-12-10, owner-approved Previews/MHybrid_2026-12-10): MTemps' dark tiles, green on, blue ring.
     "hybrid": dict(bg=0x0B0E13, card=(28, 33, 41), tile=(40, 46, 56), on=(70, 200, 110), on_text=(11, 14, 19),
                    text=(236, 240, 244), dim=(150, 158, 170), ring=fs_tiles.RING, off_text=(236, 240, 244),
-                   grey_text=(95, 95, 100), warn=(240, 170, 40)),
+                   grey_text=(95, 95, 100), warn=(240, 170, 40), blue=(90, 160, 230),
+                   off=(55, 62, 72), line=(45, 52, 62)),
 }
 # Text styles some kinds add to tools/tune_app.py's four: (size, bold, colour, anchor).
 EXTRA_STYLES = {"hybrid": {"value": (40, True, THEME["hybrid"]["text"], "lm"),
@@ -52,6 +53,16 @@ EXTRA_STYLES = {"hybrid": {"value": (40, True, THEME["hybrid"]["text"], "lm"),
 def rgb(kind):
     v = THEME[kind]["bg"]
     return ((v >> 16) & 255, (v >> 8) & 255, v & 255)
+
+
+def page(kind):
+    """An empty page: the background colour."""
+    return Image.new("RGBA", (W, 480), rgb(kind) + (255,))
+
+
+def box(im, x, y, w, h):
+    """A value's box on a page background (MHybrid)."""
+    ImageDraw.Draw(im).rounded_rectangle([x, y, x + w - 1, y + h - 1], 10, fill=THEME["hybrid"]["card"], outline=(70, 78, 90))
 
 
 def mg_logo_available():

@@ -33,7 +33,7 @@ func TestSaveDiagScriptIsTheGoldenFile(t *testing.T) {
 func TestSaveDiagCoversEveryPullSectionButHashes(t *testing.T) {
 	var want, got []string
 	for _, s := range diagSections {
-		if s.key != "hashes" && s.key != "savediag" {
+		if s.key != "hashes" && s.key != "savediag" && s.key != "wheel" {   // wheel: someone must press the buttons
 			want = append(want, s.key)
 		}
 	}
@@ -339,6 +339,29 @@ func TestSaveDiagVehicleHeadingSaysListenOnly(t *testing.T) {
 	if strings.Contains(script, "Get + Notification") || !strings.Contains(script, "listen only") {
 		t.Fatal("vehicle heading still describes the pull's Get + Notification")
 	}
+}
+
+// The steering-wheel button's listen test: installer only (someone must press the buttons), and it only listens.
+func TestWheelSectionIsInstallerOnlyAndListens(t *testing.T) {
+	for _, s := range diagSections {
+		if s.key != "wheel" {
+			continue
+		}
+		for _, want := range []string{"--wheel-probe", "LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib",
+			"(MCodes is not installed or its worker is missing", "/Plugins/MCodes"} {
+			if !strings.Contains(s.script, want) {
+				t.Errorf("wheel section lacks %q", want)
+			}
+		}
+		if !strings.Contains(s.label, "volume up") || !strings.Contains(s.label, "hold") {
+			t.Errorf("wheel section label does not say what to press: %q", s.label)
+		}
+		if slices.Contains(saveDiagPass1, "wheel") || slices.Contains(saveDiagPass2, "wheel") {
+			t.Fatal("the wheel section runs in iDrive's Save Diagnostics, where nobody presses the buttons")
+		}
+		return
+	}
+	t.Fatal("no Pull diagnostics section \"wheel\"")
 }
 
 // The iDrive page shows a raw key for any section or worker missing from its name tables.

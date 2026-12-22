@@ -178,7 +178,7 @@ def backgrounds():
                 d.text((x + w / 2, y + h - 12), "outline close", font=font(12), fill=DIM, anchor="mm")
         else:
             im.alpha_composite(colour_tile(w, h, "Custom...", None), (x, y))
-    d.text((TX0, 412), "Press the knob on a colour: MTools sets it and restarts iDrive by itself.", font=font(19), fill=TEXT)
+    d.text((TX0, 412), "Press the knob on a colour: it is set and iDrive restarts by itself.", font=font(19), fill=TEXT)
     d.text((TX0, 440), "Navigation, phone and music stop until iDrive is back. Our own apps change with it.",
            font=font(18), fill=DIM)
     out.append(im)

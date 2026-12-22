@@ -693,7 +693,7 @@ static int do_delete(const char *index, const char *hex)
     ew = split(&w);
     if (ew.bad) ew.n = ew.bad - 1;
     mine_flags(&h, &e, &w, &ew, mine);
-    if (!mine[k]) { out("E that entry was not added in MService; nothing changed"); return 1; }
+    if (!mine[k]) { out("E that entry was not added in this app; nothing changed"); return 1; }
     memset(&target, 0, sizeof target);
     target.ok = 1;
     for (i = 0; i < e.n; ++i)
@@ -1123,7 +1123,7 @@ int main(int argc, char **argv)
             int rc2;
             block_stop_signals();
             log_open("cbs-reset");
-            if (!take_job_lock()) { out("E another MService job is running; nothing changed"); out("DONE"); return 1; }
+            if (!take_job_lock()) { out("E another service job is running; nothing changed"); out("DONE"); return 1; }
             rc2 = do_cbs_reset(i + 1 < argc ? argv[i + 1] : "");
             out("DONE");
             return rc2;
@@ -1134,7 +1134,7 @@ int main(int argc, char **argv)
             if (i + need >= argc) break;
             block_stop_signals();
             log_open(a + 2);
-            if (!take_job_lock()) { out("E another MService job is running; nothing changed"); out("DONE"); return 1; }
+            if (!take_job_lock()) { out("E another service job is running; nothing changed"); out("DONE"); return 1; }
             if (!strcmp(a, "--write")) rc = do_write(argv[i + 1]);
             else if (!strcmp(a, "--delete")) rc = do_delete(argv[i + 1], argv[i + 2]);
             else rc = do_restore(argv[i + 1]);

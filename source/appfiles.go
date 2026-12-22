@@ -19,14 +19,17 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // releasesURL is where the releases' files are: <releasesURL>latest/download/<file> for the latest full release
@@ -38,7 +41,7 @@ var (
 	releasesAPI = "https://api.github.com/repos/CalgonDD/Custom-ID6-Apps/releases?per_page=100"
 )
 
-func latestPackBase() string        { return releasesURL + "latest/download/" }
+func latestPackBase() string         { return releasesURL + "latest/download/" }
 func packBase(version string) string { return releasesURL + "download/" + version + "/" }
 
 // installerVersion is the release tag this installer was built for (link time, tools/build_release.py). Empty
@@ -103,7 +106,7 @@ func get(c *http.Client, url string, limit int64) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return nil, fmt.Errorf("%s: %w", url, httpStatus(resp.StatusCode))
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err == nil && int64(len(data)) > limit {
@@ -179,7 +182,7 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s: %s", packZipName, resp.Status)
+		return "", fmt.Errorf("%s: %w", packZipName, httpStatus(resp.StatusCode))
 	}
 	var zbuf bytes.Buffer
 	h := sha256.New()
@@ -506,6 +509,10 @@ func downloadApps(c *http.Client, base, want, dir, installer string, progress fu
 }
 
 func packErrorCode(err error) string {
+	var status httpStatus
+	var file *fs.PathError
+	var link *os.LinkError
+	var netErr net.Error
 	switch {
 	case errors.Is(err, errPackSignature):
 		return "signature"
@@ -518,6 +525,25 @@ func packErrorCode(err error) string {
 	case errors.Is(err, errPackOff):
 		return "off"
 	}
-	logAction("apps download: %v", err) // the page only says "offline"; this says why
+	logAction("apps download: %v", err)
+	switch {
+	case errors.As(err, &status) && (status == http.StatusForbidden || status == http.StatusTooManyRequests):
+		return "limit"
+	case errors.As(err, &status):
+		return "github"
+	case hasErrno(err, syscall.ENOSPC) || runtime.GOOS == "windows" && hasErrno(err, 112, 39): // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
+		return "diskfull"
+	case errors.As(err, &file) || errors.As(err, &link):
+		return "cantsave"
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return "timeout"
+	case errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF):
+		return "cutoff"
+	}
 	return "offline"
 }
+
+// httpStatus is an answer from GitHub other than the file asked for.
+type httpStatus int
+
+func (s httpStatus) Error() string { return strconv.Itoa(int(s)) + " " + http.StatusText(int(s)) }

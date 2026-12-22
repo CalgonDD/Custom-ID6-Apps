@@ -29,6 +29,8 @@ static uint64_t job_deadline;
    (status and writes alike), since diag_link_request() tracks the link's
    own health instead. */
 #if defined(DIAG_ONLY)
+#include "most_vehicle.h"
+#include "wheel_hold.h"
 static int stream_failed;
 static const char *connection_host;
 static unsigned connection_port;
@@ -63,7 +65,8 @@ static int save_state(const char *path, unsigned value) {
    this symbol always resolves, even for the apps (MCodes) that never call
    into it - keeping one signal handler for the whole file instead of a
    second, easy-to-forget one per app. */
-static void stop(int sig) { (void)sig; running = 0; diag_running = 0; }
+static volatile sig_atomic_t wheel_stop;   /* wheel_listen() ends once this is set (the opposite of running) */
+static void stop(int sig) { (void)sig; running = 0; diag_running = 0; wheel_stop = 1; }
 
 static int ready(int fd, short events, uint64_t deadline) {
     struct pollfd p;
@@ -340,7 +343,7 @@ static unsigned number(const char *s, unsigned lo, unsigned hi) {
 /* MCodes app worker (mcodes-qnx): one job per run. Method from the
    MHD capture on this car and the BMW apps studied in
    Reference\Diagnostic_apps\Analysis (BMW_diagnostic_apps_comparison_2026-11-12.md).
-   Scan and clear cover the engine (DME 0x12, and 0x13 on a V8/V12) only - see clear_dme().
+   Scan and clear cover the engine (DME 0x12, and 0x13 on a V8/V12) only - see clear_dme(); scan-all reads every module and never clears.
    Output lines, read by the iDrive app (addresses hex, counts decimal):
      M <addr> <faults> <info>          module answered
      X <addr>                          module listed by the gateway but silent
@@ -510,33 +513,66 @@ static int diag_request(int *fd, unsigned ecu, const unsigned char *uds, unsigne
     }
     return -1;
 }
-/* Fault memory (19 02 0C: pending or confirmed, as every BMW app reads it) and
-   info memory (22 20 00) of one module. Returns faults + info entries, or -1 if
-   the module did not answer. print = 0 counts only. */
-static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int print) {
+/* Fault memory (19 02 0C: pending or confirmed, as every BMW app reads it) and, with want_info, the
+   info memory (22 20 00, trace only) of one module. Returns the fault count, or -1 if the module did not answer. */
+static int read_module(int *fd, unsigned addr, unsigned timeout_ms, int want_info) {
     const unsigned char faults_req[]={0x19,0x02,0x0c}, info_req[]={0x22,0x20,0x00};
-    unsigned char reply[4094]; unsigned nrc; int n,i,faults=0,info=-1;
+    unsigned char reply[4094]; unsigned nrc; int n,i,faults=0;
     n=diag_request(fd,addr,faults_req,sizeof faults_req,reply,sizeof reply,timeout_ms,&nrc);
     if (n<3 || reply[1]!=0x02 || (n-3)%4) {
-        if (print) printf("X %02X\n",addr);
+        printf("X %02X\n",addr);
         return -1;
     }
     for (i=3;i+4<=n;i+=4) {
         if (!(reply[i+3] & reply[2] & 0x0c)) continue;
         ++faults;
-        if (print) {
-            if (printed_codes++<160)
-                printf("F %02X %02X%02X%02X %02X -1\n",addr,reply[i],reply[i+1],reply[i+2],reply[i+3]);
-            else truncated_codes=1;
-        }
+        if (printed_codes++<160)
+            printf("F %02X %02X%02X%02X %02X -1\n",addr,reply[i],reply[i+1],reply[i+2],reply[i+3]);
+        else truncated_codes=1;
     }
     // 22 20 00 is manufacturer-specific. Its record layout has not been
     // validated against this car's raw replies; preserve it in the trace,
     // rather than guessing four-byte records and reporting them as codes.
-    diag_request(fd,addr,info_req,sizeof info_req,reply,sizeof reply,timeout_ms,&nrc);
+    if (want_info) diag_request(fd,addr,info_req,sizeof info_req,reply,sizeof reply,timeout_ms,&nrc);
     // -1 means info memory is unverified, independently of valid fault data.
-    if (print) printf("M %02X %d %d\n",addr,faults,info);
-    return faults+(info>0 ? info : 0);
+    printf("M %02X %d -1\n",addr,faults);
+    return faults;
+}
+
+/* Every module the gateway says is in this car (22 3F 07 to 0x10: 62 3F 07, a 16-bit count, then one address each),
+   engine first. Returns the count; *from_gateway=0 when there is no usable list and the usual F/G-series addresses
+   (BMW app tables and issue 34's F90 scan) stand in. */
+static int module_list(int *fd, unsigned char *list, int size, int *from_gateway) {
+    static const unsigned char usual[]={
+        0x13,0x10,0x18,0x29,0x40,0x60,0x63,0x01,0x30,0x72,0x78,0x5e,0x1c,0x56,0x61,0x67,0x20,0x21,0x2a,0x35,0x37,0x3f,
+        0x64,0x39,0x38,0x19,0x0d,0x0f,0x06,0x08,0x22,0x28,0x2c,0x43,0x44,0x50,0x53,0x59,0x5d,0x6d,0x6e,0x76};
+    static const unsigned char list_req[]={0x22,0x3f,0x07};
+    static unsigned char reply[4094];
+    const unsigned char *from=usual;
+    unsigned nrc;
+    int i, j, count=1, n=diag_request(fd,0x10,list_req,sizeof list_req,reply,sizeof reply,2500,&nrc), m=(int)sizeof usual;
+    *from_gateway = n>5 && reply[3]*256+reply[4]==n-5;
+    if (*from_gateway) { from=reply+5; m=n-5; }
+    list[0]=0x12;
+    for (i=0;i<m && count<size;++i) {
+        if (!from[i] || from[i]>=0xdf) continue;   /* DF/EF broadcast, F1-F5 testers: never asked */
+        for (j=0;j<count && list[j]!=from[i];++j) {}
+        if (j==count) list[count++]=from[i];
+    }
+    return count;
+}
+/* Issue 34: each module's fault memory, read only (19 02 0C); nothing is cleared. Unlike engine_job(), a silent module
+   does not make the pass incomplete - it has its own X line. Returns 1 if every module was asked. */
+static int scan_all(int *fd) {
+    unsigned char list[64];
+    int i, answered=0, from_gateway, count=module_list(fd,list,(int)sizeof list,&from_gateway);
+    for (i=0;i<count && running;++i) {
+        if (job_deadline && bd_mono_ms()>=job_deadline) break;
+        if (read_module(fd,list[i],from_gateway ? 2500 : 1000,0)>=0) ++answered;
+        fflush(stdout);
+    }
+    printf("R %d %d %d\n",count,answered,from_gateway);
+    return running && i==count;
 }
 
 /* Engine only (DME 0x12, and 0x13 on a V8/V12 with two) - the owner's choice (2026-11-18):
@@ -778,11 +814,58 @@ static void flap(int *fd, unsigned mode) {
             if (n == -2 && nrc == 0x31) nrc = refused;   /* no regulated flap either: report the 60FD refusal */
         }
     }
+    /* A definite refusal forced nothing: not "ours", so no 15 s re-send and BM3 is not blocked (full review S4).
+       A timeout keeps the mode: the force may have taken. */
+    if (n == -2 && !save_state(flap_state_file,0)) { puts("E Could not save flap ownership"); return; }
     flap_result(type, n, nrc);
+}
+
+/* The steering-wheel button (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): listening only, no
+   gateway. --wheel-probe: 40 s of every non-05.00 MOST message (Save Diagnostics). --wheel-learn: 20 s, prints
+   "LEARNED <key>" for the first held button, else "NOTHING". --wheel <key>: until stopped (or the app is gone),
+   "HOLD" for each hold of 1.5 s; the app moves the flap. */
+struct wheel_run { int mode, learned; pid_t parent; struct wheel_learn learn; struct wheel_watch watch; };
+static void on_wheel(uint8_t fb, uint8_t inst, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n, uint64_t ms,
+                     void *u) {
+    struct wheel_run *r = u;
+    struct wheel_key k;
+    char text[64];
+    if (!p) {   /* the listener's 100 ms tick */
+        if (r->mode == 2 && wheel_watch_poll(&r->watch, ms)) { puts("HOLD"); fflush(stdout); }
+        if (r->parent && getppid() != r->parent) wheel_stop = 1;
+    } else if (r->mode == 1 && !r->learned && wheel_learn_msg(&r->learn, fb, inst, fkt, op, p, n, ms, &k) &&
+               wheel_key_format(&k, text, sizeof text)) {
+        printf("LEARNED %s\n", text);
+        fflush(stdout);
+        r->learned = 1;
+        wheel_stop = 1;
+    } else if (r->mode == 2 && wheel_watch_msg(&r->watch, fb, inst, fkt, op, p, n, ms)) {
+        puts("HOLD");
+        fflush(stdout);
+    }
+}
+static int wheel_main(int argc, char **argv) {
+    static struct wheel_run r;
+    struct wheel_key k;
+    int rc;
+    memset(&r, 0, sizeof r);
+    if (argc == 2 && !strcmp(argv[1], "--wheel-probe")) r.mode = 0;
+    else if (argc == 2 && !strcmp(argv[1], "--wheel-learn")) { r.mode = 1; wheel_learn_init(&r.learn); }
+    else if (argc == 3 && !strcmp(argv[1], "--wheel") && wheel_key_parse(argv[2], &k)) {
+        r.mode = 2;
+        wheel_watch_init(&r.watch, &k);
+        r.parent = getppid();
+    } else return 2;
+    signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
+    if (r.mode == 0) puts("WHEEL Steering-wheel buttons on MOST: every message but Vehicle 05.00 for 40 s (listen only)");
+    rc = wheel_listen(r.mode == 0 ? 40u : r.mode == 1 ? 20u : 0u, on_wheel, &r, r.mode == 0, &wheel_stop);
+    if (r.mode == 1 && !r.learned) puts("NOTHING");
+    return rc == 0 ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
     if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
+    if (argc>=2 && !strncmp(argv[1],"--wheel",7)) return wheel_main(argc,argv);
     const char *host = 0, *job = 0;
     char path[96], fresh[16];
     unsigned port = 6801, flap_mode = 0;
@@ -790,14 +873,14 @@ int main(int argc, char **argv) {
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc && !host) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = number(argv[++i], 1, 65535);
-        else if (!job && (!strcmp(argv[i], "--scan") || !strcmp(argv[i], "--clear") || !strcmp(argv[i], "--battery"))) job = argv[i] + 2;
+        else if (!job && (!strcmp(argv[i], "--scan") || !strcmp(argv[i], "--scan-all") || !strcmp(argv[i], "--clear") || !strcmp(argv[i], "--battery"))) job = argv[i] + 2;
         else if (!job && !strcmp(argv[i], "--release")) { job="flap"; release_only=1; }
         else if (!job && !strcmp(argv[i], "--flap") && i + 1 < argc) { job = "flap"; flap_mode = number(argv[++i], 0, 2); }
         else return 2;
     }
     if (!host || !job) return 2;
     signal(SIGINT, stop); signal(SIGTERM, stop); signal(SIGPIPE, SIG_IGN);
-    job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 55000u : release_only ? 20000u : 12000u);
+    job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 55000u : !strcmp(job,"scan-all") ? 120000u : release_only ? 20000u : 12000u);
     snprintf(path, sizeof path, "/var/opt/hmi/data/ID5/MCodes-%s.txt", job);
     { char previous[112];
       snprintf(previous,sizeof previous,"%s.previous",path);
@@ -850,7 +933,7 @@ int main(int argc, char **argv) {
         /* Every request to a silent module costs the tunnel's 2 s minimum, so a 21-module pass alone
            can take ~45 s; scan/clear get 90 s from here instead of 55 s from the start. The app
            itself has no timeout; it only stops the worker when its page closes. */
-        job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 90000u :
+        job_deadline=bd_mono_ms()+(!strcmp(job,"scan") || !strcmp(job,"clear") ? 90000u : !strcmp(job,"scan-all") ? 150000u :
                                    release_only || !strcmp(job,"battery") ? 20000u : 12000u);
         diag_link_event(&most_link,"MCodes %s job over the MOST tunnel",release_only ? "release" : job);
         /* "N MOST": the app notes "via MOST" on the Fault Codes page; older app builds ignore the line. */
@@ -860,6 +943,7 @@ int main(int argc, char **argv) {
     } else if (trace_file) { fprintf(trace_file,"# connected gateway: %s:%u\n",host,port); fflush(trace_file); }
     if (!strcmp(job, "battery")) battery(&fd);
     else if (!strcmp(job, "flap")) flap(&fd, flap_mode);
+    else if (!strcmp(job, "scan-all")) { if (!scan_all(&fd)) puts("T"); }
     else {
         /* T marks a scan/clear that did not finish. Without it the app could not tell "came back clean" from
            "we gave up partway". */
@@ -963,13 +1047,13 @@ int main(int argc, char **argv) {
 static int read_mhd_byte_link(struct diag_link *link, unsigned address, unsigned limit) {
     unsigned char request[]={0x23,0x24,(unsigned char)(address>>24),(unsigned char)(address>>16),
                              (unsigned char)(address>>8),(unsigned char)address,0x00,0x01};
-    unsigned char prefix[]={0x63}, reply[8];
+    unsigned char prefix[]={0x63}, reply[16];   /* MOST copies up to 16 bytes (full review S7) */
     unsigned negative;
     int attempt, n;
     for (attempt=0;attempt<2;++attempt) {
         if (!diag_link_up(link)) return -1;
         n=diag_link_request(link,0x12,request,sizeof request,prefix,sizeof prefix,reply,
-                            diag_link_on_most(link) ? 16 : sizeof reply,800,&negative);
+                            sizeof reply,800,&negative);
         if (n==2 && reply[1]<=limit) return reply[1];
         if (n==-1) diag_link_drop(link);
         if (attempt==0) {
@@ -1058,7 +1142,7 @@ int main(int argc, char **argv) {
         printf("LIVE %d %d %d\n",volt,coolant,obd_reading_link(&link,0x5C));
         puts("");
     } else if (have_mode && mode && state_digit(flap_state_file)) {
-        puts("STATE 0 0 0\nMCodes is holding the flap");
+        puts("STATE 0 0 0\nThe codes app is holding the flap");
     } else if (have_cool && cool==1 && ((rpm=engine_rpm_link(&link))<500)) {
         /* MHD only allows Max Cooling on with the engine running (over 500 rpm). */
         print_state_link(&link);
@@ -1204,7 +1288,8 @@ int main(int argc, char **argv) {
 }
 #else
 static int trace_reads = 0;
-static void pause_ms(int ms) { while (running && poll(0, 0, ms) < 0 && errno == EINTR) {} }
+
+static int boost_n57;   /* ENG_DDE_A_N57: 4841 is decoded at its own scale (issue 78, full review M4) */
 
 static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *value) {
     unsigned char request[]={0x22,(unsigned char)(did>>8),(unsigned char)did};
@@ -1225,7 +1310,7 @@ static int read_did(struct diag_link *link, unsigned ecu, unsigned did, double *
     }
     if (n==-3) return -3;   /* this read failed but the link is kept (MOST only) */
     if (n<0) return -1;
-    decoded=bd_decode_did(did,reply+3,(size_t)n-3,value);
+    decoded=bd_decode_did(did==0x4841 && boost_n57 ? BD_DID_N57_BOOST : did,reply+3,(size_t)n-3,value);
     if (trace_reads) {
         fprintf(stderr,"RAW mono_ms=%llu ecu=%02X did=%04X payload=",
                 (unsigned long long)bd_mono_ms(),ecu,did);
@@ -1254,7 +1339,8 @@ static const struct { unsigned char pid; unsigned slot; } obd_pids[] = {
     {0x08, BD_STFT_B2}, {0x09, BD_LTFT_B2},
     {0x44, BD_LAMBDA_TARGET}, {0x3c, BD_CAT_TEMP},
     {0x4c, BD_THROTTLE_TARGET},
-    {0, BD_CHARGE_AIR}, {0, BD_OIL_PAN}   /* no PID: BMW's own readings, see the loop (issue 45) */
+    {0, BD_CHARGE_AIR}, {0, BD_OIL_PAN},   /* no PID: BMW's own readings, see the loop (issue 45) */
+    {0, BD_DDE_LAMBDA}, {0, BD_EGT}, {0, BD_TORQUE}   /* DDE7/8 only (issue 78) */
 };
 enum { OBD_PIDS = sizeof obd_pids / sizeof obd_pids[0], OBD_PERIOD_MS = 2000 };
 
@@ -1355,6 +1441,7 @@ int main(int argc, char **argv) {
     uint64_t failed_until[sizeof dids/sizeof dids[0]] = {0};
     uint64_t discover_at=0;
     uint64_t next_ethanol=0;
+    int charge_air_obd=0;   /* 1 once this petrol DME refused 59D4 (issue 79) */
     int scanned=0;
     for (i = 1; i < (unsigned)argc; ++i) {
         if (!strcmp(argv[i], "--demo")) demo = 1;
@@ -1418,6 +1505,7 @@ int main(int argc, char **argv) {
             f.value[BD_LAMBDA_TARGET]=.95; f.value[BD_CAT_TEMP]=580;
             f.value[BD_THROTTLE_TARGET]=46;
             f.value[BD_CHARGE_AIR]=41; f.value[BD_OIL_PAN]=94;
+            f.value[BD_DDE_LAMBDA]=1.8; f.value[BD_EGT]=420; f.value[BD_TORQUE]=310;
             f.valid=BD_ALL;
             for (i=0;i<BD_COUNT;++i) observed[i]=bd_mono_ms();
         } else {
@@ -1445,6 +1533,7 @@ int main(int argc, char **argv) {
             if (up && family == ENG_UNKNOWN) {
                 family = engine_family(&link);
                 gearbox_dde = family == ENG_DDE_A || family == ENG_DDE_A_N57;
+                boost_n57 = family == ENG_DDE_A_N57;
                 if (family == ENG_DDE_A || family == ENG_DDE_A_N57) memcpy(dids, dde_a, sizeof dids);
                 else if (family == ENG_DDE_B) memcpy(dids, dde_b, sizeof dids);
             }
@@ -1507,15 +1596,14 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (i == 1) {
-                    if (family == ENG_DDE_A_N57) v *= 0.091554 / 0.15259022;   /* d73n57e0's boost scale */
                     if (!have_ambient || bd_mono_ms()-ambient_time > 1800) continue;
                     v = (v-ambient) * .145037738; /* kPa absolute - measured ambient -> gauge psi */
                 }
                 if (i == 2) v *= 14.7; /* measured lambda -> gasoline-equivalent AFR */
                 did_values |= BD_BIT(i-1);
                 f.value[i-1]=v; observed[i-1]=bd_mono_ms(); f.valid |= BD_BIT(i-1);
-                /* A tunnel read is slow, so each new value goes out at once. */
-                if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+                /* A tunnel read is slow, and the first round reads everything: each new value goes out at once. */
+                if ((full_scan || diag_link_on_most(&link)) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
             /* Published MHD+ MG1 monitor layout: the tune's active ethanol
                percentage, distinct from the raw ECA sensor. Its own timer, not
@@ -1562,10 +1650,18 @@ int main(int argc, char **argv) {
                    : k == BD_OIL_TEMP && family > ENG_PETROL
                         ? engine_oil_temperature(&link,family,&v)
                         : k == BD_CHARGE_AIR   /* measured before the throttle; a diesel's own number is the same place */
-                        ? read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
+                        ? family == ENG_PETROL && charge_air_obd ? read_pid(&link,0x0f,&v)
+                        : read_did(&link,0x12,family == ENG_DDE_B ? 0x4213 : family > ENG_PETROL ? 0x4843 : 0x59d4,&v)
                         : k == BD_OIL_PAN   /* the sensor in the pan; no DDE9 has one in BMW's tables */
                         ? family == ENG_DDE_B ? 0 : read_did(&link,0x12,family > ENG_PETROL ? 0x4b60 : 0x4425,&v)
+                        : k == BD_DDE_LAMBDA || k == BD_EGT || k == BD_TORQUE   /* same DIDs in every DDE7/8 SGBD */
+                        ? family != ENG_DDE_A && family != ENG_DDE_A_N57 ? 0
+                        : read_did(&link,0x12,k == BD_DDE_LAMBDA ? 0x4af4 : k == BD_EGT ? 0x4500 : 0x48a5,&v)
                    : read_pid(&link,obd_pids[i].pid,&v);
+                /* Issue 79: an S55 (MEVD17.2.G) refuses 59D4; its OBD intake air (01 0F) is the same place. */
+                if (k == BD_CHARGE_AIR && family == ENG_PETROL && !charge_air_obd && rc == 0) {
+                    charge_air_obd=1; obd_due[i]=0;
+                }
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);
@@ -1576,7 +1672,7 @@ int main(int argc, char **argv) {
                 if (!rc) { if (!fallback || !(did_values & BD_BIT(k))) f.valid &= ~BD_BIT(k); continue; }
                 did_values &= ~BD_BIT(k);
                 f.value[k]=v; observed[k]=bd_mono_ms(); f.valid |= BD_BIT(k);
-                if (diag_link_on_most(&link) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
+                if ((full_scan || diag_link_on_most(&link)) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
             if (diag_link_on_most(&link)) scanned=1;
             else if (link.fd>=0) {
@@ -1591,7 +1687,7 @@ int main(int argc, char **argv) {
             unsigned interval = session && link.fd<0 && !diag_link_on_most(&link) ? 55 : tick_ms;
             unsigned idle_ms = elapsed < interval ? (unsigned)(interval-elapsed) : 0;
             if (!demo && idle_ms < minimum_idle_ms) idle_ms = minimum_idle_ms;
-            if (idle_ms) pause_ms((int)idle_ms);
+            if (idle_ms) (void)diag_link_wait(&link, idle_ms);   /* answers alive checks (issue 87) */
         }
     }
     diag_link_close(&link);

@@ -21,19 +21,24 @@ func mtoolsApp(t *testing.T) plugin {
 	return plugin{}
 }
 
-// The owner's MTools (2026-11-27): connector 247, the snow program as worker, the picture tool as an extra, and
+// The owner's MTools (2026-11-27): connector 204, the snow program as worker, the picture tool as an extra, and
 // its snow setting removed (which hides snow) when it is uninstalled.
 func TestMToolsIsAnInstallerApp(t *testing.T) {
 	app := mtoolsApp(t)
-	if app.worker != "mtools-snow-qnx" || app.connector != "247" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
+	if app.worker != "mtools-snow-qnx" || app.connector != "204" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
 		t.Fatalf("unexpected MTools entry: %+v", app)
 	}
 	for _, other := range apps {
-		if other.name != "MTools" && other.connector == "247" {
-			t.Fatalf("%s also uses connector 247", other.name)
+		if other.name != "MTools" && other.connector == "204" {
+			t.Fatalf("%s also uses connector 204", other.name)
 		}
 	}
-	for _, flag := range []string{"MTools-snow.on", "MTools-rain.on", "MTools-meteor.on"} {
+	flags := []string{"MTools-effect-level"}
+	for _, mode := range []string{"snow", "rain", "meteor", "leaves", "blossom", "fireflies", "warp", "aurora", "fog",
+		"fireworks", "bubbles", "confetti", "lights", "bats"} {
+		flags = append(flags, "MTools-"+mode+".on")
+	}
+	for _, flag := range flags {
 		if !slices.Contains(appExtraFiles["MTools"], flag) {
 			t.Fatalf("uninstalling MTools must take its %s flag away", flag)
 		}
@@ -116,6 +121,28 @@ func TestMToolsUninstallPutsTheNormalThemeBackFirst(t *testing.T) {
 	for _, want := range []string{`if test -d "$root/MTools-theme"`, "0|4|17|18) ;;", "could not put the normal iDrive theme back"} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("uninstall script lacks %q", want)
+		}
+	}
+}
+
+// Full review S1: the three MTools tools print a line per file. Their output goes to a log in the transaction folder,
+// never to the script's output: stderr is capped at 2048 bytes (an overflow made a finished uninstall report
+// "interrupted") and stdout is read back as the list of removed apps.
+func TestMToolsUninstallToolsLogToTheTransaction(t *testing.T) {
+	script := string(uninstallScript("/var/opt/hmi/data/ID5/tx", []plugin{mtoolsApp(t)}, true))
+	for _, call := range []string{`"$tool" --restore`, `"$accent" --restore`, `"$theme" --off`} {
+		found := false
+		for _, line := range strings.Split(script, "\n") {
+			if !strings.Contains(line, call) {
+				continue
+			}
+			found = true
+			if !strings.Contains(line, `>>"$tx/mtools-tools.log" 2>&1`) {
+				t.Fatalf("%s must log to the transaction folder: %s", call, line)
+			}
+		}
+		if !found {
+			t.Fatalf("uninstall script lacks %s", call)
 		}
 	}
 }
@@ -227,5 +254,18 @@ func TestAccentStepCannotLeaveTheInstallLock(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AppInstaller-install-lock")); !os.IsNotExist(err) {
 		t.Fatalf("install lock left behind: %v", err)
+	}
+}
+
+// Effects (2026-12-18): a pull shows which effects are on and the level, read only.
+func TestMToolsDiagnosticsShowEffects(t *testing.T) {
+	var script string
+	for _, sec := range diagSections {
+		if sec.key == "processes" {
+			script = sec.script
+		}
+	}
+	if !strings.Contains(script, "MTools-*.on") || !strings.Contains(script, "MTools-effect-level") || strings.Contains(script, "rm ") {
+		t.Fatalf("processes section must list the MTools effect flags and level:\n%s", script)
 	}
 }

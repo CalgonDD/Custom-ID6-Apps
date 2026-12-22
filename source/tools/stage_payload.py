@@ -15,23 +15,23 @@ APPS = (
     ("MBoost", "mboost-collector-qnx", "224"),
     ("MShift", "mshift-qnx", "226"),
     ("MHDLive", "mhdlive-qnx", "225"),
-    ("MCodes", "mcodes-qnx", "105"),
+    ("MCodes", "mcodes-qnx", "200"),
     ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
-    ("MStrobe", "mstrobe-qnx", "243"),
+    ("MStrobe", "mstrobe-qnx", "201"),
     ("MTemps", "mtemp-qnx", "227"),
     ("MLaunch", "mlaunch-qnx", "228"),
     # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
-    ("MTools", "mtools-snow-qnx", "247"),
+    ("MTools", "mtools-snow-qnx", "204"),
     # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).
-    ("Airplay", "airplay-receiver-qnx", "248"),
+    ("Airplay", "airplay-receiver-qnx", "205"),
     # M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one (native/tools/make_mapps.py); MShift's
     # worker is its worker, the other four workers and the full-screen window program are extras.
-    ("MApps", "mshift-qnx", "249"),
+    ("MApps", "mshift-qnx", "206"),
     # BM3 and MGFlasher (2026-12-09, docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only.
     ("BM3", "bm3-qnx", "251"),
     ("MGFlasher", "mgflasher-qnx", "252"),
-    ("MHybrid", "mhybrid-qnx", "244"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
-    ("SaveDiag", "savediag-snapshot.sh", "246"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
+    ("MHybrid", "mhybrid-qnx", "202"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
+    ("SaveDiag", "savediag-snapshot.sh", "203"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -115,6 +115,9 @@ CARS = ("M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Compe
 # installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
 V2_DIR = "mhdlive-v2"
 V2_FILES = ("MHDLive.xml", "MHDLive_screen.pak")
+# Looks (2026-12-20; native/tools/make_design_pack.py, make_nom_current.py): plugin/looks/<App>/<Look>/<file> are
+# the files the installer swaps in for the look and the M branding chosen (install.go payloadPath).
+LOOKS_DIR = "looks"
 
 
 def source_of(native, folder, name):
@@ -155,6 +158,8 @@ def stale_files(payload, copies):
         folder = payload / app
         if folder.is_dir():
             stale += [path for path in sorted(folder.iterdir()) if path.is_file() and path not in wanted]
+    looks = payload / LOOKS_DIR
+    stale += [path for path in sorted(looks.rglob("*")) if path.is_file() and path not in wanted] if looks.is_dir() else []
     return stale
 
 
@@ -240,6 +245,15 @@ def main():
         if name.endswith(".xml"):
             ElementTree.parse(built)
         copies.append((built, payload / V2_DIR / name))
+    looks = payload / LOOKS_DIR if args.check else native / "plugin" / LOOKS_DIR
+    for built in sorted(looks.glob("*/*/*")) if looks.is_dir() else []:
+        if built.suffix == ".pak" and built.read_bytes()[:4] != PACK_MAGIC:
+            raise ValueError(f"{built}: not a full-screen picture pack")
+        if built.suffix == ".zip":
+            with ZipFile(built) as archive:
+                if archive.testzip() is not None:
+                    raise ValueError(f"{built}: damaged archive")
+        copies.append((built, payload / LOOKS_DIR / built.parent.parent.name / built.parent.name / built.name))
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
@@ -257,6 +271,8 @@ def main():
                 current = native / "plugin" / "mstrobe_cars" / staged.parent.name / staged.name
             if staged.parent.name == V2_DIR:
                 current = source_of(native, "plugin/" + V2_DIR, staged.name) / staged.name
+            if len(staged.parts) > 3 and staged.parts[-4] == LOOKS_DIR:
+                current = native / "plugin" / LOOKS_DIR / staged.parent.parent.name / staged.parent.name / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
     if not args.check:

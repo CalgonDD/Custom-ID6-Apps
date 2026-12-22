@@ -9,6 +9,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from system_fonts import FONTS  # Arial installed on this computer (not shipped)
 TEXT, DIM, RING, ORANGE = (236, 240, 244), (140, 151, 166), (96, 170, 236), (236, 84, 32)
 TILE_TOP, TILE_BOT = (36, 40, 48), (22, 24, 30)
+BG = 0x08090B   # the pages' background
+# list rows and bars behind text: corner, colour
+PANELS = {"bar": (8, (26, 30, 38)), "status": (10, (26, 30, 38)), "row0": (6, (20, 23, 29)), "row1": (6, (16, 18, 23))}
 RING_PAD = 10   # the ring picture is this much bigger than the tile on every side
 
 
@@ -42,6 +45,19 @@ def tile(w, h, title, sub=None, badge=None, title_size=26):
         bx, by = w / 2 - bw / 2, h - 34
         d.rounded_rectangle([bx, by, bx + bw, by + 20], 10, fill=ORANGE)
         d.text((w / 2, by + 10), badge, font=font(13, True), fill=(255, 255, 255), anchor="mm")
+    return t
+
+
+def panel(im, box, kind):
+    """A list row or a bar behind text on a page background (tools/menu_look.py has the looks' own)."""
+    corner, colour = PANELS[kind]
+    ImageDraw.Draw(im).rounded_rectangle(box, corner, fill=colour)
+
+
+def chosen(w, h, title, size):
+    """A chosen tile: a solid bar along the bottom (car 2026-12-19: a frame looked like the knob ring)."""
+    t = tile(w, h, title, None, None, size)
+    ImageDraw.Draw(t).rounded_rectangle([16, h - 13, w - 17, h - 7], 3, fill=ORANGE)
     return t
 
 

@@ -39,7 +39,7 @@ def main():
     tag = os.environ.get("ID6_RELEASE_TAG", "")
     if tag:
         ldflags += f" -X 'main.installerVersion={tag}'"
-    for env, var in (("ID6_RELEASES_URL", "releasesURL"), ("ID6_RELEASES_API", "releasesAPI")):
+    for env, var in (("ID6_BUILD_ID", "buildID"), ("ID6_RELEASES_URL", "releasesURL"), ("ID6_RELEASES_API", "releasesAPI")):
         if os.environ.get(env):
             ldflags += f" -X 'main.{var}={os.environ[env]}'"
     binary = dest / f"{name}.exe"

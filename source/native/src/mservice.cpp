@@ -23,6 +23,7 @@
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "dash_models_MService.h"
 #include "dash_ctl.h"
@@ -471,7 +472,7 @@ class MService : public bmw::PluginApp {
             }
             if (job==kCbsResetJob) {
                 if (!sawQ) snprintf(cbsResult_,sizeof cbsResult_,"%s",error[0] ? error
-                                    : "MService's worker stopped. Use Read again to see whether it took.");
+                                    : "The program behind this page stopped. Use Read again to see whether it took.");
                 cbsLocked_=false;
             }
         } else if (job==kList) {
@@ -480,7 +481,7 @@ class MService : public bmw::PluginApp {
                 listWanted_=true; listRetryAt_=now+kListRetryMs;
             } else if (!sawDone || overflow_) {
                 if (++listTries_<kListTries) { listWanted_=true; listRetryAt_=now+kListRetryMs*listTries_; }
-                else snprintf(bar_,sizeof bar_,"%s","The history could not be read. Close MService and open it again.");
+                else snprintf(bar_,sizeof bar_,"%s","The history could not be read. Close this app and open it again.");
             } else listTries_=0;
         } else if (job==kKm) {
             if (!sawDone) snprintf(kmNote_,sizeof kmNote_,"%s","No km from the car: the worker stopped");
@@ -503,7 +504,7 @@ class MService : public bmw::PluginApp {
                     snprintf(resultText_,sizeof resultText_,"%s%s",error[0] ? error : "A step failed",
                              ". The history was put back as it was.");
                 else if (error[0]) snprintf(resultText_,sizeof resultText_,"%s",error);
-                else if (!sawDone) snprintf(resultText_,sizeof resultText_,"%s","MService's worker stopped. Open the list again to check the history.");
+                else if (!sawDone) snprintf(resultText_,sizeof resultText_,"%s","The program behind this page stopped. Open the list again to check the history.");
                 else snprintf(resultText_,sizeof resultText_,"%s","Nothing changed.");
                 snprintf(bar_,sizeof bar_,"%s: %s",failed[k],resultText_);
                 if (!sawFile) listWanted_=true;
@@ -728,7 +729,7 @@ class MService : public bmw::PluginApp {
     void queueDelete() {
         if (delPick_<0 || static_cast<unsigned>(delPick_)>=entryCount_) { snprintf(problem_,sizeof problem_,"%s","No entry there. Go back and pick one."); return; }
         const Entry& e=entries_[delPick_];
-        if (!e.mine) { snprintf(problem_,sizeof problem_,"%s","Not added in MService - can't be deleted"); return; }
+        if (!e.mine) { snprintf(problem_,sizeof problem_,"%s","Not added here - can't be deleted"); return; }
         snprintf(jobArg1_,sizeof jobArg1_,"%d",delPick_);
         snprintf(jobArg2_,sizeof jobArg2_,"%s",e.hex);
         lockAction(kDeleteJob,106u);
@@ -747,7 +748,7 @@ class MService : public bmw::PluginApp {
                              : startWorker(kRestoreJob,"--restore",jobArg1_);
             if (!started) {
                 snprintf(resultTitle_,sizeof resultTitle_,"%s","Not started");
-                snprintf(resultText_,sizeof resultText_,"%s","Could not start MService's worker. Nothing changed. Reinstall?");
+                snprintf(resultText_,sizeof resultText_,"%s","Could not start the program behind this page. Nothing changed. Reinstall?");
                 actionDone_=true; actionLocked_=false; actionJob_=kNone;
             }
             return;
@@ -757,21 +758,21 @@ class MService : public bmw::PluginApp {
             snprintf(id,sizeof id,"%02X",cbsResultId_&0xFFu);
             cbsResetWanted_=false;
             if (!startWorker(kCbsResetJob,"--cbs-reset",id)) {
-                snprintf(cbsResult_,sizeof cbsResult_,"%s","Could not start MService's worker. Nothing changed. Reinstall?");
+                snprintf(cbsResult_,sizeof cbsResult_,"%s","Could not start the program behind this page. Nothing changed. Reinstall?");
                 cbsLocked_=false;
             }
             return;
         }
         if (cbsWanted_) {
             cbsWanted_=false;
-            if (!startWorker(kCbsListJob,"--cbs-list")) snprintf(cbsBar_,sizeof cbsBar_,"%s","MService's worker could not start. Reinstall?");
+            if (!startWorker(kCbsListJob,"--cbs-list")) snprintf(cbsBar_,sizeof cbsBar_,"%s","The program behind this page could not start. Reinstall?");
             return;
         }
         if (listWanted_ && now>=listRetryAt_) {
             listWanted_=false;
             if (!startWorker(kList,"--list")) {
                 if (++listTries_<kListTries) { listWanted_=true; listRetryAt_=now+kListRetryMs*listTries_; }
-                else snprintf(bar_,sizeof bar_,"%s","MService's worker could not start. Reinstall?");
+                else snprintf(bar_,sizeof bar_,"%s","The program behind this page could not start. Reinstall?");
             }
         }
     }
@@ -811,7 +812,7 @@ class MService : public bmw::PluginApp {
         entryItems(entry.e,items,sizeof items);
         put(kTRow0+3u*row,"%s",date);
         put(kTRow0+3u*row+1u,"%s %s   %s BMW",km,unitWord(),number);
-        if (forDelete && !entry.mine) put(kTRow0+3u*row+2u,"not added in MService - can't be deleted");
+        if (forDelete && !entry.mine) put(kTRow0+3u*row+2u,"not added here - can't be deleted");
         else put(kTRow0+3u*row+2u,"%s%s",items,entry.mine && newHex_[0] && !strcmp(entry.hex,newHex_) && !forDelete ? "   - new" : "");
     }
     void copyWhen(const Copy& c, char (&date)[16], char (&clock)[8]) const {
@@ -863,7 +864,7 @@ class MService : public bmw::PluginApp {
         } else put(kTValue0+1u,"%s km",km);
         put(kTKey0+2u,"%s","Service no."); put(kTValue0+2u,"%s  BMW",number);
         put(kTKey0+3u,"%s","Items");      put(kTValue0+3u,"%s  -  done on time",items[0] ? items : "none chosen");
-        put(kTLine0+4u,"%s","So it shows at the top, MService saves a copy, erases the history, writes this entry,");
+        put(kTLine0+4u,"%s","So it shows at the top, this app saves a copy, erases the history, writes this entry,");
         if (entryCount_) put(kTLine0+5u,"then writes the %u existing entr%s back after it, unchanged. Each step is checked.",entryCount_,entryCount_==1u ? "y" : "ies");
         else put(kTLine0+5u,"%s","and that is all: the history is empty now. Each step is checked.");
         unsigned char request[SH_MAX_REQUEST];
@@ -892,11 +893,11 @@ class MService : public bmw::PluginApp {
         put(kTCenter,"%s  -  %s %s  -  %s  -  %s",date,km,unitWord(),number,items);
         if (!entry.mine) {
             put(kTTitle,"%s","This entry can't be deleted");
-            put(kTLine0+2u,"%s","Only entries added in MService can be deleted.");
+            put(kTLine0+2u,"%s","Only entries added in this app can be deleted.");
             return;
         }
         put(kTTitle,"%s","Delete this entry from iDrive's service history?");
-        put(kTLine0+1u,"%s","iDrive can't remove one entry, so MService will:");
+        put(kTLine0+1u,"%s","iDrive can't remove one entry, so this app will:");
         put(kTLine0+2u,"%s","1.  save a copy of the whole history on the head unit,");
         put(kTLine0+3u,"%s","2.  erase the history,");
         put(kTLine0+4u,"3.  write the other %u entr%s back, exactly as it was, in the same order.",entryCount_-1u,entryCount_==2u ? "y" : "ies");
@@ -914,7 +915,7 @@ class MService : public bmw::PluginApp {
         copyWhen(c,date,clock);
         put(kTTitle,"%s","Restore this copy?");
         put(kTCenter,"Copy from %s %s (%s)  -  %u entr%s",date,clock,whyWord(c.why),c.count,c.count==1u ? "y" : "ies");
-        put(kTLine0+1u,"%s","MService will:");
+        put(kTLine0+1u,"%s","This app will:");
         put(kTLine0+2u,"%s","1.  save a copy of the history as it is now,");
         put(kTLine0+3u,"%s","2.  erase the history and write the copy's entries back, in the same order.");
         put(kTLine0+4u,"%s","Entries iDrive added itself since the copy are kept, after the copy's entries.");
@@ -963,7 +964,7 @@ class MService : public bmw::PluginApp {
             else checkRestore();
             break;
         case 105u:
-            put(kTBar,"%s","Only entries added in MService can be deleted");
+            put(kTBar,"%s","Only entries added in this app can be deleted");
             listBar(1u,entryCount_);
             for (unsigned r=0;r<kRows;++r) {
                 const unsigned i=listPage_[1]*kRows+r;
@@ -1015,7 +1016,7 @@ class MService : public bmw::PluginApp {
             break;
         }
         case 107u:
-            put(kTBar,"%s",copyCount_ ? "Copies MService saved of the history, newest first" : "No copies saved yet");
+            put(kTBar,"%s",copyCount_ ? "Saved copies of the history, newest first" : "No copies saved yet");
             listBar(2u,copyCount_);
             for (unsigned r=0;r<kRows;++r) {
                 const unsigned i=listPage_[2]*kRows+r;
@@ -1048,13 +1049,18 @@ class MService : public bmw::PluginApp {
         if (k==kFsReadPlace && miles_) return kFsReadMilesImage;
         return kFsTileImage[k];
     }
+    // No knob ring round a button that is not there; an empty list row keeps it, or the knob would seem dead.
+    bool ringShown(unsigned k) const {
+        const unsigned page=kFsPlacePage[k];
+        return page==105u || page==107u || page==109u || tilePicture(k)!=kFsBlank;
+    }
     void dashValues() {
         const unsigned page=lastPage_;
         for (unsigned i=0;i<kFsPages;++i) dash_.image(kFsBgModel0+i,kFsPage[i]==page ? kFsBgImage0+i : kFsBlank);
         for (unsigned k=0;k<kFsPlaces;++k) {
             const bool here=kFsPlacePage[k]==page;
             dash_.image(kFsTileModel[k],here ? tilePicture(k) : kFsBlank);
-            dash_.image(kFsRingModel[k],here && k==knob_ ? kFsRingImage[k] : kFsBlank);
+            dash_.image(kFsRingModel[k],here && k==knob_ && ringShown(k) ? kFsRingImage[k] : kFsBlank);
         }
         fillTexts(page);
         for (unsigned i=0;i<kTextModelCount;++i) dash_.text(kTextModels[i],text_[kTextModels[i]-kFirstText]);
@@ -1086,13 +1092,13 @@ class MService : public bmw::PluginApp {
         d.m_obj=this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec=&Cds::execImpl<MService,&MService::onGear>;
-        cdsAddPropertyChangedEventHandler(gear,0,d);
+        cds_subscribe(this, "MService", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec=&Cds::execImpl<MService,&MService::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc,0,d);
+        cds_subscribe(this, "MService", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<MService,&MService::onContext>;
-        cdsAddPropertyChangedEventHandler(context,0,d);
+        cds_subscribe(this, "MService", context, d);
         cdsRegistered_=true;
         trace_event("MService","cds_registered gear pdc graphicalContext");
     }

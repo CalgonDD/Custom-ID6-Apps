@@ -71,8 +71,9 @@ def runs(img):
     return box[0], box[1], w, h, words
 
 
-def build(app, background, extras=(), pictures=None):
+def build(app, background, extras=(), pictures=None, dx=0):
     comps, defaults = page_components(app)
+    comps = [(model, x + dx, y, w, h) for model, x, y, w, h in comps]   # the page moved sideways, extras stay
     for model, x, y, w, h, image_id, picture in extras:   # full-screen only: drawn last, always its own picture
         assert model not in defaults and image_id not in defaults.values(), (app, model, image_id)
         comps.append((model, x, y, w, h))

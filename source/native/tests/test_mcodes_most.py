@@ -9,6 +9,7 @@ from pathlib import Path
 import os
 import socket
 import subprocess
+import threading
 import unittest
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
@@ -38,6 +39,23 @@ class MCodesMostTest(unittest.TestCase):
         out, _ = self.run_job(["--battery"], fake=None)
         self.assertEqual(out, ["E Car not reachable over OBD or MOST. Ignition on?", "DONE"])
 
+    def test_wheel_button_is_learned_and_its_hold_is_seen(self):
+        """Issue 61: the listener was handed the "running" flag as its stop flag, so it gave up at once."""
+        env = dict(os.environ, ID6_FAKE_MOST="wheel")
+        learned = subprocess.run([BUILD / "mcodes-most", "--wheel-learn"], capture_output=True, text=True, timeout=30, env=env)
+        self.assertIn("LEARNED 15 02 516 C 2 0000", learned.stdout.splitlines())
+        self.assertEqual(learned.returncode, 0)
+        with subprocess.Popen([BUILD / "mcodes-most", "--wheel", "15 02 516 C 2 0000"], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True, env=env) as watch:
+            timer = threading.Timer(15, watch.kill)
+            timer.start()
+            try:
+                self.assertEqual(watch.stdout.readline(), "HOLD\n")
+                self.assertIsNone(watch.poll())   # it goes on listening after the first hold
+            finally:
+                timer.cancel()
+                watch.kill()
+
     def test_battery_voltage_over_most(self):
         out, err = self.run_job(["--battery"])
         self.assertEqual(out[0], "N MOST")   # the app shows "via MOST" from this line
@@ -62,6 +80,16 @@ class MCodesMostTest(unittest.TestCase):
         answered = [line for line in out if line.startswith(("M ", "X "))]
         self.assertEqual(answered, ["M 12 1 -1"], "a module other than the DME was asked")
         self.assertIn("R 1 1 1", out)
+        self.assertNotIn("T", out)
+        self.assertEqual(out[-1], "DONE")
+
+    def test_scan_all_over_most_reports_silent_modules_and_finishes(self):
+        # The fake DME answers for 12 only; every other module is silent (2 s each), and the pass still completes.
+        out, _ = self.run_job(["--scan-all"], timeout=200)
+        self.assertIn("F 12 123456 2F -1", out)
+        self.assertIn("X 29", out)
+        silent = [line for line in out if line.startswith("X ")]
+        self.assertIn(f"R {len(silent) + 1} 1 0", out)
         self.assertNotIn("T", out)
         self.assertEqual(out[-1], "DONE")
 

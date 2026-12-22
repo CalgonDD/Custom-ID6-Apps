@@ -13,6 +13,7 @@
 #define MTOOLS_PICTURE_GUARD_H
 
 #include <stdio.h>
+#include <unistd.h>
 
 enum { GUARD_FAILED_STARTS = 3, GUARD_HEALTHY_STARTS = 3, GUARD_HEALTHY_MS = 60000 };
 
@@ -43,7 +44,8 @@ static int guard_write(const char* path, const guard_state* s) {
     f = fopen(tmp, "w");
     if (!f) return -1;
     fprintf(f, "pending=%d healthy=%d\n", s->pending, s->healthy);
-    if (fflush(f) != 0) { fclose(f); remove(tmp); return -1; }
+    /* synced: this file is the safety net that brings the original picture back (full review S19) */
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) { fclose(f); remove(tmp); return -1; }
     if (fclose(f) != 0 || rename(tmp, path) != 0) { remove(tmp); return -1; }
     return 0;
 }

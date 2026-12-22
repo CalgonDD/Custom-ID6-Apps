@@ -2,8 +2,8 @@
 owner-approved look D:/BMW APP DEV/Previews/MHybrid_2026-12-10). Built with tools/tune_app.py, the MGFlasher way: every
 page is the plain picture plus real buttons at the tile places; src/dash_screen.c draws everything.
 
-Pages: 100 the battery (8 tiles chosen in OPTION, the power dial, and the Battery detail view in place on the same
-page), 101 Choose tiles (OPTION), 102 Temperature units (OPTION). OPTION also has "All back to default".
+Pages: 100 the battery (8 tiles chosen in OPTION, the power dial), 103 Battery detail (drawn by the plugin as page 100;
+a page of its own so that iDrive's Back returns to the battery, 2026-12-21), 101 Choose tiles (OPTION), 102 Temperature units (OPTION). OPTION also has "All back to default".
 Usage (from native/): python tools/make_mhybrid.py [preview dir]"""
 import math
 import sys
@@ -17,23 +17,24 @@ import set_list_order  # noqa: E402
 import tune_app  # noqa: E402
 import tune_page  # noqa: E402
 
-APP, KIND, CONNECTOR, PREVIEW_WORD, HEADER_NAME = "MHybrid", "hybrid", 244, "HYBRID", "Hybrid"
+APP, KIND, CONNECTOR, PREVIEW_WORD, HEADER_NAME = "MHybrid", "hybrid", 202, "HYBRID", "Hybrid"
 T = tune_page.THEME[KIND]
 BG = T["bg"]
 W, H = 1280, 480
 PAGES = (100, 101, 102)
 PARENT = {101: 100, 102: 100}
 TITLE = {100: "MHybrid", 101: "Choose tiles", 102: "Temperature units"}
-GOTO = {100: 10, 101: 11, 102: 12}
+GOTO = {100: 10, 101: 11, 102: 12, 103: 13}
+BACK = 14   # the detail page's Back button: a second action to page 100, as MService and MTools do
 OPTIONS = [("Choose tiles", ("goto", 101)), ("Temperature units", ("goto", 102)), ("All back to default", ("ra", 47))]
 
 # raAction ids (src/mhybrid.cpp)
-DETAIL, DEFAULTS, CELSIUS, FAHRENHEIT, SELECT_TILE0, PICK_READING0 = 50, 47, 41, 42, 60, 70
+DEFAULTS, CELSIUS, FAHRENHEIT, SELECT_TILE0, PICK_READING0 = 47, 41, 42, 60, 70
 READINGS = ["Charge", "Real charge", "Health", "Pack voltage", "Pack current", "Battery coolant", "Engine coolant",
             "12 V", "Cell temp lowest", "Cell temp highest", "Cell temp average", "Contactors", "HV interlock",
             "Insulation", "Charge limit", "Discharge limit"]   # enum hyb_reading 0-15
 BUTTON = (1010, 6, 246, 46)
-PLACES = ([(BUTTON, 100, ("ra", DETAIL), "", None)] +                                                          # 0
+PLACES = ([(BUTTON, 100, ("goto", 103), "", None)] +                                                          # 0
           [((24 + i * 154, 96, 144, 60), 101, ("ra", SELECT_TILE0 + i), f"Tile {i + 1}", None) for i in range(8)] +  # 1-8
           [((24 + (r % 4) * 310, 186 + (r // 4) * 68, 300, 58), 101, ("ra", PICK_READING0 + r), name, None)       # 9-24
            for r, name in enumerate(READINGS)] +
@@ -57,7 +58,7 @@ M_DETAIL_BG, M_BAR0, M_DIAL = 760, 740, 750   # 760: 735 was the Celsius tile (i
 I_DETAIL_BG, I_BAR_GREEN0, I_BAR_BLUE0, I_DIAL0, I_DIAL_EMPTY = 57300, 57310, 57330, 57350, 57391
 BAR_STEPS, BAR_W, BAR_H = 16, TILE_W - 40, 12
 DIAL_STEPS, DIAL_MIN, DIAL_STEP = 41, -20.0, 1.5   # segment i stands for DIAL_MIN + i * DIAL_STEP kW
-GREEN, BLUE, AMBER, OFF = T["on"], (90, 160, 230), T["warn"], (55, 62, 72)
+GREEN, BLUE, AMBER, OFF = T["on"], T["blue"], T["warn"], T["off"]
 
 # Text models (src/mhybrid.cpp)
 T_STATUS, T_WARN, T_MOST, T_BUTTON = 60, 61, 62, 63
@@ -78,12 +79,8 @@ EXAMPLE = {(100, T_STATUS): "OK - hybrid battery answering", (100, T_BUTTON): "B
 for _i, (_v, _u, _l) in enumerate([("78", "%", "CHARGE"), ("96", "%", "BATTERY HEALTH"), ("352.4", "V", "PACK VOLTAGE"),
                                    ("-12.3", "A", "PACK CURRENT"), ("24.1", "\u00b0C", "BATTERY COOLANT"),
                                    ("88", "\u00b0C", "ENGINE COOLANT"), ("14.1", "V", "12 V BATTERY"),
-                                   ("24.9", "\u00b0C", "CELL TEMP HIGHEST")]):
+                                   ("24.9", "\u00b0C", "CELL TEMP HIGH")]):
     EXAMPLE[(100, T_VALUE0 + _i)], EXAMPLE[(100, T_UNIT0 + _i)], EXAMPLE[(100, T_LABEL0 + _i)] = _v, _u, _l
-
-
-def box(d, x, y, w, h):
-    d.rounded_rectangle([x, y, x + w - 1, y + h - 1], 10, fill=T["card"], outline=(70, 78, 90))
 
 
 def background(page):
@@ -91,9 +88,9 @@ def background(page):
     d = ImageDraw.Draw(im)
     if page == 100:
         for x, y in MAIN:
-            box(d, x, y, TILE_W, TILE_H)
+            tune_page.box(im, x, y, TILE_W, TILE_H)
         x, y, w, h = DIAL_BOX
-        box(d, x, y, w, h)
+        tune_page.box(im, x, y, w, h)
         d.text((x + w // 2, y + 190), "kW", font=fs_tiles.font(22), fill=T["dim"], anchor="mm")
         d.text((x + 20, y + h - 62), "charging  /  using", font=fs_tiles.font(15), fill=T["dim"], anchor="lm")
         d.text((x + 20, y + h - 30), "POWER", font=fs_tiles.font(19), fill=T["dim"], anchor="lm")
@@ -102,17 +99,17 @@ def background(page):
     else:
         d.text((W // 2, 160), "Temperatures in", font=fs_tiles.font(26, True), fill=T["text"], anchor="mm")
     if page == 100:
-        d.line([(0, 418), (W, 418)], fill=(45, 52, 62))
+        d.line([(0, 418), (W, 418)], fill=T["line"])
     return im
 
 
 def detail_background():
-    im = Image.new("RGBA", (W, H), tune_page.rgb(KIND) + (255,))
+    im = tune_page.page(KIND)
     d = ImageDraw.Draw(im)
     for (x, y), label in zip(DETAIL, DETAIL_LABELS):
-        box(d, x, y, DETAIL_W, DETAIL_H)
+        tune_page.box(im, x, y, DETAIL_W, DETAIL_H)
         d.text((x + 18, y + DETAIL_H - 24), label, font=fs_tiles.font(18), fill=T["dim"], anchor="lm")
-    d.line([(0, 418), (W, 418)], fill=(45, 52, 62))
+    d.line([(0, 418), (W, 418)], fill=T["line"])
     return im
 
 
@@ -163,8 +160,25 @@ def extra_header():
                 f"static const double kDialMin = {DIAL_MIN}, kDialStep = {DIAL_STEP};\n")
 
 
+def detail_page():
+    """Adds page 103 to MHybrid.xml: page 100's picture and button place, the button going back."""
+    path = Path(__file__).resolve().parents[1] / "plugin" / f"{APP}.xml"
+    text = path.read_text(encoding="utf-8")
+    head, rest = text.split('      <hmiState id="100" text="MHybrid">\n', 1)
+    body = rest[rest.index("        <components>\n"):rest.index("      </hmiState>\n")]
+    for old, new in (('<image id="299"', '<image id="296"'), (f'<button id="500" action="{GOTO[103]}"', f'<button id="527" action="{BACK}"')):
+        assert body.count(old) == 1, old
+        body = body.replace(old, new)
+    forward = f'      <hmiAction id="{GOTO[103]}" target="103" />\n'
+    head = head.replace(forward, forward + f'      <hmiAction id="{BACK}" target="100" />\n')
+    page = f'      <hmiState id="103" parentId="100" text="Battery detail">\n{body}      </hmiState>\n'
+    preview = '      <hmiState id="196"'
+    path.write_text(head + '      <hmiState id="100" text="MHybrid">\n' + rest.replace(preview, page + preview), encoding="utf-8", newline="\n")
+
+
 if __name__ == "__main__":
     weight = set_list_order.weights().get(APP, 0)
     tune_app.build(sys.modules[__name__], weight, sys.argv[1] if len(sys.argv) > 1 else None,
                    state=lambda k: "on" if k in (8, 9 + 9, 25) else None)
     extra_header()
+    detail_page()

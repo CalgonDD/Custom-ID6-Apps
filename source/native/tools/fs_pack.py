@@ -7,9 +7,11 @@ write_pack(path, background, comps, defaults, images, models, texts, styles)
   defaults  {model: image id} what each image model shows until the plugin says otherwise
   images    {image id: RGBA picture or None (nothing)} at the size they are drawn
   models    every model the plugin may send (image and text), in slot order
-  texts     [(model, x, ref_y, w, style, align)] align 0 left, 1 centred in w, 2 right in w; ref_y is the pen's y
+  texts     [(model, x, ref_y, w, style, align[, (alert style, image model, picture)])] align 0 left, 1 centred in w, 2 right in w; ref_y is the pen's y
             (the middle of the line for "lm" styles)
-  styles    {(size, bold, (r, g, b), anchor): style id}"""
+  styles    {(size, bold, (r, g, b), anchor): style id}
+  fonts     optional {style id: [(code, advance, picture, pen x, pen y)]}: letters drawn elsewhere (tools/design,
+            the design's own font) instead of Arial from the style key"""
 import struct
 
 import fs_header
@@ -18,7 +20,7 @@ import make_screen_pack
 import pack_index  # the picture index (tools/pack_index.py, 2026-12-13)
 
 
-def write_pack(path, background, comps, defaults, images, models, texts, styles):
+def write_pack(path, background, comps, defaults, images, models, texts, styles, fonts=None):
     slots = {}
     for m in models:
         slots.setdefault(m, len(slots))
@@ -45,11 +47,13 @@ def write_pack(path, background, comps, defaults, images, models, texts, styles)
     for model, slot in slots.items():
         out += [model, slot]
     out += [len(texts)]
-    for model, x, ref_y, w, style, align in texts:
-        out += [v & 0xFFFFFFFF for v in (slots[model], x, ref_y, w, style, style, align, 0, 0)]
+    for model, x, ref_y, w, style, align, *alert in texts:   # alert: (style, image model, picture) (dash_view.h)
+        a_style, a_model, a_image = alert[0] if alert and alert[0] else (style, None, 0)
+        out += [v & 0xFFFFFFFF for v in (slots[model], x, ref_y, w, style, a_style, align,
+                                         slots[a_model] if a_model is not None else 0, a_image)]
     out += [len(styles)]
-    for (size, bold, colour, anchor), style_id in styles.items():
-        glyphs = make_dash_pack.font_glyphs(size, bold, colour, anchor)
+    for key, style_id in styles.items():
+        glyphs = fonts[style_id] if fonts else make_dash_pack.font_glyphs(*key)
         out += [style_id, len(glyphs)]
         for code, advance, cell, px, py in glyphs:
             ox, oy, cw, ch, words = make_screen_pack.runs(cell)

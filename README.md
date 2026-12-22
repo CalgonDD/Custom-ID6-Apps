@@ -1,5 +1,7 @@
 # Custom ID6 Apps
 
+**How to install:** [🖥️ Windows laptop guide](docs/WINDOWS_GUIDE.md) · [📱 Android phone guide](docs/PHONE_GUIDE.md)
+
 Native apps for the BMW **NBT Evo ID6** head unit, plus a Windows installer and an Android phone
 app that put them on the car over an ENET cable or a Wi-Fi ENET adapter (Wi-Fi is not tested on a car yet). The apps
 appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
@@ -7,9 +9,8 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 **Find me here:** https://linktr.ee/CalgonDD
 
 > **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I`
-> and an F22 M235i with `NBTevo_N18092L`. If any app does not work, or the head unit goes black and restarts, open the
-> installer, tick every box under **Pull diagnostics**, zip the folder it saves and attach the zip to a new issue on
-> this repository's [Issues](https://github.com/CalgonDD/Custom-ID6-Apps/issues) page, and I will try to resolve it.
+> and an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit goes black and restarts, open the
+> installer, choose **Get diagnostics** and email the zip it saves to calgondd@gmail.com, and I will try to resolve it.
 
 > **Works alongside NBT-AAD:** users have confirmed that these apps and NBT-AAD (Android Auto for NBT Evo) run side by
 > side on the same head unit ([#35](https://github.com/CalgonDD/Custom-ID6-Apps/issues/35)).
@@ -27,15 +28,49 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
-| **MTools** | Snow, rain or meteor effects over iDrive, your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
+| **MTools** | 14 screen effects over iDrive (snow, rain, fairy lights and more), your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
 | **MHybrid** | Plug-in hybrids only: the high-voltage battery live (charge, health, pack voltage and current, power, temperatures, 12 V), eight tiles you choose and a Battery detail view. Reads only. **Untested on a car.** See [MHybrid](#mhybrid). |
-| **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Pull diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
+| **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Get diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
 
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
+
+## Looks
+
+Pick how the apps look in the installer, for one app or the **same look for all apps**. Here is MBoost in each look
+(previews made on a PC, not photos):
+
+<table>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Current.jpg" alt="MBoost in the Current look (preview)" width="270"><br><sub>Current</sub></td>
+    <td><img src="source/web/looks/MBoost-Classic.jpg" alt="MBoost in the Classic look (preview)" width="270"><br><sub>Classic</sub></td>
+    <td><img src="source/web/looks/MBoost-Clean.jpg" alt="MBoost in the Clean look (preview)" width="270"><br><sub>Clean</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Dusk.jpg" alt="MBoost in the Dusk look (preview)" width="270"><br><sub>Dusk</sub></td>
+    <td><img src="source/web/looks/MBoost-Easy_Read.jpg" alt="MBoost in the Easy Read look (preview)" width="270"><br><sub>Easy Read</sub></td>
+    <td><img src="source/web/looks/MBoost-Elegant.jpg" alt="MBoost in the Elegant look (preview)" width="270"><br><sub>Elegant</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Future.jpg" alt="MBoost in the Future look (preview)" width="270"><br><sub>Future</sub></td>
+    <td><img src="source/web/looks/MBoost-Grid_Runner.jpg" alt="MBoost in the Grid Runner look (preview)" width="270"><br><sub>Grid Runner</sub></td>
+    <td><img src="source/web/looks/MBoost-Light_Grid.jpg" alt="MBoost in the Light Grid look (preview)" width="270"><br><sub>Light Grid</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Neon.jpg" alt="MBoost in the Neon look (preview)" width="270"><br><sub>Neon</sub></td>
+    <td><img src="source/web/looks/MBoost-Retro.jpg" alt="MBoost in the Retro look (preview)" width="270"><br><sub>Retro</sub></td>
+    <td><img src="source/web/looks/MBoost-Track.jpg" alt="MBoost in the Track look (preview)" width="270"><br><sub>Track</sub></td>
+  </tr>
+</table>
+
+- MBoost, MTemps and MLaunch have all twelve looks. MShift, MCodes, MService, MStrobe, MTools, MHybrid and Save
+  Diagnostics have eleven (no Clean). MHDLive has its own two, Classic and V2. BM3, MGFlasher and Airplay have one.
+- **M branding:** switch it off in the installer and the apps lose the M in their names and pictures: MBoost becomes
+  Boost, MTemps becomes Temps, and so on.
+- To change either later, install the app again. Your settings and records stay.
 
 ## Screenshots
 
@@ -67,7 +102,7 @@ Photos of the apps running on the head unit in the car. Pictures marked *screen 
     <td><img src="docs/screenshots/mhdlive-v2.jpg" alt="MHDLive: the V2 look, chosen in the installer" width="400"><br><sub>MHDLive: the V2 look, chosen in the installer</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/installer-mstrobe-car.jpg" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
+    <td><img src="docs/screenshots/windows/win-mstrobe.png" alt="Installer: pick the car MStrobe draws" width="400"><br><sub>Installer: pick the car MStrobe draws</sub></td>
     <td><img src="docs/screenshots/mstrobe-car-m140i.jpg" alt="MStrobe: M140i (1 Series), every lamp lit (preview)" width="400"><br><sub>MStrobe: M140i (1 Series), every lamp lit (preview)</sub></td>
   </tr>
   <tr>
@@ -168,12 +203,13 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MBoost
 
-- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (33 signals, such as
-  boost, oil, oil pan, coolant and intake temperatures, ethanol content and AFR).
+- Nine live gauges. **OPTION → Configure gauges** picks the reading for each of Gauge 1-9 (36 signals, such as
+  boost, oil, oil pan, coolant and intake temperatures, ethanol content and AFR; on DDE7/DDE8 diesels also lambda,
+  exhaust temperature before the catalyst and engine torque).
 - **OPTION → MBoost settings:** units for pressure, speed and temperature, gauge style (bars or round dials), alert
   mode (screen and soft chime, or screen only), and the coolant high, oil temperature high and oil pressure low
   alert levels. A gauge turns red and the bottom strip says what is wrong while an alert is active.
-- Petrol engines only.
+- Made for petrol engines; diesels with a DDE7 or DDE8 show most gauges plus the three diesel ones.
 
 ### MShift
 
@@ -202,8 +238,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     sends the setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
   - Only the B58 command has been tested in a car. The commands for other engines (S55, S58, N20, N55, N63TU,
     S63TU and other DME 8 cars) are **untested**. If you try the flap on one of those, whether it worked or not,
-    please use **Pull diagnostics** in the installer (tick every box), zip the folder it saves and attach it to a
-    [GitHub issue](https://github.com/CalgonDD/Custom-ID6-Apps/issues).
+    please use **Get diagnostics** in the installer and email the zip it saves to
+    calgondd@gmail.com.
 
 ### MService
 
@@ -245,9 +281,10 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - **Active Sound:** on or off.
 - Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
   work. If no bootmod3 marker is found, nothing can be changed.
-- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one;
-  maps and burbles only on ROM 020000 and 020001.
-- **Untested on a car.** Please send **Pull diagnostics** (BM3 section) after trying it, working or not, with your
+- **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one.
+  Maps and burbles use the S55 ROM's addresses (020000; 020001 has the same) on every S55 bootmod3 car; on S55
+  software other than the one those were made for they are untested, and every change is read back to check it.
+- **Untested on a car.** Please send **Get diagnostics** (BM3 section) after trying it, working or not, with your
   ROM name.
 
 ### MGFlasher
@@ -262,7 +299,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **More** (the Antilag RPM, Ethanol Override and Radiator Flap tiles): **-** and **+** choose the antilag RPM
   (1,500-6,000 in 500s) and the ethanol override (0-100 % in 5s); only **Set** sends the value. Ethanol override on
   or off. The radiator flap is Gen 2 only.
-- **Untested on a car.** Please send **Pull diagnostics** (MGFlasher section) after trying it, working or not.
+- **Untested on a car.** Please send **Get diagnostics** (MGFlasher section) after trying it, working or not.
 
 ### MHybrid
 
@@ -275,7 +312,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **OPTION:** **Choose tiles** (pick a tile, then the reading it shows), **Temperature units** (°C or °F) and
   **All back to default**.
 - A reading that stops answering shows **--**. If the battery unit never answers, the page says so.
-- **Untested on a car.** Please send **Pull diagnostics** (MHybrid section) after trying it, working or not.
+- **Untested on a car.** Please send **Get diagnostics** (MHybrid section) after trying it, working or not.
 
 ### Save Diagnostics
 
@@ -285,8 +322,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   part is saved too. If one is still running after that, it skips only the car module checks.
 - **Space:** each snapshot is at most 3 MB and it keeps the newest 5 (older ones are removed). It does not start, and
   it stops early, if the iDrive has less than 100 MB free.
-- **Getting them off the car:** next time you have a laptop, run **Pull diagnostics** with **Saved snapshots from Save
-  Diagnostics** ticked. They land in the `SaveDiag-snapshots` folder; send that folder with the rest.
+- **Getting them off the car:** next time you connect the installer, choose **Get diagnostics**. The snapshots are in the zip it
+  saves, in the `SaveDiag-snapshots` folder.
 - **Untested on a car.** Uninstalling it clears the saved snapshots from the car (the installer keeps a copy in its uninstall backup).
 
 ### MStrobe
@@ -307,8 +344,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   steps), because fast flashing damages xenon bulbs; slow flashing still wears them. The two lamp tests are not
   available on FRM3 cars.
 - **Only the FEM + REM setup (an F22 M240i) has been tested in a car.** BDC and FRM3 are untested. If MStrobe
-  does something wrong on your car, tick every box under **Pull diagnostics** in the installer, zip the folder it
-  saves and attach it to a new [issue](../../issues) with your car model, year and iDrive version.
+  does something wrong on your car, choose **Get diagnostics** in the installer and email the zip it
+  saves to calgondd@gmail.com with your car model, year and iDrive version.
 
 ### MTemps
 
@@ -344,7 +381,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 
 ### MTools
 
-- **Snow, Rain, Meteor shower:** effects over the whole iDrive screen. One at a time; choose it again to turn it off.
+- **Effects:** 14 effects over the whole iDrive screen: Snow, Rain, Meteors, Leaves, Blossom, Fireflies, Warp speed,
+  Aurora, Fog, Fireworks, Bubbles, Confetti, Fairy lights and Bats, each Light, Medium or Heavy. One at a time;
+  choose **Off** to stop it.
   They hide while a camera view shows. The choice is kept: the effect comes back about 20 seconds after iDrive starts.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
 - **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
@@ -357,11 +396,13 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
   The accent colour works in both themes, and your car's coding is not changed. It works on six iDrive versions:
   NBTevo_S19221I, V20153I, X20511I, Y21432J, Y22292I and Y24073J (untested on a car). On any other, MTools says so and
-  changes nothing. There, **Pull diagnostics** in the installer
+  changes nothing. There, **Get diagnostics** in the installer
   also saves the files we need to add your version (folder `theme`).
   - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
-  - After choosing BMW M, **open MTools once to keep it**. If you don't (for example because the screen stays
-    blank), the normal theme comes back by itself at the third iDrive start.
+  - After choosing BMW M, **open MTools once to keep it**. It is also kept once you have used iDrive in two starts of
+    five minutes or more. Otherwise (for example because the screen stays blank) the normal theme comes back by itself:
+    at the third iDrive start if the first two were short, at the fifth if they were all longer than five minutes.
+    MTools' theme page then says so, and one press sets BMW M again.
   - Uninstalling MTools puts the normal theme back first; restart iDrive afterwards.
 - **Restart iDrive:** restarts the head unit after a confirmation page (it starts on **Back**).
 
@@ -374,7 +415,7 @@ See [Airplay (iPhone screen mirroring)](#airplay-iphone-screen-mirroring) below.
 Airplay shows your iPhone's screen on the iDrive display using the iPhone's own **Screen Mirroring**. The car
 appears on the iPhone as **BMW iDrive**.
 
-- **Picture:** landscape fills the screen; portrait is shown in the middle at full height. Turning the phone while
+- **Picture:** landscape fills the screen, YouTube too; portrait is shown in the middle at full height. Turning the phone while
   mirroring works.
 - **Sound:** through the car's speakers, decoded by the car itself. The phone sets the volume, and the radio or
   other source stays paused while you mirror. The sound is usually in step with the picture (now and then up to
@@ -476,11 +517,11 @@ everything, from the cable to buy to seeing the apps under **My Vehicle**.
 2. Park the car, switch on the ignition and let iDrive start. Connect the computer to the OBD port with a wired
    ENET cable.
 3. Enable temporary SSH on the head unit, then open **ID6 App Installer.exe**.
-4. **Find car**, check the SSH fingerprint, **Check compatibility**, tick the apps you want and **Install**.
+4. Choose **Find car**. The installer checks the car by itself. Then add the apps you want and choose **Install**.
 5. Restart iDrive when the installer says the files are verified, then open the apps from **My Vehicle**.
 
 The installer checks the head unit's firmware and system files before it changes anything, keeps a backup on the
-car, and can uninstall everything again. Its **Pull diagnostics** button collects read-only reports to help find
+car, and can uninstall everything again. Its **Get diagnostics** button collects read-only reports to help find
 problems.
 
 ## Supported head units
@@ -491,7 +532,7 @@ gauges may show "--" on other cars.
 
 ## Building from source
 
-The built apps are not stored in git; they are attached to each release (`ID6-App-Installer-payloads.zip`).
+The built apps are not stored in git; they are attached to each release (`ID6-App-Files.zip`).
 Building the native apps needs the QNX 6.5 toolchain and the head unit's own framework libraries, which are not
 included. See [`source/docs/BUILD.md`](source/docs/BUILD.md).
 
@@ -504,8 +545,15 @@ at your own risk.
 
 ## Licence
 
-MIT, see [`source/LICENSE`](source/LICENSE). Notices for the open-source code this project builds on are in
-[`source/third-party`](source/third-party).
+**Free for your own car. Not for sale, and not for reposting or rebranding.** The full terms are in
+[`LICENSE`](LICENSE) (PolyForm Strict 1.0.0, with a short summary at the top). Want to do something it does not allow?
+Ask first.
+
+If you paid for these apps, or got them somewhere else, please get the current version from
+[the Releases page](https://github.com/CalgonDD/Custom-ID6-Apps/releases) for free.
+
+Versions published before this change stay under the MIT licence, which requires keeping the copyright and licence
+notice. Parts made by others keep their own licences: see [`source/third-party`](source/third-party).
 
 Airplay's receiver (`airplay-receiver-qnx`) is a separate program under the **GPL-3**: it is built from
 [UxPlay](https://github.com/FDH2/UxPlay) with OpenSSL and libplist. Its complete source, the build script and every

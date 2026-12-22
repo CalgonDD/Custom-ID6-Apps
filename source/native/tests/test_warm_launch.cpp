@@ -27,7 +27,22 @@ extern "C" int hmi_test_open(const char*,int,...){errno=ENOENT;return -1;}
 void* operator new(size_t size){void* p=malloc(size);if(!p)abort();return p;}
 void operator delete(void* p) throw(){free(p);}
 #define DIAGNOSTIC_WORKER_H
+#ifdef TEST_WARM   // the worker "starts" (a stand-in pid) so its command line can be checked; it ends when stopped
+static char worker_args[256];
+static unsigned worker_starts=0;
+static bool worker_stopped=false;
+static inline bool installed_gateway(const char*,char (&host)[16]){strcpy(host,"127.0.0.1");return true;}
+static inline pid_t launch(const char* const* args,int,bool=false){
+    worker_args[0]=0;
+    for(unsigned i=0;args[i];++i){strcat(worker_args,args[i]);strcat(worker_args," ");}
+    ++worker_starts;worker_stopped=false;return 5151;
+}
+static inline void reap_worker(pid_t& child){if(child!=5151 || worker_stopped)child=-1;}
+static inline int test_kill(pid_t,int){worker_stopped=true;return 0;}
+#define kill test_kill
+#else
 static inline bool installed_gateway(const char*,char (&host)[16]){host[0]=0;return false;}
+#endif
 #ifdef TEST_LAUNCH
 // MLaunch is full-screen only (Split Stealth, 2026-11-30): the drawing program "starts" (a stand-in pid that stays
 // alive), the speed worker does not (frames are sent straight to the plugin's port).
@@ -40,9 +55,6 @@ static inline int test_kill(pid_t,int){return 0;}
 #define kill test_kill
 #define MLAUNCH_DASH_PROGRAM "build/dash-screen"
 #define MLAUNCH_DASH_PACK "plugin/MLaunch_screen.pak"
-#else
-static inline pid_t launch(const char* const*,int,bool=false){errno=ENOENT;return -1;}
-static inline void reap_worker(pid_t& child){child=-1;}
 #endif
 #define DEBUG_TRACE_H
 static inline void trace_event(const char*,const char*){}
@@ -50,13 +62,17 @@ static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
 static char shown_status[160];   // the last text written (MTemps: the status line)
-template<class V>static inline void keep_text(const V&){}
-static inline void keep_text(const bmw::BasicString<char>& v){snprintf(shown_status,sizeof shown_status,"%s",v.raw());}
+static char shown_label[57+1][160];   // MTemps: the last text of each settings label (models 55-57)
+template<class V>static inline void keep_text(unsigned,const V&){}
+static inline void keep_text(unsigned id,const bmw::BasicString<char>& v){
+    snprintf(shown_status,sizeof shown_status,"%s",v.raw());
+    if(id>=55u && id<=57u)snprintf(shown_label[id],sizeof shown_label[id],"%s",v.raw());
+}
 #ifdef HMI_RESCUE
 #include "../src/hmi_rescue.h"
-template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){keep_text(value);rescue_write_begin();app->updateModel(id,value);rescue_write_end();}
+template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){keep_text(id,value);rescue_write_begin();app->updateModel(id,value);rescue_write_end();}
 #else
-template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){keep_text(value);app->updateModel(id,value);}
+template<class V>static inline void trace_update(bmw::PluginApp* app,const char*,unsigned id,const V& value){keep_text(id,value);app->updateModel(id,value);}
 #endif
 static inline pid_t trace_launch(const char*,const void*,const char* const* args,int output){return launch(args,output);}
 #if defined(TEST_WARM)
@@ -102,6 +118,14 @@ static void warm(bmw::PluginApp* app,uint64_t until,double oil,double coolant,do
         f.sample[WARM_OIL]=f.sample[WARM_COOLANT]=hmi_test_now;f.sample[WARM_TRANS]=with_trans ? hmi_test_now : 0;
         f.celsius[WARM_OIL]=oil;f.celsius[WARM_COOLANT]=coolant;f.celsius[WARM_TRANS]=trans;
         f.differential=differential;
+        send_to(WARM_PORT,&f,sizeof f);usleep(200);
+        app->advance(hmi_test_now+1000<until ? hmi_test_now+1000 : until);
+    }
+}
+// A new worker's frames before its first reading.
+static void warm_empty(bmw::PluginApp* app,uint64_t until,int differential=0){
+    while(hmi_test_now<until){
+        warm_frame f;memset(&f,0,sizeof f);f.differential=differential;
         send_to(WARM_PORT,&f,sizeof f);usleep(200);
         app->advance(hmi_test_now+1000<until ? hmi_test_now+1000 : until);
     }
@@ -156,7 +180,7 @@ int main(){
     assert(hmi_test_write_count>before && first_at(before)>=refocus+1500);
     // No gearbox reading (e.g. an EGS that does not answer): the other two still show.
     before=hmi_test_write_count;
-    warm(app,hmi_test_now+8000,70,60,0,false);
+    warm(app,hmi_test_now+12000,70,60,0,false);
     assert(count(before,76)>=1 && count(before,70)>=1);
     assert(cell(before,76)==58730 && cell(before,77)==58730 && cell(before,78)==58732 && last(0,54)==58162);   // "--C"; oil 60-70 C: 3500 rpm
     // Fahrenheit (OPTIONS > Temperature units, 2026-11-26): the button writes nothing; on the page the Fahrenheit
@@ -212,6 +236,33 @@ int main(){
     app->event(0,47,false);
     warm(app,hmi_test_now+6000,90,70,40);
     assert(last(0,88)==58751 && last(0,89)==58749 && last(0,90)==58742);
+    // Third dial (issue 52, OPTIONS > Third dial, page 106): an M car with a gearbox unit (M2 DKG) can choose the M
+    // differential; the worker is asked for it from the next start. Gearbox (the default) asks the worker for nothing.
+    assert(strstr(worker_args,"--host 127.0.0.1") && !strstr(worker_args,"--third"));
+    unsigned starts=worker_starts;
+    app->event(100,11,false);app->event(106,11,true);app->event(106,1,true);
+    warm(app,hmi_test_now+1000,90,70,40);
+    assert(!strcmp(shown_label[57],"Third dial shows: gearbox"));
+    app->event(0,50,false);
+    warm(app,hmi_test_now+1000,90,70,40);
+    assert(!strcmp(shown_label[57],"Third dial shows: M differential"));
+    app->event(106,11,false);app->event(100,11,true);app->event(100,1,true);
+    before=hmi_test_write_count;
+    app->advance(hmi_test_now+6000);   // no answer yet (no car, emulator v3): the dial is named by the choice at once
+    assert(last(before,65)==58152);
+    warm(app,hmi_test_now+6000,90,70,40);
+    assert(worker_starts>starts && strstr(worker_args,"--third differential"));
+    starts=worker_starts;
+    app->event(0,49,false);                                // gearbox again: the running worker is stopped, restarted
+    warm(app,hmi_test_now+6000,90,70,40);
+    assert(last(0,65)==58150);
+    assert(worker_starts>starts && !strstr(worker_args,"--third"));
+    // Lost connection (owner 2026-12-21): a restarted worker has read nothing yet; the values stay until 10.5 s old.
+    warm(app,hmi_test_now+3000,90,70,40);
+    warm_empty(app,hmi_test_now+8000);
+    assert(cell(0,70)==58729 && cell(0,71)==58720 && cell(0,73)==58727 && cell(0,76)==58724);
+    warm_empty(app,hmi_test_now+5000);
+    assert(cell(0,70)==58730 && cell(0,71)==58730 && cell(0,73)==58730 && cell(0,76)==58730);   // "--"
     // Hidden: nothing.
     app->event(100,11,false);before=hmi_test_write_count;
     warm(app,hmi_test_now+3000,70,60,30);

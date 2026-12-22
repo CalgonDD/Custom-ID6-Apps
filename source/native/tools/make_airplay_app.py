@@ -1,5 +1,5 @@
 """The Airplay app's iDrive resources (2026-11-27; owner approved the "page with hint" preview,
-Previews/Airplay_app_2026-11-27/2_plain_page_with_hint.png): layout, manifest (connector 248), the one page picture
+Previews/Airplay_app_2026-11-27/2_plain_page_with_hint.png): layout, manifest (connector 205), the one page picture
 and the text archive. The page is one picture the app never writes: the full-screen background, the "Airplay"
 header (the name alone, no M logo: tools/fs_header.py NAME_ONLY, owner 2026-11-30) and the hint.
 Run from native/: python tools/make_airplay_app.py, then python tools/add_still_previews.py Airplay"""
@@ -18,7 +18,7 @@ import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12
 NATIVE = Path(__file__).resolve().parents[1]
 PLUG = NATIVE / "plugin"
 BACKGROUND = 0x08090B
-CONNECTOR = 248
+CONNECTOR = 205
 
 XML = f"""<?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
@@ -103,7 +103,8 @@ def write_pak():
            plain_page.MODEL, plain_page.IMAGE_ID,
            plain_page.IMAGE_ID, ox, oy, cw, ch] + words
     path = PLUG / "Airplay_screen.pak"
-    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
+    # uncompressed: the AirPlay receiver (separate GPL program) reads it with no inflate
+    path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out), compress=False))
     return path
 
 
