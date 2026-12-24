@@ -7,7 +7,9 @@ import socket
 import struct
 import subprocess
 import threading
+import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
@@ -47,7 +49,7 @@ class WarmWorkerTest(unittest.TestCase):
             rx.settimeout(0.5)
             try:
                 while True:
-                    frames.append(struct.unpack("<3Q3d2i", rx.recv(256)))
+                    frames.append(struct.unpack("<3Q3d3i4x", rx.recv(256)))
             except socket.timeout:
                 pass
         self.assertTrue(frames, proc.stderr[-2000:])
@@ -290,6 +292,24 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertAlmostEqual(last[3], 100)   # oil
         self.assertAlmostEqual(last[4], 90)    # coolant
 
+    def test_oil_zero_with_the_engine_off_and_warm_is_no_value(self):   # 2026-12-24: 81 C, engine off, then 0 C
+        for rpm, coolant, shown in (("0000", "78", False), ("0000", "29", True), ("0bb8", "4b", True)):
+            with self.subTest(rpm=rpm, coolant=coolant), \
+                    unittest.mock.patch.dict(OBD, {0x0C: rpm, 0x05: coolant, 0x5C: "28"}):
+                last, _ = self.hsfz({}, True)
+                self.assertEqual(last[0] != 0, shown)    # when the oil was read; 0: never
+                self.assertNotEqual(last[1], 0)          # the coolant is there
+
+    def test_says_whether_the_engine_runs(self):          # issue 99: a parked car's engine computer answers too
+        for rpm, running in (("0bb8", 1), ("0000", 0)):
+            with self.subTest(rpm=rpm), unittest.mock.patch.dict(OBD, {0x0C: rpm}):
+                last, _ = self.hsfz({}, True)
+                self.assertEqual(last[8], running)
+        with unittest.mock.patch.dict(OBD):               # refused: it can't be told, so the readings go on as before
+            OBD.pop(0x0C, None)
+            last, _ = self.hsfz({}, True)
+            self.assertEqual(last[8], 1)
+
     def test_dde8_oil_from_its_own_did(self):
         last, asked = self.hsfz(DDE8, False)
         self.assertNotIn("015c", asked)
@@ -356,6 +376,38 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertIn("12 < 22 4C F0: refused 31", events)
         self.assertIn("12 < 22 45 17 through F303: 4E 20", events)
         self.assertEqual(events.count("12 < 22 45 17: refused 31"), 1)   # each answer once, not every cycle
+
+
+    def test_a_busy_link_over_most_is_tried_again_at_the_next_read(self):
+        """Issue 87: MCodes' forced flap takes the link for a few seconds every 15 s. That is not a silent car, so
+        the reading is asked again 3 s later instead of pausing 8 s (gearbox 30 s), and the log gives the reason."""
+        env = dict(os.environ, ID6_FAKE_MOST="dde8")
+        state = BUILD / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "MOST-events.txt").unlink(missing_ok=True)
+        lease = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+        def flap_job():   # the link is free for the first reads over MOST, then held for 4 s
+            events = state / "MOST-events.txt"
+            for _ in range(600):
+                if events.exists() and "transport: MOST" in events.read_text():
+                    break
+                time.sleep(0.05)
+            time.sleep(0.5)
+            while True:   # like a one-shot job: wait for the reader to let go
+                try:
+                    lease.bind(("127.0.0.1", 42861))
+                    break
+                except OSError:
+                    time.sleep(0.02)
+            time.sleep(4)
+            lease.close()
+        threading.Thread(target=flap_job, daemon=True).start()
+        last, proc = self.receive([str(BUILD / "mtemp-most"), "--host", "127.0.0.1", "--port", str(closed_port())],
+                                  env=env, cycles=16)
+        fresh = [f[0] for f in self.frames if f[0]]                    # when oil was last read, ms
+        self.assertLess(max(b - a for a, b in zip(fresh, fresh[1:])), 9000, msg=proc.stderr[-2000:])
+        self.assertIn("link busy", (state / "MOST-events.txt").read_text())
 
 
 if __name__ == "__main__":

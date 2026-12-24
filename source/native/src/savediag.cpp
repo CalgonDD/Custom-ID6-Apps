@@ -44,25 +44,27 @@ const unsigned kTickMs = 250u, kDashTickMs = 100u, kPageGoneMs = 200u, kFocusGon
 const DashConfig kDash = {"SaveDiag", SAVEDIAG_DASH_PROGRAM, SAVEDIAG_DASH_PACK, SAVEDIAG_SCREEN_CONTROL_PORT,
                           SAVEDIAG_SCREEN_STATUS_PORT, SAVEDIAG_SCREEN_SURFACE};
 const char kScript[] = "/var/opt/hmi/data/ID5/Plugins/SaveDiag/savediag-snapshot.sh";
-const unsigned kTextSize = 96u, kSnaps = 5u;
+const unsigned kTextSize = 144u, kSnaps = 5u;   // > DashCtl::kTextMax: an over-long translation is cut there, between letters
 // raAction ids and text models (tools/make_savediag.py)
 enum { kSave = 50u, kPressIds = 51u };
 enum { kTStatus = 60u, kTStep = 61u, kTButton = 62u, kTSnap0 = 63u };
 template <unsigned K> struct Place {};
 
 struct Name { const char* key; const char* text; };
-// What the user reads for the script's section keys and workers (unknown ones are shown as sent).
+// What the user reads for the script's section keys and workers (unknown ones are shown as sent; the workers are app names).
 const Name kSections[] = {
-    {"syslog", "system log"}, {"trace", "app trace"}, {"most", "MOST log"}, {"airplayrx", "AirPlay log"},
-    {"processes", "running apps"}, {"carplaypic", "CarPlay screen"}, {"carpic", "car picture"}, {"system", "system"}, {"network", "network"},
-    {"watchdog", "crash reports"}, {"deps", "app libraries"}, {"mcodes", "MCodes"}, {"mserviceapp", "MService"},
-    {"tuneapps", "BM3 and MG Flasher"}, {"mmemory", "M Memory"}, {"lighting", "lighting module"},
-    {"mhybrid", "hybrid battery"}, {"modules", "module scan"}, {"vehicle", "MOST engine data"}};
+    {"syslog", N_("system log")}, {"trace", N_("app trace")}, {"most", N_("MOST log")}, {"airplayrx", N_("AirPlay log")},
+    {"processes", N_("running apps")}, {"carplaypic", N_("CarPlay screen")}, {"carpic", N_("car picture")}, {"system", N_("system")}, {"network", N_("network")},
+    {"watchdog", N_("crash reports")}, {"deps", N_("app libraries")}, {"mcodes", "MCodes"}, {"mserviceapp", "MService"},
+    {"tuneapps", N_("BM3 and MG Flasher")}, {"mmemory", "M Memory"}, {"lighting", N_("lighting module")},
+    {"mhybrid", N_("hybrid battery")}, {"modules", N_("module scan")}, {"vehicle", N_("MOST engine data")},
+    {"mtyres", N_("tyre data")}, {"mdrive", "MDrive"}, {"mxdrive", "MxDrive"}, {"mdpf", "MDPF"}};
 const Name kWorkers[] = {
     {"mboost-collector-qnx", "MBoost"}, {"mshift-qnx", "MShift"}, {"mhdlive-qnx", "MHD Live"},
     {"mcodes-qnx", "MCodes"}, {"mstrobe-qnx", "MStrobe"}, {"mtemp-qnx", "MTemps"}, {"mlaunch-qnx", "MLaunch"},
     {"mservice-qnx", "MService"}, {"bm3-qnx", "BM3"}, {"mgflasher-qnx", "MG Flasher"}, {"mhybrid-qnx", "MHybrid"},
-    {"mmemory-qnx", "M Memory"}};
+    {"mmemory-qnx", "M Memory"},
+    {"mtyres-qnx", N_("MDrive tyres")}, {"mxdrive-qnx", "MxDrive"}, {"mdpf-qnx", "MDPF"}, {"mdrive-health-qnx", "MDrive"}};
 template <size_t N> const char* lookup(const Name (&names)[N], const char* key) {
     for (size_t i = 0; i < N; ++i)
         if (!strcmp(names[i].key, key)) return names[i].text;
@@ -77,7 +79,7 @@ class SaveDiag : public bmw::PluginApp {
     size_t used_;
     bool overlong_;
 
-    bool saving_, done_, low_, full_, listWanted_;
+    bool saving_, done_, low_, full_, listWanted_, skipped_;   // skipped_: step_ says the module checks were skipped
     char saved_[8];              // "14:32" from the DONE line
     char result_[kTextSize];     // the status once a save has ended ("" before the first)
     char step_[kTextSize];       // what the script is doing, or what it skipped
@@ -140,8 +142,8 @@ class SaveDiag : public bmw::PluginApp {
             }
             closedir(dir);
         }
-        static const char* const kMonth[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                             "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        static const char* const kMonth[] = {N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"), N_("May"), N_("Jun"),
+                                             N_("Jul"), N_("Aug"), N_("Sep"), N_("Oct"), N_("Nov"), N_("Dec")};
         memset(snaps_, 0, sizeof snaps_);
         for (unsigned i = 0; i < n; ++i) {
             const char* s = names[i] + 9;   // YYYYMMDD-HHMMSS
@@ -151,9 +153,9 @@ class SaveDiag : public bmw::PluginApp {
             struct stat st;
             const double mb = stat(path, &st) == 0 ? static_cast<double>(st.st_size) / 1048576.0 : 0.0;
             snprintf(snaps_[i], sizeof snaps_[i], "%.2s:%.2s  %d %s  %.1f MB", s + 9, s + 11, day,
-                     month >= 1 && month <= 12 ? kMonth[month - 1] : "?", mb < 0.1 ? 0.1 : mb);
+                     month >= 1 && month <= 12 ? tr(kMonth[month - 1]) : "?", mb < 0.1 ? 0.1 : mb);
         }
-        if (!n) snprintf(snaps_[0], sizeof snaps_[0], "No snapshots saved yet");
+        if (!n) snprintf(snaps_[0], sizeof snaps_[0], "%s", N_("No snapshots saved yet"));
     }
 
     // ---- the script ----
@@ -167,37 +169,38 @@ class SaveDiag : public bmw::PluginApp {
             fcntl(channel[1], F_SETFD, FD_CLOEXEC) >= 0)
             child_ = trace_launch("SaveDiag", this, args, channel[1]);
         close(channel[1]);
-        if (child_ <= 0) { close(channel[0]); child_ = -1; snprintf(result_, sizeof result_, "Could not start saving"); return; }
+        if (child_ <= 0) { close(channel[0]); child_ = -1; snprintf(result_, sizeof result_, "%s", N_("Could not start saving")); return; }
         pipe_ = channel[0];
         used_ = 0;
         saving_ = true;
-        overlong_ = done_ = low_ = full_ = false;
+        overlong_ = done_ = low_ = full_ = skipped_ = false;
         result_[0] = step_[0] = error_[0] = saved_[0] = 0;
         trace("save pid=%d", child_);
     }
     void onLine(const char* line) {
-        if (!strncmp(line, "P ", 2)) snprintf(step_, sizeof step_, "Now saving: %s", lookup(kSections, line + 2));
-        else if (!strncmp(line, "W ", 2)) snprintf(step_, sizeof step_, "Waiting for %s to stop...", lookup(kWorkers, line + 2));
+        if (!strncmp(line, "P ", 2) || !strncmp(line, "W ", 2) || !strncmp(line, "K ", 2)) skipped_ = line[0] == 'K';
+        if (!strncmp(line, "P ", 2)) snprintf(step_, sizeof step_, tr("Now saving: %s"), tr(lookup(kSections, line + 2)));
+        else if (!strncmp(line, "W ", 2)) snprintf(step_, sizeof step_, tr("Waiting for %s to stop..."), tr(lookup(kWorkers, line + 2)));
         else if (!strncmp(line, "K ", 2))
-            snprintf(step_, sizeof step_, "Module checks skipped: %s was running", lookup(kWorkers, line + 2));
+            snprintf(step_, sizeof step_, tr("Module checks skipped: %s was running"), tr(lookup(kWorkers, line + 2)));
         else if (!strcmp(line, "L")) low_ = true;
         else if (!strcmp(line, "F")) full_ = true;
         else if (!strncmp(line, "DONE snapshot-", 14) && strlen(line) >= 29) {
             done_ = true;
             snprintf(saved_, sizeof saved_, "%.2s:%.2s", line + 14 + 9, line + 14 + 11);
-        } else if (!strcmp(line, "E space")) snprintf(error_, sizeof error_, "Not enough space on the iDrive");
-        else if (!strcmp(line, "E busy")) snprintf(error_, sizeof error_, "Already saving");
-        else if (!strncmp(line, "E ", 2)) snprintf(error_, sizeof error_, "Could not write on the iDrive");
+        } else if (!strcmp(line, "E space")) snprintf(error_, sizeof error_, "%s", N_("Not enough space on the iDrive"));
+        else if (!strcmp(line, "E busy")) snprintf(error_, sizeof error_, "%s", N_("Already saving"));
+        else if (!strncmp(line, "E ", 2)) snprintf(error_, sizeof error_, "%s", N_("Could not write on the iDrive"));
     }
     void ended() {
         close(pipe_);
         pipe_ = -1;
         saving_ = false;
         if (error_[0]) snprintf(result_, sizeof result_, "%s", error_);
-        else if (done_) snprintf(result_, sizeof result_, "Saved %s%s", saved_,
-                                 low_ ? " (stopped early: the iDrive is low on space)" : full_ ? " (3 MB limit reached)" : "");
-        else snprintf(result_, sizeof result_, "Could not save");
-        if (!done_ || strncmp(step_, "Module checks skipped", 21)) step_[0] = 0;
+        else if (done_) snprintf(result_, sizeof result_, low_ ? tr("Saved %s (stopped early: the iDrive is low on space)")
+                                 : full_ ? tr("Saved %s (3 MB limit reached)") : tr("Saved %s"), saved_);
+        else snprintf(result_, sizeof result_, "%s", N_("Could not save"));
+        if (!done_ || !skipped_) step_[0] = 0;
         listWanted_ = true;
         trace("ended done=%d", done_);
     }
@@ -263,10 +266,10 @@ class SaveDiag : public bmw::PluginApp {
 
     void fillTexts() {
         memset(text_, 0, sizeof text_);
-        if (saving_) put(kTStatus, "%s", "Saving... (about 2 minutes)");
-        else put(kTStatus, "%s", result_[0] ? result_ : "Press Save diagnostics straight after a problem.");
+        if (saving_) put(kTStatus, "%s", N_("Saving... (about 2 minutes)"));
+        else put(kTStatus, "%s", result_[0] ? result_ : N_("Press Save diagnostics straight after a problem."));
         put(kTStep, "%s", step_);
-        put(kTButton, "%s", saving_ ? "Saving..." : "Save diagnostics");
+        put(kTButton, "%s", saving_ ? N_("Saving...") : N_("Save diagnostics"));
         for (unsigned i = 0; i < kSnaps; ++i) put(kTSnap0 + i, "%s", snaps_[i]);
     }
     void dashValues() {
@@ -352,7 +355,7 @@ public:
     SaveDiag(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned min,
              bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : PluginApp(d, name, maj, min, version, cfg, res), child_(-1), pipe_(-1), generation_(0), used_(0),
-          overlong_(false), saving_(false), done_(false), low_(false), full_(false), listWanted_(true), firstPress_(0),
+          overlong_(false), saving_(false), done_(false), low_(false), full_(false), listWanted_(true), skipped_(false), firstPress_(0),
           tickRunning_(false), dashVisible_(false), dashFocused_(true), visibleMask_(0), focusMask_(0), lastPage_(0),
           noPageSince_(0), noFocusSince_(0), knob_(0) {
         saved_[0] = result_[0] = step_[0] = error_[0] = 0;

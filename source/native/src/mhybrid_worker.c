@@ -19,6 +19,7 @@
 #include "diag_link.h"
 #include "gauge_core.h"
 #include "hybrid_frame.h"
+#include "hmi_trace_sink.h"
 #include "worker_log.h"
 
 enum { CYCLE_MS = 1000, TIMEOUT_MS = 450, SILENT_CYCLES = 3, SILENT_RETRY_MS = 10000, LOGGED_CYCLES = 3 };
@@ -158,6 +159,7 @@ int main(int argc, char **argv) {
     struct diag_link link;
     struct hybrid_frame frame;
 
+    if (argc == 2 && !strcmp(argv[1], "--hmi-trace")) return hmi_trace_sink();   /* shared trace writer */
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);

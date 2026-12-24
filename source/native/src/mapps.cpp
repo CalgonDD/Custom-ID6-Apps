@@ -52,6 +52,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "mapps_ids.h"
+#include "lang.h"   /* before the apps' namespaces: one tr() for all five (src/lang.h) */
 
 class MApps;
 
@@ -105,6 +106,8 @@ private:
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
 #include "cds_subscribe.h"
+#include "car_use.h"
+#include "cds_oil.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "small_file.h"

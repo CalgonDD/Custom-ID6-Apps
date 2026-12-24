@@ -9,10 +9,12 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 
 	webview2 "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
@@ -31,12 +33,34 @@ var buildLabel = ""
 // in, and a data URI has the same problem plus a practical size limit. A
 // plain http.Handler over embed.FS needs neither; the listener is loopback
 // and closes with the process, so nothing else on the PC can reach it.
+// pageAddress is the same at every start: what the page remembers itself (looks, M branding, MStrobe car, MShift
+// rev range) is kept per address. Taken already (a second installer open): any free port, which remembers nothing.
+const pageAddress = "127.0.0.1:47126"
+
+func listenPage() (net.Listener, error) {
+	until := time.Now()
+	if os.Getenv(updatedEnv) != "" { // the old installer closes 3 s after it started this one (selfupdate.go)
+		until = until.Add(10 * time.Second)
+	}
+	for {
+		l, err := net.Listen("tcp", pageAddress)
+		if err == nil {
+			return l, nil
+		}
+		if !time.Now().Before(until) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return net.Listen("tcp", "127.0.0.1:0")
+}
+
 func startAssetServer() (string, error) {
 	sub, err := fs.Sub(webAssets, "web")
 	if err != nil {
 		return "", err
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := listenPage()
 	if err != nil {
 		return "", err
 	}
@@ -46,9 +70,9 @@ func startAssetServer() (string, error) {
 
 func windowTitle() string {
 	if buildLabel == "" {
-		return "ID6 App Installer"
+		return "ID6 App Installer - by CalgonDD / gyat_m240"
 	}
-	return "ID6 App Installer - " + buildLabel
+	return "ID6 App Installer - by CalgonDD / gyat_m240 - " + buildLabel
 }
 
 // openWindow returns the text key of what went wrong, or "". The library gives nil without WebView2, and crashes when
@@ -84,6 +108,9 @@ func windowProblem(key string) (title, text string) {
 	for _, l := range system {
 		short, _, _ := strings.Cut(l, "-")
 		langs = append(langs, short, short+"-Hans") // zh-CN: zh-Hans
+		if short == "nb" || short == "nn" {
+			langs = append(langs, "no") // Windows names the two kinds of Norwegian
+		}
 	}
 	var texts map[string]string
 	for _, l := range append(langs, "en") {
@@ -119,6 +146,10 @@ func main() {
 
 	a := &app{w: webviewHost{w}}
 	a.useStartupApps()
+	selfUpdates, quitLauncher = true, w.Terminate
+	if exe, err := launcherExe(); err == nil {
+		go cleanLauncherLeftovers(exe)
+	}
 	home := desktopDir
 	desktopDir = func() (string, error) {
 		if dir, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0); err == nil {
@@ -130,6 +161,10 @@ func main() {
 		if err := w.Bind(name, f); err != nil {
 			fmt.Fprintln(os.Stderr, "bind", name, err)
 		}
+	}
+
+	if err := w.Bind("openLink", openOutside); err != nil {
+		fmt.Fprintln(os.Stderr, "bind openLink", err)
 	}
 
 	w.Navigate(url + "/index.html")
@@ -153,4 +188,26 @@ func (webviewHost) showFile(path string) {
 	c := exec.Command("explorer.exe")
 	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + path + `"`}
 	_ = c.Start()
+}
+
+// outsideLink: one of the page's own links to the outside (the repo and its guides, Instagram, Support me, the SSH
+// unlock site). Nothing else is handed to Windows to open.
+func outsideLink(link string) bool {
+	u, err := neturl.Parse(link)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return false
+	}
+	switch u.Host {
+	case "github.com", "www.instagram.com", "tr.ee", "ssh.bavarian-aa.uk":
+		return true
+	}
+	return false
+}
+
+// openOutside opens such a link in the PC's own browser: the window has no handler for new windows, so a link with
+// target="_blank" opened a bare second installer window (emulator 2026-12-23).
+func openOutside(link string) {
+	if outsideLink(link) {
+		_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", link).Start()
+	}
 }

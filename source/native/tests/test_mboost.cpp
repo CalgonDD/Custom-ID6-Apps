@@ -36,7 +36,8 @@ static inline bool installed_gateway(const char*,char (&host)[16]){strcpy(host,"
 static inline pid_t launch(const char* const*,int,bool=false){++launches;errno=ENOENT;return -1;}
 static inline void reap_worker(pid_t& child){child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static unsigned rpm_subscribes=0;   // the lazy engine.RPMSpeed subscription (src/cds_subscribe.h traces each one)
+static inline void trace_event(const char*,const char* event){if(strstr(event,"cds_subscribe engine.RPMSpeed"))++rpm_subscribes;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -48,18 +49,21 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 static int sender=-1;
 static double coolant=90;
 static uint64_t valid=BD_ALL;
-static void frames(bmw::PluginApp* app,uint64_t until){
+static double rpm=2000,speed=50;
+static unsigned rpm_period=0;   // the engine speed is read only this often (a slow link); 0 = in every frame
+static void frames(bmw::PluginApp* app,uint64_t until,unsigned step=150){
     while(hmi_test_now<until){
         bd_frame f;memset(&f,0,sizeof f);
         f.sent_ms=hmi_test_now;f.valid=valid;
         for(unsigned i=0;i<BD_COUNT;++i)f.value[i]=10+i;
-        f.value[BD_COOLANT]=coolant;f.value[BD_RPM]=2000;f.value[BD_BATTERY]=14.1;
+        f.value[BD_COOLANT]=coolant;f.value[BD_RPM]=rpm;f.value[BD_SPEED]=speed;
+        f.age_ms[BD_RPM]=rpm_period ? static_cast<unsigned>(hmi_test_now%rpm_period) : 0u;f.value[BD_BATTERY]=14.1;
         char packet[BD_MAX_PACKET];int n=bd_encode(&f,packet,sizeof packet);assert(n>0);
         struct sockaddr_in to;memset(&to,0,sizeof to);
         to.sin_family=AF_INET;to.sin_port=htons(BD_UDP_PORT);to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
         assert(sendto(sender,packet,n,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==n);
         usleep(200);
-        app->advance(hmi_test_now+150<until ? hmi_test_now+150 : until);
+        app->advance(hmi_test_now+step<until ? hmi_test_now+step : until);
     }
 }
 // One frame per 100 ms tick, coolant alternating between two values either side of one bar step.
@@ -103,6 +107,11 @@ static void press(bmw::PluginApp* app,unsigned action){
 // 2026-12-21: subscribing to sensors.fuel 1.5 s after the first open froze iDrive (HmiMain3D.core): the rescue did not see it.
 static bool rescue_watching(){return hmi_rescue.in_flight!=0;}
 int main(){
+    {   // captions in capitals: only a caption of plain letters (emulator 2026-12-23: German showed "KüHLMITTEL")
+        char a[]="Oil temp",b[]="K\xc3\xbchlmittel";
+        captionCaps(a);captionCaps(b);
+        assert(!strcmp(a,"OIL TEMP")&&!strcmp(b,"K\xc3\xbchlmittel"));
+    }
     hmi_test_rescue_watching=rescue_watching;
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
@@ -173,6 +182,26 @@ int main(){
     app->cds("sensors.fuel","{\"fuel\":{\"range\":0,\"reserve\":0,\"tanklevel\":0}}");   // not known: OBD again
     frames(app,hmi_test_now+6000);
     assert((last_image(320)-(int)kBarFirst)%16==5);
+    // Oil temperature (issue 68): the car's own value (engine.temperature) replaces the engine computer's when the
+    // two are within 40 degrees; a far-off one, or a text without oil, leaves the engine computer's.
+    {
+        press(app,600+BD_OIL_TEMP);
+        frames(app,hmi_test_now+6000);
+        const int ecu=(last_image(320)-(int)kBarFirst)%16;
+        assert(app->cds("engine.temperature","{\"temperature\":{\"engine\":90,\"oil\":50}}"));
+        frames(app,hmi_test_now+6000);
+        const int car=(last_image(320)-(int)kBarFirst)%16;
+        assert(car>ecu);
+        app->cds("engine.temperature","{\"temperature\":{\"engine\":90,\"oil\":150}}");
+        frames(app,hmi_test_now+6000);
+        assert((last_image(320)-(int)kBarFirst)%16==ecu);
+        app->cds("engine.temperature","{\"temperature\":{\"oil\":50}}");
+        frames(app,hmi_test_now+6000);
+        assert((last_image(320)-(int)kBarFirst)%16==car);
+        app->cds("engine.temperature","{}");
+        frames(app,hmi_test_now+6000);
+        assert((last_image(320)-(int)kBarFirst)%16==ecu);
+    }
     {
         char t[24];
         fuelText(45,true,t,sizeof t);assert(!strcmp(t,"45 L"));
@@ -200,6 +229,56 @@ int main(){
     valid=BD_ALL;coolant=90;before=hmi_test_write_count;
     frames(app,hmi_test_now+4000);                    // back: the values return by themselves
     assert(count_range(before,300,308)==9);
+    // 6b. "All systems normal" is only said once every reading with an alarm has come (emulator 2026-12-23: it was
+    //     said with oil temperature alone).
+    {const unsigned all=valid;
+     assert(!strcmp(static_cast<MBoost*>(app)->bannerShown(),"OK - ALL SYSTEMS NORMAL"));
+     valid=BD_BIT(BD_OIL_TEMP);frames(app,hmi_test_now+8000);
+     assert(!strcmp(static_cast<MBoost*>(app)->bannerShown(),"WAITING FOR MORE READINGS"));
+     valid=all;frames(app,hmi_test_now+4000);
+     assert(!strcmp(static_cast<MBoost*>(app)->bannerShown(),"OK - ALL SYSTEMS NORMAL"));}
+    // 6c. Parked (GitHub battery issue): engine running, the worker is tried for as long as the page is up, as
+    //     before. Engine speed 0 (or no answers) for kIdleGraceMs: no more launches; a press, or the page shown
+    //     again, resumes them.
+    {frames(app,hmi_test_now+kIdleGraceMs+5000,1000);
+     unsigned at=launches;
+     frames(app,hmi_test_now+60000,1000);
+     assert(launches>at);
+     rpm=0;frames(app,hmi_test_now+kIdleGraceMs+60000,1000);   // a hybrid driving electric: engine speed 0, road speed 50
+     at=launches;
+     frames(app,hmi_test_now+60000,1000);
+     assert(launches>at);
+     assert(rpm_subscribes==0);                       // no engine.RPMSpeed listener before the first stop
+     speed=0;frames(app,hmi_test_now+kIdleGraceMs-60000,1000);
+     at=launches;
+     frames(app,hmi_test_now+30000,1000);
+     assert(launches>at);                             // engine off, still inside the grace time
+     frames(app,hmi_test_now+35000,1000);
+     at=launches;
+     frames(app,hmi_test_now+60000,1000);
+     printf("MBoost: %u launches in a minute after 10 minutes at engine speed 0\n",launches-at);
+     assert(launches==at);
+     press(app,41);frames(app,hmi_test_now+10000,1000);
+     assert(launches>at);
+     // A slow link: engine speed 0 read only every 3.4 s. (At 2.4 s it never went stale: its limit is 3.5 s.)
+     rpm_period=3400;frames(app,hmi_test_now+kIdleGraceMs+5000,1000);
+     at=launches;
+     frames(app,hmi_test_now+60000,1000);
+     printf("MBoost: %u launches in a minute after 10 minutes at engine speed 0 read every 3.4 s\n",launches-at);
+     assert(launches==at);
+     rpm_period=0;
+     app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}");frames(app,hmi_test_now+10000,1000);   // iDrive's engine speed resumes
+     assert(launches>at);
+     valid=0;frames(app,hmi_test_now+kIdleGraceMs+5000,1000);
+     at=launches;
+     frames(app,hmi_test_now+60000,1000);
+     assert(launches==at);                            // no answers
+     app->event(100,11,false);app->event(100,11,true);
+     frames(app,hmi_test_now+10000,1000);
+     assert(launches>at);
+     assert(rpm_subscribes==1);                       // once, at the first stop
+     rpm=2000;speed=50;valid=BD_ALL;frames(app,hmi_test_now+10000);
+     puts("MBoost: parked = no launches after the grace time at engine speed 0 or without answers; press / page shown resumes.");}
     // 7. Hidden: nothing.
     app->event(100,11,false);before=hmi_test_write_count;
     frames(app,hmi_test_now+4000);

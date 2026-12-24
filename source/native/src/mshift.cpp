@@ -7,7 +7,9 @@
 #include "gauge_core.h"
 #include "screen_control.h"
 #include "shift_assets.h"
+#include "shift_range.h"
 #include "debug_trace.h"
+#include "lang.h"
 #include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
@@ -36,6 +38,9 @@ const char kShiftWorker[]=MSHIFT_WORKER;
 #endif
 const char kScreenProgram[]=MSHIFT_SCREEN_PROGRAM;
 const char kScreenPack[]=MSHIFT_SCREEN_PACK;
+// Parked (GitHub battery issue: a page left on screen in a locked car, iDrive never says "hidden"): this long
+// without a sign of use, the worker and its requests to the car stop (carInUse, as MCodes' kFlapGraceMs).
+const uint64_t kIdleGraceMs=600000u;
 const uint64_t kWorkerRetryMs=1000u;  // pause between launches; doubles while workers die young
 // Freeze root cause (Diagnostics/Crash_analysis_work/FINDINGS_HMI_freeze):
 // updateModel() blocks until the HMI thread accepts it, and while this app's
@@ -110,6 +115,9 @@ const unsigned kQuietMs=400u;          // no writes this long after a button pre
 const char kTargetFile[]="/var/opt/hmi/data/ID5/MShift-shift-rpm";
 const char kOldTargetFile[]="/var/opt/hmi/data/ID5/MShift-shift-light";
 const char kUnitFile[]="/var/opt/hmi/data/ID5/MShift-speed-unit";
+// Which speed is shown (owner 2026-12-22, a G12 whose dial read 81 while MShift showed 76): 0 = the car's real speed
+// (the engine computer's, as always), 1 = the speed the instrument cluster shows (iDrive's car data).
+const char kSpeedSourceFile[]="/var/opt/hmi/data/ID5/MShift-speed-source";
 const unsigned kOldTargets[]={5800u,6000u,6250u,6500u,6700u};
 
 bool readNumber(const char* path,unsigned& value) {
@@ -124,15 +132,16 @@ bool readNumber(const char* path,unsigned& value) {
     return end!=text;
 }
 unsigned indexForRpm(unsigned rpm) {
-    if (rpm<kShiftTargetMin) rpm=kShiftTargetMin;
-    unsigned index=(rpm-kShiftTargetMin+kShiftTargetStep/2u)/kShiftTargetStep;
+    if (rpm<shift_target_min()) rpm=shift_target_min();
+    unsigned index=(rpm-shift_target_min()+kShiftTargetStep/2u)/kShiftTargetStep;
     return index<kShiftTargetCount ? index : kShiftTargetCount-1u;
 }
 unsigned loadTarget(unsigned fallback) {
     unsigned value;
-    if (readNumber(kTargetFile,value) && value>=kShiftTargetMin &&
-        value<=kShiftTargetMin+(kShiftTargetCount-1u)*kShiftTargetStep) return indexForRpm(value);
-    if (readNumber(kOldTargetFile,value) && value<sizeof kOldTargets/sizeof kOldTargets[0])
+    // A shift point saved under another rev range (the installer's choice) is outside this one: the default then.
+    if (readNumber(kTargetFile,value) && value>=shift_target_min() &&
+        value<=shift_target_min()+(kShiftTargetCount-1u)*kShiftTargetStep) return indexForRpm(value);
+    if (shift_top==8000u && readNumber(kOldTargetFile,value) && value<sizeof kOldTargets/sizeof kOldTargets[0])
         return indexForRpm(kOldTargets[value]);
     return fallback;
 }
@@ -146,7 +155,7 @@ bool saveNumber(const char* path,unsigned value) {
     int n=snprintf(text,sizeof text,"%u\n",value);
     return n>0 && saveSmallFile(path,reinterpret_cast<const unsigned char*>(text),static_cast<size_t>(n));
 }
-unsigned targetRpm(unsigned index) { return kShiftTargetMin+index*kShiftTargetStep; }
+unsigned targetRpm(unsigned index) { return shift_target_min()+index*kShiftTargetStep; }
 // The live speed scale in the left wing, model 58: 55951 + ticks lit (0-45 over 0-160 mph or 0-260 km/h).
 const unsigned kSpeedScaleBase=55951u, kSpeedTicks=45u;
 const int kShiftHysteresisRpm=100;   // the SHIFT flag clears only below target - 100
@@ -164,6 +173,8 @@ class MShift : public bmw::PluginApp {
     unsigned target_;
     unsigned unit_;          // SPEED_MPH / SPEED_KMH
     uint64_t retry_at_;
+    bool rpm_listening_;
+    uint64_t in_use_at_;     // the last sign of use: the engine turning, the car moving, a press, our page opened (carInUse)
     WorkerBackoff backoff_;  // worker launches slow down while each one dies young
     drive_frame frame_;
     unsigned bar_, barHigh_, lights_;
@@ -214,6 +225,11 @@ class MShift : public bmw::PluginApp {
     uint64_t warm_at_,linger_until_,keep_at_;
     bool cds_registered_;
     int gear_, pdc_, vc_;    // car data (-1 = no value yet)
+    bool dial_;              // show the dial's speed (kSpeedSourceFile)
+    int dial_raw_;           // driving.speedDisplayed as the car sends it, -1 = none yet
+    int dial_unit_;          // the unit dial_raw_ is in, learned from the real speed: -1 = not known yet
+    unsigned dial_logged_;   // its first values go to the trace
+    bool log_first_dial_;    // also while the page is closed (the first values tell its unit on a new car)
     char gear_raw_[48], pdc_raw_[48];   // the car's last raw values, for screen_wait
     char wait_why_[64];      // the reasons last traced by screenWaitTrace (empty = none)
     int vc_shown_;           // iDrive's visible context when the layer went up (-1 = not shown)
@@ -263,6 +279,33 @@ class MShift : public bmw::PluginApp {
         legend_=0;
         speed_scale_=0;
 #endif
+    }
+    bool carInUse(uint64_t now) const { return now-in_use_at_<kIdleGraceMs; }
+    // State only: safe in every handler. After a stop the worker starts at once, as when the page opens.
+    void used() {
+        const uint64_t now=bd_mono_ms();
+        if (!carInUse(now)) { retry_at_=0; backoff_.reset(); }
+        in_use_at_=now;
+    }
+    // iDrive's own engine speed, {"RPMSpeed":780} (as MCodes' onRpm; not on every car): it only ever resumes.
+    // Listened to from the first stop on, not before (every extra listener is a call into iDrive); tick only.
+    void listenRpm() {
+        typedef bmw::Delegate<bool,const bmw::BasicString<unsigned short>&> Cds;
+        Cds d;
+        d.m_obj=this;
+        d.m_exec=&Cds::execImpl<MShift,&MShift::onRpm>;
+        bmw::BasicString<char> name("engine.RPMSpeed");
+        cds_subscribe(this, "MShift", name, d);
+        rpm_listening_=true;
+    }
+    bool onRpm(const bmw::BasicString<unsigned short>& value) {
+        char text[160];
+        narrow(value,text,sizeof text);
+        const char* p=strstr(text,"\"RPMSpeed\"");
+        p=p ? strchr(p,':') : 0;
+        const int rpm=p ? atoi(p+1) : 0;
+        if (rpm>=400 && rpm<=10000) used();
+        return true;
     }
     // A worker that died on its own while the page still wanted it (not one stopped
     // because the page was hidden) slows down the next launch.
@@ -406,6 +449,35 @@ class MShift : public bmw::PluginApp {
         else if (was_reverse) holdScreen();   // out of R: the camera view is still closing
         return true;
     }
+    // The dial's speed, from iDrive's car data. The head unit's own files name it (driving.speedDisplayed, in every
+    // ID6 version on file) but not its unit, and it only arrives when it changes. So: the unit is learned from the
+    // real speed (a dial reads up to about 15% high, in km/h or mph), and a value that does not fit the real speed
+    // (old, or another unit) is not shown. shortcut: unit learned above 30 km/h only, the real speed until then.
+    bool onSpeedDisplayed(const bmw::BasicString<unsigned short>& value) {
+        char text[160],event[200];
+        narrow(value,text,sizeof text);
+        dial_raw_=firstNumber(text);
+        if (dial_logged_<8u && (visible_ || log_first_dial_)) {
+            ++dial_logged_;
+            snprintf(event,sizeof event,"cds driving.speedDisplayed='%.100s' value=%d real_kph=%d",text,dial_raw_,frame_.kph);
+            trace_event("MShift",event);
+        }
+        return true;
+    }
+    int shownKph(int kph) {   // the speed to show, in km/h
+        if (!dial_ || kph<0 || dial_raw_<0 || dial_raw_>400) return kph;   // above 400: the car's "no value" (65535)
+        if (kph>=30) {
+            const int ratio=dial_raw_*100/kph;
+            const int unit=ratio>=97 && ratio<=118 ? static_cast<int>(SPEED_KMH) : ratio>=60 && ratio<=74 ? static_cast<int>(SPEED_MPH) : -1;
+            if (unit>=0 && unit!=dial_unit_) {
+                dial_unit_=unit;
+                trace_event("MShift",unit==static_cast<int>(SPEED_KMH) ? "dial_speed unit=kmh" : "dial_speed unit=mph");
+            }
+        }
+        if (dial_unit_<0) return kph;
+        const int dial=dial_unit_==static_cast<int>(SPEED_KMH) ? dial_raw_ : (dial_raw_*1609344+500000)/1000000;
+        return dial*10>=kph*9 && dial*10<=kph*12+30 ? dial : kph;   // 0.9x to 1.2x + 3 of the real speed
+    }
     bool onPdc(const bmw::BasicString<unsigned short>& value) {
         char text[160],event[200];
         narrow(value,text,sizeof text);
@@ -458,8 +530,11 @@ class MShift : public bmw::PluginApp {
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec=&Cds::execImpl<MShift,&MShift::onGraphicalContext>;
         cds_subscribe(this, "MShift", context, d);
+        bmw::BasicString<char> dial("driving.speedDisplayed");
+        d.m_exec=&Cds::execImpl<MShift,&MShift::onSpeedDisplayed>;
+        cds_subscribe(this, "MShift", dial, d);
         cds_registered_=true;
-        trace_event("MShift","cds_registered gear pdc graphicalContext");
+        trace_event("MShift","cds_registered gear pdc graphicalContext speedDisplayed");
     }
     // Runs every tick: start the program while the page is open, keep saying "show" while it is allowed.
     void screenTick(uint64_t now) {
@@ -496,11 +571,16 @@ class MShift : public bmw::PluginApp {
                 snprintf(event,sizeof event,"screen_show vc=%d gear=%d pdc=%d",vc_,gear_,pdc_);
                 trace_event("MShift",event);
             }
-#ifdef MAPPS_RING_MODEL0   // M Apps: the strip button with the knob ring (src/mshift_screen.c)
-            snprintf(text,sizeof text,"show %u %u %u %d %d",target_,unit_,++screen_seq_,gear_,mapps_ring());
+            // gear: the readout. Then the strip button with the knob ring (M Apps only, else -1) and the speed to
+            // show in km/h when it is the dial's (-1: the worker's real speed), src/mshift_screen.c.
+            const int real=frame_.sampled_ms && now-frame_.sampled_ms<DRIVE_HOLD_MS ? frame_.kph : -1;
+            const int shown=shownKph(real);
+#ifdef MAPPS_RING_MODEL0
+            const int ring=mapps_ring();
 #else
-            snprintf(text,sizeof text,"show %u %u %u %d",target_,unit_,++screen_seq_,gear_);   // gear: the readout
+            const int ring=-1;
 #endif
+            snprintf(text,sizeof text,"show %u %u %u %d %d %d",target_,unit_,++screen_seq_,gear_,ring,shown!=real ? shown : -1);
             screenCommand(text);
             screen_asked_=true;
         } else if (screen_asked_ || screen_state_==SCREEN_UP) {
@@ -552,7 +632,7 @@ class MShift : public bmw::PluginApp {
         bool live=visible_ && frame_.sampled_ms && frame_.sampled_ms<=now &&
                   now-frame_.sampled_ms<DRIVE_HOLD_MS;
         int rpm=live ? frame_.rpm : -1;
-        int kph=live ? frame_.kph : -1;
+        int kph=shownKph(live ? frame_.kph : -1);
         int target=static_cast<int>(targetRpm(target_));
         // Hysteresis: on at the target, off only below target - kShiftHysteresisRpm (no flicker on the line).
         shiftOn_=rpm>=0 && (rpm>=target || (shiftOn_ && rpm>=target-kShiftHysteresisRpm));
@@ -568,8 +648,7 @@ class MShift : public bmw::PluginApp {
             target_dirty_=false;
             budget-=2;
         }
-        unsigned bars=rpm>0 ? static_cast<unsigned>(rpm+125)/250 : 0;
-        if (bars>32) bars=32;
+        const unsigned bars=shift_bars(rpm);
         const unsigned low=kTachLow+(bars<kTachHalf ? bars : kTachHalf);
         const unsigned high=kTachHigh+(bars>kTachHalf ? bars-kTachHalf : 0u);
         if (low!=bar_ && budget) {
@@ -582,8 +661,7 @@ class MShift : public bmw::PluginApp {
             barHigh_=high;
             --budget;
         }
-        int approach=rpm-(target-2000);
-        unsigned lights=shift ? 13u : approach>0 ? static_cast<unsigned>(approach)*12/2000 : 0u;
+        const unsigned lights=shift_lights(rpm,target,shift);
         if (lights!=lights_ && budget) {
             put(55u,bmw::ImageID(kLightBase+lights));
             lights_=lights;
@@ -671,6 +749,7 @@ class MShift : public bmw::PluginApp {
         frame_.sampled_ms=0;
         // Only state changes here: the HMI is mid-transition, so no updateModel.
         if (show) {
+            used();
             retry_at_=0; backoff_.reset(); settle_until_=hmi_defer_until(settle_until_,bd_mono_ms(),kSettleMs);
             ++generation_; postPoll(true);   // the page-open tick now, not the next (slow) hidden one
             linger_until_=0;
@@ -695,6 +774,7 @@ class MShift : public bmw::PluginApp {
         char event[24];
         snprintf(event,sizeof event,"target_button=%u",Index);
         trace_event("MShift", event);
+        used();
         if (target_!=Index) save_pending_=true;   // saved by the tick after kQuietMs, not here
         target_=Index;
         label_dirty_=true;
@@ -705,8 +785,19 @@ class MShift : public bmw::PluginApp {
     template <unsigned Unit> bool setUnit(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MShift","setUnit",this,0);
         trace_event("MShift", Unit==SPEED_KMH ? "unit_button=kmh" : "unit_button=mph");
+        used();
         if (unit_!=Unit) unit_save_pending_=true;
         unit_=Unit;
+        units_label_dirty_=true;
+        label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
+        return true;
+    }
+    template <unsigned Dial> bool setDial(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MShift","setDial",this,0);
+        trace_event("MShift", Dial ? "speed_button=dial" : "speed_button=real");
+        used();
+        if (dial_!=(Dial!=0u)) unit_save_pending_=true;
+        dial_=Dial!=0u;
         units_label_dirty_=true;
         label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
         return true;
@@ -721,6 +812,7 @@ class MShift : public bmw::PluginApp {
         trace_event("MShift", focused ? "main_focus_in" : "main_focus_out");
         focused_=focused;
         if (focused) {
+            used();
 #ifdef MAPPS_SUB   // M Apps: the page really has the knob - the one window draws MShift from now on
             focus_in_at_=bd_mono_ms();
             if (visible_) mapps_screen_active(SCREEN_CONTROL_PORT);
@@ -740,7 +832,7 @@ class MShift : public bmw::PluginApp {
         if (!PAGE_BOOL(event, show)) return true;
         trace_event("MShift", show ? "settings_shown" : "settings_hidden");
         settings_visible_=show;
-        if (show) { screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }  // state only
+        if (show) { used(); screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }  // state only
         return true;
     }
     // Focus (handler type 1): the settings page stays "visible" but loses
@@ -762,7 +854,7 @@ class MShift : public bmw::PluginApp {
         if (!PAGE_BOOL(event, show)) return true;
         trace_event("MShift", show ? "units_shown" : "units_hidden");
         units_visible_=show;
-        if (show) { screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }
+        if (show) { used(); screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }
         return true;
     }
     bool unitsFocus(const bmw::Parcel& event) {
@@ -775,14 +867,15 @@ class MShift : public bmw::PluginApp {
         return true;
     }
     void targetLabel() {
-        char text[48];
-        snprintf(text,sizeof text,"Shift light at %u RPM",targetRpm(target_));
+        char text[96];
+        snprintf(text,sizeof text,tr("Shift light at %u RPM"),targetRpm(target_));
         label_dirty_=false;
         label(53u,text);
     }
     void unitsLabel() {
         units_label_dirty_=false;
-        label(75u,unit_==SPEED_KMH ? "Speed shown in km/h" : "Speed shown in mph");
+        label(75u,unit_==SPEED_KMH ? (dial_ ? N_("Speed in km/h, like the dial") : N_("Speed in km/h, real speed"))
+                                   : (dial_ ? N_("Speed in mph, like the dial") : N_("Speed in mph, real speed")));
     }
 
 public:
@@ -791,7 +884,7 @@ public:
     MShift(bmw::IDispatcher& d,bmw::BasicString<char> name,unsigned maj,unsigned min,
               bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),socket_(-1),child_(-1),generation_(0),
-          visible_(false),target_(kDefaultTarget),unit_(SPEED_MPH),retry_at_(0),bar_(0),barHigh_(0),lights_(0),
+          visible_(false),target_(kDefaultTarget),unit_(SPEED_MPH),retry_at_(0),rpm_listening_(false),in_use_at_(0),bar_(0),barHigh_(0),lights_(0),
           rpm_(-2),kph_(-2),shift_(false),shiftOn_(false),save_pending_(false),unit_save_pending_(false),
           status_(kStatusNoData),status_number_(kStatusNumberNone),legend_(kLegendMph),speed_scale_(kSpeedScaleBase),
           settle_until_(0),target_dirty_(true),
@@ -807,6 +900,7 @@ public:
           cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),
           screen_blocked_(false),pdc_held_(false),screen_quitting_(false),screen_at_(0) {
         gear_raw_[0]=pdc_raw_[0]=wait_why_[0]=0;
+        dial_=false; dial_raw_=-1; dial_unit_=-1; dial_logged_=0u; log_first_dial_=true;
         memset(&frame_,0,sizeof frame_);
         memset(digit_images_,0xff,sizeof digit_images_);
     }
@@ -880,8 +974,14 @@ public:
         addHandler(96u,action);
         action.m_exec=&Action::execImpl<MShift,&MShift::setUnit<SPEED_KMH> >;
         addHandler(97u,action);
+        action.m_exec=&Action::execImpl<MShift,&MShift::setDial<0u> >;   // real speed / like the dial
+        addHandler(98u,action);
+        action.m_exec=&Action::execImpl<MShift,&MShift::setDial<1u> >;
+        addHandler(99u,action);
+        shift_range_load(kScreenPack);   // the rev range the installer chose, before anything uses a shift point
         target_=loadTarget(kDefaultTarget);
         unit_=loadUnit();
+        { unsigned v; dial_=readNumber(kSpeedSourceFile,v) && v==1u; }
         label_dirty_=true;  // written when the setting page is first shown
         units_label_dirty_=true;
         assumeScreenState();  // after the target is known: lean draw only re-sends a non-default one
@@ -931,7 +1031,7 @@ public:
         if (socket_<0) return true;
         reap();
         // Full-screen: the worker feeds the program, so it starts with the page, not after the write settle.
-        if (visible_ && (screen_available_ || now>=settle_until_) && child_<=0 && now>=retry_at_) {
+        if (visible_ && (screen_available_ || now>=settle_until_) && child_<=0 && now>=retry_at_ && carInUse(now)) {
             char host[16];
             if (installed_gateway(kShiftWorker,host)) {
                 char port[8];
@@ -961,6 +1061,11 @@ public:
                 screen_state_=next.status.state;
             }
         }
+        if (frame_.sampled_ms && now-frame_.sampled_ms<DRIVE_HOLD_MS && (frame_.rpm>0 || frame_.kph>0)) in_use_at_=now;
+        if (visible_ && !carInUse(now)) {   // parked: no more requests (the screen program stays)
+            if (!rpm_listening_) listenRpm();
+            if (child_>0) kill(child_,SIGTERM);
+        }
         screenTick(now);
         if (save_pending_ && now>=label_at_) {   // the button only marked it; files are written here
             if (!saveNumber(kTargetFile,targetRpm(target_))) trace_event("MShift","target_not_saved");
@@ -968,6 +1073,7 @@ public:
         }
         if (unit_save_pending_ && now>=label_at_) {
             if (!saveNumber(kUnitFile,unit_)) trace_event("MShift","unit_not_saved");
+            if (!saveNumber(kSpeedSourceFile,dial_ ? 1u : 0u)) trace_event("MShift","speed_source_not_saved");
             unit_save_pending_=false;
         }
         unsigned budget=kMaxUpdatesPerTick;

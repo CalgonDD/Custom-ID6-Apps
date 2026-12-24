@@ -4,6 +4,7 @@ and make_nom_current.py swaps one picture in a pack and keeps everything else.
     python tests/test_looks_tools.py"""
 import struct
 import sys
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -12,6 +13,7 @@ from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import fs_header  # noqa: E402
+import fs_pack  # noqa: E402
 import make_mapps  # noqa: E402
 import make_design_pack  # noqa: E402
 import make_nom_current  # noqa: E402
@@ -41,9 +43,56 @@ class DesignPackTest(unittest.TestCase):
         self.assertIn("style 1 has no letters", joined)
 
 
+class GraphsTest(unittest.TestCase):
+    """The looks' "last 8 seconds" graphs (2026-12-22, src/dash_view.h): an optional section at the pack's end."""
+    GRAPHS = [(60, 0, 58100, 21, 21, 170, 300, 330, 90, 0xFF40E080, 0x40104020),
+              (792, 1, 0, 0, 0, 900, 40, 200, 60, 0xFFFFFFFF, 0)]
+
+    def pack(self, name, graphs):
+        path = Path(tempfile.mkdtemp(prefix="graphs_")) / name
+        fs_pack._HEADER.clear()
+        fs_pack.write_pack(path, 0x05070B, [(60, 0, 0, 1280, 480)], {60: 58100}, {58100: None}, [60, 792], [], {},
+                           graphs=graphs)
+        return path
+
+    def test_a_pack_keeps_its_graphs_and_one_without_is_as_before(self):
+        got = make_mapps.read_pack(self.pack("a.pak", self.GRAPHS))["graphs"]
+        self.assertEqual(got, [[0, 0, 58100, 21, 21, 170, 300, 330, 90, 0xFF40E080, 0x40104020],
+                               [1, 1, 0, 0, 0, 900, 40, 200, 60, 0xFFFFFFFF, 0]])   # by slot, as the texts
+        none = self.pack("b.pak", None)
+        self.assertEqual(make_mapps.read_pack(none)["graphs"], [])
+        self.assertEqual(none.read_bytes(), self.pack("c.pak", []).read_bytes())
+        self.assertEqual(pack_index.plain(none.read_bytes())[-3:], [1, 0, 0])   # ends with no texts, no letters: no section
+        data = self.pack("d.pak", self.GRAPHS).read_bytes()
+        self.assertEqual(pack_index.with_index(data), data)   # the index tool leaves the section alone
+        self.assertEqual(pack_index.plain(data)[-23:-22], [2])
+
+    def test_m_apps_fits_the_graphs_with_the_page(self):
+        source = self.pack("a.pak", self.GRAPHS)
+        target = source.with_name("mapps.pak")
+        t, _ = make_mapps.mapps_pack("MTemps", source, target, box=(0, 0, 1280, 480))
+        self.assertLess(t.s, 1)
+        self.assertEqual(make_mapps.read_pack(target)["graphs"],
+                         [[slot, kind, first, count, steps, t.x(x), t.y(y), t.size(w), t.size(h), line, fill]
+                          for slot, (_, kind, first, count, steps, x, y, w, h, line, fill) in enumerate(self.GRAPHS)])
+
+    def test_the_design_tool_checks_and_passes_them_on(self):
+        spec = DesignPackTest().spec(models=[65, 60])
+        ok = [60, 0, 58100, 21, 21, 170, 300, 330, 90, "#40E080", "#40E08040"]
+        self.assertEqual(make_design_pack.problems(dict(spec, graphs=[ok] * 16), NATIVE), [])
+        found = "\n".join(make_design_pack.problems(dict(spec, graphs=[ok] * 16 + [[61, 1, 0, 0, 0, 1000, 420, 300, 90, "#FFFFFF", "#FFFFFF20"]]), NATIVE))
+        self.assertIn("17 history graphs; the car draws at most 16", found)
+        self.assertIn("graph on model 61: box 1000,420 300x90 is outside the 1280x480 screen", found)
+        self.assertIn("graph on model 61: the look shows no such model", found)
+        self.assertEqual(make_design_pack.graph_words([ok]), [(60, 0, 58100, 21, 21, 170, 300, 330, 90, 0xFF40E080, 0x40103820)])
+
+
 class LooksAreCompleteTest(unittest.TestCase):
     """The extra looks (2026-12-21): a picture the app sends and the pack does not have would leave a hole on screen."""
-    LOOKS = {"Track", "Classic", "Easy_Read", "Retro", "Neon", "Elegant", "Dusk", "Light_Grid", "Grid_Runner", "Future"}
+    LOOKS = {"Track", "Classic", "Easy_Read", "Retro", "Neon", "Elegant", "Dusk", "Light_Grid", "Grid_Runner", "Future", "Studio", "Chrome",
+             "Carbon", "Comic", "Arcade", "Avionics", "Broadcast", "Chronograph", "Blueprint", "Industrial", "Synthwave", "Thermal",
+             "Pop", "Tactical", "Brass", "Stripe", "Cyber", "Telemetry",
+             "Amber", "Segment_Amber", "Segment_Blue", "Segment_Red", "Segment_Green", "Segment_White"}
     # What MShift sends (src/shift_view.h): both halves of the rev counter, lights, speed scale, target mark, gear,
     # its red one, words, units, digits and their half-shifted and red sets.
     MSHIFT = {*range(55800, 55817), *range(55833, 55850), *range(55866, 55880), *range(55721, 55737),
@@ -76,7 +125,9 @@ class LooksAreCompleteTest(unittest.TestCase):
             for look in self.LOOKS:
                 with self.subTest(app=app, look=look):
                     self.assertEqual(want - self.images(app, look), set())
-                    self.assertEqual(records(looks / app / f"{look}-noM" / f"{app}_patch.pak"), {fs_header.IMAGE_ID})
+                    # Telemetry draws M stripes on these two pages: without the M they need a page of their own (2026-12-24)
+                    page = {56900} if look == "Telemetry" and app in ("MHybrid", "SaveDiag") else set()
+                    self.assertEqual(records(looks / app / f"{look}-noM" / f"{app}_patch.pak"), {fs_header.IMAGE_ID} | page)
                     for nom in ("", "-noM"):
                         self.assertTrue((looks / app / (look + nom) / f"{app}_stills.zip").is_file())
                         self.assertTrue((web / f"{app}-{look}{nom}.jpg").is_file())
@@ -104,6 +155,18 @@ class RedesignedMainPagesTest(unittest.TestCase):
                 self.assertEqual(left[0], min(left))
                 pages = [shown(**{f"m{m}": i}) for m, i in ((653, 63010), (654, 63011), (820, 63020), (651, 55961), (652, 55962))]
                 self.assertEqual(len({shown(m650=55929), *pages}), 6)
+
+
+class GreyedButtonsInLooksTest(unittest.TestCase):
+    def test_a_greyed_button_is_fainter_than_a_plain_one_in_a_look(self):
+        # emulator 2026-12-23: MxDrive and MDPF buttons looked usable without a car reply in Cyber and Brass
+        import menu_look
+        for look in ("Cyber", "Brass"):
+            menu_look.LOOK, menu_look.LOOK_NAME = menu_look.LOOKS[look], look
+            plain = menu_look.tune_tile("hybrid", 200, 80, "Open", "flap")
+            grey = menu_look.tune_tile("hybrid", 200, 80, "Open", "flap", grey=True)
+            a, b = sum(plain.getchannel("A").getdata()), sum(grey.getchannel("A").getdata())
+            self.assertLess(b, a * 0.5, look)
 
 
 class NoMCurrentTest(unittest.TestCase):
@@ -164,7 +227,7 @@ class NoMCurrentTest(unittest.TestCase):
         for app in sorted(p.name for p in payload.iterdir() if (p / f"{p.name}.xml").is_file()):
             if app in ("Airplay", "MHDLive"):
                 continue
-            self.assertIn(app, make_nom_current.PREVIEW_WORDS, f"{app}: add its hover word to PREVIEW_WORDS")
+            self.assertIn(app, make_nom_current.PREVIEW_APPS, f"{app}: add its hover picture to tools/nom_preview.py APPS")
 
 
 if __name__ == "__main__":

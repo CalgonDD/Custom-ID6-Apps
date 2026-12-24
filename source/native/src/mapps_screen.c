@@ -137,6 +137,7 @@ typedef struct {
     /* what the app's page shows (dash apps), by pack slot */
     uint32_t image[SP_MAX_MODEL];
     char text[SP_MAX_MODEL][DV_TEXT_MAX + 1];
+    dv_history hist;                 /* the pack's graphs (src/dash_view.h) */
     int dirty;
     uint32_t held[2048];             /* the last "show" that came before the pack was read */
     size_t held_n;
@@ -145,7 +146,7 @@ typedef struct {
     unsigned seq;
     uint64_t last_show;
     unsigned target, unit;           /* MShift */
-    int gear, ring;
+    int gear, ring, dial;   /* dial: MShift's speed as the cluster shows it, km/h, -1 = the worker's (src/mshift.cpp) */
 } mapp;
 
 static mapp g_apps[MAPPS_N] = {
@@ -185,6 +186,7 @@ static int read_pack(int k, sp_pack *pack, dv_tables **tables) {
     snprintf(path, sizeof path, "%s%s", g_dir, g_apps[k].file);
     memset(pack, 0, sizeof *pack);
     *tables = 0;
+    if (g_apps[k].shift) shift_range_load(path);   /* MShift's rev range, beside its pack (src/shift_range.h) */
     rc = sp_load(pack, path);
     if (rc == 0 && !g_apps[k].shift) {
         *tables = (dv_tables *)calloc(1, sizeof **tables);
@@ -390,12 +392,13 @@ static int read_shift(int k, uint64_t now) {
     int down = 0;
     while ((got = recv(a->fd, msg, sizeof msg - 1, 0)) > 0) {
         unsigned t, u, s;
-        int g, r;
+        int g, r, d;
         msg[got] = 0;
         g_last_msg = now;
         if (sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) >= 3) {
             a->gear = sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) == 4 && g >= -1 && g <= 255 ? g : -1;
             a->ring = sscanf(msg, "show %u %u %u %d %d", &t, &u, &s, &g, &r) == 5 && r >= 0 && r < MAPPS_N ? r : -1;
+            a->dial = sscanf(msg, "show %u %u %u %d %d %d", &t, &u, &s, &g, &r, &d) == 6 && d >= 0 && d <= 400 ? d : -1;
             a->target = t < kShiftTargetCount ? t : kDefaultTarget;
             a->unit = u == SPEED_KMH ? SPEED_KMH : SPEED_MPH;
             app_show(k, s, now);
@@ -488,6 +491,7 @@ static void adopt(int k) {
     a->used = 1;
     memcpy(a->image, a->pack.defaults, sizeof a->image);
     memset(a->text, 0, sizeof a->text);
+    dv_history_clear(&a->hist);
     if (!a->shift && a->held_n >= 4) dash_apply(a, a->held, a->held_n);
     a->held_n = 0;
     a->dirty = 1;
@@ -507,7 +511,7 @@ static int build(uint64_t now) {
     if (a->shift) {
         int live = g_frame.sampled_ms && now - g_frame.sampled_ms < DRIVE_HOLD_MS, k;
         memcpy(g_shift_image, a->pack.defaults, sizeof g_shift_image);
-        sv_models(g_shift_image, &g_view, live ? g_frame.rpm : -1, live ? g_frame.kph : -1, a->gear, a->target, a->unit);
+        sv_models(g_shift_image, &g_view, live ? g_frame.rpm : -1, live ? (a->dial >= 0 ? a->dial : g_frame.kph) : -1, a->gear, a->target, a->unit);
         for (k = 0; k < MAPPS_N; ++k)
             if (a->pack.defaults[MAPPS_SHIFT_RING0 + (unsigned)k])
                 g_shift_image[MAPPS_SHIFT_RING0 + (unsigned)k] = k == a->ring ? MAPPS_RING_ON : MAPPS_RING_OFF;
@@ -524,6 +528,7 @@ static void draw(sl_layer *layer) {
         memcpy(g_posted, g_shift_image, sizeof g_posted);
     } else {
         sp_compose(&a->pack, a->image, dst, SL_W, SL_W, SL_H);
+        dv_graphs(a->tables, &a->hist, dst, SL_W, SL_W, SL_H);
         dv_texts(a->tables, a->image, a->text, dst, SL_W, SL_W, SL_H);
         a->dirty = 0;
         memset(g_posted, 0, sizeof g_posted);   /* MShift redraws in full when it is back in front */
@@ -574,7 +579,7 @@ int main(int argc, char **argv) {
         g_apps[k].fd = bind_udp(g_apps[k].control);
         if (g_apps[k].fd < 0) rc = 0;
         g_apps[k].target = kDefaultTarget;
-        g_apps[k].gear = g_apps[k].ring = -1;
+        g_apps[k].gear = g_apps[k].ring = g_apps[k].dial = -1;
     }
     if (!rc) {
         logf_("refused reason=already_running");
@@ -652,6 +657,12 @@ int main(int argc, char **argv) {
         read_all(now);
         if (g_quit) break;
         for (k = 0; k < MAPPS_N; ++k) adopt(k);
+        for (k = 0; k < MAPPS_N; ++k) {   /* history graphs: the page in front is sampled, the others get a gap */
+            mapp *m = &g_apps[k];
+            if (!m->shift && m->used &&
+                dv_sample(m->tables, &m->hist, k == g_front && m->want && now - m->last_show < SCREEN_SHOW_TIMEOUT_MS ? m->image : 0, m->text, now))
+                m->dirty = 1;
+        }
         if (now - g_last_msg > SCREEN_IDLE_EXIT_MS) {
             logf_("idle_exit");
             break;

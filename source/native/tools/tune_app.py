@@ -30,21 +30,29 @@ BUTTON_IMAGE, BUTTON_MODEL = 57002, 81
 FIRST_TEXT = 60
 
 
-def styles(kind):
+def styles(kind, spec=None):
+    """The text styles by name; an app may add its own (STYLES: MDrive's big numbers)."""
     t = tune_page.THEME[kind]
     return dict({"bar": (18, False, t["on"], "lm"), "note": (15, False, t["dim"], "lm"),
                  "text": (18, False, t["text"], "lm"), "big": (26, True, t["text"], "lm")},
-                **tune_page.EXTRA_STYLES.get(kind, {}))
+                **tune_page.EXTRA_STYLES.get(kind, {}), **getattr(spec, "STYLES", {}))
 
 
 def tile_pictures(spec, k):
     (x, y, w, h), page, action, title, sub = spec.PLACES[k]
     size = getattr(spec, "TILE_SIZE", {}).get(k, 22)
+    art = getattr(spec, "tile_art", None)   # an app's own drawing on a button (MDrive: the strip's icons)
+    if art:
+        title = "\n" + title              # the name moves down a line, the icon goes above it
     out = {TILE_IMAGE0 + k: tune_page.tile(spec.KIND, w, h, title, sub, size=size)}
     if k in spec.LIT:
-        out[ON_IMAGE0 + k] = tune_page.tile(spec.KIND, w, h, title, sub, on=True, size=size)
+        on_tile = getattr(spec, "on_tile", None)   # an app's own lit picture (MDrive: the accent strip button)
+        out[ON_IMAGE0 + k] = (on_tile(w, h, title, sub, size) if on_tile else
+                              tune_page.tile(spec.KIND, w, h, title, sub, on=True, size=size))
     if k in spec.GREYABLE:
         out[GREY_IMAGE0 + k] = tune_page.tile(spec.KIND, w, h, title, sub, grey=True, size=size)
+    for picture in out.values() if art else ():
+        art(k, picture)
     return out
 
 
@@ -77,7 +85,7 @@ def pack(spec):
         rings.setdefault((w, h), RING_IMAGE0 + len(rings))
     for (w, h), image_id in rings.items():
         images[image_id] = tune_page.ring(spec.KIND, w, h)
-    named = styles(spec.KIND)
+    named = styles(spec.KIND, spec)
     style_ids = {named[n]: i + 1 for i, n in enumerate(named)}
     texts = [(m, x, y, w, style_ids[named[s]], a) for m, x, y, w, s, a in spec.TEXTS]
     assert len(texts) <= 64
@@ -224,7 +232,7 @@ def preview_pages(spec, out_dir, state=None):
     """Every page as the program draws it: background, header, tiles (state(k) -> 'on' / 'grey' / None) and the
     spec's EXAMPLE texts (for checking against the approved previews)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    named = styles(spec.KIND)
+    named = styles(spec.KIND, spec)
     import fs_tiles
     from PIL import ImageDraw
     for page in spec.PAGES:

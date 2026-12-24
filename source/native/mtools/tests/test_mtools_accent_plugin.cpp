@@ -263,7 +263,7 @@ int main() {
     for (unsigned i = 0; i < kDashModelCount; ++i) if (find(kDashModels[i]) >= 0) ++present;
     CHECK(present == kDashModelCount);   // every model fits in one "show"
     CHECK(image(kAccTileModel) == kAccTileImage && image(kAccMainBar[0]) == kAccMainEdge0 + 0u);
-    CHECK(image(kAccMainBar[1]) == kAccMainBody0 + 0u && strcmp(text(kAccTextName), "Factory orange") == 0);
+    CHECK(image(kAccMainBar[1]) == kAccMainBody0 + 0u && strcmp(text(kAccTextName), "Factory colour") == 0);
     CHECK(image(kAccRingModel) == kFsBlank && image(kAccBgModel0) == kFsBlank);
     app->event(0, 500u + kPlaceAccentTile, true);   // the knob onto the Accent colour tile
     CHECK(shows() == 1 && image(kAccRingModel) == kAccTileRing && image(kFsRingModel0) == kFsBlank);
@@ -377,7 +377,7 @@ int main() {
     run(app, 300);
     pluginAppInfo.destroy(app);
 
-    // ---- 7. after it: the custom page opens on that hue and strength; Factory orange is --restore ----
+    // ---- 7. after it: the custom page opens on that hue and strength; Factory colour is --restore ----
     app = start_app();
     run(app, 1200);
     open_page(app, 0, kAccentPage);
@@ -455,7 +455,7 @@ int main() {
     status_up();
     run(app, 300);
     shows();
-    CHECK(strcmp(text(kAccTextName), "Factory orange (put back)") == 0);
+    CHECK(strcmp(text(kAccTextName), "Factory colour (put back)") == 0);
     pluginAppInfo.destroy(app);
     // MTools opened: the screen works, so this start is healthy without the minute (quick restarts from MTools)
     app = start_app();
@@ -492,7 +492,7 @@ int main() {
     shows();
     CHECK(image(kThemeBgModel0) == kThemeBgImage0 && image(kFsBgModel0) == kFsBlank && image(kThemeTileModel) == kFsBlank);
     CHECK(image(kThemeTick0) == kThemeTickImage && image(kThemeTick0 + 1) == kFsBlank && image(kThemeRing0) == kThemeRingImage);
-    CHECK(strcmp(text(kThemeTextColour), "Factory orange - kept in both themes") == 0);
+    CHECK(strcmp(text(kThemeTextColour), "Factory colour - kept in both themes") == 0);
     theme_code = -1;
     app->event(0, 500u + kPlaceM, true);
     app->event(0, 600u + kPlaceM, true);
@@ -537,9 +537,16 @@ int main() {
     run(app, 300);
     shows();
     CHECK(strcmp(text(kThemeTextName), "BMW M") == 0);
-    open_page(app, kMainPage, kThemePage);
+    // the M theme's own factory colour is red (issue 111)
+    CHECK(image(kAccMainBar[0]) == kAccMainEdge0 + 1u && image(kAccMainBar[1]) == kAccMainBody0 + 1u);
+    open_page(app, kMainPage, kAccentPage);
     run(app, 300);
     shows();
+    CHECK(image(kAccColourOverlay0) == kAccActive0 + 1u && image(kAccColourOverlay0 + 1u) == kFsBlank);
+    open_page(app, kAccentPage, kThemePage);
+    run(app, 300);
+    shows();
+    CHECK(image(kThemeBar[0]) == kAccMainEdge0 + 1u && image(kThemeBar[1]) == kAccMainBody0 + 1u);
     CHECK(image(kThemeTick0 + 1) == kThemeTickImage && image(kThemeTick0) == kFsBlank);
     app->event(0, 600u + kPlaceBmw, true);   // back to BMW, which fails: its message, no restart
     run(app, 300);
@@ -726,6 +733,24 @@ int main() {
     finish(w, 0);
     run(app, 1000);
     CHECK(jobs(kWorker) == workers + 4);
+    // issue 83: Off, then another effect just as the old program ends. That is a switch, not a crash: the new
+    // effect starts at once, not after the 30 s pause.
+    app->event(0, 682u, true);   // Rain
+    run(app, 1500);
+    w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 5 && worker_args(w, "rain", "heavy"));
+    app->event(0, 680u, true);   // Off
+    run(app, 300);
+    finish(w, 0);
+    app->event(0, 693u, true);   // Fairy lights before MTools has seen the old program end
+    run(app, 1500);
+    w = job(kWorker);
+    CHECK(jobs(kWorker) == workers + 6 && worker_args(w, "lights", "heavy") && only_flag("lights"));
+    app->event(0, 680u, true);   // Off again
+    run(app, 300);
+    finish(w, 0);
+    run(app, 1000);
+    CHECK(jobs(kWorker) == workers + 6 && only_flag(0));
     open_page(app, kEffectsPage, kMainPage);
     run(app, 300);
     shows();
@@ -739,7 +764,7 @@ int main() {
     app = start_app();
     run(app, 21000);
     w = job(kWorker);
-    CHECK(jobs(kWorker) == workers + 5 && worker_args(w, "meteor", "medium") && only_flag("meteor"));
+    CHECK(jobs(kWorker) == workers + 7 && worker_args(w, "meteor", "medium") && only_flag("meteor"));
     open_page(app, 0, kEffectsPage);
     run(app, 600);
     status_up();

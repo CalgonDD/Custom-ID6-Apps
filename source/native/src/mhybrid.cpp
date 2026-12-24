@@ -18,11 +18,13 @@
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
 #include "cds_subscribe.h"
+#include "car_use.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "hybrid_frame.h"
 #include "dash_models_MHybrid.h"
 #include "dash_ctl.h"
+#include "lang.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -55,7 +57,7 @@ const char kTilesFile[] = MHYB_DATA_DIR "/MHybrid-tiles";   // 8 reading numbers
 const char kUnitsFile[] = MHYB_DATA_DIR "/MHybrid-units";   // "C\n" or "F\n"
 const char kPollFile[] = MHYB_DATA_DIR "/MHybrid-poll";     // what the worker reads (src/mhybrid_worker.c)
 const char kDetailPoll[] = "1 8 9 10 11 12 13 14 15\n";
-const unsigned kTextSize = 96u;
+const unsigned kTextSize = 128u;   // = DashCtl's kTextMax + 1: room for a translated format
 const unsigned kTiles = 8u;
 const unsigned kDefaultTiles[kTiles] = {HYB_CHARGE, HYB_HEALTH, HYB_VOLT, HYB_CURRENT, HYB_BATT_COOL, HYB_ENG_COOL,
                                         HYB_12V, HYB_CELL_MAX};
@@ -66,17 +68,17 @@ enum { kPlaceSelect0 = 1u, kPlaceReading0 = 9u, kPlaceCelsius = 25u };
 enum { kTStatus = 60u, kTWarn = 61u, kTMost = 62u, kTButton = 63u, kTValue0 = 64u, kTUnit0 = 72u, kTLabel0 = 80u,
        kTDial = 88u, kTDetail0 = 89u, kTDetailOk0 = 99u, kTChoose = 101u };
 const char* const kLabel[HYB_PICKABLE] = {
-    "CHARGE", "REAL CHARGE", "BATTERY HEALTH", "PACK VOLTAGE", "PACK CURRENT", "BATTERY COOLANT", "ENGINE COOLANT",
-    "12 V BATTERY", "CELL TEMP LOW", "CELL TEMP HIGH", "CELL TEMP AVG", "CONTACTORS", "HV INTERLOCK",
-    "INSULATION", "CHARGE LIMIT", "DISCHARGE LIMIT"};
+    N_("CHARGE"), N_("REAL CHARGE"), N_("BATTERY HEALTH"), N_("PACK VOLTAGE"), N_("PACK CURRENT"), N_("BATTERY COOLANT"),
+    N_("ENGINE COOLANT"), N_("12 V BATTERY"), N_("CELL TEMP LOW"), N_("CELL TEMP HIGH"), N_("CELL TEMP AVG"),
+    N_("CONTACTORS"), N_("HV INTERLOCK"), N_("INSULATION"), N_("CHARGE LIMIT"), N_("DISCHARGE LIMIT")};
 const char* const kName[HYB_PICKABLE] = {
-    "Charge", "Real charge", "Health", "Pack voltage", "Pack current", "Battery coolant", "Engine coolant", "12 V",
-    "Cell temp lowest", "Cell temp highest", "Cell temp average", "Contactors", "HV interlock", "Insulation",
-    "Charge limit", "Discharge limit"};
+    N_("Charge"), N_("Real charge"), N_("Health"), N_("Pack voltage"), N_("Pack current"), N_("Battery coolant"),
+    N_("Engine coolant"), "12 V", N_("Cell temp lowest"), N_("Cell temp highest"), N_("Cell temp average"),
+    N_("Contactors"), N_("HV interlock"), N_("Insulation"), N_("Charge limit"), N_("Discharge limit")};
 // The detail view's ten tiles: readings, and -1 for the battery unit's name.
 const int kDetailReading[10] = {HYB_REAL_CHARGE, HYB_CELL_MIN, HYB_CELL_MAX, HYB_CELL_AVG, HYB_CONTACTORS, HYB_HVIL,
                                 HYB_INSULATION, -1, HYB_CHG_LIMIT, HYB_DIS_LIMIT};
-const char* const kContactor[4] = {"OPEN", "CLOSED", "WELDED", "UNDEFINED"};
+const char* const kContactor[4] = {N_("OPEN"), N_("CLOSED"), N_("WELDED"), N_("UNDEFINED")};
 template <unsigned K> struct Place {};
 
 bool isTemperature(unsigned r) {
@@ -86,6 +88,7 @@ bool isTemperature(unsigned r) {
 class MHybrid : public bmw::PluginApp {
     int socket_;
     pid_t child_;
+    CarUse use_;
     unsigned generation_;
     WorkerBackoff backoff_;
     uint64_t retryAt_;
@@ -212,6 +215,13 @@ class MHybrid : public bmw::PluginApp {
     }
     void runWorker(uint64_t now) {
         if (!pageShown()) { stopWorker(); return; }
+        if (!use_.inUse(now)) {   // parked: no more requests, and a fresh start with the next sign of use
+            use_.listen(this, "MHybrid");
+            stopWorker();
+            retryAt_ = 0;
+            backoff_.reset();
+            return;
+        }
         if (child_ > 0 || now < retryAt_) return;
         char host[16];
         if (!installed_gateway(kWorker, host)) host[0] = 0;   // no saved gateway: the worker uses MOST
@@ -230,6 +240,9 @@ class MHybrid : public bmw::PluginApp {
             frameAt_ = now ? now : 1u;
             for (unsigned r = 0; r < HYB_COUNT; ++r)   // kept here, so a lost connection or a new worker does not blank it
                 if (next.cycle && next.sample_cycle[r] == next.cycle) { value_[r] = next.value[r]; valueAt_[r] = frameAt_; }
+            // Current flows: the high-voltage battery is switched on (driving, also without the engine, or charging).
+            const double amps = next.value[HYB_CURRENT];
+            if (next.cycle && next.sample_cycle[HYB_CURRENT] == next.cycle && (amps > 0.5 || amps < -0.5)) use_.used(now);
         }
     }
 
@@ -238,12 +251,14 @@ class MHybrid : public bmw::PluginApp {
         HmiTraceCall callback_scope("MHybrid", "press", this, Id);
         if (presses_[Id] < 1000u) ++presses_[Id];
         if (!firstPress_) firstPress_ = Id;
+        use_.used(nowMs());
         ensureTick();
         return true;
     }
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
         if (kFsPlacePage[K] != lastPage_) return true;
         knob_ = K;
+        use_.used(nowMs());
         pageKnob_[kFsPlacePageIndex[K]] = K;
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
@@ -253,7 +268,7 @@ class MHybrid : public bmw::PluginApp {
         bool visible;
         if (!event.readBool(visible)) return true;
         trace("page%u_%s", Page, visible ? "shown" : "hidden");
-        if (visible) visibleMask_ |= 1u << (Page - 100u);
+        if (visible) { visibleMask_ |= 1u << (Page - 100u); use_.used(nowMs()); }
         else visibleMask_ &= ~(1u << (Page - 100u));
         if (Page == 100u && visible) backoff_.reset();
         ensureTick(visible ? 0u : kTickMs);   // opened: the full-screen program starts on the next turn, not a poll later (2026-12-13)
@@ -266,6 +281,7 @@ class MHybrid : public bmw::PluginApp {
         if (!event.readBool(focused)) return true;
         if (focused) focusMask_ |= 1u << (Page - 100u); else focusMask_ &= ~(1u << (Page - 100u));
         if (focused) {
+            use_.used(nowMs());
             detail_ = Page == 103u;
             lastPage_ = detail_ ? 100u : Page;
             dash_.pageSwitched();
@@ -323,7 +339,7 @@ class MHybrid : public bmw::PluginApp {
         case HYB_DIS_LIMIT: snprintf(value, room, "%.0f", v); break;
         case HYB_CURRENT: snprintf(value, room, "%+.1f", v); break;
         case HYB_CONTACTORS: snprintf(value, room, "%s", kContactor[static_cast<unsigned>(v) & 3u]); break;
-        case HYB_HVIL: snprintf(value, room, "%s", v >= 1 ? "OK" : "NOT OK"); break;
+        case HYB_HVIL: snprintf(value, room, "%s", v >= 1 ? N_("OK") : N_("NOT OK")); break;
         default: snprintf(value, room, "%.1f", v); break;
         }
         if (r == HYB_CURRENT && v < 0.05 && v > -0.05) snprintf(value, room, "0.0");
@@ -358,16 +374,16 @@ class MHybrid : public bmw::PluginApp {
         const uint64_t now = nowMs();
         memset(text_, 0, sizeof text_);
         if (page == 101u) {
-            put(kTChoose, "Tile %u shows %s.  Pick a tile, then a reading.", selTile_ + 1u, kName[tiles_[selTile_]]);
+            put(kTChoose, tr("Tile %u shows %s.  Pick a tile, then a reading."), selTile_ + 1u, tr(kName[tiles_[selTile_]]));
             return;
         }
         if (page != 100u) return;
-        put(kTButton, "%s", detail_ ? "Back" : "Battery detail");
-        if (!fresh(now)) put(kTStatus, "%s", "Waiting for the car");
-        else if (frame_.battery_silent) put(kTWarn, "%s", "Hybrid battery not answering - get diagnostics and send them");
+        put(kTButton, "%s", detail_ ? N_("Back") : N_("Battery detail"));
+        if (!fresh(now)) put(kTStatus, "%s", N_("Waiting for the car"));
+        else if (frame_.battery_silent) put(kTWarn, "%s", N_("Hybrid battery not answering - get diagnostics and send them"));
         else if (frame_.sgbd[0] && strncmp(frame_.sgbd, "SME_", 4))
-            put(kTWarn, "Battery unit %.11s not recognised - send diagnostics", frame_.sgbd);
-        else put(kTStatus, "%s", batteryAnswered(now) ? "OK - hybrid battery answering" : "Waiting for the car");
+            put(kTWarn, tr("Battery unit %.11s not recognised - send diagnostics"), frame_.sgbd);
+        else put(kTStatus, "%s", batteryAnswered(now) ? N_("OK - hybrid battery answering") : N_("Waiting for the car"));
         if (fresh(now) && frame_.via_most) put(kTMost, "%s", "MOST");
         const char* unit;
         if (detail_) {

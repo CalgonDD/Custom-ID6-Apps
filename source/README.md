@@ -1,6 +1,6 @@
 # Custom ID6 Apps: quick start
 
-Fourteen native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
+Seventeen native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
 **ID6 App Installer** for Windows x64 (it needs Microsoft WebView2, which Windows 10 and 11 already have).
 
 **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I` and
@@ -10,7 +10,7 @@ an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit g
 | App | What it does |
 | --- | --- |
 | MBoost | Nine live engine gauges, bar or dial style, metric or imperial units, optional alerts. |
-| MShift | Rev bar with a shift light (5,500-7,000 rpm), speed, current gear (1-8, P, R, N) and gear-change point. |
+| MShift | Rev bar with a shift light, speed, current gear (1-8, P, R, N) and gear-change point. The rev range (5,000, 6,000, 7,000 or 8,000 rpm) is chosen in the installer; OPTION > Speed units can show the speed like the dial. |
 | MHDLive | MHD map, exhaust and cooling controls on one full-screen page, with what the engine reports back. |
 | MCodes | Engine (DME) fault codes: read and clear (fault titles only in release builds; a source build shows "Description unavailable"). Battery voltage and exhaust-flap control (only the B58 flap command is car-tested; other engines' commands are untested, so please send Get diagnostics from any car that tries them). |
 | MService | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy (MService keeps a copy before every change). |
@@ -23,6 +23,9 @@ an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit g
 | BM3 | Live settings for a bootmod3 CustomROM: maps 1-4, burbles, exhaust flap and Active Sound. Untested on a car. Not made or supported by bootmod3. |
 | MGFlasher | Live settings for MG Flasher Custom Code 7.3 to 7.3.4. Untested on a car. Not made or supported by MG Flasher. |
 | MHybrid | Plug-in hybrids only: the high-voltage battery live. Reads only. |
+| MDrive | G-force, a power and torque estimate (Dyno), drive recording, Engine Health and tyre pressures and temperatures in one app. Reads only. Partly tested on a car. |
+| MxDrive | Rear-wheel drive on request for one F-series xDrive setup (brake module 0F1860 with transfer case 0F1480), until the ignition is switched off. Only in Park, standing still, engine running, after you accept its warning. Untested on a car. |
+| MDPF | Diesels only (DDE 7 or DDE 8): the particulate filter's soot, ash, temperature and distance since the last regeneration. It can ask the engine computer for a regeneration and register a new filter (not on AdBlue cars). Untested on a car. |
 | Save Diagnostics | One button that saves a diagnostics snapshot on the car straight after a problem; the next Get diagnostics collects it. |
 
 ## Airplay
@@ -34,6 +37,9 @@ an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit g
 Tested on `NBTevo_V20153I` with one iPhone; wireless CarPlay is needed. If CarPlay's picture is frozen the first
 time you open it after mirroring, press **MENU**, then open **CarPlay** again. On `NBTevo_V20153I` the app does
 this for you (four other iDrive builds are recognised but not yet car-tested).
+
+**OPTION > Settings** on the Airplay page sets the sound/picture delay for YouTube videos in 20 ms steps, the
+receiver name (BMW iDrive, BMW, My BMW or Car) and **Reset to defaults**.
 
 ## Connect and install
 
@@ -64,7 +70,8 @@ old backups when you no longer need them.
 ## Safety
 
 Install and test parked. MStrobe, MHDLive and the MCodes flap control change how the car behaves; check your local
-rules before using them on the road. You use this software at your own risk.
+rules before using them on the road. MxDrive changes how the car drives and MDPF changes values in the engine
+computer: read the warnings on their pages first. You use this software at your own risk.
 
 ## Building
 

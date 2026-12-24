@@ -2,6 +2,7 @@
 Previews/Airplay_app_2026-11-27/2_plain_page_with_hint.png): layout, manifest (connector 205), the one page picture
 and the text archive. The page is one picture the app never writes: the full-screen background, the "Airplay"
 header (the name alone, no M logo: tools/fs_header.py NAME_ONLY, owner 2026-11-30) and the hint.
+OPTION > Settings (state 101, 2026-12-22): plain iDrive texts, see src/airplay_app.cpp; tests/test_airplay_settings.py.
 Run from native/: python tools/make_airplay_app.py, then python tools/add_still_previews.py Airplay"""
 import io
 import sys
@@ -30,12 +31,22 @@ XML = f"""<?xml version='1.0' encoding='utf-8'?>
     </entryButton>
     <actions>
       <hmiAction id="10" target="100" />
+      <hmiAction id="40" target="101" />
+      <raAction id="80" />
+      <raAction id="81" />
+      <raAction id="82" />
+      <raAction id="83" />
     </actions>
     <models>
+      <raDataModel id="53" modelType="Richtext" />
+      <raDataModel id="54" modelType="Richtext" />
       <imageIdModel id="{plain_page.MODEL}" imageId="{plain_page.IMAGE_ID}" />
     </models>
     <hmiStates>
       <hmiState id="100" text="Airplay">
+        <optionComponents>
+          <button id="30" action="40" text="Settings" />
+        </optionComponents>
         <components>
           <image id="{plain_page.COMPONENT_ID}" model="{plain_page.MODEL}">
             <properties>
@@ -47,6 +58,16 @@ XML = f"""<?xml version='1.0' encoding='utf-8'?>
               <property id="3" value="true" />
             </properties>
           </image>
+        </components>
+      </hmiState>
+      <hmiState id="101" parentId="100" text="Settings">
+        <components>
+          <label id="300" model="53" />
+          <button id="301" action="80" text="Picture earlier (+20 ms)" />
+          <button id="302" action="81" text="Picture later (-20 ms)" />
+          <label id="303" model="54" />
+          <button id="304" action="82" text="Change receiver name" />
+          <button id="305" action="83" text="Reset to defaults" />
         </components>
       </hmiState>
     </hmiStates>

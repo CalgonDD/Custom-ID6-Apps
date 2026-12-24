@@ -2,10 +2,10 @@
 design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12), for tools/make_mtools_fullscreen.py.
 
   place 10       the main page's "Accent colour" tile (current colour bar and name under the title)
-  places 11-34   the colours page: Factory orange, 22 named colours, Custom...
+  places 11-34   the colours page: Factory colour, 22 named colours, Custom...
   places 35-70   the custom page's 36 hues; 71-75 its 5 strengths; 76 "Set this colour"
 
-The colour list (index): 0 Factory orange (= --restore), 1-22 the named colours, 23 + hue * 5 + strength the custom
+The colour list (index): 0 Factory colour (= --restore), 1-22 the named colours, 23 + hue * 5 + strength the custom
 ones (HSV(hue / 36, strength, 1)). Every colour's bars are pictures in the pack; a bar is cut into equal pieces that
 share one model, so a colour costs a few small pictures instead of a whole bar (src/screen_pack.h draws every
 component with its model's picture)."""
@@ -19,7 +19,7 @@ import fs_tiles
 W, H = 1280, 480
 TEXT, DIM = fs_tiles.TEXT, fs_tiles.DIM
 
-NAMED = [("Factory orange", "FF5500"), ("Red", "FF0000"), ("Scarlet", "FF2000"), ("Amber", "FFBF00"),
+NAMED = [("Factory colour", "FF5500"), ("Red", "FF0000"), ("Scarlet", "FF2000"), ("Amber", "FFBF00"),
          ("Gold", "FFD700"), ("Yellow", "FFFF00"), ("Lime", "80FF00"), ("Green", "00C000"),
          ("Emerald", "00C878"), ("Teal", "00B4B4"), ("Cyan", "00FFFF"), ("Sky blue", "0099FF"),
          ("Blue", "0066FF"), ("Royal blue", "0040FF"), ("Indigo", "4000FF"), ("Purple", "8000FF"),
@@ -173,7 +173,9 @@ def backgrounds():
     for k, (x, y, w, h) in enumerate(COLOUR_TILES):
         if k < len(NAMED):
             name, hexc = NAMED[k]
-            im.alpha_composite(colour_tile(w, h, name.replace("Factory orange", "Factory\norange"), rgb(hexc)), (x, y))
+            im.alpha_composite(colour_tile(w, h, name.replace("Factory colour", "Factory\ncolour"), rgb(hexc)), (x, y))
+            if not k:   # BMW's own colour: orange, and red in the BMW M theme (issue 111)
+                im.alpha_composite(bar(w - 20, 30, rgb(NAMED[1][1])).crop(((w - 20) // 2, 0, w - 20, 30)), (x + w // 2, y + 10))
             if not outline_exact(hexc) and k:
                 d.text((x + w / 2, y + h - 12), "outline close", font=font(12), fill=DIM, anchor="mm")
         else:
@@ -285,11 +287,12 @@ def add(comps, defaults, images, blank):
 def header_lines():
     """C for dash_models_MTools.h: the colour table and the accent pages' models and pictures."""
     cs = colours()
-    names = ", ".join('"%s"' % n for n, _ in cs)
+    # the named colours are marked for tools/make_lang.py; the custom ones are one text in the plugin (accName)
+    names = ", ".join(('N_("%s")' if i < CUSTOM0 else '"%s"') % n for i, (n, _) in enumerate(cs))
     hexes = ", ".join('"%s"' % (h if i else "") for i, (_, h) in enumerate(cs))
     exact = ", ".join("1" if outline_exact(h) else "0" for _, h in cs)
     return (
-        "/* The accent colour pages (tools/mtools_accent_pages.py). Colour index: 0 Factory orange (--restore), 1-22 the\n"
+        "/* The accent colour pages (tools/mtools_accent_pages.py). Colour index: 0 Factory colour (--restore), 1-22 the\n"
         " * named colours, 23 + hue * 5 + strength the custom ones. Knob places 10 (main tile), 11-34 (colours page),\n"
         " * 35-70 hues, 71-75 strengths, 76 Set this colour. */\n"
         f"static const unsigned kAccColours = {len(cs)}u, kAccCustom0 = {CUSTOM0}u, kAccHues = {HUES}u, kAccStrengths = {len(STRENGTHS)}u;\n"

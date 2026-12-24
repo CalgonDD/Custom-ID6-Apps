@@ -55,7 +55,7 @@ static int third_temperature(struct diag_link *link, int engine_answers, double 
     if (!differential && gearbox_kind != GB_NONE && (gearbox_kind >= 0 || !turn)) {
         rc = gearbox_temperature(link, out);
         if (gearbox_kind != GB_NONE) {
-            if (rc < 0 && gearbox_kind < 0 && engine_answers) ++third_misses;
+            if (rc < 0 && gearbox_kind < 0 && engine_answers && !diag_link_busy(link)) ++third_misses;
             return rc;
         }
     }
@@ -65,7 +65,7 @@ static int third_temperature(struct diag_link *link, int engine_answers, double 
         rc = *out >= -48 && *out <= 180;
         if (rc) differential = 1;
     } else if (rc >= 0 || rc == -2) rc = 0;
-    if (!differential && engine_answers) ++third_misses;
+    if (!differential && engine_answers && !diag_link_busy(link)) ++third_misses;   /* a busy link is not a missing unit */
     return rc;
 }
 
@@ -83,6 +83,7 @@ static int temperature(struct diag_link *link, unsigned signal, double *out) {
     if (n == -1 || n == -3) return n;
     if (n < 0 || (unsigned)n <= length) return 0;
     *out = (double)reply[length] - 40.0;   /* OBD PIDs 05 and 5C: A - 40 degC */
+    if (signal == WARM_OIL && !*out && (n = oil_zero_is_empty(link)) != 0) return n < 0 ? n : 0;
     return *out >= -40.0 && *out <= 215.0;
 }
 
@@ -162,6 +163,8 @@ int main(int argc, char **argv) {
                 } else if (i == WARM_TRANS && !differential && third_is_gone()) {   /* neither unit: ask rarely */
                     paused_until[i] = bd_mono_ms() + TRANS_PAUSE_MS;
                     if (rc == -1) { diag_link_drop(&link); break; }
+                } else if (rc == -3 && diag_link_busy(&link)) {
+                    /* another app has the link for a moment (issue 87, MCodes' flap): ask again at the next read */
                 } else if (rc == -3) {
                     paused_until[i] = bd_mono_ms() + (i == WARM_TRANS && (gearbox_kind >= 0 || differential) ?
                                                       TRANS_PAUSE_MS : PAUSE_MS);
@@ -172,7 +175,14 @@ int main(int argc, char **argv) {
                     break;
                 }
             }
-            if (due) {
+            if (due) {   /* a parked car's engine computer answers too: the page stops this worker by the engine speed */
+                static const unsigned char rpm[] = {0x01, 0x0c}, prefix[] = {0x41, 0x0c};
+                unsigned char reply[16];
+                unsigned negative;
+                const int n = !engine_answers || !diag_link_up(&link) ? 0 :
+                              diag_link_request(&link, 0x12, rpm, 2, prefix, 2, reply, sizeof reply, 450, &negative);
+                frame.running = n == 4 ? (reply[2] | reply[3]) != 0 : n == -2;
+                if (n == -1) diag_link_drop(&link);
                 const int all = frame.sample[WARM_OIL] && frame.sample[WARM_COOLANT] && frame.sample[WARM_TRANS];
                 /* a little early: the loop's own sleeps must not push a read to the next second */
                 read_at = start + (all || ++rounds >= FIRST_ROUNDS ? READ_MS : CYCLE_MS) - CYCLE_MS / 2;

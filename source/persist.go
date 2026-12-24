@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -28,6 +29,34 @@ type savedConnection struct {
 	// does not gate them.
 	Theme    string `json:",omitempty"`
 	Language string `json:",omitempty"`
+	// AppLanguage is the language picked for the apps (applang_pack.go), saved unconditionally like Theme/Language.
+	AppLanguage string `json:",omitempty"`
+	// AgreedVersion is the installer version whose use-at-your-own-risk box was agreed to (disclaimerMark); kept
+	// like Theme/Language. A new version asks again.
+	AgreedVersion string `json:",omitempty"`
+}
+
+// disclaimerMark names this installer for AgreedVersion; a build without a release tag is "dev".
+func disclaimerMark() string {
+	if installerVersion == "" {
+		return "dev"
+	}
+	return installerVersion
+}
+
+// saveAgreed remembers that this version's use-at-your-own-risk box was agreed to.
+func saveAgreed() error {
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	saved, _ := loadSavedConnection()
+	saved.AgreedVersion = disclaimerMark()
+	data, err := json.Marshal(saved)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
 }
 
 func settingsPath() (string, error) {
@@ -56,6 +85,8 @@ func saveConnection(saved savedConnection, password string) error {
 	if existing, ok := loadSavedConnection(); ok {
 		saved.Theme = existing.Theme
 		saved.Language = existing.Language
+		saved.AppLanguage = existing.AppLanguage
+		saved.AgreedVersion = existing.AgreedVersion
 	}
 	saved.PasswordProtected = ""
 	if password != "" {
@@ -116,7 +147,7 @@ func clearSavedConnection() {
 		return
 	}
 	existing, _ := loadSavedConnection()
-	cleared := savedConnection{Theme: existing.Theme, Language: existing.Language}
+	cleared := savedConnection{Theme: existing.Theme, Language: existing.Language, AppLanguage: existing.AppLanguage, AgreedVersion: existing.AgreedVersion}
 	data, err := json.Marshal(cleared)
 	if err != nil {
 		return
@@ -134,6 +165,24 @@ func savePreferences(theme, language string) error {
 	saved, _ := loadSavedConnection()
 	saved.Theme = theme
 	saved.Language = language
+	data, err := json.Marshal(saved)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+// saveAppLanguage updates just the apps' language (a code from appLanguageNames).
+func saveAppLanguage(code string) error {
+	if _, ok := appLanguageNames[code]; !ok {
+		return fmt.Errorf("unknown language %q", code)
+	}
+	path, err := settingsPath()
+	if err != nil {
+		return err
+	}
+	saved, _ := loadSavedConnection()
+	saved.AppLanguage = code
 	data, err := json.Marshal(saved)
 	if err != nil {
 		return err

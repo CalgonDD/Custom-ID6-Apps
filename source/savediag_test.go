@@ -33,7 +33,7 @@ func TestSaveDiagScriptIsTheGoldenFile(t *testing.T) {
 func TestSaveDiagCoversEveryPullSectionButHashes(t *testing.T) {
 	var want, got []string
 	for _, s := range diagSections {
-		if s.key != "hashes" && s.key != "savediag" && s.key != "wheel" {   // wheel: someone must press the buttons
+		if s.key != "hashes" && s.key != "savediag" && s.key != "wheel" && s.key != "mdriveolder" { // wheel: someone must press the buttons; mdriveolder: too big
 			want = append(want, s.key)
 		}
 	}
@@ -72,7 +72,7 @@ func TestSaveDiagNeverSubscribes(t *testing.T) {
 
 func TestSaveDiagWaitsForCarWorkersOnly(t *testing.T) {
 	w := strings.Join(saveDiagWorkers(), " ")
-	for _, name := range []string{"mboost-collector-qnx", "mstrobe-qnx", "mhybrid-qnx"} {
+	for _, name := range []string{"mboost-collector-qnx", "mstrobe-qnx", "mhybrid-qnx", "mtyres-qnx", "mdrive-health-qnx"} {
 		if !strings.Contains(w, name) {
 			t.Errorf("%s missing from %q", name, w)
 		}
@@ -314,7 +314,8 @@ func TestSaveDiagHostStopsAfterACutOffLeavesAWorker(t *testing.T) {
 
 // Only reading flags ever reach a worker, and the always-on pass never starts one.
 func TestSaveDiagWorkersOnlyRead(t *testing.T) {
-	allowed := map[string]bool{"--host": true, "--most": true, "--identify": true, "--probe": true, "--scan": true, "--vehicle-probe": true}
+	allowed := map[string]bool{"--host": true, "--most": true, "--identify": true, "--probe": true, "--scan": true, "--vehicle-probe": true,
+		"--status": true, "--once": true} // MxDrive / MDPF --status and the tyre reader's --once only read (2026-12-21)
 	script := saveDiagScript(diagSections, saveDiagWorkers())
 	for _, line := range strings.Split(script, "\n") {
 		if !strings.Contains(line, `"$worker"`) && !strings.Contains(line, "set -- --") {
@@ -371,8 +372,19 @@ func TestSaveDiagPageNamesEverySectionAndWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range slices.Concat(saveDiagPass1, saveDiagPass2, saveDiagWorkers()) {
-		if !strings.Contains(string(page), `{"`+key+`", "`) {
+		if !strings.Contains(string(page), `{"`+key+`", "`) && !strings.Contains(string(page), `{"`+key+`", N_("`) {
 			t.Errorf("native/src/savediag.cpp has no name for %q", key)
 		}
+	}
+}
+
+// The unit has no "head" on a non-interactive shell's PATH (emulator 2026-12-22: the newest MDrive recording was missing).
+func TestSaveDiagScriptNeverPipesToHead(t *testing.T) {
+	script, err := os.ReadFile(saveDiagGolden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regexp.MustCompile(`\|\s*head\b`).Match(script) {
+		t.Error("the snapshot script pipes to head, which the unit cannot run")
 	}
 }

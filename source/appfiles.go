@@ -117,12 +117,8 @@ func get(c *http.Client, url string, limit int64) ([]byte, error) {
 
 // verifyPackInfo checks the signature first, then reads the list and checks it fits this installer.
 func verifyPackInfo(js, sig []byte) (appPack, error) {
-	key, err := base64.StdEncoding.DecodeString(packPublicKey)
-	if packPublicKey == "" || err != nil || len(key) != ed25519.PublicKeySize {
-		return appPack{}, errPackOff
-	}
-	if !ed25519.Verify(ed25519.PublicKey(key), js, sig) {
-		return appPack{}, errPackSignature
+	if err := checkSignature(js, sig); err != nil {
+		return appPack{}, err
 	}
 	var info appPack
 	if err := json.Unmarshal(js, &info); err != nil {
@@ -144,6 +140,18 @@ func verifyPackInfo(js, sig []byte) (appPack, error) {
 		return info, errPackDoesNotFit
 	}
 	return info, nil
+}
+
+// checkSignature: js is signed with the owner's key (the app files and the language downloads alike).
+func checkSignature(js, sig []byte) error {
+	key, err := base64.StdEncoding.DecodeString(packPublicKey)
+	if packPublicKey == "" || err != nil || len(key) != ed25519.PublicKeySize {
+		return errPackOff
+	}
+	if !ed25519.Verify(ed25519.PublicKey(key), js, sig) {
+		return errPackSignature
+	}
+	return nil
 }
 
 // safePackPath: a plain relative path under payload/ or third-party/ (no "..", no absolute or Windows paths).
@@ -176,40 +184,7 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	resp, err := c.Get(base + packZipName)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s: %w", packZipName, httpStatus(resp.StatusCode))
-	}
-	var zbuf bytes.Buffer
-	h := sha256.New()
-	// Read no more than the signed size (and one byte to notice a longer file), so a swapped zip can't fill memory.
-	reader := io.TeeReader(io.LimitReader(resp.Body, info.ZipSize+1), h)
-	buf := make([]byte, 256*1024)
-	for {
-		n, rerr := reader.Read(buf)
-		zbuf.Write(buf[:n])
-		if progress != nil && n > 0 {
-			progress(int64(zbuf.Len()))
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return "", rerr
-		}
-	}
-	if int64(zbuf.Len()) != info.ZipSize || hex.EncodeToString(h.Sum(nil)) != info.ZipSHA256 {
-		return "", errPackDamaged
-	}
-	zr, err := zip.NewReader(bytes.NewReader(zbuf.Bytes()), int64(zbuf.Len()))
-	if err != nil {
-		return "", errPackDamaged
-	}
-	tmp, err := os.MkdirTemp(dir, "tmp")
+	tmp, err := fetchZip(c, base, packZipName, info.ZipSize, info.ZipSHA256, info.Files, safePackPath, dir, progress)
 	if err != nil {
 		return "", err
 	}
@@ -219,20 +194,6 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 			os.RemoveAll(tmp)
 		}
 	}()
-	seen := map[string]bool{}
-	for _, f := range zr.File {
-		want, listed := info.Files[f.Name]
-		if !listed || seen[f.Name] || !safePackPath(f.Name) {
-			return "", errPackDamaged
-		}
-		seen[f.Name] = true
-		if err := unpackFile(f, filepath.Join(tmp, filepath.FromSlash(f.Name)), want); err != nil {
-			return "", err
-		}
-	}
-	if len(seen) != len(info.Files) {
-		return "", errPackDamaged
-	}
 	if err := os.WriteFile(filepath.Join(tmp, packJSONName), js, 0o600); err != nil {
 		return "", err
 	}
@@ -257,6 +218,67 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 		os.RemoveAll(filepath.Join(dir, string(old)))
 	}
 	return info.Version, nil
+}
+
+// fetchZip downloads base+name, checks its signed size and hash, and unpacks exactly the listed files (each checked
+// against its hash) into a new temp folder in dir, which it returns. On any error nothing is left behind.
+func fetchZip(c *http.Client, base, name string, size int64, sha string, files map[string]string, safe func(string) bool,
+	dir string, progress func(done int64)) (string, error) {
+	resp, err := c.Get(base + name)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s: %w", name, httpStatus(resp.StatusCode))
+	}
+	var zbuf bytes.Buffer
+	h := sha256.New()
+	// Read no more than the signed size (and one byte to notice a longer file), so a swapped zip can't fill memory.
+	reader := io.TeeReader(io.LimitReader(resp.Body, size+1), h)
+	buf := make([]byte, 256*1024)
+	for {
+		n, rerr := reader.Read(buf)
+		zbuf.Write(buf[:n])
+		if progress != nil && n > 0 {
+			progress(int64(zbuf.Len()))
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return "", rerr
+		}
+	}
+	if int64(zbuf.Len()) != size || hex.EncodeToString(h.Sum(nil)) != sha {
+		return "", errPackDamaged
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zbuf.Bytes()), int64(zbuf.Len()))
+	if err != nil {
+		return "", errPackDamaged
+	}
+	tmp, err := os.MkdirTemp(dir, "tmp")
+	if err != nil {
+		return "", err
+	}
+	seen := map[string]bool{}
+	for _, f := range zr.File {
+		want, listed := files[f.Name]
+		if !listed || seen[f.Name] || !safe(f.Name) {
+			os.RemoveAll(tmp)
+			return "", errPackDamaged
+		}
+		seen[f.Name] = true
+		if err := unpackFile(f, filepath.Join(tmp, filepath.FromSlash(f.Name)), want); err != nil {
+			os.RemoveAll(tmp)
+			return "", err
+		}
+	}
+	if len(seen) != len(files) {
+		os.RemoveAll(tmp)
+		return "", errPackDamaged
+	}
+	return tmp, nil
 }
 
 func unpackFile(f *zip.File, dest, want string) error {

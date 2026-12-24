@@ -15,7 +15,7 @@
 
 #include <stdint.h>
 #include <string.h>
-#include "screen_pack.h"
+#include "dash_view.h"   /* the letters of other languages (app languages, 2026-12-21) */
 
 enum {
     MV_TILES = 9, MV_FOCUS_NONE = 9,
@@ -28,7 +28,7 @@ enum {
 
 /* Which tile is "Active" for each group: map 1-4, exhaust 1-3 (OEM / Force Open / Force Closed), cooling 1 = off,
  * 2 = on (0 = not known: nothing active in that group). focus = the knob's tile, or MV_FOCUS_NONE. */
-static void mv_models(uint32_t *image, unsigned focus, unsigned map, unsigned exhaust, unsigned cooling, int own_rings) {
+static inline void mv_models(uint32_t *image, unsigned focus, unsigned map, unsigned exhaust, unsigned cooling, int own_rings) {
     int active[MV_TILES];
     unsigned k;
     for (k = 0; k < MV_TILES; ++k) active[k] = 0;
@@ -42,34 +42,63 @@ static void mv_models(uint32_t *image, unsigned focus, unsigned map, unsigned ex
     }
 }
 
+/* Letters past ASCII (app languages, 2026-12-21): the installer adds the chosen language's letters to the screen file
+ * as font 1 of a version-2 tail (src/dash_view.h). mv_load_letters reads them once, after sp_load. */
+static dv_tables mv_letters;
+
+static inline int mv_load_letters(const sp_pack *p) { return dv_parse(p, &mv_letters); }
+
+/* The letter picture of a code point past ASCII, or 0 (then '?' is drawn). */
+static inline const dv_glyph *mv_letter(uint32_t code) {
+    const dv_font *f = dv_font_by_id(&mv_letters, 1u);
+    unsigned i;
+    for (i = 0; f && i < f->n; ++i)
+        if (f->glyphs[i].code == code) return &f->glyphs[i];
+    return 0;
+}
+
 /* The glyph slot of a byte: printable ASCII, 0xB0 = the "°" slot, anything else '?'. */
-static unsigned char mv_slot(unsigned char c) {
+static inline unsigned char mv_slot(unsigned char c) {
     return c >= 32u && c <= 126u ? c : c == 0xB0u ? (unsigned char)MV_DEGREE : (unsigned char)'?';
 }
 
-static unsigned mv_advance(const sp_pack *p, unsigned char c) {
+static inline unsigned mv_advance(const sp_pack *p, unsigned char c) {
     return c >= 32u && c <= MV_DEGREE ? p->defaults[MV_ADVANCE_MODEL + c - 32u] : 0u;
 }
 
 /* One line of text, its top at `top`: centred on x, or with right set ending at x. Returns its width. */
-static unsigned mv_line(const sp_pack *p, const char *text, int top, int x, int right, uint32_t *dst, int stride,
+static inline unsigned mv_line(const sp_pack *p, const char *text, int top, int x, int right, uint32_t *dst, int stride,
                         int w, int h) {
-    unsigned width = 0, i, n = (unsigned)strlen(text);
-    if (n > MV_TEXT_MAX) n = MV_TEXT_MAX;
-    for (i = 0; i < n; ++i) width += mv_advance(p, mv_slot((unsigned char)text[i]));
-    x -= right ? (int)width : (int)(width / 2u);
-    if (x < 0) x = 0;
-    for (i = 0; i < n; ++i) {
-        unsigned char c = mv_slot((unsigned char)text[i]);
-        const sp_image *g = sp_find(p, MV_GLYPH + c);
-        if (g) sp_blit(g, x, top, dst, stride, w, h);
-        x += (int)mv_advance(p, c);
+    unsigned width = 0, pass;
+    for (pass = 0; pass < 2; ++pass) {   /* measure, then draw */
+        const size_t len = strlen(text);
+        const unsigned char *s = (const unsigned char *)text, *end = s + (len > MV_TEXT_MAX ? MV_TEXT_MAX : len);
+        if (pass) {
+            x -= right ? (int)width : (int)(width / 2u);
+            if (x < 0) x = 0;
+        }
+        while (s < end && *s) {
+            const uint32_t code = dv_next(&s);
+            const dv_glyph *l = code > 126u && code != 0xB0u ? mv_letter(code) : 0;
+            const unsigned char c = mv_slot(code > 255u ? (unsigned char)'?' : (unsigned char)code);
+            const unsigned advance = l ? (unsigned)l->advance : mv_advance(p, c);
+            if (!pass) {
+                width += advance;
+                continue;
+            }
+            if (l) sp_blit(&l->pic, x, top, dst, stride, w, h);
+            else {
+                const sp_image *g = sp_find(p, MV_GLYPH + c);
+                if (g) sp_blit(g, x, top, dst, stride, w, h);
+            }
+            x += (int)advance;
+        }
     }
     return width;
 }
 
 /* The status line where the pack says (Classic: centred at the bottom); the readings only if the pack has a place. */
-static unsigned mv_text(const sp_pack *p, const char *text, const char *readings, uint32_t *dst, int stride, int w,
+static inline unsigned mv_text(const sp_pack *p, const char *text, const char *readings, uint32_t *dst, int stride, int w,
                         int h) {
     const uint32_t *d = p->defaults;
     if (d[MV_READ_RIGHT_MODEL] && readings && *readings)

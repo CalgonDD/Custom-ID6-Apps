@@ -18,6 +18,7 @@ struct warm_frame {
     double celsius[WARM_COUNT];
     int32_t via_most;              /* 1 when this frame came through the MOST tunnel */
     int32_t differential;          /* 1: the WARM_TRANS reading is the M differential's oil, not a gearbox (issue 52) */
+    int32_t running;               /* 1: the engine turns (01 0C), or this car will not say; 0: off, or no answer */
 };
 
 #endif

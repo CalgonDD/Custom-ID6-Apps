@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 )
 
 // The menu apps' looks (native/tools/menu_look.py) ship each screen once. What differs without M branding (the title)
@@ -115,6 +116,18 @@ func swapPictures(pack, patch []byte) ([]byte, error) {
 
 // swapStills returns the images zip with the stills in place of its pictures of the same names. Entries are copied as
 // they are (no recompressing, no data descriptors), so iDrive gets the kind of zip it is known to read.
+// picturesFit refuses an app whose composed pictures file iDrive would not show: at 1,000,000 bytes or more the app
+// comes up blank.
+func picturesFit(app string, files map[string][]byte) error {
+	for name, data := range files {
+		if strings.HasSuffix(name, "_ALL_Images.zip") && len(data) >= 1_000_000 {
+			return fmt.Errorf("%s was not installed: its pictures file (%s) is %d bytes with this look and language, and "+
+				"iDrive shows an app blank at 1,000,000 bytes or more. Choose another look for %s", app, name, len(data), app)
+		}
+	}
+	return nil
+}
+
 func swapStills(images, stills []byte) ([]byte, error) {
 	old, err := zip.NewReader(bytes.NewReader(images), int64(len(images)))
 	if err != nil {

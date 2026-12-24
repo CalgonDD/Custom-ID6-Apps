@@ -54,7 +54,11 @@ Open the file and install it, the same way as in step 2.
 
 ## Step 4. Get the car apps
 
-Open **ID6 App Installer**. Does it ask about notifications? Tap **Allow**.
+Open **ID6 App Installer**. It shows its **Terms of Use** the first time you open each new version. Read them, then tap **I agree**.
+
+<img src="screenshots/phone/app-risk.png" alt="Tap I agree under the Terms of Use" width="300">
+
+Does it ask about notifications? Tap **Allow**.
 
 <img src="screenshots/phone/app-notifications.png" alt="Tap Allow" width="300">
 
@@ -122,7 +126,7 @@ Wait. When the top says **Connected**, it worked. Nothing has been changed on yo
 
 You can skip this step. The apps then get their normal look.
 
-Tap **Choose look**. Tap the look you like, then tap the blue button.
+Tap **Choose look**. Scroll down to see all the looks. Tap the one you like, then tap the blue button.
 
 | First | Then |
 | --- | --- |
@@ -132,6 +136,10 @@ Don't want M logos? Switch **M branding** off. MTemps is then called Temps, and 
 
 <img src="screenshots/phone/app-m-branding-off.png" alt="The M branding switch, off" width="300">
 
+Want the apps on the car's screen in your language? Pick it under **Language for the apps**. The app downloads it, so you need internet for this. You can choose English, Bulgarian, Czech, Danish, Estonian, French, German, Greek, Italian, Polish and Spanish. More will follow.
+
+<img src="screenshots/phone/app-language.png" alt="The language list for the apps" width="300">
+
 ## Step 10. Choose your apps
 
 Tap every app you want. If you didn't choose a look in step 9, the app asks for one. Tap a look, then the blue button.
@@ -140,7 +148,7 @@ Tap every app you want. If you didn't choose a look in step 9, the app asks for 
 | --- | --- |
 | <img src="screenshots/phone/app-add.png" alt="Tap the apps you want" width="300"> | <img src="screenshots/phone/app-one-look.png" alt="Choose a look, then tap the blue button" width="300"> |
 
-**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't tap them.
+**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't tap them. **MxDrive** is only for F-series cars with xDrive, and **MDPF** only for diesels.
 
 <img src="screenshots/phone/app-some-cars.png" alt="The apps under Only for some cars" width="300">
 
@@ -150,7 +158,11 @@ Your apps now have a blue edge. Tap **Install**.
 
 <img src="screenshots/phone/app-added.png" alt="Tap Install" width="300">
 
-**MStrobe** asks which car picture you want. **BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick that box only if it does. Then tap the blue button.
+**MShift** asks how far its rev dial should go. Pick the one nearest your engine's red line, then tap the blue button.
+
+<img src="screenshots/phone/app-mshift.png" alt="MShift asks for its rev range" width="300">
+
+**MStrobe** asks which car picture you want. **BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick that box only if it does. For **BM3** you can also type your own names for your four maps. Then tap the blue button.
 
 | MStrobe | BM3 and MGFlasher |
 | --- | --- |
@@ -222,6 +234,10 @@ The file is also in your **Downloads**. The Bavarian app shows your car's VIN. C
 
 First do steps 5 to 8 again.
 
+**Update everything:** tap **Update all**, then tap **Install**. Each app shows the look it will get. Tap **Look** under its name to change it.
+
+<img src="screenshots/phone/app-update-all.png" alt="Tap Update all, then Install" width="300">
+
 **Update or remove one app:** tap the app, choose **Update** or **Remove**, then tap **Install** at the bottom.
 
 | Tap an app | Choose |
@@ -257,7 +273,7 @@ First do steps 5 to 8 again.
 
 **Our app can't get in?** Some adapters give the car another address, such as 192.168.16.x. Open **For experts**, type the head unit address the Bavarian app shows and tap **Check car**. If our app then says you reached the wrong part of iDrive, use the head unit's other address.
 
-If a cable and a Wi-Fi adapter are both plugged in, our app uses the cable.
+Plug in one or the other, not both: with both, the app asks you to choose and the two choices look the same.
 
 ---
 

@@ -68,7 +68,7 @@ func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 			}
 			dir := t.TempDir()
 			for _, noM := range []bool{true, false} {
-				if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", screen, false, selected, "", looks, noM); err != nil {
+				if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", screen, false, selected, "", looks, noM, 0); err != nil {
 					t.Fatalf("look %q noM %v: %v", look, noM, err)
 				}
 				for _, app := range selected {
@@ -124,7 +124,7 @@ func TestMBrandingOffKeepsTheChosenStrobeCarWithoutTheM(t *testing.T) {
 		for _, car := range mstrobeCars[1:] {
 			dir := t.TempDir()
 			for _, noM := range []bool{true, false} {
-				if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, selected, car, nil, noM); err != nil {
+				if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, selected, car, nil, noM, 0); err != nil {
 					t.Fatal(app, car, noM, err)
 				}
 				for _, name := range names {

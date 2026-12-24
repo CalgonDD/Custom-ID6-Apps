@@ -14,6 +14,7 @@
 #include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "screen_control.h"
+#include "lang.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdint.h>
@@ -132,8 +133,8 @@ class MHDLive : public bmw::PluginApp {
     // it waited), so the other rule is: as few writes as possible. Nothing is
     // written unless it differs from what that page already shows, and opening
     // a page with nothing changed writes nothing at all.
-    char statusText_[128];       // text wanted on the status line of the page on screen
-    char shownStatus_[3][128];   // text last written to model 50 (page 100), 51 (105), 52 (107)
+    char statusText_[192];       // text wanted on the status line of the page on screen
+    char shownStatus_[3][192];   // text last written to model 50 (page 100), 51 (105), 52 (107)
     unsigned pageIndex() const { return page_==105u ? 1u : page_==107u ? 2u : 0u; }
     char* shownStatus() { return shownStatus_[pageIndex()]; }
     // Only the Maps and Cooling pages are drawn by iDrive; page 100 is the plain page (full-screen).
@@ -168,7 +169,7 @@ class MHDLive : public bmw::PluginApp {
     char wait_why_[64];      // the reasons last traced by screenWaitTrace (empty = none)
     unsigned focus_;         // the knob's tile 0-8 (kFocusNone = not known)
     unsigned main_knob_;     // page 100's, while Maps / Cooling (same knob events) is over it
-    char note_[96];          // "Accepted by DME: ..." (full-screen only)
+    char note_[160];          // "Accepted by DME: ..." (full-screen only)
     uint64_t note_until_;
 
     static uint64_t nowMs() {
@@ -185,7 +186,7 @@ class MHDLive : public bmw::PluginApp {
 
     // Records the status text; tick() writes it.
     void status(const char* value) {
-        snprintf(statusText_,sizeof statusText_,"%s",value);
+        snprintf(statusText_,sizeof statusText_,"%s",tr(value));   // writeStatus() pads it: translate the whole text here
         if (statusPending()) ensureTick();
     }
     // Each page has its own status line; write the one on screen. Labels cannot
@@ -193,8 +194,10 @@ class MHDLive : public bmw::PluginApp {
     // text is centred with leading spaces, estimated from iDrive's label font:
     // about 16.5 px per character and 9 px per space.
     void writeStatus() {
-        char text[192];
-        const unsigned length=static_cast<unsigned>(strlen(statusText_));
+        char text[256];
+        unsigned length=0;   // in letters, not bytes (translations are UTF-8); a CJK letter is about two wide
+        for (const unsigned char* c=reinterpret_cast<const unsigned char*>(statusText_); *c; ++c)
+            length+=(*c&0xC0u)==0x80u ? 0u : *c>=0xE0u ? 2u : 1u;
         static const unsigned widths[3]={632u,852u,412u};   // status label width on each page
         const unsigned width=widths[pageIndex()];
         const unsigned textPx=length*33u/2u;
@@ -230,7 +233,7 @@ class MHDLive : public bmw::PluginApp {
     // Resting state: the "Active" tiles say it all, so the status line is blank,
     // unless the last page-open read could not reach the DME.
     void showState() {
-        status(readFailed_ ? "Remembered settings - live read unavailable" : "");
+        status(readFailed_ ? N_("Remembered settings - live read unavailable") : "");
     }
 
     void reap() {
@@ -316,16 +319,16 @@ class MHDLive : public bmw::PluginApp {
     void screenText(char* text,size_t size,uint64_t now) const {
         if (statusText_[0]) { snprintf(text,size,"%s",statusText_); return; }
         if (note_[0] && now<note_until_) { snprintf(text,size,"%s",note_); return; }
-        static const char* const exhaust[]={"","Exhaust OEM","Exhaust Force Open","Exhaust Force Closed"};
-        static const char* const cooling[]={"","Max Cooling Off","Max Cooling On"};
-        char parts[3][32];
+        static const char* const exhaust[]={"",N_("Exhaust OEM"),N_("Exhaust Force Open"),N_("Exhaust Force Closed")};
+        static const char* const cooling[]={"",N_("Max Cooling Off"),N_("Max Cooling On")};
+        char parts[3][64];
         unsigned n=0;
-        if (map_>=1u && map_<=4u) snprintf(parts[n++],sizeof parts[0],"Map %u",map_);
-        if (exhaust_>=1u && exhaust_<=3u) snprintf(parts[n++],sizeof parts[0],"%s",exhaust[exhaust_]);
-        if (cooling_>=1u && cooling_<=2u) snprintf(parts[n++],sizeof parts[0],"%s",cooling[cooling_]);
-        if (!n) { snprintf(text,size,"Waiting for the DME"); return; }
-        if (v2_) { snprintf(text,size,"VEHICLE CONTROLS"); return; }   // the ACTIVE tags say the rest
-        int used=snprintf(text,size,"Last accepted by DME: %s",parts[0]);
+        if (map_>=1u && map_<=4u) snprintf(parts[n++],sizeof parts[0],tr("Map %u"),map_);
+        if (exhaust_>=1u && exhaust_<=3u) snprintf(parts[n++],sizeof parts[0],"%s",tr(exhaust[exhaust_]));
+        if (cooling_>=1u && cooling_<=2u) snprintf(parts[n++],sizeof parts[0],"%s",tr(cooling[cooling_]));
+        if (!n) { snprintf(text,size,"%s",tr("Waiting for the DME")); return; }
+        if (v2_) { snprintf(text,size,"%s",tr("VEHICLE CONTROLS")); return; }   // the ACTIVE tags say the rest
+        int used=snprintf(text,size,tr("Last accepted by DME: %s"),parts[0]);
         for (unsigned i=1;i<n && used>0 && static_cast<size_t>(used)<size;++i)
             used+=snprintf(text+used,size-static_cast<size_t>(used),"  |  %s",parts[i]);
     }
@@ -502,7 +505,7 @@ class MHDLive : public bmw::PluginApp {
         if (busy()) return false;
         char host[16];
         if (!installed_gateway(kMapWorker,host)) {
-            if (job!=kStatus) status("Missing gateway. Run the installer again.");
+            if (job!=kStatus) status(N_("Missing gateway. Run the installer again."));
             return false;
         }
         int channel[2];
@@ -533,7 +536,7 @@ class MHDLive : public bmw::PluginApp {
         statusReadAt_=0;
         status("");
         if (!startWorker(job,option,text)) {
-            status(busy() ? "Busy. Try again in a moment." : "Could not start the request");
+            status(busy() ? N_("Busy. Try again in a moment.") : N_("Could not start the request"));
             clearAt_=nowMs()+6000u;
             return;
         }
@@ -556,7 +559,7 @@ class MHDLive : public bmw::PluginApp {
         if (Mode!=0u && loadDigit(kMCodesFlapFile,2)!=0u) {
             quiet();
             statusReadAt_=0;
-            status("The codes app is holding the flap");
+            status(N_("The codes app is holding the flap"));
             clearAt_=nowMs()+6000u;
             return true;
         }
@@ -775,13 +778,13 @@ class MHDLive : public bmw::PluginApp {
             statusReadAt_=nowMs()+(job_==kStatus && !liveRead && volt_mv_!=kUnread ? kV2RetryMs : kV2RefreshMs);
         if (job_==kStatus) { showState(); return; }
         if (confirmed) {   // the Active tile says it; full-screen also says it for kNoteMs
-            snprintf(note_,sizeof note_,"Accepted by DME: %s",message+11);
+            snprintf(note_,sizeof note_,tr("Accepted by DME: %s"),message+11);
             note_until_=nowMs()+kNoteMs;
             showState();
             return;
         }
-        char text[128];
-        snprintf(text,sizeof text,"%s",*message ? message : "Result unknown. Check MHD.");
+        char text[192];
+        snprintf(text,sizeof text,"%s",*message ? message : N_("Result unknown. Check MHD."));
         status(text);
         clearAt_=nowMs()+6000u;
     }

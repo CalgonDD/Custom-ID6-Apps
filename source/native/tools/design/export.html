@@ -6,9 +6,10 @@ const Q = new URLSearchParams(location.search);
 window.NOM = Q.get("nom") === "1";
 const DESIGN_APPS = {};
 const LOOK = Q.get("look") || "";   // one of the design's extra looks (looks.js); none: the design's own style
-for (const f of ["kit.js", "pages.js", "pages2.js", "pages3.js", ...(LOOK ? ["looks.js", "looks2.js"] : [])]) document.write(`<script src="/design/${f}"><\/script>`);
+for (const f of ["kit.js", "pages.js", "pages2.js", "pages3.js", ...(LOOK ? ["looks.js", "looks2.js", "looks3.js", "looks4.js", "looks5.js", "looks6.js", "looks7.js", "looks8.js", "looks9.js", "looks10.js", "looks11.js", "looks12.js"] : [])]) document.write(`<script src="/design/${f}"><\/script>`);
 document.write(`<script src="/tool/export.js"><\/script>`);
-for (const f of LOOK ? ["looks/parts", "looks/" + encodeURIComponent(LOOK), "looks/redesign", "looks/redesign_parts"] : ["apps/" + encodeURIComponent(Q.get("app") || "")])
+if (Q.get("lang")) document.write(`<script src="/tool/lang.js"><\/script>`);   // picture words in other languages
+for (const f of LOOK ? ["looks/parts", "looks/rings", "looks/" + encodeURIComponent(LOOK), "looks/redesign", "looks/redesign_parts"] : ["apps/" + encodeURIComponent(Q.get("app") || "")])
   document.write(`<script src="/tool/${f}.js"><\/script>`);
 </script>
 <script>window.addEventListener("load", () => { const app = Q.get("app");

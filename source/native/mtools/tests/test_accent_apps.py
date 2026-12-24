@@ -172,7 +172,7 @@ run("--apply", "00C000")
 open(os.path.join(work, "plugins", "MCodes", "MCodes_screen.pak"), "wb").write(ORIG[("MCodes", "MCodes_screen.pak")])
 check(run("--apps") == 0 and coloured_as_reference("00C000")[0], "--apps after an install: colour back on")
 run("--restore")
-check(run("--apps") == 0 and all_original(), "--apps with Factory orange saved: nothing changes")
+check(run("--apps") == 0 and all_original(), "--apps with Factory colour saved: nothing changes")
 shutil.rmtree(os.path.join(work, "var"))
 check(run("--apps") == 0 and all_original(), "--apps with no colour ever saved: nothing")
 

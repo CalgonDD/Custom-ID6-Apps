@@ -97,6 +97,9 @@ func TestThemeFilesKnowWhatTheThemeToolKnows(t *testing.T) {
 	got = append(got, themeMList)
 	for _, v := range themeVersions {
 		got = append(got, v.library, v.libraryM, v.longList)
+		if old := themeOldMLists[v.library]; old != "" {
+			got = append(got, old)
+		}
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("the theme tool knows\n%s\nthe installer\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))

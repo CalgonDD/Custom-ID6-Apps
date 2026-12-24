@@ -6,6 +6,8 @@
 //	go run ./tools/packkey pack TAG OUTDIR  each release (tools/build_release.py): ID6-App-Files.zip/.json/.json.sig
 //	                                        from payload/ and third-party/, signed with the key file named in the
 //	                                        environment variable ID6_PACK_KEY
+//	go run ./tools/packkey sign FILE        each release: FILE.sig for a language download's list
+//	                                        (native/tools/make_lang_pack.py), same key
 package main
 
 import (
@@ -37,13 +39,27 @@ func main() {
 		if priv, err = readKey(os.Getenv("ID6_PACK_KEY")); err == nil {
 			err = makePack(".", os.Args[2], priv, os.Args[3])
 		}
+	case len(os.Args) == 3 && os.Args[1] == "sign":
+		var priv ed25519.PrivateKey
+		if priv, err = readKey(os.Getenv("ID6_PACK_KEY")); err == nil {
+			err = signFile(os.Args[2], priv)
+		}
 	default:
-		err = errors.New("usage: packkey new KEYFILE | packkey pack TAG OUTDIR (key file in ID6_PACK_KEY)")
+		err = errors.New("usage: packkey new KEYFILE | packkey pack TAG OUTDIR | packkey sign FILE (key file in ID6_PACK_KEY)")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "packkey:", err)
 		os.Exit(1)
 	}
+}
+
+// signFile writes file.sig: the Ed25519 signature of the file's exact bytes.
+func signFile(file string, priv ed25519.PrivateKey) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file+".sig", ed25519.Sign(priv, data), 0o644)
 }
 
 // newKey writes a new private key to keyFile (never over an existing file) and prints only the public key.

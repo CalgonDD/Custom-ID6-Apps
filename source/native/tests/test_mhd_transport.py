@@ -133,6 +133,11 @@ class MhdTransportTest(unittest.TestCase):
         self.assertEqual(sorted(r[3] for r in requests if r[2] == 0x01), [0x05, 0x42, 0x5C])
         self.assertTrue(all(len(r) == 4 for r in requests if r[2] == 0x01))   # read-only: just 01 <pid>
 
+    def test_oil_zero_with_the_engine_off_and_warm_is_unknown(self):   # 2026-12-24
+        for rpm, coolant, want in ((b"\0\0", 122, "82 -999"), (b"\0\0", 41, "1 0"), (b"\x0b\xb8", 122, "82 0")):
+            stdout, _ = self.run_status(obd={0x42: b"\x30\xd4", 0x0C: rpm, 0x05: bytes([coolant]), 0x5C: b"\x28"})
+            self.assertEqual(stdout.splitlines()[1], "LIVE 12500 " + want)
+
     def test_unanswered_readings_are_unknown(self):
         stdout, _ = self.run_status(obd={0x42: b"\x30\xd4"})
         self.assertEqual(stdout.splitlines()[1], "LIVE 12500 -999 -999")

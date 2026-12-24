@@ -13,6 +13,7 @@
 #ifndef DASH_CTL_H
 #define DASH_CTL_H
 
+#include "lang.h"
 #include "screen_control.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -92,11 +93,12 @@ public:
         kind_[i] = 1;
         image_[i] = picture;
     }
-    void text(unsigned model, const char* value) {
+    void text(unsigned model, const char* value, bool translate = true) {   // false: a name, shown as it is
         const int i = index(model);
         if (i < 0) return;
         kind_[i] = 2;
-        snprintf(text_[i], sizeof text_[i], "%s", value ? value : "");
+        if (!value) value = "";
+        lang_copy(text_[i], sizeof text_[i], translate ? tr(value) : value);   /* the chosen language (src/lang.h) */
     }
 
     // ---- page events (state only; a hide is a datagram, allowed in every handler) ----

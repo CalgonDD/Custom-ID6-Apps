@@ -17,7 +17,7 @@ cp -r "$HERE/src" "$HERE/include" $W/   # src/ includes png_check.h (tested on t
 # The freeze rescue the other apps have (2026-11-27): src/mtools_rescue.h includes these two from native/src.
 cp "$NATIVE/src/hmi_rescue.h" "$NATIVE/src/hmi_trace_protocol.h" $W/src/
 # Full-screen (2026-11-27): the shared full-screen control (the program itself is native/out/dash-screen-qnx).
-cp "$NATIVE/src/dash_ctl.h" "$NATIVE/src/screen_control.h" "$NATIVE/src/hmi_deadline.h" "$NATIVE/src/cds_subscribe.h" "$NATIVE/src/build_id.c" $W/src/
+cp "$NATIVE/src/dash_ctl.h" "$NATIVE/src/lang.h" "$NATIVE/src/screen_control.h" "$NATIVE/src/hmi_deadline.h" "$NATIVE/src/cds_subscribe.h" "$NATIVE/src/build_id.c" $W/src/
 cp "$NATIVE/frameworks/libAppFramework.A.so" "$NATIVE/frameworks/libCoreFramework.A.so" $W/frameworks/
 cd $W
 qccr() { qcc "$@" || qcc "$@" || qcc "$@"; }   # the QNX licence check sometimes fails once

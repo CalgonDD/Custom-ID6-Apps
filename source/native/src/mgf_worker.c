@@ -19,6 +19,8 @@
 #include "diag_link.h"
 #include "worker_log.h"
 #include "gauge_core.h"
+#include "lang.h"
+#include "hmi_trace_sink.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -92,13 +94,20 @@ static int status(int gen) {
     return 0;
 }
 
+/* A WARN / REFUSED / ERROR line the page shows: the word stays English (src/mgflasher.cpp reads it), the text after
+ * it is in the driver's language (src/lang.h). */
+static int said(const char *kind, const char *text) {
+    printf("%s %s\n", kind, tr(text));
+    return 0;
+}
+
 static int write_feature(int gen, enum mgf_feature f, unsigned value) {
     unsigned char req[8], reply[8], ack[3];
     unsigned raw = 0, echo = 0, retry;
     size_t n = mgf_req_write(f, value, req);
     int r = read_raw(gen, f, &raw), got;
     if (r == -1) return puts("ERROR no reply"), 0;
-    if (r != 1 || !mgf_valid(f, raw)) return puts("REFUSED Cannot read a valid current setting. Nothing sent."), 0;
+    if (r != 1 || !mgf_valid(f, raw)) return said("REFUSED", N_("Cannot read a valid current setting. Nothing sent."));
     ack[0] = 0x6E;
     ack[1] = req[1];
     ack[2] = req[2];
@@ -110,15 +119,18 @@ static int write_feature(int gen, enum mgf_feature f, unsigned value) {
         }
         break;
     }
-    if (got == -2 && last_nrc == 0x21) return puts("WARN The DME stayed busy. Not changed."), 0;
+    if (got == -2 && last_nrc == 0x21) return said("WARN", N_("The DME stayed busy. Not changed."));
+    /* stays English: src/mgflasher.cpp looks for "(NRC 69)" in it */
     if (got == -2) return printf("REFUSED MG Flasher refused the setting (NRC %02X)\n", last_nrc), 0;
-    if (got < 0) return puts("WARN Sent, but the DME did not answer. Read again to check."), 0;
-    if (!read_echo(gen, &echo)) return puts("WARN Accepted, but the DME's answer could not be read. Read again to check."), 0;
-    if (echo == MGF_ECHO_CHECKSUM) return puts("REFUSED The DME rejected the checksum"), 0;
-    if (echo == MGF_ECHO_REJECTED) return puts("REFUSED The DME rejected the setting"), 0;
+    if (got < 0) return said("WARN", N_("Sent, but the DME did not answer. Read again to check."));
+    if (!read_echo(gen, &echo)) return said("WARN", N_("Accepted, but the DME's answer could not be read. Read again to check."));
+    if (echo == MGF_ECHO_CHECKSUM) return said("REFUSED", N_("The DME rejected the checksum"));
+    if (echo == MGF_ECHO_REJECTED) return said("REFUSED", N_("The DME rejected the setting"));
     if (echo == mgf_did(f) && read_raw(gen, f, &raw) == 1 && raw == mgf_verify_raw(f, value))
         return printf("OK %s=%u verified\n", mgf_name(f), value), 0;
-    return printf("WARN %s %u accepted but not confirmed. Read again to check.\n", mgf_name(f), value), 0;
+    printf("WARN ");
+    printf(tr("%s %u accepted but not confirmed. Read again to check."), mgf_name(f), value);
+    return puts(""), 0;
 }
 
 static int usage(void) {
@@ -132,6 +144,7 @@ int main(int argc, char **argv) {
     int most = 0, job = -2, i, gen, rc;
     struct diag_link_cfg cfg;
 
+    if (argc == 2 && !strcmp(argv[1], "--hmi-trace")) return hmi_trace_sink();   /* shared trace writer */
     worker_log_open(ID6_DATA_ROOT "/MGFlasher-log.txt", argc, argv);
 
     for (i = 1; i < argc; ++i) {
@@ -150,9 +163,9 @@ int main(int argc, char **argv) {
     }
     if (job == -2 || !profile || !port || port > 65535) return usage();
     gen = mgf_load_profile(profile);
-    if (gen < 0) return puts("REFUSED Choose the DME generation first"), 0;
+    if (gen < 0) return said("REFUSED", N_("Choose the DME generation first"));
     if (job >= 0 && !mgf_req_read(gen, (enum mgf_feature)job, (unsigned char[8]){0}))
-        return puts("REFUSED The radiator flap is Gen 2 only"), 0;
+        return said("REFUSED", N_("The radiator flap is Gen 2 only"));
     if (host && !*host) host = 0;   /* no saved gateway address: MOST only (diag_link) */
 
     memset(&cfg, 0, sizeof cfg);
@@ -163,7 +176,7 @@ int main(int argc, char **argv) {
     cfg.dsi_name = "id6mgflasher";   /* the MOST client name; not upstream iDriveDeck's "mgflasher" */
     diag_link_signals();
     diag_link_init(&dlink, &cfg);
-    if (!diag_link_reserve_oneshot(&dlink)) return puts("ERROR Another app is using the diagnostics"), 0;
+    if (!diag_link_reserve_oneshot(&dlink)) return said("ERROR", N_("Another app is using the diagnostics"));
     for (i = 0, rc = 0; i < CONNECT_ATTEMPTS && diag_running && !rc; ++i) {
         if (i) sleep_ms(CONNECT_RETRY_MS);
         rc = diag_link_up(&dlink);

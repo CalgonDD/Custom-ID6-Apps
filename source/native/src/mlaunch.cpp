@@ -28,6 +28,7 @@
 #include "launch_timer.h"
 #include "debug_trace.h"
 #include "cds_subscribe.h"
+#include "car_use.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "dash_models_MLaunch.h"
@@ -103,6 +104,7 @@ class MLaunch : public bmw::PluginApp {
     bool live_;                       // speed data is arriving (as last composed)
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
+    CarUse use_;
 
     void reap() {
         const bool wasRunning = child_ > 0;
@@ -180,7 +182,7 @@ class MLaunch : public bmw::PluginApp {
         const unsigned w = word(), set = setOf(mode_);
         const bool kmh = set == 1u;
         const int kph = live_ ? frame_.kph : -1;
-        char text[32];
+        char text[48];
         dash_.image(kMWord, kPWord0 + w);
         dash_.image(kMStateBar, stateOf[w] == kStateNone ? kPBlank : kPStateBar0 + stateOf[w]);
         dash_.image(kMTree, kPTree0 + treeOf[w]);
@@ -220,7 +222,7 @@ class MLaunch : public bmw::PluginApp {
         }
         dash_.text(kTSplit, text);
         text[0] = 0;
-        if (done) snprintf(text, sizeof text, "PEAK %d %s", kmh ? timer_.peak_kph : mphFromKph(timer_.peak_kph), kmh ? "KM/H" : "MPH");
+        if (done) snprintf(text, sizeof text, tr("PEAK %d %s"), kmh ? timer_.peak_kph : mphFromKph(timer_.peak_kph), kmh ? "KM/H" : "MPH");
         dash_.text(kTPeak, text);
         char good[16] = "", bad[16] = "";
         if (done && previousBest_) {
@@ -252,6 +254,7 @@ class MLaunch : public bmw::PluginApp {
             settleUntil_ = hmi_defer_until(settleUntil_, now, kSettleMs);
             retryAt_ = 0;
             backoff_.reset();
+            use_.used(now);
             dash_.pageShown();
         } else {
             dash_.pageHidden();
@@ -280,6 +283,7 @@ class MLaunch : public bmw::PluginApp {
         dash_.focus(focused);
         if (focused) {
             settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs);
+            use_.used(bd_mono_ms());
             retryAt_ = 0;
         } else {
             stopChild();   // OPTION is open over the page: no timing behind a menu
@@ -290,6 +294,7 @@ class MLaunch : public bmw::PluginApp {
     // A mode tile pushed: that tile's mode, but never in the middle of a run.
     template <unsigned Place> bool onTile(const bmw::Parcel&) {
         HmiTraceCall callbackScope("MLaunch", "tile", this, Place);
+        use_.used(bd_mono_ms());
         if (timer_.state == LT_RUNNING) {
             trace_event("MLaunch", "tile_ignored_running");
             return true;
@@ -301,6 +306,7 @@ class MLaunch : public bmw::PluginApp {
     // OPTION: the MPH or KM/H tiles, keeping the tile place.
     template <unsigned Set> bool onUnits(const bmw::Parcel&) {
         HmiTraceCall callbackScope("MLaunch", "units", this, Set);
+        use_.used(bd_mono_ms());
         const lt_mode current = pendingMode_ >= 0 ? static_cast<lt_mode>(pendingMode_) : mode_;
         if (setOf(current) != Set) pendingMode_ = static_cast<int>(kTileModes[Set][placeOf(current)]);
         return true;
@@ -308,6 +314,7 @@ class MLaunch : public bmw::PluginApp {
     // The knob landed on tile place K (that button's selectAction): the ring moves there at once (a datagram).
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
         knob_ = K;
+        use_.used(bd_mono_ms());
         if (dash_.available()) {
             for (unsigned k = 0; k < 4u; ++k) dash_.image(kMRing0 + k, TILE_RING(k, knob_) ? kPRing : kPBlank);
             dash_.refresh();
@@ -352,8 +359,14 @@ class MLaunch : public bmw::PluginApp {
             }
             pendingMode_ = -1;
         }
+        if (!use_.inUse(now)) {   // parked: no more requests, and a fresh start with the next sign of use
+            use_.listen(this, "MLaunch");
+            stopChild();
+            retryAt_ = 0;
+            backoff_.reset();
+        }
         // Full-screen: the worker starts with the page, not after the write settle (nothing is written to iDrive).
-        if (focused_ && (dash_.available() || now >= settleUntil_) && child_ <= 0 && now >= retryAt_) {
+        if (focused_ && (dash_.available() || now >= settleUntil_) && child_ <= 0 && now >= retryAt_ && use_.inUse(now)) {
             char host[16];
             if (installed_gateway(kWorker, host)) {
                 char port[8];
@@ -374,6 +387,7 @@ class MLaunch : public bmw::PluginApp {
             if (frame_.sampled_ms && next.sampled_ms - frame_.sampled_ms >= DRIVE_STALE_MS)
                 feed(frame_.sampled_ms + 1, -1);   // a gap in the data ends a run
             frame_ = next;
+            if (next.kph > 0) use_.used(now);
             feed(next.sampled_ms, next.kph);
         }
         live_ = focused_ && frame_.sampled_ms && frame_.sampled_ms <= now && now - frame_.sampled_ms < DRIVE_STALE_MS;

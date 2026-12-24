@@ -26,11 +26,13 @@ extern "C" int hmi_test_open(const char*,int,...){++opens;errno=ENOENT;return -1
 void* operator new(size_t size){void* p=malloc(size);if(!p)abort();return p;}
 void operator delete(void* p) throw(){free(p);}
 #define DIAGNOSTIC_WORKER_H
-static inline bool installed_gateway(const char*,char (&host)[16]){host[0]=0;return false;}
-static inline pid_t launch(const char* const*,int,bool=false){errno=ENOENT;return -1;}
+static unsigned launches=0;   // worker launches (each fails here, so MShift tries again)
+static inline bool installed_gateway(const char*,char (&host)[16]){strcpy(host,"127.0.0.1");return true;}
+static inline pid_t launch(const char* const*,int,bool=false){++launches;errno=ENOENT;return -1;}
 static inline void reap_worker(pid_t& child){child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static unsigned rpm_subscribes=0;   // the lazy engine.RPMSpeed subscription (src/cds_subscribe.h traces each one)
+static inline void trace_event(const char*,const char* event){if(strstr(event,"cds_subscribe engine.RPMSpeed"))++rpm_subscribes;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -54,11 +56,11 @@ static void send_frame(int rpm,int kph){
     assert(sendto(sender,&f,sizeof f,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==sizeof f);
 }
 // Live data every 100 ms (like the worker), timers run in between.
-static inline void drive(bmw::PluginApp* app,uint64_t until,int rpm,int kph){
+static inline void drive(bmw::PluginApp* app,uint64_t until,int rpm,int kph,unsigned step=100){
     while(hmi_test_now<until){
         send_frame(rpm,kph);
         usleep(200);   // let loopback deliver before the next tick reads
-        app->advance(hmi_test_now+100<until ? hmi_test_now+100 : until);
+        app->advance(hmi_test_now+step<until ? hmi_test_now+step : until);
     }
 }
 static inline unsigned max_per_instant(unsigned begin){
@@ -163,6 +165,39 @@ int main(){
     assert(opens==opens_before);
     app->advance(hmi_test_now+1000);
     assert(opens>opens_before);
+    // Parked (GitHub battery issue): engine running, the worker is tried for as long as the page is up, as before.
+    // Engine speed 0 for kIdleGraceMs: no more launches; a press, or the page shown again, resumes them.
+    {drive(app,hmi_test_now+kIdleGraceMs+5000,800,0,1000);
+     unsigned at=launches;
+     drive(app,hmi_test_now+60000,800,0,1000);
+     assert(launches>at);
+     assert(rpm_subscribes==0);                       // no engine.RPMSpeed listener before the first stop
+     drive(app,hmi_test_now+kIdleGraceMs-60000,0,0,1000);
+     at=launches;
+     drive(app,hmi_test_now+30000,0,0,1000);
+     assert(launches>at);                             // engine off, still inside the grace time
+     drive(app,hmi_test_now+35000,0,0,1000);
+     at=launches;
+     drive(app,hmi_test_now+60000,0,0,1000);
+     printf("MShift: %u launches in a minute after 10 minutes at engine speed 0\n",launches-at);
+     assert(launches==at);
+     app->event(0,81,false);drive(app,hmi_test_now+10000,0,0,1000);
+     assert(launches>at);
+     app->advance(hmi_test_now+kIdleGraceMs+5000);    // no answers at all
+     at=launches;
+     app->advance(hmi_test_now+60000);
+     assert(launches==at);
+     app->cds("engine.RPMSpeed","{\"RPMSpeed\":0}");app->advance(hmi_test_now+10000);
+     assert(launches==at);
+     app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}");app->advance(hmi_test_now+10000);   // iDrive's engine speed resumes
+     assert(launches>at);
+     app->advance(hmi_test_now+kIdleGraceMs+5000);
+     at=launches;
+     app->event(100,11,false);app->event(100,11,true);
+     app->advance(hmi_test_now+10000);
+     assert(launches>at);
+     assert(rpm_subscribes==1);                       // once, at the first stop (without full-screen too)
+     puts("MShift: parked = no launches after the grace time at engine speed 0 or without answers; press / page shown resumes.");}
     printf("MShift lean draw: 0 writes opening with no data, 1 per tick during the ramp, deltas only; status strip,"
            " SHIFT hysteresis (off below target-100), target saved by the tick.\n");
 #else

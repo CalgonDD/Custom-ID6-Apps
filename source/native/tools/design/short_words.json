@@ -1,0 +1,467 @@
+{
+ "bg": {
+  "ALERT": [
+   "АЛАРМ"
+  ],
+  "Abort": [
+   "Отказ"
+  ],
+  "Aborted": [
+   "Отказано"
+  ],
+  "BEST": [
+   "ТОП"
+  ],
+  "COLD": [
+   "СТУД"
+  ],
+  "Done": [
+   "Край"
+  ],
+  "HIGH": [
+   "ВИС."
+  ],
+  "LAST": [
+   "НОВО",
+   "НОВ"
+  ],
+  "Last": [
+   "Посл."
+  ],
+  "New best": [
+   "Рекорд!"
+  ],
+  "No data": [
+   "Празно"
+  ],
+  "PREVIOUS": [
+   "ПРЕД."
+  ],
+  "Running": [
+   "Измерва"
+  ],
+  "TOO HOT": [
+   "ГОРЕЩО"
+  ],
+  "Waiting": [
+   "Чака"
+  ]
+ },
+ "cs": {
+  "ALERT": [
+   "ALARM"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "COLD": [
+   "CHLAD"
+  ],
+  "LAST": [
+   "NOVÝ"
+  ],
+  "Last": [
+   "Nový"
+  ],
+  "Ready": [
+   "Připr."
+  ]
+ },
+ "da": {
+  "LAST": [
+   "NYESTE"
+  ],
+  "Last": [
+   "Nyeste",
+   "Ny"
+  ]
+ },
+ "de": {
+  "Aborted": [
+   "Abbruch"
+  ],
+  "No data": [
+   "Leer"
+  ]
+ },
+ "el": {
+  "ALERT": [
+   "ΑΛΑΡΜ"
+  ],
+  "BEST": [
+   "ΤΟΠ"
+  ],
+  "LAST": [
+   "ΝΕΟ"
+  ],
+  "Last": [
+   "Νέο"
+  ],
+  "No data": [
+   "Κενό"
+  ],
+  "PREVIOUS": [
+   "ΠΡΟΗΓ."
+  ],
+  "Previous": [
+   "Προηγ."
+  ],
+  "Running": [
+   "Μετρά"
+  ],
+  "TOO HOT": [
+   "ΚΑΙΕΙ"
+  ],
+  "Waiting": [
+   "Αναμονή"
+  ]
+ },
+ "es": {
+  "NOW": [
+   "YA"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "TOO HOT": [
+   "ARDE"
+  ]
+ },
+ "et": {
+  "LAST": [
+   "UUS"
+  ],
+  "Last": [
+   "Uusim"
+  ],
+  "No data": [
+   "Tühi"
+  ]
+ },
+ "fi": {
+  "LAST": [
+   "UUSIN"
+  ],
+  "Last": [
+   "Uusin"
+  ]
+ },
+ "fr": {
+  "LAST": [
+   "RÉCENT"
+  ],
+  "Last": [
+   "Récent"
+  ],
+  "NO DATA": [
+   "SANS DONNÉES"
+  ],
+  "No data": [
+   "Sans données",
+   "Vide"
+  ],
+  "NOW": [
+   "ICI"
+  ],
+  "New best": [
+   "Record battu"
+  ],
+  "BEST": [
+   "TOP"
+  ]
+ },
+ "hr": {
+  "ALERT": [
+   "ALARM"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "No data": [
+   "Prazno"
+  ]
+ },
+ "hu": {
+  "Abort": [
+   "Leállítás"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "THIRD": [
+   "3."
+  ]
+ },
+ "it": {
+  "TOO HOT": [
+   "SCOTTA"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "No data": [
+   "Vuoto"
+  ]
+ },
+ "ja": {
+  "BEST": [
+   "最高"
+  ],
+  "No data": [
+   "なし"
+  ],
+  "Ready": [
+   "準備"
+  ]
+ },
+ "lt": {
+  "BEST": [
+   "TOP"
+  ],
+  "LAST": [
+   "NAUJAS"
+  ],
+  "Last": [
+   "Naujas"
+  ],
+  "New best": [
+   "Rekordas"
+  ],
+  "No data": [
+   "Tuščia"
+  ]
+ },
+ "lv": {
+  "ALERT": [
+   "TRAUKSME",
+   "ALARM"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "GEAR": [
+   "PĀRN."
+  ],
+  "LAST": [
+   "JAUNS"
+  ]
+ },
+ "nl": {
+  "GEAR": [
+   "VERSN."
+  ],
+  "LAST": [
+   "RECENT"
+  ],
+  "Last": [
+   "Recent"
+  ],
+  "BEST": [
+   "TOP"
+  ]
+ },
+ "pl": {
+  "Waiting": [
+   "Czeka"
+  ],
+  "LAST": [
+   "OST."
+  ],
+  "Last": [
+   "Ost."
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "No data": [
+   "Brak"
+  ]
+ },
+ "pt": {
+  "NOW": [
+   "JÁ"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "TOO HOT": [
+   "ESCALDA"
+  ]
+ },
+ "ru": {
+  "ALERT": [
+   "АЛАРМ"
+  ],
+  "COLD": [
+   "ХОЛОД",
+   "ХОЛ."
+  ],
+  "HIGH": [
+   "ВЫС."
+  ],
+  "WARM": [
+   "ТЕПЛО"
+  ],
+  "%d° WARM": [
+   "%d° ТЕПЛО"
+  ],
+  "TOO HOT": [
+   "ГОРЯЧО"
+  ],
+  "NOW": [
+   "ТУТ"
+  ],
+  "BEST": [
+   "ТОП"
+  ],
+  "LAST": [
+   "НОВ."
+  ],
+  "Last": [
+   "Посл."
+  ],
+  "PREVIOUS": [
+   "ПРЕД."
+  ],
+  "Previous": [
+   "Пред."
+  ],
+  "THIRD": [
+   "3-Й"
+  ],
+  "New best": [
+   "Рекорд!"
+  ],
+  "No data": [
+   "Пусто"
+  ],
+  "Waiting": [
+   "Ждём"
+  ],
+  "Done": [
+   "ОК"
+  ],
+  "Aborted": [
+   "Стоп"
+  ],
+  "Engine": [
+   "Мотор"
+  ],
+  "GEAR": [
+   "ПЕРЕД."
+  ]
+ },
+ "sk": {
+  "ALERT": [
+   "ALARM"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "COLD": [
+   "CHLAD"
+  ],
+  "LAST": [
+   "NOVÁ"
+  ],
+  "Last": [
+   "Nová"
+  ],
+  "PREVIOUS": [
+   "PREDOŠLÁ"
+  ],
+  "Previous": [
+   "Predošlá"
+  ],
+  "Ready": [
+   "Pripr."
+  ],
+  "TOO HOT": [
+   "HORÚCE"
+  ]
+ },
+ "sl": {
+  "ALERT": [
+   "ALARM"
+  ],
+  "Done": [
+   "Konec"
+  ],
+  "Ready": [
+   "Priprav."
+  ]
+ },
+ "sr": {
+  "ALERT": [
+   "ALARM"
+  ],
+  "BEST": [
+   "TOP"
+  ],
+  "LAST": [
+   "NOVO"
+  ],
+  "Last": [
+   "Novo"
+  ],
+  "No data": [
+   "Prazno"
+  ]
+ },
+ "sv": {
+  "LAST": [
+   "NYAST"
+  ],
+  "Last": [
+   "Nyast"
+  ]
+ },
+ "uk": {
+  "%d° WARM": [
+   "%d° ТЕПЛО"
+  ],
+  "WARM": [
+   "ТЕПЛО"
+  ],
+  "Aborted": [
+   "Стоп"
+  ],
+  "BEST": [
+   "ТОП"
+  ],
+  "COLD": [
+   "ХОЛОД",
+   "ХОЛ."
+  ],
+  "Done": [
+   "ОК"
+  ],
+  "HIGH": [
+   "ВИС."
+  ],
+  "LAST": [
+   "НОВ."
+  ],
+  "Last": [
+   "Остан."
+  ],
+  "NOW": [
+   "ЗАР."
+  ],
+  "New best": [
+   "Рекорд!"
+  ],
+  "No data": [
+   "Пусто"
+  ],
+  "PREVIOUS": [
+   "ПОПЕР."
+  ],
+  "THIRD": [
+   "3-Й"
+  ],
+  "Waiting": [
+   "Чекає"
+  ]
+ }
+}

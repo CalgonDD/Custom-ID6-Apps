@@ -27,7 +27,7 @@ const DESIGN_LOOK = {
     const cx = 640, cy = 262, r = 200, a = v => 135 + 270 * v;
     await shiftParts(X, {
       moves: true,
-      fixed() { head("Shift", ""); for (let i = 0; i <= 80; i++) { const b = i % 10 === 0; bg(seg(cx, cy, r - (b ? 18 : 9), r, a(i / 80), b ? 2 : 1, i >= 65 ? C.red : b ? C.text : C.dim)); } for (let i = 0; i <= 8; i++) { const [x, y] = pt(cx, cy, r - 38, a(i / 8)); t(x, y + 8, i, 24, i > 6 ? C.red : C.label, 500, "m"); } t(1068, 340, "rpm", 28, C.dim, 500, "m"); },
+      fixed() { head("Shift", ""); for (let i = 0; i <= NK * 10; i++) { const b = i % 10 === 0; bg(seg(cx, cy, r - (b ? 18 : 9), r, a(i / NK / 10), b ? 2 : 1, i * 100 >= RED ? C.red : b ? C.text : C.dim)); } for (let i = 0; i <= NK; i++) { const [x, y] = pt(cx, cy, r - 38, a(i / NK)); t(x, y + 8, i, 24, i * 1000 >= RED ? C.red : C.label, 500, "m"); } t(1068, 340, "rpm", 28, C.dim, 500, "m"); },
       half: { box: () => [418, 40, 444, 392], draw(h, n) { const v = (16 * h + n) / 32, c = v >= 6500 / 8000 ? C.red : C.cyan, [x, y] = pt(cx, cy, r + 9, a(v)); st((v ? arc(cx, cy, r + 9, a(0), a(v), 4, c) : "") + circ(x, y, 9, c)); } },
       mark: markAt(1068, 400, 24, 240, "m", C.label),
       gear: { box: [560, 180, 160, 144], draw: (g, bad) => L(640, 312, g, { w: 500, z: 160, c: bad ? C.red : C.text, a: "m" }) },

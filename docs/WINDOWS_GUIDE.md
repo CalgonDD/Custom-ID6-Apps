@@ -52,6 +52,12 @@ Does Windows ask about your **networks**? Click **Allow**.
 
 <img src="screenshots/windows/win-firewall.png" alt="Click Allow" width="560">
 
+The installer shows its **Terms of Use** the first time you open each new version. Read them, then click **I agree**.
+
+<img src="screenshots/windows/win-risk.png" alt="Click I agree under the Terms of Use" width="760">
+
+It opens in your PC's language. Want another one? Pick it at the top right.
+
 Both open? You're ready to go to the car.
 
 # Part 2: In the car
@@ -106,7 +112,7 @@ Click **Choose look**.
 
 <img src="screenshots/windows/win-same-look.png" alt="Click Choose look next to Same look for all apps" width="760">
 
-Click the look you like, then click the blue button.
+Scroll down to see all the looks. Click the one you like, then click the blue button.
 
 <img src="screenshots/windows/win-look-picked.png" alt="Click a look, then the blue button" width="760">
 
@@ -114,13 +120,17 @@ Don't want M logos? Switch **M branding** off. MTemps is then called Temps, and 
 
 <img src="screenshots/windows/win-m-branding-off.png" alt="The M branding switch, off" width="760">
 
+Want the apps on the car's screen in your language? Pick it under **Language for the apps**. The installer downloads it, so you need internet for this. You can choose English, Bulgarian, Czech, Danish, Estonian, French, German, Greek, Italian, Polish and Spanish. More will follow.
+
+<img src="screenshots/windows/win-language.png" alt="The language list for the apps" width="760">
+
 ## Step 10. Choose your apps
 
 Click **Add** next to every app you want.
 
 <img src="screenshots/windows/win-add.png" alt="Click Add next to the apps you want" width="760">
 
-**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't add them.
+**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't add them. **MxDrive** is only for F-series cars with xDrive, and **MDPF** only for diesels.
 
 <img src="screenshots/windows/win-some-cars.png" alt="The apps under Only for some cars" width="760">
 
@@ -134,11 +144,15 @@ Check that your apps say **Added**, then click **Install**.
 
 <img src="screenshots/windows/win-added.png" alt="Click Install" width="760">
 
+**MShift** asks how far its rev dial should go. Pick the one nearest your engine's red line, then click the blue button.
+
+<img src="screenshots/windows/win-mshift.png" alt="MShift asks for its rev range" width="760">
+
 **MStrobe** asks which car picture you want. Choose one, then click the blue button.
 
 <img src="screenshots/windows/win-mstrobe.png" alt="MStrobe asks for a car picture" width="760">
 
-**BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick the box only if it does.
+**BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick the box only if it does. For **BM3** you can also type your own names for your four maps.
 
 <img src="screenshots/windows/win-tune.png" alt="Tick the box only if your car has that tune" width="760">
 
@@ -199,15 +213,21 @@ Click the blue **Get diagnostics** button and wait.
 
 <img src="screenshots/windows/win-diagnostics-box.png" alt="Click the blue Get diagnostics button" width="760">
 
-A zip file is now on your Desktop. Email it to **calgondd@gmail.com**. Write what went wrong, and your car's model and year.
+A zip file is now on your Desktop. Click **Send Mail**. Your email app opens with the address filled in, and a window shows you the file. Drag the file into the email. Write what went wrong, and your car's model and year, then send it.
 
-<img src="screenshots/windows/win-diagnostics-send.png" alt="Click Show the file and email it" width="760">
+No email app on your PC? Send the zip file to **calgondd@gmail.com** yourself.
+
+<img src="screenshots/windows/win-diagnostics-send.png" alt="Click Send Mail" width="760">
 
 The Bavarian app shows your car's VIN. Cover it before you post a picture of it anywhere.
 
 # Later: update or remove apps
 
 First do steps 5 to 8 again.
+
+**Update everything:** click **Update all**, then click **Install**. Each app shows the look it will get. Click **Look** under its name to change it.
+
+<img src="screenshots/windows/win-update-all.png" alt="Click Update all, then Install" width="760">
 
 **Update or remove one app:** click **Update** or **Remove** next to it, then click **Install** at the bottom.
 
@@ -224,6 +244,12 @@ Click **Yes, remove all**. You can add the apps again at any time.
 **See if there are newer apps:** click **Check for updates** at the top. You need internet for this.
 
 <img src="screenshots/windows/win-updates.png" alt="Click Check for updates at the top" width="760">
+
+**A newer installer?** It is offered first. Click **Update installer**. It downloads, checks and reopens itself.
+
+<img src="screenshots/windows/win-update-installer.png" alt="Click Update installer" width="760">
+
+Installers up to v2.1.0 can't do this. Download the new one from the [Releases page](../../../releases/latest) once.
 
 ---
 

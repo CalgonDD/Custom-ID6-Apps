@@ -63,10 +63,10 @@ const DESIGN_LOOK = {
         t(44, 226, "Speed", 32, C.label, 600); t(812, 226, "Engine", 32, C.label, 600); t(1236, 226, "rpm", 32, C.dim, 500, "r");
       },
       half: { box: h => [bx(16 * h), 60, bx(16 * h + 16) - bx(16 * h), 112], draw(h, n) {
-        for (let i = 16 * h; i < 16 * h + n; i++) rev(i, i * 250 >= 6500 ? C.red : i * 250 >= 5000 ? C.amber : WHITE, st);
+        for (let i = 16 * h; i < 16 * h + n; i++) rev(i, i * STEP >= RED ? C.red : i * STEP >= AMB ? C.amber : WHITE, st);
       } },
-      mark: { box: [760, 28, 400, 148], draw(rpm) {
-        const x = 24 + rpm / 250 * sw;
+      mark: { box: [680, 28, 580, 148], draw(rpm) {
+        const x = 24 + rpm / STEP * sw;
         st(R(Math.round(x) - 4, 60, 3, 116, WHITE)); t(x - 2, 54, `Shift ${rpm}`, 24, C.text, 600, "m");
       } },
       gear: { box: [500, 184, 280, 282], draw(s, warn) {

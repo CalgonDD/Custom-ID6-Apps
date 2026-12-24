@@ -1,0 +1,3437 @@
+{
+ "  (last known)": [
+  "src/mgflasher.cpp"
+ ],
+ "  |  via MOST": [
+  "src/mstrobe.cpp"
+ ],
+ " (sent every second)": [
+  "src/bm3.cpp"
+ ],
+ " - incomplete": [
+  "src/mcodes.cpp"
+ ],
+ " - incomplete, via MOST": [
+  "src/mcodes.cpp"
+ ],
+ " - via MOST": [
+  "src/mcodes.cpp"
+ ],
+ "#%s  - outline %s": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%ld miles": [
+  "src/mdpf.cpp"
+ ],
+ "%s   - new": [
+  "src/mservice.cpp"
+ ],
+ "%s  (Gen 2 only)": [
+  "src/mgflasher.cpp"
+ ],
+ "%s  -  %s %s  -  service no. %s": [
+  "src/mservice.cpp"
+ ],
+ "%s  -  done on time": [
+  "src/mservice.cpp"
+ ],
+ "%s  |  Go back when done": [
+  "src/mstrobe.cpp"
+ ],
+ "%s %u accepted but not confirmed. Read again to check.": [
+  "src/mgf_worker.c"
+ ],
+ "%s - kept in both themes": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%s is already set": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%s is set": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%s mi  (written as %s km)": [
+  "src/mservice.cpp"
+ ],
+ "%s refused (%02X)": [
+  "src/mservice_worker.c"
+ ],
+ "%s refused by DME (NRC %02X)": [
+  "src/collector.c"
+ ],
+ "%s set and checked": [
+  "src/mgflasher.cpp"
+ ],
+ "%s was not set": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%s, %.1f MB.  Saved recordings come with Get diagnostics.": [
+  "src/mdrive.cpp"
+ ],
+ "%s. The history was put back as it was.": [
+  "src/mservice.cpp"
+ ],
+ "%s. The old history could not be put back: use Restore..., newest copy.": [
+  "src/mservice.cpp"
+ ],
+ "%s. iDrive's page shows it after Home, then reopen Service history.": [
+  "src/mservice.cpp"
+ ],
+ "%s: checking the history": [
+  "src/mservice_worker.c"
+ ],
+ "%s: copy saved": [
+  "src/mservice_worker.c"
+ ],
+ "%s: erasing the history": [
+  "src/mservice_worker.c"
+ ],
+ "%s: no description available": [
+  "src/mcodes.cpp"
+ ],
+ "%s: writing entry %u of %u": [
+  "src/mservice_worker.c"
+ ],
+ "%u code": [
+  "src/mcodes.cpp"
+ ],
+ "%u code, %u/%u modules%s%s": [
+  "src/mcodes.cpp"
+ ],
+ "%u codes": [
+  "src/mcodes.cpp"
+ ],
+ "%u codes, %u/%u modules%s%s": [
+  "src/mcodes.cpp"
+ ],
+ "%u days": [
+  "src/mservice.cpp"
+ ],
+ "%u engine fault code%s%s": [
+  "src/mcodes.cpp"
+ ],
+ "%u engine fault codes%s%s": [
+  "src/mcodes.cpp"
+ ],
+ "%u entries": [
+  "src/mservice.cpp"
+ ],
+ "%u entries in iDrive's service history, in iDrive's order": [
+  "src/mservice.cpp"
+ ],
+ "%u entry": [
+  "src/mservice.cpp"
+ ],
+ "%u entry in iDrive's service history, in iDrive's order": [
+  "src/mservice.cpp"
+ ],
+ "%u item chosen": [
+  "src/mservice.cpp"
+ ],
+ "%u item the cluster reports": [
+  "src/mservice.cpp"
+ ],
+ "%u items chosen": [
+  "src/mservice.cpp"
+ ],
+ "%u items the cluster reports": [
+  "src/mservice.cpp"
+ ],
+ "(Gen 2 only)": [
+  "src/mgflasher.cpp"
+ ],
+ "(nothing yet)": [
+  "src/mdrive.cpp"
+ ],
+ "- and + choose, Set sends.  Set is the only tile that changes the car.": [
+  "src/mgflasher.cpp"
+ ],
+ "1.  save a copy of the history as it is now,": [
+  "src/mservice.cpp"
+ ],
+ "1.  save a copy of the whole history on the head unit,": [
+  "src/mservice.cpp"
+ ],
+ "1/6  Brake light LEFT": [
+  "src/mstrobe.cpp"
+ ],
+ "1/6  High beam LEFT": [
+  "src/mstrobe.cpp"
+ ],
+ "100 C  /  212 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "105 C  /  221 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "110 C  /  230 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "115 C  /  239 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "12 V BATTERY": [
+  "src/mhybrid.cpp"
+ ],
+ "120 C  /  248 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "2.  erase the history and write the copy's entries back, in the same order.": [
+  "src/mservice.cpp"
+ ],
+ "2.  erase the history,": [
+  "src/mservice.cpp"
+ ],
+ "2/6  Brake light RIGHT": [
+  "src/mstrobe.cpp"
+ ],
+ "2/6  High beam RIGHT": [
+  "src/mstrobe.cpp"
+ ],
+ "3.  write the other %u entries back, exactly as it was, in the same order.": [
+  "src/mservice.cpp"
+ ],
+ "3.  write the other %u entry back, exactly as it was, in the same order.": [
+  "src/mservice.cpp"
+ ],
+ "3/6  Rear indicator LEFT": [
+  "src/mstrobe.cpp"
+ ],
+ "3/6  Xenon flap LEFT": [
+  "src/mstrobe.cpp"
+ ],
+ "30 C  /  86 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "35 C  /  95 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "4/6  Rear indicator RIGHT": [
+  "src/mstrobe.cpp"
+ ],
+ "4/6  Xenon flap RIGHT": [
+  "src/mstrobe.cpp"
+ ],
+ "40 C  /  104 F  (default)": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "45 C  /  113 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "5/6  Front indicator LEFT": [
+  "src/mstrobe.cpp"
+ ],
+ "5/6  Reversing light LEFT": [
+  "src/mstrobe.cpp"
+ ],
+ "50 C  /  122 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "55 C  /  131 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "6/6  Front indicator RIGHT": [
+  "src/mstrobe.cpp"
+ ],
+ "6/6  Reversing light RIGHT": [
+  "src/mstrobe.cpp"
+ ],
+ "60 C  /  140 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "65 C  /  149 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "70 C  /  158 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "75 C  /  167 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "75 C  /  167 F  (default)": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "80 C  /  176 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "85 C  /  185 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "85 C  /  185 F  (default)": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "90 C  /  194 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "95 C  /  203 F": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "A recoloured file failed its own check. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "A regeneration is already due. Keep driving, the car starts it itself.": [
+  "src/mdpf.cpp",
+  "src/mdpf_worker.c"
+ ],
+ "A step failed": [
+  "src/mservice.cpp"
+ ],
+ "A write is still finishing. The list follows in a moment.": [
+  "src/mservice.cpp"
+ ],
+ "A written file did not check out, so the factory colour was put back. Restart iDrive.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "A written file did not check out. The theme stays as it was.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Abs. load": [
+  "src/boost_signals.def"
+ ],
+ "Absolute load": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Accel. pedal": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Accepted by DME: %s": [
+  "src/mhdlive.cpp"
+ ],
+ "Accepted, but the DME's answer could not be read. Read again to check.": [
+  "src/mgf_worker.c"
+ ],
+ "Accepted. Go back to use the buttons.": [
+  "src/mxdrive.cpp"
+ ],
+ "Active": [
+  "src/mcodes.cpp"
+ ],
+ "Active Sound off sent": [
+  "src/bm3.cpp"
+ ],
+ "Active Sound on sent": [
+  "src/bm3.cpp"
+ ],
+ "Active Sound refused by the DME (NRC %02X)": [
+  "src/bm3_worker.c"
+ ],
+ "Active Sound sent, no reply": [
+  "src/bm3_worker.c"
+ ],
+ "Active ethanol": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "AdBlue car, or it could not be ruled out: needs BMW's own tester. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "Add this entry to iDrive's service history?": [
+  "src/mservice.cpp"
+ ],
+ "After choosing BMW M, open this app once to keep it. If the screen stays black, BMW comes back by itself.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Air cleaner element": [
+  "src/mservice.cpp",
+  "src/sh_request.c"
+ ],
+ "Air flow": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "AirPlay log": [
+  "src/savediag.cpp"
+ ],
+ "Airbag": [
+  "src/mcodes.cpp"
+ ],
+ "Alert mode": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "All back to default": [
+  "plugin/MDrive.xml",
+  "plugin/MHybrid.xml"
+ ],
+ "All back to default (85 / 75 / 40)": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Already saving": [
+  "src/savediag.cpp"
+ ],
+ "Amber": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Amplifier": [
+  "src/mcodes.cpp"
+ ],
+ "Another app is using the diagnostics": [
+  "src/bm3_worker.c",
+  "src/mdpf_worker.c",
+  "src/mgf_worker.c"
+ ],
+ "Answer Yes to the tune question first.": [
+  "src/mgflasher.cpp"
+ ],
+ "Answer the tune question first (Setup...). Nothing is sent until then.": [
+  "src/mgflasher.cpp"
+ ],
+ "Answer the tune question first (Tune question...).": [
+  "src/bm3.cpp"
+ ],
+ "Answer the tune question first (Tune question...). Nothing is sent until Yes.": [
+  "src/bm3.cpp"
+ ],
+ "Answer the tune question first: push Setup...": [
+  "src/mgflasher.cpp"
+ ],
+ "Answer the tune question first: push Tune question... Nothing is sent until you answer Yes.": [
+  "src/bm3.cpp"
+ ],
+ "Antilag %d RPM": [
+  "src/mgflasher.cpp"
+ ],
+ "App slider": [
+  "src/mgflasher.cpp"
+ ],
+ "Apr": [
+  "src/savediag.cpp"
+ ],
+ "Asking the car. The old values are saved before anything changes.": [
+  "src/mdpf.cpp"
+ ],
+ "Asking the car...": [
+  "src/mdpf.cpp"
+ ],
+ "Aug": [
+  "src/savediag.cpp"
+ ],
+ "Aurora": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Auto": [
+  "src/bm3.cpp"
+ ],
+ "BATTERY COOLANT": [
+  "src/mhybrid.cpp"
+ ],
+ "BATTERY HEALTH": [
+  "src/mhybrid.cpp"
+ ],
+ "BM3 and MG Flasher": [
+  "src/savediag.cpp"
+ ],
+ "BMW (put back)": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "BMW Orange": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "BMW was put back by itself: this app was not opened after BMW M was set, and iDrive was hardly used.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Back": [
+  "src/mhybrid.cpp"
+ ],
+ "Barometric": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Bars": [
+  "src/mboost.cpp"
+ ],
+ "Bats": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Battery & service": [
+  "plugin/MCodes.xml"
+ ],
+ "Battery coolant": [
+  "src/mhybrid.cpp"
+ ],
+ "Battery detail": [
+  "plugin/MHybrid.xml",
+  "src/mhybrid.cpp"
+ ],
+ "Battery unit %.11s not recognised - send diagnostics": [
+  "src/mhybrid.cpp"
+ ],
+ "Battery voltage: %d.%02d V": [
+  "src/mcodes.cpp"
+ ],
+ "Battery voltage: not read": [
+  "src/mcodes.cpp"
+ ],
+ "Birthday": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Blossom": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Blue": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "Bonnet gas strut": [
+  "src/cbs.h"
+ ],
+ "Boost": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Both": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Bounce": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Brake fluid": [
+  "src/cbs.h"
+ ],
+ "Brake module %s, transfer case %s": [
+  "src/mxdrive.cpp"
+ ],
+ "Bubbles": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Burbles %s": [
+  "src/mgflasher.cpp"
+ ],
+ "Burbles %s set and checked": [
+  "src/bm3.cpp"
+ ],
+ "Burbles %u sent, the read-back did not match": [
+  "src/bm3_worker.c"
+ ],
+ "Burbles are not known for this ROM": [
+  "src/bm3_worker.c"
+ ],
+ "Burbles need a ROM in BM3's list - send Diagnostics": [
+  "src/bm3.cpp"
+ ],
+ "Burbles need the network connection": [
+  "src/bm3_worker.c"
+ ],
+ "Burbles refused by the DME (NRC %02X)": [
+  "src/bm3_worker.c"
+ ],
+ "Burbles sent, no reply": [
+  "src/bm3_worker.c"
+ ],
+ "Busy - try again in a moment": [
+  "src/mdpf.cpp",
+  "src/mxdrive.cpp"
+ ],
+ "Busy - wait for the last change to finish": [
+  "src/bm3.cpp",
+  "src/mgflasher.cpp"
+ ],
+ "Busy. Try again in a moment.": [
+  "src/mcodes.cpp",
+  "src/mhdlive.cpp"
+ ],
+ "Button %d now plays %s": [
+  "src/mstrobe.cpp"
+ ],
+ "Button 1: choose pattern": [
+  "plugin/MStrobe.xml"
+ ],
+ "Button 2: choose pattern": [
+  "plugin/MStrobe.xml"
+ ],
+ "Button 3: choose pattern": [
+  "plugin/MStrobe.xml"
+ ],
+ "Button 4: choose pattern": [
+  "plugin/MStrobe.xml"
+ ],
+ "CBS %c  (index %s)": [
+  "src/mservice.cpp"
+ ],
+ "CBS version": [
+  "src/mservice.cpp"
+ ],
+ "CELL TEMP AVG": [
+  "src/mhybrid.cpp"
+ ],
+ "CELL TEMP HIGH": [
+  "src/mhybrid.cpp"
+ ],
+ "CELL TEMP LOW": [
+  "src/mhybrid.cpp"
+ ],
+ "CHARGE": [
+  "src/mhybrid.cpp"
+ ],
+ "CHARGE LIMIT": [
+  "src/mhybrid.cpp"
+ ],
+ "CLOSED": [
+  "src/mhybrid.cpp"
+ ],
+ "CONTACTORS": [
+  "src/mhybrid.cpp"
+ ],
+ "COOLANT HOT": [
+  "src/mboost.cpp"
+ ],
+ "Can't write yet: choose at least one item": [
+  "src/mservice.cpp"
+ ],
+ "Can't write yet: set a mileage above 0 (Date, km, service no...)": [
+  "src/mservice.cpp"
+ ],
+ "Can't write yet: the history has not been read. Open the list again.": [
+  "src/mservice.cpp"
+ ],
+ "Can't write: an entry of the history is unreadable. Use Restore...": [
+  "src/mservice.cpp"
+ ],
+ "Can't write: the entry is not valid": [
+  "src/mservice.cpp"
+ ],
+ "Can't write: the history is full": [
+  "src/mservice.cpp"
+ ],
+ "Can't write: the service history file can't be read": [
+  "src/mservice.cpp"
+ ],
+ "Cancelled. The car no longer has a regeneration as due.": [
+  "src/mdpf.cpp"
+ ],
+ "Cancelling...": [
+  "src/mdpf.cpp"
+ ],
+ "Candlelight": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Cannot read a valid current setting. Nothing sent.": [
+  "src/mgf_worker.c"
+ ],
+ "Car controls the flap": [
+  "src/mcodes.cpp"
+ ],
+ "Car not reachable over OBD or MOST. Ignition on?": [
+  "src/collector.c"
+ ],
+ "Car parked, ignition on, engine off": [
+  "src/mcodes.cpp"
+ ],
+ "Car pictures are not supported for this brand. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Car's replies saved for checking": [
+  "src/mcodes.cpp"
+ ],
+ "CarPlay screen": [
+  "src/savediag.cpp"
+ ],
+ "Cat temp": [
+  "src/boost_signals.def"
+ ],
+ "Catalyst": [
+  "src/cbs.h"
+ ],
+ "Catalyst temp": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Cell temp average": [
+  "src/mhybrid.cpp"
+ ],
+ "Cell temp highest": [
+  "src/mhybrid.cpp"
+ ],
+ "Cell temp lowest": [
+  "src/mhybrid.cpp"
+ ],
+ "Celsius": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Change receiver name": [
+  "plugin/Airplay.xml"
+ ],
+ "Charge": [
+  "src/mhybrid.cpp"
+ ],
+ "Charge air": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Charge limit": [
+  "src/mhybrid.cpp"
+ ],
+ "Check and reset": [
+  "plugin/MService.xml"
+ ],
+ "Check and write": [
+  "plugin/MService.xml"
+ ],
+ "Checking lighting module  |  No Park or speed check": [
+  "src/mstrobe.cpp"
+ ],
+ "Checking lighting module and vehicle status": [
+  "src/mstrobe.cpp"
+ ],
+ "Checking that the car is stopped": [
+  "src/mstrobe.cpp"
+ ],
+ "Choose a pattern": [
+  "src/mstrobe.cpp"
+ ],
+ "Choose a pattern for Button %d": [
+  "src/mstrobe.cpp"
+ ],
+ "Choose the DME generation first": [
+  "src/mgf_worker.c"
+ ],
+ "Choose tiles": [
+  "plugin/MHybrid.xml"
+ ],
+ "Circular dials": [
+  "src/mboost.cpp"
+ ],
+ "Clear engine fault codes?": [
+  "plugin/MCodes.xml"
+ ],
+ "Clear fault codes...": [
+  "plugin/MCodes.xml"
+ ],
+ "Clear not confirmed (no answer). Codes read again below; check them before clearing again.": [
+  "src/collector.c"
+ ],
+ "Clear of the second DME not confirmed (no answer).": [
+  "src/collector.c"
+ ],
+ "Clear refused (NRC %02X). Ignition fully on, engine off, in P.": [
+  "src/collector.c"
+ ],
+ "Clear refused (NRC %02X). Ignition fully on, or try a cable.": [
+  "src/collector.c"
+ ],
+ "Clear refused (NRC 33): the DME wants authorised diagnostics.": [
+  "src/collector.c"
+ ],
+ "Clear refused by the DME (NRC %02X).": [
+  "src/collector.c"
+ ],
+ "Clear refused by the second DME (NRC %02X).": [
+  "src/collector.c"
+ ],
+ "Clearing engine codes, then reading again...": [
+  "src/mcodes.cpp"
+ ],
+ "Clearing, then reading again...": [
+  "src/mcodes.cpp"
+ ],
+ "Clears the engine (DME) fault memory only": [
+  "src/mcodes.cpp"
+ ],
+ "Climate": [
+  "src/mcodes.cpp"
+ ],
+ "Closed": [
+  "src/bm3.cpp",
+  "src/mgflasher.cpp"
+ ],
+ "Cluster": [
+  "src/mcodes.cpp"
+ ],
+ "Clutch": [
+  "src/cbs.h"
+ ],
+ "Cold below %d%s, hot above %d%s": [
+  "src/mdrive.cpp"
+ ],
+ "Confetti": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Configure gauges": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Contactors": [
+  "src/mhybrid.cpp"
+ ],
+ "Coolant": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "plugin/MTemps.xml",
+  "src/boost_signals.def"
+ ],
+ "Coolant high": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "Coolant target": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Copy from %s %s (%s)  -  %u entries": [
+  "src/mservice.cpp"
+ ],
+ "Copy from %s %s (%s)  -  %u entry": [
+  "src/mservice.cpp"
+ ],
+ "Copycat": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Could not confirm that the transmission is in Park": [
+  "src/mstrobe.cpp"
+ ],
+ "Could not confirm that vehicle speed is zero": [
+  "src/mstrobe.cpp"
+ ],
+ "Could not confirm the car is stopped": [
+  "src/mservice_worker.c"
+ ],
+ "Could not reach the car's modules (no OBD connection and no MOST answer)": [
+  "src/mservice_worker.c"
+ ],
+ "Could not read the car model. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not read the speed  |  Track mode stays off": [
+  "src/mstrobe.cpp"
+ ],
+ "Could not save": [
+  "src/savediag.cpp"
+ ],
+ "Could not save flap ownership": [
+  "src/collector.c"
+ ],
+ "Could not save gauge selection": [
+  "src/mboost.cpp"
+ ],
+ "Could not save settings": [
+  "src/mboost.cpp"
+ ],
+ "Could not save the answer": [
+  "src/mgflasher.cpp"
+ ],
+ "Could not save the factory colour files first. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not save the factory picture first. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not save the original files first. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not start a recording": [
+  "src/mdrive.cpp"
+ ],
+ "Could not start saving": [
+  "src/savediag.cpp"
+ ],
+ "Could not start the BM3 worker. Run the installer again.": [
+  "src/bm3.cpp"
+ ],
+ "Could not start the MDPF worker. Run the installer again.": [
+  "src/mdpf.cpp"
+ ],
+ "Could not start the MGFlasher worker. Run the installer again.": [
+  "src/mgflasher.cpp"
+ ],
+ "Could not start the MxDrive worker. Run the installer again.": [
+  "src/mxdrive.cpp"
+ ],
+ "Could not start the colour tool. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not start the lighting worker": [
+  "src/mstrobe.cpp"
+ ],
+ "Could not start the picture tool.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not start the program behind this page. Nothing changed. Reinstall?": [
+  "src/mservice.cpp"
+ ],
+ "Could not start the request": [
+  "src/mhdlive.cpp"
+ ],
+ "Could not start the restart command.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not start the theme tool. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Could not start. Reinstall?": [
+  "src/mcodes.cpp",
+  "src/mservice.cpp"
+ ],
+ "Could not start. Run the installer again.": [
+  "src/mdrive.cpp"
+ ],
+ "Could not write on the iDrive": [
+  "src/savediag.cpp"
+ ],
+ "Countdown": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Custom": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Custom #%s": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Custom Code 7.3  -  %s  -  Ethanol %d %%%s": [
+  "src/mgflasher.cpp"
+ ],
+ "CustomROM %s  -  supported": [
+  "src/bm3.cpp"
+ ],
+ "CustomROM not in BM3's list: maps and burbles off. Send Diagnostics.": [
+  "src/bm3.cpp"
+ ],
+ "Cyan": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "DIFFERENTIAL TEMPERATURE UNAVAILABLE": [
+  "src/mtemps.cpp"
+ ],
+ "DISCHARGE LIMIT": [
+  "src/mhybrid.cpp"
+ ],
+ "DME generation": [
+  "plugin/MGFlasher.xml"
+ ],
+ "DME: Description unavailable": [
+  "src/mcodes.cpp"
+ ],
+ "Date": [
+  "src/mservice.cpp"
+ ],
+ "Date, mileage, service no.": [
+  "plugin/MService.xml"
+ ],
+ "Dec": [
+  "src/savediag.cpp"
+ ],
+ "Delete an entry": [
+  "plugin/MService.xml"
+ ],
+ "Delete this entry from iDrive's service history?": [
+  "src/mservice.cpp"
+ ],
+ "Deleted and checked": [
+  "src/mservice.cpp"
+ ],
+ "Deleting...": [
+  "src/mservice.cpp"
+ ],
+ "Delivery state": [
+  "src/cbs.h"
+ ],
+ "Diagnostic gateway unavailable": [
+  "src/collector.c"
+ ],
+ "Diagnostics are busy (another app is using them); try again": [
+  "src/mservice_worker.c"
+ ],
+ "Diagnostics busy  |  Track mode stays off": [
+  "src/mstrobe.cpp"
+ ],
+ "Diagnostics busy  |  Try again": [
+  "src/mstrobe.cpp"
+ ],
+ "Diagnostics busy. Try again.": [
+  "src/collector.c"
+ ],
+ "Diagnostics busy. Wait a moment and try again.": [
+  "src/collector.c"
+ ],
+ "Diesel (standard OBD PIDs)": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Diesel lambda": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Disabled (car)": [
+  "src/mcodes.cpp"
+ ],
+ "Discharge limit": [
+  "src/mhybrid.cpp"
+ ],
+ "Disco Ball": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Done": [
+  "src/mdpf.cpp"
+ ],
+ "Done, but restart iDrive now to lock the system partition again.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Done. iDrive restarts now.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Done. iDrive restarts now. Open this app once afterwards to keep this theme.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Done: %u code came back": [
+  "src/mcodes.cpp"
+ ],
+ "Done: %u codes came back": [
+  "src/mcodes.cpp"
+ ],
+ "Done: the car shows the reset": [
+  "src/mservice.cpp"
+ ],
+ "Driver seat": [
+  "src/mcodes.cpp"
+ ],
+ "Due: keep driving, the car starts it": [
+  "src/mdpf.cpp"
+ ],
+ "ENGINE COOLANT": [
+  "src/mhybrid.cpp"
+ ],
+ "ESTIMATED WARM-UP  %d:%02d": [
+  "src/mtemps.cpp"
+ ],
+ "Emerald": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Emissions test": [
+  "src/cbs.h"
+ ],
+ "Eng. load": [
+  "src/boost_signals.def"
+ ],
+ "Engine Fault Codes": [
+  "plugin/MCodes.xml"
+ ],
+ "Engine RPM": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Engine computer %s": [
+  "src/mdpf.cpp"
+ ],
+ "Engine computer %s (DDE %c)": [
+  "src/mdpf.cpp"
+ ],
+ "Engine coolant": [
+  "src/mhybrid.cpp"
+ ],
+ "Engine light on for %.0f km": [
+  "src/mdrive.cpp"
+ ],
+ "Engine load": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Engine oil": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml",
+  "src/cbs.h",
+  "src/mservice.cpp",
+  "src/sh_request.c"
+ ],
+ "Engine oil target": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Engine profile": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Engine speed: %d rpm": [
+  "src/mcodes.cpp"
+ ],
+ "Engine torque": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Entries iDrive added itself since the copy are kept, after the copy's entries.": [
+  "src/mservice.cpp"
+ ],
+ "Entry %u of the history is unreadable - use Restore...": [
+  "src/mservice.cpp"
+ ],
+ "Erase:  31 01 A0 80        Each existing entry:  31 01 A0 81 + its own bytes": [
+  "src/mservice.cpp"
+ ],
+ "Estimate from the car's torque value": [
+  "src/mdrive.cpp"
+ ],
+ "Ethanol override %d %%": [
+  "src/mgflasher.cpp"
+ ],
+ "Ethanol override off": [
+  "src/mgflasher.cpp"
+ ],
+ "Ethanol override on": [
+  "src/mgflasher.cpp"
+ ],
+ "Exh. temp": [
+  "src/boost_signals.def"
+ ],
+ "Exhaust Force Closed": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "Exhaust Force Open": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "Exhaust OEM": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "Exhaust flap": [
+  "plugin/MCodes.xml"
+ ],
+ "Exhaust flap %s": [
+  "src/mgflasher.cpp"
+ ],
+ "Exhaust flap %s sent": [
+  "src/bm3.cpp"
+ ],
+ "Exhaust result unknown.": [
+  "src/collector.c"
+ ],
+ "Exhaust temp": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Exhaust unchanged: could not save ownership.": [
+  "src/collector.c"
+ ],
+ "Factory colour": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Factory colour (put back)": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Fahrenheit": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Fairy lights": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Fault codes cleared (info memory not checked)": [
+  "src/mcodes.cpp"
+ ],
+ "Feb": [
+  "src/savediag.cpp"
+ ],
+ "Fireflies": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Firefly": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Fireworks": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "First-aid kit": [
+  "src/cbs.h"
+ ],
+ "Flap closed. Opens at 2,800 rpm.": [
+  "src/mcodes.cpp"
+ ],
+ "Flap forced closed": [
+  "src/mcodes.cpp"
+ ],
+ "Flap forced open": [
+  "src/mcodes.cpp"
+ ],
+ "Flap not supported on this engine yet - send diagnostics": [
+  "src/bm3_worker.c"
+ ],
+ "Flap open. Closes below 2,300 rpm.": [
+  "src/mcodes.cpp"
+ ],
+ "Flap refused by the DME (NRC %02X)": [
+  "src/bm3_worker.c"
+ ],
+ "Flap sent, no reply": [
+  "src/bm3_worker.c"
+ ],
+ "Flashbulb": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Fog": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Footwell": [
+  "src/mcodes.cpp"
+ ],
+ "Force closed": [
+  "src/mcodes.cpp"
+ ],
+ "Force open": [
+  "src/mcodes.cpp"
+ ],
+ "Four Four Two": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Front": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Front brake pads": [
+  "src/cbs.h"
+ ],
+ "Fuel level": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Fuel rate": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "G-force from the car - not confirmed yet": [
+  "src/mdrive.cpp"
+ ],
+ "GEARBOX TEMPERATURE UNAVAILABLE": [
+  "src/mtemps.cpp"
+ ],
+ "Gasoline": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gateway": [
+  "src/mcodes.cpp"
+ ],
+ "Gauge %u: %s": [
+  "src/mboost.cpp"
+ ],
+ "Gauge 1": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 2": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 3": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 4": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 5": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 6": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 7": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 8": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge 9": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge color": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Gauge color: %s": [
+  "src/mboost.cpp"
+ ],
+ "Gauge style": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "Gearbox": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml",
+  "src/mcodes.cpp"
+ ],
+ "Gearbox (default)": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Gearbox oil": [
+  "src/cbs.h"
+ ],
+ "Gearbox target": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Gen 1 (R0/R1)": [
+  "src/mgflasher.cpp"
+ ],
+ "Gen 2 (R4/F4)": [
+  "src/mgflasher.cpp"
+ ],
+ "Gen 2 only": [
+  "src/mgflasher.cpp"
+ ],
+ "Go back and pick a copy from the list.": [
+  "src/mservice.cpp"
+ ],
+ "Go back and pick an entry from the list.": [
+  "src/mservice.cpp"
+ ],
+ "Go back and pick an item from the list.": [
+  "src/mservice.cpp"
+ ],
+ "Gold": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Good Morning": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Goodnight": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Green": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "Grid Walk": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "HV INTERLOCK": [
+  "src/mhybrid.cpp"
+ ],
+ "HV interlock": [
+  "src/mhybrid.cpp"
+ ],
+ "Handover inspection": [
+  "src/cbs.h"
+ ],
+ "Head unit": [
+  "src/mcodes.cpp"
+ ],
+ "Health": [
+  "src/mhybrid.cpp"
+ ],
+ "Heavy": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "High beam left/right test": [
+  "plugin/MStrobe.xml"
+ ],
+ "High beam test": [
+  "src/mstrobe.cpp"
+ ],
+ "High beam test  |  Checking lighting module": [
+  "src/mstrobe.cpp"
+ ],
+ "High beam test  |  Headlights ON for best results": [
+  "src/mstrobe.cpp"
+ ],
+ "High beam test finished": [
+  "src/mstrobe.cpp"
+ ],
+ "High beam, both sides": [
+  "src/mstrobe.cpp"
+ ],
+ "Hold the steering-wheel button for 2 s now.": [
+  "src/mcodes.cpp"
+ ],
+ "Hybrid battery not answering - get diagnostics and send them": [
+  "src/mhybrid.cpp"
+ ],
+ "INSULATION": [
+  "src/mhybrid.cpp"
+ ],
+ "Ice white": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "If anything fails, the history is put back as it is now.": [
+  "src/mservice.cpp"
+ ],
+ "If anything fails, the history is put back; Restore... can always bring back a copy.": [
+  "src/mservice.cpp"
+ ],
+ "Ignition on, car stopped. The car refuses a reset while moving.": [
+  "src/mservice.cpp"
+ ],
+ "In use (Celsius): engine oil %u, coolant %u, %s %u": [
+  "src/mtemps.cpp"
+ ],
+ "In use (Fahrenheit): engine oil %u, coolant %u, %s %u": [
+  "src/mtemps.cpp"
+ ],
+ "Indigo": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Info": [
+  "src/mcodes.cpp"
+ ],
+ "Insane": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Insulation": [
+  "src/mhybrid.cpp"
+ ],
+ "Intake air": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "It is already regenerating. Keep driving.": [
+  "src/mdpf.cpp",
+  "src/mdpf_worker.c"
+ ],
+ "It is running: it can only be cancelled before it starts. To stop it, park and switch off.": [
+  "src/mdpf.cpp"
+ ],
+ "Items": [
+  "src/mservice.cpp"
+ ],
+ "Jan": [
+  "src/savediag.cpp"
+ ],
+ "Jul": [
+  "src/savediag.cpp"
+ ],
+ "Jun": [
+  "src/savediag.cpp"
+ ],
+ "Keep the ignition on. Leaving this page doesn't stop it.": [
+  "src/mservice.cpp"
+ ],
+ "LTFT bank 1": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "LTFT bank 2": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Lambda": [
+  "src/boost_signals.def"
+ ],
+ "Lambda act.": [
+  "src/boost_signals.def"
+ ],
+ "Lambda target": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Last accepted by DME: %s": [
+  "src/mhdlive.cpp"
+ ],
+ "Last run %.0f hp, best run %.0f hp": [
+  "src/mdrive.cpp"
+ ],
+ "Leaves": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Level 1": [
+  "src/mgflasher.cpp"
+ ],
+ "Level 12": [
+  "src/bm3.cpp"
+ ],
+ "Level 2": [
+  "src/mgflasher.cpp"
+ ],
+ "Level 3": [
+  "src/mgflasher.cpp"
+ ],
+ "Level 4": [
+  "src/bm3.cpp"
+ ],
+ "Level 8": [
+  "src/bm3.cpp"
+ ],
+ "Light": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Lighthouse": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Lighting connection ended": [
+  "src/mstrobe.cpp"
+ ],
+ "Lighting diagnostic session unavailable": [
+  "src/mstrobe.cpp"
+ ],
+ "Lighting gateway unavailable": [
+  "src/mstrobe.cpp"
+ ],
+ "Lighting module did not confirm the pulse": [
+  "src/mstrobe.cpp"
+ ],
+ "Lighting module refused the per-side lamp (code 0x%02X)": [
+  "src/mstrobe.cpp"
+ ],
+ "Lights Out": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Lime": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Locked by the car": [
+  "src/mdpf.cpp"
+ ],
+ "M differential (M cars, e.g. M2 DKG)": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "MBoost settings": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "MBoost: Settings and units (bar/psi, C/F, mph/km/h)": [
+  "plugin/MApps.xml"
+ ],
+ "MDrive tyres": [
+  "src/savediag.cpp"
+ ],
+ "MEASURING WARM-UP TREND": [
+  "src/mtemps.cpp"
+ ],
+ "MHD Cooling": [
+  "plugin/MHDLive.xml",
+  "plugin/mhdlive-v2/MHDLive.xml"
+ ],
+ "MHD Maps": [
+  "plugin/MHDLive.xml",
+  "plugin/mhdlive-v2/MHDLive.xml"
+ ],
+ "MHD cars: use MHDLive instead": [
+  "src/mcodes.cpp"
+ ],
+ "MHDLive is forcing the exhaust": [
+  "src/collector.c",
+  "src/mcodes.cpp"
+ ],
+ "MILEAGE (KM)": [
+  "src/mservice.cpp"
+ ],
+ "MILEAGE (MILES)": [
+  "src/mservice.cpp"
+ ],
+ "MLaunch: Units km/h": [
+  "plugin/MApps.xml"
+ ],
+ "MLaunch: Units mph": [
+  "plugin/MApps.xml"
+ ],
+ "MOST engine data": [
+  "src/savediag.cpp"
+ ],
+ "MOST log": [
+  "src/savediag.cpp"
+ ],
+ "MOST not available": [
+  "src/mservice_worker.c"
+ ],
+ "MShift: Shift light setting": [
+  "plugin/MApps.xml"
+ ],
+ "MShift: Speed units (mph / km/h)": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe pattern: Police (L/R)": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe pattern: Rear wig-wag (brake lights L/R)": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe pattern: Side chase (indicators L/R)": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe pattern: UK Covert": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe pattern: Wig-wag (high beams L/R)": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe: Button 1, choose its pattern": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe: Button 2, choose its pattern": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe: Button 3, choose its pattern": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe: Button 4, choose its pattern": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe: High beam left/right test": [
+  "plugin/MApps.xml"
+ ],
+ "MStrobe: Rear lamp test (brake/indicator/reverse L/R)": [
+  "plugin/MApps.xml"
+ ],
+ "MTemps: Target temperatures": [
+  "plugin/MApps.xml"
+ ],
+ "MTemps: Temperature units (C / F)": [
+  "plugin/MApps.xml"
+ ],
+ "MTemps: Third dial (gearbox / M differential)": [
+  "plugin/MApps.xml"
+ ],
+ "Magenta": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Manifold": [
+  "src/boost_signals.def"
+ ],
+ "Manifold abs.": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Map %d": [
+  "src/bm3.cpp"
+ ],
+ "Map %d set and checked": [
+  "src/bm3.cpp"
+ ],
+ "Map %u": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "Map %u not confirmed": [
+  "src/bm3_worker.c"
+ ],
+ "Map %u not confirmed, the DME reports map %d": [
+  "src/bm3_worker.c"
+ ],
+ "Map %u refused by DME (NRC %02X)": [
+  "src/collector.c"
+ ],
+ "Map change refused by the DME (NRC %02X)": [
+  "src/bm3_worker.c"
+ ],
+ "Map result unknown. Check Current Map in MHD.": [
+  "src/collector.c"
+ ],
+ "Map slot %d": [
+  "src/mgflasher.cpp"
+ ],
+ "Maps need a ROM in BM3's list - send Diagnostics": [
+  "src/bm3.cpp"
+ ],
+ "Mar": [
+  "src/savediag.cpp"
+ ],
+ "Marker read refused (NRC %02X)": [
+  "src/bm3_worker.c"
+ ],
+ "Max Cooling Off": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "Max Cooling On": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "Max Cooling not turned on: engine speed could not be read.": [
+  "src/collector.c"
+ ],
+ "Max Cooling not turned on: start the engine first.": [
+  "src/collector.c"
+ ],
+ "Max Cooling off": [
+  "src/mgflasher.cpp"
+ ],
+ "Max Cooling on": [
+  "src/mgflasher.cpp"
+ ],
+ "Max Cooling result unknown.": [
+  "src/collector.c"
+ ],
+ "May": [
+  "src/savediag.cpp"
+ ],
+ "Medium": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Meteors": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Microfilter": [
+  "src/mservice.cpp",
+  "src/sh_request.c"
+ ],
+ "Mileage": [
+  "src/mservice.cpp"
+ ],
+ "Missing gateway. Run the installer again.": [
+  "src/mhdlive.cpp",
+  "src/mstrobe.cpp"
+ ],
+ "Module": [
+  "src/mservice.cpp"
+ ],
+ "Module %02X": [
+  "src/mcodes.cpp"
+ ],
+ "Module checks skipped: %s was running": [
+  "src/savediag.cpp"
+ ],
+ "More": [
+  "plugin/MGFlasher.xml"
+ ],
+ "Morse Badge": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Multicolor": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "NOT OK": [
+  "src/mhybrid.cpp"
+ ],
+ "NOx additive": [
+  "src/cbs.h"
+ ],
+ "Needs Park, engine running": [
+  "src/mxdrive.cpp"
+ ],
+ "Needs Park, standing still, with the engine running. Nothing sent.": [
+  "src/mxdrive_worker.c"
+ ],
+ "Needs the car parked, engine off, ignition on. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "New entry": [
+  "plugin/MService.xml"
+ ],
+ "New entry:  ": [
+  "src/mservice.cpp"
+ ],
+ "New filter fitted": [
+  "plugin/MDPF.xml"
+ ],
+ "Next page": [
+  "plugin/MCodes.xml"
+ ],
+ "No answer from the %s": [
+  "src/mservice.cpp",
+  "src/mservice_worker.c"
+ ],
+ "No answer from the %s (via MOST)": [
+  "src/mservice_worker.c"
+ ],
+ "No answer from the BM3 worker": [
+  "src/bm3.cpp"
+ ],
+ "No answer from the DME": [
+  "src/mcodes.cpp"
+ ],
+ "No answer from the MDPF worker": [
+  "src/mdpf.cpp"
+ ],
+ "No answer from the MGFlasher worker": [
+  "src/mgflasher.cpp"
+ ],
+ "No answer from the MxDrive worker": [
+  "src/mxdrive.cpp"
+ ],
+ "No answer from the engine": [
+  "src/mdrive.cpp"
+ ],
+ "No answer from the worker. Read again before another try.": [
+  "src/mdpf.cpp"
+ ],
+ "No answer from the worker. Switch the ignition off and on to be sure.": [
+  "src/mxdrive.cpp"
+ ],
+ "No answer to the reset; read the list again to see whether it took": [
+  "src/mservice_worker.c"
+ ],
+ "No bootmod3 marker found - nothing can be changed. Send Diagnostics.": [
+  "src/bm3.cpp"
+ ],
+ "No button heard. Press to try again.": [
+  "src/mcodes.cpp"
+ ],
+ "No codes, %u/%u modules%s%s": [
+  "src/mcodes.cpp"
+ ],
+ "No copies saved yet": [
+  "src/mservice.cpp"
+ ],
+ "No copy there": [
+  "src/mservice.cpp"
+ ],
+ "No copy there. Go back and pick one.": [
+  "src/mservice.cpp"
+ ],
+ "No engine fault codes%s": [
+  "src/mcodes.cpp"
+ ],
+ "No engine speed from the car": [
+  "src/mcodes.cpp"
+ ],
+ "No entry there": [
+  "src/mservice.cpp"
+ ],
+ "No entry there. Go back and pick one.": [
+  "src/mservice.cpp"
+ ],
+ "No factory picture to restore from. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "No flap control on this car": [
+  "src/mcodes.cpp"
+ ],
+ "No item there": [
+  "src/mservice.cpp"
+ ],
+ "No km from the car: %s": [
+  "src/mservice.cpp"
+ ],
+ "No km from the car: the worker stopped": [
+  "src/mservice.cpp"
+ ],
+ "No module answered": [
+  "src/mcodes.cpp"
+ ],
+ "No module answered (via MOST)": [
+  "src/mcodes.cpp"
+ ],
+ "No mtools-picture.png in the root of the USB stick.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "No reply from the DME - try again with the ignition on.": [
+  "src/bm3.cpp",
+  "src/mgflasher.cpp"
+ ],
+ "No reply from the DME - try again with the ignition on. Last known: %s, map %d.": [
+  "src/bm3.cpp"
+ ],
+ "No reply from the car. Try again with the ignition on.": [
+  "src/mdpf.cpp",
+  "src/mxdrive.cpp"
+ ],
+ "No snapshots saved yet": [
+  "src/savediag.cpp"
+ ],
+ "No supported lighting module found": [
+  "src/mstrobe.cpp"
+ ],
+ "No xDrive transfer case answered. Nothing is sent to this car.": [
+  "src/mxdrive_worker.c"
+ ],
+ "None of the selected lamps are supported": [
+  "src/mstrobe.cpp"
+ ],
+ "Not accepted yet - the rear-wheel drive button stays off.": [
+  "src/mxdrive.cpp"
+ ],
+ "Not added here - can't be deleted": [
+  "src/mservice.cpp"
+ ],
+ "Not answered yet - BM3 sends nothing.": [
+  "src/bm3.cpp"
+ ],
+ "Not answered yet - MGFlasher sends nothing.": [
+  "src/mgflasher.cpp"
+ ],
+ "Not available on this car's lighting module yet": [
+  "src/mstrobe.cpp"
+ ],
+ "Not available on this engine": [
+  "src/mdrive.cpp"
+ ],
+ "Not cancelled: the car refused (NRC %02X). If it starts, you can park and switch off.": [
+  "src/mdpf_worker.c"
+ ],
+ "Not confirmed. Switch the ignition off and on to be sure xDrive is back.": [
+  "src/mxdrive_worker.c"
+ ],
+ "Not confirmed: the car gave no answer. Drive for 10 minutes and look again before another try.": [
+  "src/mdpf_worker.c"
+ ],
+ "Not confirmed: the car gave no answer. Read again and compare the ash before another try.": [
+  "src/mdpf_worker.c"
+ ],
+ "Not confirmed: the car gave no answer. Read again, then try once more.": [
+  "src/mdpf_worker.c"
+ ],
+ "Not deleted": [
+  "src/mservice.cpp"
+ ],
+ "Not enough fuel: it needs at least 10 litres.": [
+  "src/mdpf.cpp"
+ ],
+ "Not enough fuel: it needs at least 10 litres. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "Not enough space on the iDrive": [
+  "src/savediag.cpp"
+ ],
+ "Not every value it needs could be read. Please send Diagnostics.": [
+  "src/mdpf.cpp"
+ ],
+ "Not fitted or no answer: ": [
+  "src/mcodes.cpp"
+ ],
+ "Not known": [
+  "src/mdpf.cpp",
+  "src/mxdrive.cpp"
+ ],
+ "Not now: the accent colour is still being written. Try again in a moment.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Not now: the car picture is still being written. Try again when the picture page says done.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Not now: the iDrive theme is still being written. Try again in a moment.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Not possible now: the car's drive mode is not known. Push Read again.": [
+  "src/mxdrive.cpp"
+ ],
+ "Not read": [
+  "src/mcodes.cpp"
+ ],
+ "Not recording": [
+  "src/mdrive.cpp"
+ ],
+ "Not regenerating": [
+  "src/mdpf.cpp"
+ ],
+ "Not restored": [
+  "src/mservice.cpp"
+ ],
+ "Not started": [
+  "src/mservice.cpp"
+ ],
+ "Not written": [
+  "src/mservice.cpp"
+ ],
+ "Nothing can be changed: no bootmod3 marker was read. Read again or send Diagnostics.": [
+  "src/bm3.cpp"
+ ],
+ "Nothing changed.": [
+  "src/mservice.cpp"
+ ],
+ "Nothing to cancel: only a request made here, and only before it starts.": [
+  "src/mdpf.cpp"
+ ],
+ "Nothing to change.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Nothing to change. Turn the knob to choose another colour.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Nov": [
+  "src/savediag.cpp"
+ ],
+ "Now": [
+  "src/mservice.cpp"
+ ],
+ "Now saving: %s": [
+  "src/savediag.cpp"
+ ],
+ "Now: %s": [
+  "src/mgflasher.cpp"
+ ],
+ "OIL PRESSURE LOW": [
+  "src/mboost.cpp"
+ ],
+ "OIL TEMP HIGH": [
+  "src/mboost.cpp"
+ ],
+ "OK - ALL SYSTEMS NORMAL": [
+  "src/mboost.cpp"
+ ],
+ "OK - hybrid battery answering": [
+  "src/mhybrid.cpp"
+ ],
+ "OPEN": [
+  "src/mhybrid.cpp"
+ ],
+ "Oct": [
+  "src/savediag.cpp"
+ ],
+ "Off": [
+  "mtools/src/dash_models_MTools.h",
+  "mtools/src/mtools_plugin.cpp",
+  "src/bm3.cpp",
+  "src/mboost.cpp",
+  "src/mgflasher.cpp"
+ ],
+ "Off. Press to choose a steering-wheel button.": [
+  "src/mcodes.cpp"
+ ],
+ "Oil pan": [
+  "src/boost_signals.def"
+ ],
+ "Oil pan temp": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Oil press.": [
+  "src/boost_signals.def"
+ ],
+ "Oil pressure": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Oil pressure low": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "Oil temp": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Oil temp high": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "On": [
+  "src/bm3.cpp",
+  "src/mgflasher.cpp"
+ ],
+ "On. Hold the button 1.5 s to open or close the flap.": [
+  "src/mcodes.cpp"
+ ],
+ "Only entries added in this app can be deleted": [
+  "src/mservice.cpp"
+ ],
+ "Only entries added in this app can be deleted.": [
+  "src/mservice.cpp"
+ ],
+ "Only reset after fitting new pads and wear sensors. A worn sensor sets the warning again.": [
+  "src/mservice.cpp"
+ ],
+ "Open": [
+  "src/bm3.cpp",
+  "src/mgflasher.cpp"
+ ],
+ "Opens with revs": [
+  "src/mcodes.cpp"
+ ],
+ "Outside": [
+  "src/boost_signals.def"
+ ],
+ "Outside air": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Overrun": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "PACK CURRENT": [
+  "src/mhybrid.cpp"
+ ],
+ "PACK VOLTAGE": [
+  "src/mhybrid.cpp"
+ ],
+ "PEAK %d %s": [
+  "src/mlaunch.cpp"
+ ],
+ "Pack current": [
+  "src/mhybrid.cpp"
+ ],
+ "Pack voltage": [
+  "src/mhybrid.cpp"
+ ],
+ "Paddock Wink": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Page %u of %u": [
+  "src/mservice.cpp"
+ ],
+ "Park Sonar": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Particulate filter": [
+  "src/cbs.h"
+ ],
+ "Passenger seat": [
+  "src/mcodes.cpp"
+ ],
+ "Pattern finished": [
+  "src/mstrobe.cpp"
+ ],
+ "Pattern finished  |  An unsupported lamp was skipped": [
+  "src/mstrobe.cpp"
+ ],
+ "Pattern: Police (L/R)": [
+  "plugin/MStrobe.xml"
+ ],
+ "Pattern: Rear wig-wag (brake lights L/R)": [
+  "plugin/MStrobe.xml"
+ ],
+ "Pattern: Side chase (indicators L/R)": [
+  "plugin/MStrobe.xml"
+ ],
+ "Pattern: UK Covert": [
+  "plugin/MStrobe.xml"
+ ],
+ "Pattern: Wig-wag (high beams L/R)": [
+  "plugin/MStrobe.xml"
+ ],
+ "Peak %.0f Nm at %s rpm": [
+  "src/mdrive.cpp"
+ ],
+ "Peak %.0f hp (%.0f kW) at %s rpm": [
+  "src/mdrive.cpp"
+ ],
+ "Pedal": [
+  "src/boost_signals.def"
+ ],
+ "Pending": [
+  "src/mcodes.cpp"
+ ],
+ "Pendulum": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Picture earlier (+20 ms)": [
+  "plugin/Airplay.xml"
+ ],
+ "Picture later (-20 ms)": [
+  "plugin/Airplay.xml"
+ ],
+ "Pink": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "Pit Lane": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Playing exterior light pattern": [
+  "src/mstrobe.cpp"
+ ],
+ "Playing exterior light pattern  |  Track mode": [
+  "src/mstrobe.cpp"
+ ],
+ "Playing exterior light pattern  |  via MOST": [
+  "src/mstrobe.cpp"
+ ],
+ "Police": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Press BMW M to set it again. After the restart, open this app once and it stays.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press Rear-wheel drive again within 6 seconds to switch.": [
+  "src/mxdrive.cpp"
+ ],
+ "Press Save diagnostics straight after a problem.": [
+  "src/savediag.cpp"
+ ],
+ "Press Start regeneration again within 6 seconds to ask the car.": [
+  "src/mdpf.cpp"
+ ],
+ "Press Stop first, then start the high beam test": [
+  "src/mstrobe.cpp"
+ ],
+ "Press Stop first, then start the rear lamp test": [
+  "src/mstrobe.cpp"
+ ],
+ "Press Stop first, then turn Track mode on": [
+  "src/mstrobe.cpp"
+ ],
+ "Press button 1 first.": [
+  "src/mdpf.cpp"
+ ],
+ "Press button 2 within 15 seconds.": [
+  "src/mdpf.cpp"
+ ],
+ "Press the knob on a theme: it is set and iDrive restarts by itself.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Pressure": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "Previous page": [
+  "plugin/MCodes.xml"
+ ],
+ "Purple": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "Push a digit to raise it by one (9 goes to 0).  Check and write needs a mileage above 0.": [
+  "src/mservice.cpp"
+ ],
+ "Put mtools-picture.png (378 x 243 pixels, transparent PNG) in the root of a USB stick, then choose Install.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Putting the factory picture back after failed iDrive starts did not finish (code %d). Choose Restore factory picture.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "REAL CHARGE": [
+  "src/mhybrid.cpp"
+ ],
+ "Racing Line": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Radiator flap %s": [
+  "src/mgflasher.cpp"
+ ],
+ "Rail press.": [
+  "src/boost_signals.def"
+ ],
+ "Rail pressure": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Rain": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Range": [
+  "src/dial_scales.h"
+ ],
+ "Range (blue / silver / orange / red)": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml"
+ ],
+ "Raw tyre numbers from the car": [
+  "src/mdrive.cpp"
+ ],
+ "Read %s.  Since the last engine software update.": [
+  "src/mdrive.cpp"
+ ],
+ "Read again": [
+  "src/mdrive.cpp"
+ ],
+ "Read all modules": [
+  "plugin/MCodes.xml"
+ ],
+ "Read and accept the warning first": [
+  "src/mxdrive_worker.c"
+ ],
+ "Read from the car: %s %s": [
+  "src/mservice.cpp"
+ ],
+ "Read the warning first: push Warning..., then I understand.": [
+  "src/mxdrive.cpp"
+ ],
+ "Reading all modules, up to 2 minutes...": [
+  "src/mcodes.cpp"
+ ],
+ "Reading the CustomROM...": [
+  "src/bm3.cpp"
+ ],
+ "Reading the MG Flasher settings...": [
+  "src/mgflasher.cpp"
+ ],
+ "Reading the engine (DME), please wait...": [
+  "src/mcodes.cpp"
+ ],
+ "Reading the engine...": [
+  "src/mdrive.cpp"
+ ],
+ "Reading the km over MOST...": [
+  "src/mservice.cpp"
+ ],
+ "Reading the service history...": [
+  "src/mservice.cpp"
+ ],
+ "Reading the service status...": [
+  "src/mservice.cpp"
+ ],
+ "Reading...": [
+  "src/mcodes.cpp",
+  "src/mdpf.cpp",
+  "src/mxdrive.cpp"
+ ],
+ "Ready to switch": [
+  "src/mxdrive.cpp"
+ ],
+ "Real charge": [
+  "src/mhybrid.cpp"
+ ],
+ "Real speed": [
+  "plugin/MApps.xml",
+  "plugin/MShift.xml"
+ ],
+ "Rear": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Rear brake pads": [
+  "src/cbs.h"
+ ],
+ "Rear lamp test": [
+  "src/mstrobe.cpp"
+ ],
+ "Rear lamp test  |  Brake, indicator, reversing: left, then right": [
+  "src/mstrobe.cpp"
+ ],
+ "Rear lamp test  |  Checking rear module": [
+  "src/mstrobe.cpp"
+ ],
+ "Rear lamp test (brake/indicator/reverse L/R)": [
+  "plugin/MStrobe.xml"
+ ],
+ "Rear lamp test finished": [
+  "src/mstrobe.cpp"
+ ],
+ "Rear module did not answer (address 0x72)": [
+  "src/mstrobe.cpp"
+ ],
+ "Rear module refused the lamp (code 0x%02X)": [
+  "src/mstrobe.cpp"
+ ],
+ "Rear wig-wag": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Rear-wheel drive": [
+  "src/mxdrive.cpp"
+ ],
+ "Rear-wheel drive is on. Switch the ignition off and on for xDrive.": [
+  "src/mxdrive.cpp"
+ ],
+ "Receiver name: %s": [
+  "src/airplay_app.cpp"
+ ],
+ "Recording  %u:%02u": [
+  "src/mdrive.cpp"
+ ],
+ "Red": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "Refused by the DME (%02X)": [
+  "src/mcodes.cpp"
+ ],
+ "Regenerating, keep driving": [
+  "src/mdpf.cpp"
+ ],
+ "Released; could not save flap ownership": [
+  "src/collector.c"
+ ],
+ "Remembered settings - live read unavailable": [
+  "src/mhdlive.cpp"
+ ],
+ "Request": [
+  "src/mservice.cpp"
+ ],
+ "Reset": [
+  "src/mdrive.cpp"
+ ],
+ "Reset not offered for this item": [
+  "src/mservice.cpp",
+  "src/mservice_worker.c"
+ ],
+ "Reset peaks": [
+  "src/mdrive.cpp"
+ ],
+ "Reset to defaults": [
+  "plugin/Airplay.xml"
+ ],
+ "Resetting... Keep the ignition on and the car stopped.": [
+  "src/mservice.cpp"
+ ],
+ "Restart requested. iDrive restarts within a few seconds.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Restore a copy": [
+  "plugin/MService.xml"
+ ],
+ "Restore this copy?": [
+  "src/mservice.cpp"
+ ],
+ "Restored and checked": [
+  "src/mservice.cpp"
+ ],
+ "Restoring...": [
+  "src/mservice.cpp"
+ ],
+ "Result unknown. Check MHD.": [
+  "src/mhdlive.cpp"
+ ],
+ "Ripple": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Rolling Thunder": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Roof": [
+  "src/mcodes.cpp"
+ ],
+ "Rose": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Royal blue": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Running-in check": [
+  "src/cbs.h"
+ ],
+ "STFT bank 1": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "STFT bank 2": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Save diagnostics": [
+  "src/savediag.cpp"
+ ],
+ "Saved %s": [
+  "src/savediag.cpp"
+ ],
+ "Saved %s (3 MB limit reached)": [
+  "src/savediag.cpp"
+ ],
+ "Saved %s (stopped early: the iDrive is low on space)": [
+  "src/savediag.cpp"
+ ],
+ "Saved copies of the history, newest first": [
+  "src/mservice.cpp"
+ ],
+ "Saving...": [
+  "src/savediag.cpp"
+ ],
+ "Saving... (about 2 minutes)": [
+  "src/savediag.cpp"
+ ],
+ "Scarlet": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Screen + soft chime": [
+  "src/mboost.cpp"
+ ],
+ "Screen only": [
+  "src/mboost.cpp"
+ ],
+ "Sector Splits": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Select Confirm to clear": [
+  "src/mcodes.cpp"
+ ],
+ "Select Park to start a light pattern": [
+  "src/mstrobe.cpp"
+ ],
+ "Select Read Fault Codes": [
+  "src/mcodes.cpp"
+ ],
+ "Selector": [
+  "src/mcodes.cpp"
+ ],
+ "Sending...": [
+  "src/mcodes.cpp"
+ ],
+ "Sent, but the DME did not answer. Read again to check.": [
+  "src/mgf_worker.c"
+ ],
+ "Sent, but the car still shows the old value": [
+  "src/mservice.cpp"
+ ],
+ "Sep": [
+  "src/savediag.cpp"
+ ],
+ "Service Inclusive": [
+  "src/cbs.h"
+ ],
+ "Service intervals: coming soon": [
+  "src/mcodes.cpp"
+ ],
+ "Service no.": [
+  "src/mservice.cpp"
+ ],
+ "Service status": [
+  "plugin/MService.xml"
+ ],
+ "Setting %s...": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Settings": [
+  "plugin/Airplay.xml"
+ ],
+ "Shift Lights": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Shift light at %u RPM": [
+  "src/mshift.cpp"
+ ],
+ "Shift light setting": [
+  "plugin/MApps.xml",
+  "plugin/MShift.xml"
+ ],
+ "Shock absorbers": [
+  "src/cbs.h"
+ ],
+ "Show car's raw values": [
+  "plugin/MDrive.xml"
+ ],
+ "Side chase": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Silver": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Sky blue": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Slot %d": [
+  "src/mgflasher.cpp"
+ ],
+ "Snow": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "So it shows at the top, this app saves a copy, erases the history, writes this entry,": [
+  "src/mservice.cpp"
+ ],
+ "Some factory files were missing; those were left as they are. Restart iDrive.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Sound/picture delay: %s%d ms": [
+  "src/airplay_app.cpp"
+ ],
+ "Sound/picture delay: %s%d ms - not saved: %s": [
+  "src/airplay_app.cpp"
+ ],
+ "Spark adv.": [
+  "src/boost_signals.def"
+ ],
+ "Spark advance": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Spark plugs": [
+  "src/mservice.cpp",
+  "src/sh_request.c"
+ ],
+ "Spark/glow plugs": [
+  "src/cbs.h"
+ ],
+ "Speed": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def",
+  "src/mboost.cpp"
+ ],
+ "Speed in km/h, like the dial": [
+  "src/mshift.cpp"
+ ],
+ "Speed in km/h, real speed": [
+  "src/mshift.cpp"
+ ],
+ "Speed in mph, like the dial": [
+  "src/mshift.cpp"
+ ],
+ "Speed in mph, real speed": [
+  "src/mshift.cpp"
+ ],
+ "Speed like the dial": [
+  "plugin/MApps.xml",
+  "plugin/MShift.xml"
+ ],
+ "Speed units": [
+  "plugin/MApps.xml",
+  "plugin/MShift.xml"
+ ],
+ "Start recording": [
+  "src/mdrive.cpp"
+ ],
+ "Start the engine first.": [
+  "src/mdpf.cpp"
+ ],
+ "Start the engine first. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "Start the engine first: the transfer case gives no drive mode. Nothing sent.": [
+  "src/mxdrive_worker.c"
+ ],
+ "Starting": [
+  "src/mservice.cpp"
+ ],
+ "State of health": [
+  "src/cbs.h"
+ ],
+ "Steering": [
+  "src/mcodes.cpp"
+ ],
+ "Stop recording": [
+  "src/mdrive.cpp"
+ ],
+ "Stop the car to turn Track mode on": [
+  "src/mstrobe.cpp"
+ ],
+ "Stop the vehicle to start a light pattern": [
+  "src/mstrobe.cpp"
+ ],
+ "Stopped": [
+  "src/mstrobe.cpp"
+ ],
+ "Stopped early: %u came back so far": [
+  "src/mcodes.cpp"
+ ],
+ "Stopping, then %s": [
+  "src/mstrobe.cpp"
+ ],
+ "Stored": [
+  "src/mcodes.cpp"
+ ],
+ "Storm Front": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Suspension": [
+  "src/mcodes.cpp"
+ ],
+ "Switching...": [
+  "src/mxdrive.cpp"
+ ],
+ "TEMPERATURE TARGETS REACHED": [
+  "src/mtemps.cpp"
+ ],
+ "Tailgate": [
+  "src/mcodes.cpp"
+ ],
+ "Target TPS": [
+  "src/boost_signals.def"
+ ],
+ "Target temperatures": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Teal": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Temperature": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/mboost.cpp"
+ ],
+ "Temperature units": [
+  "plugin/MApps.xml",
+  "plugin/MHybrid.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Temperatures shown in Celsius": [
+  "src/mtemps.cpp"
+ ],
+ "Temperatures shown in Fahrenheit": [
+  "src/mtemps.cpp"
+ ],
+ "Tennis Rally": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "The DME rejected the checksum": [
+  "src/mgf_worker.c"
+ ],
+ "The DME rejected the setting": [
+  "src/mgf_worker.c"
+ ],
+ "The DME stayed busy. Not changed.": [
+  "src/mgf_worker.c"
+ ],
+ "The ROM could not be read": [
+  "src/bm3.cpp"
+ ],
+ "The brake module does not offer this. Nothing is sent.": [
+  "src/mxdrive_worker.c"
+ ],
+ "The brake module refused (NRC %02X). Not changed.": [
+  "src/mxdrive_worker.c"
+ ],
+ "The car accepted it. Now drive. Pressed by mistake? Cancel works until it starts.": [
+  "src/mdpf.cpp"
+ ],
+ "The car accepted it. Now drive. This one can't be cancelled here: its old values were not readable.": [
+  "src/mdpf.cpp"
+ ],
+ "The car accepted the new filter. The old values are saved on the car.": [
+  "src/mdpf.cpp"
+ ],
+ "The car answered too slowly to be safe. Nothing sent.": [
+  "src/mxdrive_worker.c"
+ ],
+ "The car controls the flap. Opens at 2,800 rpm.": [
+  "src/mcodes.cpp"
+ ],
+ "The car gave no km (no value)": [
+  "src/mservice.cpp"
+ ],
+ "The car has put a lock on regeneration. Read the fault codes first.": [
+  "src/mdpf.cpp"
+ ],
+ "The car has put a lock on regeneration. Read the fault codes first. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The car is not known. Go back and push Read again with the ignition on.": [
+  "src/mdpf.cpp"
+ ],
+ "The car refused (NRC %02X). Not changed.": [
+  "src/mdpf_worker.c"
+ ],
+ "The car refused (NRC %02X). Switch the ignition off and on, then try once more.": [
+  "src/mdpf_worker.c"
+ ],
+ "The car refused the reset (no reason given)": [
+  "src/mservice.cpp"
+ ],
+ "The car refused the reset: %s": [
+  "src/mservice.cpp"
+ ],
+ "The car still has the regeneration as due. If it starts, you can park and switch off.": [
+  "src/mdpf_worker.c"
+ ],
+ "The car's km does not fit 6 digits": [
+  "src/mservice.cpp"
+ ],
+ "The car's values are not known. Push Read again with the ignition on.": [
+  "src/mdpf.cpp"
+ ],
+ "The codes app is holding the flap": [
+  "src/collector.c",
+  "src/mhdlive.cpp"
+ ],
+ "The codes app is holding the flap - set it to Disabled there first": [
+  "src/bm3.cpp"
+ ],
+ "The colour files on this iDrive are not ones this app knows. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The colour tool stopped unexpectedly. Nothing was confirmed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The engine (DME) did not answer": [
+  "src/mcodes.cpp"
+ ],
+ "The engine (DME) did not answer (via MOST)": [
+  "src/mcodes.cpp"
+ ],
+ "The engine (DME) did not answer. Try again.": [
+  "src/mcodes.cpp"
+ ],
+ "The engine speed could not be read. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The factory picture is back. It shows after iDrive restarts.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The factory picture was put back after failed iDrive starts. Restart iDrive now.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The filter's data could not be read. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The fuel level could not be read. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The history could not be read. Close this app and open it again.": [
+  "src/mservice.cpp"
+ ],
+ "The last job was cut off after it finished; it was checked and kept.": [
+  "src/mservice.cpp"
+ ],
+ "The last job was cut off before it changed anything. Nothing changed.": [
+  "src/mservice.cpp"
+ ],
+ "The last job was cut off half way. Use Restore... and pick the newest copy.": [
+  "src/mservice.cpp"
+ ],
+ "The old values could not be read and saved. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The picture could not be prepared safely. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The picture tool stopped unexpectedly. Nothing was confirmed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The program behind this page could not start. Reinstall?": [
+  "src/mservice.cpp"
+ ],
+ "The program behind this page stopped. Open the list again to check the history.": [
+  "src/mservice.cpp"
+ ],
+ "The program behind this page stopped. Use Read again to see whether it took.": [
+  "src/mservice.cpp"
+ ],
+ "The radiator flap is Gen 2 only": [
+  "src/mgf_worker.c",
+  "src/mgflasher.cpp"
+ ],
+ "The regeneration lock could not be read. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The regeneration state could not be read. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "The restart was not accepted (code %d). Choose Restart iDrive to see it.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The restart was not accepted (code %d). iDrive keeps running.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The safety check for the new colour could not be set up. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The safety check for the new picture could not be set up. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The safety check for the theme could not be set up. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The service history file can't be read": [
+  "src/mservice.cpp"
+ ],
+ "The service status could not be read. Use Read again.": [
+  "src/mservice.cpp"
+ ],
+ "The system partition could not be opened for writing. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The written picture did not check out and putting the factory one back failed. Choose Restore.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The written picture did not check out, so the factory picture was put back.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "There is no request from this app to cancel. Nothing sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "Third dial": [
+  "plugin/MApps.xml",
+  "plugin/MTemps.xml"
+ ],
+ "Third dial shows: M differential": [
+  "src/mtemps.cpp"
+ ],
+ "Third dial shows: gearbox": [
+  "src/mtemps.cpp"
+ ],
+ "Third dial: gearbox or M differential": [
+  "plugin/MTemps.xml"
+ ],
+ "This app can't change the theme on this iDrive version yet.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This app will:": [
+  "src/mservice.cpp"
+ ],
+ "This car model is not recognised. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This car's brand is not supported. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This car's xDrive modules are not supported. Nothing is sent.": [
+  "src/mxdrive_worker.c"
+ ],
+ "This engine is not supported: diesels with DDE 7 or DDE 8 only. Nothing is sent.": [
+  "src/mdpf_worker.c"
+ ],
+ "This entry can't be deleted": [
+  "src/mservice.cpp"
+ ],
+ "This iDrive version is not one this app can change. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This iDrive's theme or one of its colour files is not supported. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Throttle": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Throttle target": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Tile %u shows %s.  Pick a tile, then a reading.": [
+  "src/mhybrid.cpp"
+ ],
+ "Timing": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Tire Fit": [
+  "src/cbs.h"
+ ],
+ "Too late: it is running. It can only be cancelled before it starts.": [
+  "src/mdpf_worker.c"
+ ],
+ "Torque": [
+  "src/boost_signals.def"
+ ],
+ "Track mode  |  Checking lighting module": [
+  "src/mstrobe.cpp"
+ ],
+ "Track mode ON  |  Patterns play while moving, no reversing lights": [
+  "src/mstrobe.cpp"
+ ],
+ "Track mode off  |  Park and zero speed needed again": [
+  "src/mstrobe.cpp"
+ ],
+ "Trans temp": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "Transfer case": [
+  "src/mcodes.cpp"
+ ],
+ "Tune question": [
+  "plugin/BM3.xml",
+  "plugin/MGFlasher.xml"
+ ],
+ "Turbo Spool": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Typewriter": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Tyre age": [
+  "src/cbs.h"
+ ],
+ "Tyres: change C / F": [
+  "plugin/MDrive.xml"
+ ],
+ "Tyres: change cold limit": [
+  "plugin/MDrive.xml"
+ ],
+ "Tyres: change hot limit": [
+  "plugin/MDrive.xml"
+ ],
+ "UK Covert X": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "UNDEFINED": [
+  "src/mhybrid.cpp"
+ ],
+ "Units: %s, %s": [
+  "src/mdrive.cpp"
+ ],
+ "Units: km/h": [
+  "plugin/MLaunch.xml"
+ ],
+ "Units: mph": [
+  "plugin/MLaunch.xml"
+ ],
+ "VEHICLE CONTROLS": [
+  "src/mhdlive.cpp"
+ ],
+ "Valet Mode off": [
+  "src/mgflasher.cpp"
+ ],
+ "Valet Mode on": [
+  "src/mgflasher.cpp"
+ ],
+ "Vehicle check": [
+  "src/cbs.h"
+ ],
+ "Vehicle check (linked)": [
+  "src/cbs.h"
+ ],
+ "Verified: no codes remain.": [
+  "src/mcodes.cpp"
+ ],
+ "Violet": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Voltage": [
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/boost_signals.def"
+ ],
+ "WAITING FOR ALL THREE TEMPERATURES": [
+  "src/mtemps.cpp"
+ ],
+ "WAITING FOR MORE READINGS": [
+  "src/mboost.cpp"
+ ],
+ "WAITING FOR TEMPERATURE READINGS": [
+  "src/mtemps.cpp"
+ ],
+ "WAITING FOR THE CAR": [
+  "src/mboost.cpp"
+ ],
+ "WELDED": [
+  "src/mhybrid.cpp"
+ ],
+ "Waiting for %s to stop...": [
+  "src/savediag.cpp"
+ ],
+ "Waiting for the DME": [
+  "src/mhdlive.cpp"
+ ],
+ "Waiting for the car": [
+  "src/mdrive.cpp",
+  "src/mhybrid.cpp"
+ ],
+ "Waiting to read the CustomROM...": [
+  "src/bm3.cpp"
+ ],
+ "Warning": [
+  "plugin/MxDrive.xml"
+ ],
+ "Warp speed": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Water filter": [
+  "src/cbs.h"
+ ],
+ "White": [
+  "mtools/src/dash_models_MTools.h",
+  "plugin/MApps.xml",
+  "plugin/MBoost.xml",
+  "src/dial_scales.h"
+ ],
+ "Wig-wag": [
+  "src/dash_models_MStrobe.h"
+ ],
+ "Will release once the current job finishes": [
+  "src/mcodes.cpp"
+ ],
+ "Working...": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing failed and putting the factory colour back failed too. Choose Factory colour.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing failed, so every file was put back to the factory colour. Restart iDrive.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall this app from the laptop.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing failed. The old picture is still in place.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing failed. The theme stays as it was.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing...": [
+  "src/mservice.cpp"
+ ],
+ "Written and checked": [
+  "src/mservice.cpp"
+ ],
+ "Yellow": [
+  "mtools/src/dash_models_MTools.h"
+ ],
+ "Yes - now push Generation... and choose your DME generation.": [
+  "src/mgflasher.cpp"
+ ],
+ "Your answer: No - BM3 sends nothing. Push BACK.": [
+  "src/bm3.cpp"
+ ],
+ "Your answer: No - MGFlasher sends nothing.": [
+  "src/mgflasher.cpp"
+ ],
+ "Your answer: Yes - BM3 may send requests to the DME. Push BACK.": [
+  "src/bm3.cpp"
+ ],
+ "Your answer: Yes. Push Generation... to change the DME generation.": [
+  "src/mgflasher.cpp"
+ ],
+ "Your car already has the BMW M theme, so there is nothing to change here.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Your car's coding is not changed. Choose BMW to go back at any time.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Your picture is installed. It shows after iDrive restarts.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "and that is all: the history is empty now. Each step is checked.": [
+  "src/mservice.cpp"
+ ],
+ "another service job is running; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "app libraries": [
+  "src/savediag.cpp"
+ ],
+ "app trace": [
+  "src/savediag.cpp"
+ ],
+ "bad coding": [
+  "src/cbs.h"
+ ],
+ "bad date": [
+  "src/cbs.h"
+ ],
+ "bad odometer": [
+  "src/cbs.h"
+ ],
+ "before a delete": [
+  "src/mservice.cpp"
+ ],
+ "before a restore": [
+  "src/mservice.cpp"
+ ],
+ "before a write": [
+  "src/mservice.cpp"
+ ],
+ "cannot reach the head unit's diagnostic server": [
+  "src/mservice_worker.c"
+ ],
+ "cannot read the history file": [
+  "src/mservice_worker.c"
+ ],
+ "cannot read the history file; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "car parked (Wohnen)": [
+  "src/cbs.h"
+ ],
+ "car picture": [
+  "src/savediag.cpp"
+ ],
+ "close match": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "cluster": [
+  "src/mservice.cpp",
+  "src/mservice_worker.c"
+ ],
+ "code %u": [
+  "src/mservice.cpp"
+ ],
+ "could not save a copy; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "could not save the job marker; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "could not start": [
+  "src/mservice_worker.c"
+ ],
+ "crash reports": [
+  "src/savediag.cpp"
+ ],
+ "data manipulated": [
+  "src/cbs.h"
+ ],
+ "delete": [
+  "src/mservice_worker.c"
+ ],
+ "diagnostics busy (another app is using them); nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "differential": [
+  "src/mtemps.cpp"
+ ],
+ "done": [
+  "src/mservice.cpp"
+ ],
+ "due %02u%c%u": [
+  "src/mservice.cpp"
+ ],
+ "empty": [
+  "src/mdrive.cpp"
+ ],
+ "engine": [
+  "src/mservice.cpp",
+  "src/mservice_worker.c"
+ ],
+ "entry %d of the history is unreadable; nothing changed (use Restore)": [
+  "src/mservice_worker.c"
+ ],
+ "exact": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "full (2 MB) - stopped": [
+  "src/mdrive.cpp"
+ ],
+ "gearbox": [
+  "src/mtemps.cpp"
+ ],
+ "hybrid battery": [
+  "src/savediag.cpp"
+ ],
+ "iDrive can't remove one entry, so this app will:": [
+  "src/mservice.cpp"
+ ],
+ "iDrive did not start properly after the picture change, so the factory picture was put back.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive has no car picture for this model. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive is restarting. Try again afterwards.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive knob": [
+  "src/mcodes.cpp"
+ ],
+ "iDrive restarts by itself in a few seconds.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive restarts with the stock command. Navigation, phone and music stop until it is back.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive's own page shows it after Home, then reopen Service history.": [
+  "src/mservice.cpp"
+ ],
+ "iDrive's service history is empty": [
+  "src/mservice.cpp"
+ ],
+ "last known: Map %d": [
+  "src/bm3.cpp"
+ ],
+ "lighting module": [
+  "src/savediag.cpp"
+ ],
+ "module client": [
+  "src/cbs.h"
+ ],
+ "module not ready": [
+  "src/cbs.h"
+ ],
+ "module scan": [
+  "src/savediag.cpp"
+ ],
+ "mtools-picture.png must be a 378 x 243 pixel PNG with transparency (8-bit RGBA).": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "network": [
+  "src/savediag.cpp"
+ ],
+ "no answer from MOST": [
+  "src/mservice_worker.c"
+ ],
+ "no answer to %s": [
+  "src/mservice_worker.c"
+ ],
+ "no reply": [
+  "src/mservice_worker.c"
+ ],
+ "no such copy": [
+  "src/mservice_worker.c"
+ ],
+ "none": [
+  "src/cbs.h"
+ ],
+ "none chosen": [
+  "src/mservice.cpp"
+ ],
+ "not added here - can't be deleted": [
+  "src/mservice.cpp"
+ ],
+ "not available": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "not chosen": [
+  "src/mgflasher.cpp"
+ ],
+ "not found": [
+  "src/mxdrive.cpp"
+ ],
+ "not read yet": [
+  "src/mcodes.cpp"
+ ],
+ "not sent": [
+  "src/mservice_worker.c"
+ ],
+ "not supported on this car yet": [
+  "src/mservice.cpp"
+ ],
+ "now %d RPM": [
+  "src/mgflasher.cpp"
+ ],
+ "now %s, %d %%": [
+  "src/mgflasher.cpp"
+ ],
+ "ok": [
+  "src/cbs.h"
+ ],
+ "on first open": [
+  "src/mservice.cpp"
+ ],
+ "other theme": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "putting back": [
+  "src/mservice_worker.c"
+ ],
+ "putting the old history back": [
+  "src/mservice_worker.c"
+ ],
+ "reset not allowed for CBR": [
+  "src/cbs.h"
+ ],
+ "reset not offered": [
+  "src/mservice.cpp"
+ ],
+ "restore": [
+  "src/mservice_worker.c"
+ ],
+ "running apps": [
+  "src/savediag.cpp"
+ ],
+ "saved": [
+  "src/mdrive.cpp"
+ ],
+ "signal invalid": [
+  "src/cbs.h"
+ ],
+ "status unknown": [
+  "src/cbs.h"
+ ],
+ "stopped: could not write": [
+  "src/mdrive.cpp"
+ ],
+ "substitute value active": [
+  "src/cbs.h"
+ ],
+ "substitute values": [
+  "src/cbs.h"
+ ],
+ "system": [
+  "src/savediag.cpp"
+ ],
+ "system log": [
+  "src/savediag.cpp"
+ ],
+ "that entry was not added in this app; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "the car's km is not on MOST": [
+  "src/mservice_worker.c"
+ ],
+ "the copy cannot be read; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "the copy is damaged (entry %d); nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "the history already matches the copy": [
+  "src/mservice_worker.c"
+ ],
+ "the history changed since it was shown; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "the history did not change as expected after %s": [
+  "src/mservice_worker.c"
+ ],
+ "the history is full; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "the history is not what was written": [
+  "src/mservice_worker.c"
+ ],
+ "the history would be too big; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "the new entry is not a valid record; nothing changed": [
+  "src/mservice_worker.c"
+ ],
+ "then writes the %u existing entries back after it, unchanged. Each step is checked.": [
+  "src/mservice.cpp"
+ ],
+ "then writes the %u existing entry back after it, unchanged. Each step is checked.": [
+  "src/mservice.cpp"
+ ],
+ "tyre data": [
+  "src/savediag.cpp"
+ ],
+ "unexpected answer to %s": [
+  "src/mservice_worker.c"
+ ],
+ "unexpected reply": [
+  "src/mservice_worker.c"
+ ],
+ "unknown item": [
+  "src/cbs.h"
+ ],
+ "unknown reason": [
+  "src/cbs.h"
+ ],
+ "unreadable entry": [
+  "src/mservice.cpp"
+ ],
+ "vehicle moving": [
+  "src/cbs.h"
+ ],
+ "volts": [
+  "src/mcodes.cpp"
+ ],
+ "write": [
+  "src/mservice_worker.c"
+ ],
+ "xDrive is on.": [
+  "src/mxdrive.cpp"
+ ]
+}

@@ -189,6 +189,16 @@ int main(){
     {char t[64];read_file(kTilesPath,t,sizeof t);assert(!strcmp(t,"0 2 3 4 5 6 7 9\n"));}
     {char t[16];read_file(kUnits,t,sizeof t);assert(!strcmp(t,"C\n"));}
 
+    // Parked (issue 99): the high-voltage battery resting (contactors open), nothing touched for 10 minutes: the car is
+    // asked no more. Driving on the battery alone (no engine) is use; iDrive's engine or road speed starts it again.
+    for(unsigned i=0;i<70;++i){send_frame(frame(20u+i));tick(app,10000);}
+    assert(worker_running);
+    for(unsigned i=0;i<62;++i){hybrid_frame f=frame(100u+i);f.value[HYB_CURRENT]=0.02;send_frame(f);tick(app,10000);}
+    assert(!worker_running&&n_kills==1);
+    app->cds("driving.speedActual","{\"speedActual\":0}");tick(app,20000);assert(!worker_running);
+    app->cds("driving.speedActual","{\"speedActual\":8}");tick(app,1000);assert(worker_running&&n_starts==2);
+    n_kills=0;n_starts=1;
+
     // hidden_stops_worker; then a restart after the back-off when the page comes back
     leave_page(app,100u);tick(app);
     assert(!worker_running&&n_kills==1);

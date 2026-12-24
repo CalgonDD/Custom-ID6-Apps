@@ -51,6 +51,16 @@ int main(void) {
     assert(!strcmp(out, ""));
     dv_fit(&font, "A\xc2\xb0" "AAAA", 29, out);     /* cuts between code points, never inside one */
     assert(!strcmp(out, "A\xc2\xb0..."));
+    /* App languages (2026-12-21): Japanese/Chinese letters are 3-byte UTF-8 and a font holds hundreds of them. */
+    {
+        const unsigned char *s = (const unsigned char *)"\xe6\x97\xa5" "A";   /* U+65E5 then 'A' */
+        assert(dv_next(&s) == 0x65E5u);
+        assert(dv_next(&s) == 'A');
+    }
+    glyph(0x65E5u, 10);
+    dv_fit(&font, "A\xe6\x97\xa5" "AAAA", 29, out);   /* cuts between 3-byte code points */
+    assert(!strcmp(out, "A\xe6\x97\xa5..."));
+    assert(DV_MAX_GLYPHS >= 1024);
     every_pack_loads();
     printf("dash view: every plugin screen file loads; texts cut to their box with \"...\".\n");
     return 0;

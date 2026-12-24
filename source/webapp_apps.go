@@ -34,7 +34,7 @@ func (a *app) useStartupApps() {
 	fsys, v := pickApps(embeddedPayload, installerVersion, packDir())
 	bundled = fsys
 	setAppList(packAppList(fsys))
-	a.apps.version, a.apps.downloaded = v, v != "" && v != installerVersion
+	a.apps.version, a.apps.downloaded = v, v != "" && (v != installerVersion || !carriesApps) // the phone's are always a download
 }
 
 // builtInVersion is the version of the apps inside this installer: none ("") in the Android app.
@@ -78,6 +78,7 @@ func (a *app) checkApps(manual bool) (string, error) {
 	using := a.apps.version
 	a.apps.mu.Unlock()
 	go func() {
+		a.announceLauncher()
 		s := checkApps(&http.Client{Timeout: 8 * time.Second}, latestPackBase(), using)
 		a.emit("appscheck", struct {
 			appsStatus
@@ -152,6 +153,57 @@ func (a *app) useAppVersion(version string) (string, error) {
 		a.emit("appsdone", map[string]string{"Version": v, "Error": code})
 	})
 	if !started {
+		return "err_car_busy", nil
+	}
+	return "", nil
+}
+
+// prepareLanguage is the apps' language for an install: English, or the stored download made for the app files in
+// use, fetched now if it is not there yet. On failure the code says why (langErrorCode); English is never put in its
+// place. Called inside withCar.
+func (a *app) prepareLanguage(code string) (appLanguage, string) {
+	if code == "" || code == "en" {
+		return appLanguage{}, ""
+	}
+	if _, ok := appLanguageNames[code]; !ok {
+		return appLanguage{}, "badlang"
+	}
+	a.apps.mu.Lock()
+	version := a.apps.version
+	a.apps.mu.Unlock()
+	if packPublicKey == "" || !packVersionName.MatchString(version) {
+		return appLanguage{}, "off"
+	}
+	if l, err := loadLanguage(langDir(), code, version); err == nil {
+		return l, ""
+	}
+	last := -1
+	err := downloadLanguage(&http.Client{Timeout: 30 * time.Minute}, packBase(version), code, version, langDir(),
+		func(done, total int64) {
+			if pct := int(done * 100 / total); pct != last && pct <= 100 {
+				last = pct
+				a.emit("langprogress", map[string]any{"Language": code, "Percent": pct})
+			}
+		})
+	l, lerr := appLanguage{}, err
+	if err == nil {
+		l, lerr = loadLanguage(langDir(), code, version)
+	}
+	if lerr != nil {
+		return appLanguage{}, langErrorCode(lerr)
+	}
+	return l, ""
+}
+
+// pickAppLanguage saves the language picked for the apps and fetches it straight away (event "langdone").
+func (a *app) pickAppLanguage(code string) (string, error) {
+	if err := saveAppLanguage(code); err != nil {
+		return "err_bad_language", nil
+	}
+	if !a.withCar(func() {
+		_, errCode := a.prepareLanguage(code)
+		a.emit("langdone", map[string]string{"Language": code, "Error": errCode})
+	}) {
 		return "err_car_busy", nil
 	}
 	return "", nil

@@ -25,7 +25,7 @@ W, BAND = 1280, 44
 RING_PAD = fs_tiles.RING_PAD
 BM3_MARK = NATIVE / "art" / "brand" / "bootmod3-wordmark-white.png"
 MG_LOGO = NATIVE / "private" / "art" / "mgflasher_logo.png"
-APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid", "SaveDiag": "hybrid"}
+APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid", "MDrive": "hybrid", "MxDrive": "hybrid", "MDPF": "hybrid", "SaveDiag": "hybrid"}
 TITLE = "Live Control"
 
 THEME = {

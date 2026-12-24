@@ -58,13 +58,16 @@ const unsigned kReleaseRetryMs = 1000u; // pace between automatic flap-release r
 // Some DMEs drop a forced flap after about 20 s (DME 8 / S58 owners' reports; the owner's B58 holds it until
 // ignition off), so while the Exhaust flap page holds it forced the same command is sent again this often.
 const unsigned kFlapResendMs = 15000u;
+// A parked car is left alone (issue 99: a flap request every 15 s kept the car awake and drained the battery): flap
+// requests go out only while the engine turns, or this long after iDrive starts or a flap button is pressed.
+const unsigned kFlapGraceMs = 120000u;
 const char kWorker[] = "/var/opt/hmi/data/ID5/Plugins/MCodes/mcodes-qnx";
 const unsigned kFirstText = 50u, kLastText = 95u;
 // Room for the longest official DME fault title (181 bytes) - the screen may
 // still clip a long one, but the HMI gets the whole text. 40 used to cut
-// summaries off mid-word.
-const unsigned kTextSize = 192u;
-const char kMhdNote[] = "MHD cars: use MHDLive instead";
+// summaries off mid-word. 288: a translated worker message (UTF-8) also fits.
+const unsigned kTextSize = 288u;
+const char kMhdNote[] = N_("MHD cars: use MHDLive instead");
 const unsigned kFlapModel = 80u, kFlapTiles = 57010u;   // 57010 + mode: that tile Active
 // Fault Codes page (state 101): a header and six text lines in two columns. Each fault takes the code
 // and its status on the left (two lines) and its description word-wrapped on the right, so nothing is
@@ -117,17 +120,17 @@ struct Code { unsigned addr; char dtc[7]; unsigned status; long km; bool info; }
 // An address that means different modules on F and G cars (20, 22, 2A, 3F) has no name here: a wrong one is worse.
 const char* moduleName(unsigned addr) {
     switch (addr) {
-    case 0x01: return "Airbag";   case 0x10: return "Gateway";  case 0x12: return "DME";
-    case 0x13: return "DME 2";    case 0x18: return "Gearbox";  case 0x1c: return "ICM";
-    case 0x0d: return "Tailgate"; case 0x19: return "Transfer case";
+    case 0x01: return N_("Airbag");   case 0x10: return N_("Gateway");  case 0x12: return "DME";
+    case 0x13: return "DME 2";    case 0x18: return N_("Gearbox");  case 0x1c: return "ICM";
+    case 0x0d: return N_("Tailgate"); case 0x19: return N_("Transfer case");
     case 0x21: return "ACC";      case 0x29: return "DSC";
-    case 0x30: return "Steering"; case 0x35: return "Amplifier";
-    case 0x37: return "Amplifier"; case 0x38: return "Suspension"; case 0x39: return "EDC";
-    case 0x40: return "FEM/BDC";  case 0x56: return "Roof";
-    case 0x6d: return "Driver seat"; case 0x6e: return "Passenger seat";
-    case 0x5e: return "Selector"; case 0x60: return "Cluster";  
-    case 0x63: return "Head unit"; case 0x64: return "PDC";     case 0x67: return "iDrive knob";
-    case 0x72: return "Footwell"; case 0x78: return "Climate";
+    case 0x30: return N_("Steering"); case 0x35: return N_("Amplifier");
+    case 0x37: return N_("Amplifier"); case 0x38: return N_("Suspension"); case 0x39: return "EDC";
+    case 0x40: return "FEM/BDC";  case 0x56: return N_("Roof");
+    case 0x6d: return N_("Driver seat"); case 0x6e: return N_("Passenger seat");
+    case 0x5e: return N_("Selector"); case 0x60: return N_("Cluster");  
+    case 0x63: return N_("Head unit"); case 0x64: return "PDC";     case 0x67: return N_("iDrive knob");
+    case 0x72: return N_("Footwell"); case 0x78: return N_("Climate");
     }
     return 0;
 }
@@ -197,6 +200,7 @@ class MCodes : public bmw::PluginApp {
     bool revs_, revsListening_;
     int rpm_;                  // last believable engine speed (0 = none since it was chosen)
     uint64_t rpmAt_, rpmLowAt_, revsRetryAt_;   // last speed; under kRevsClose since (0 = not); next job not before
+    uint64_t awakeUntil_;      // flap requests without a running engine until then (kFlapGraceMs)
 
     unsigned page_;          // page on screen: 100-104, 0 = none
     bool focused_;
@@ -262,7 +266,7 @@ class MCodes : public bmw::PluginApp {
     // Everything the program draws, for the page on screen (sent with every "show").
     void dashValues() {
         const unsigned page=lastPage_;
-        static const char* const flap[]={"Disabled (car)","Force open","Force closed","Opens with revs"};
+        static const char* const flap[]={N_("Disabled (car)"),N_("Force open"),N_("Force closed"),N_("Opens with revs")};
         const unsigned choice=revs_ ? 3u : flapMode_;
         char line[64];
         for (unsigned i=0;i<5;++i) dash_.image(kFsBgModel0+i,100u+i==page ? kFsBgImage0+i : kFsBlank);
@@ -278,11 +282,11 @@ class MCodes : public bmw::PluginApp {
         for (unsigned m=kFirstText;m<=kLastText;++m)
             if (pageOf(m)) dash_.text(m,pageOf(m)==page ? wanted_[m-kFirstText] : "");
         if (page==100u) {
-            if (!codesEverRead_) snprintf(line,sizeof line,"%s","not read yet");
-            else snprintf(line,sizeof line,codeCount_==1u ? "%u code" : "%u codes",codeCount_);
+            if (!codesEverRead_) snprintf(line,sizeof line,"%s",N_("not read yet"));
+            else snprintf(line,sizeof line,codeCount_==1u ? tr("%u code") : tr("%u codes"),codeCount_);
             dash_.text(600u,line);
             if (millivolts_>=0) snprintf(line,sizeof line,"%d.%02d V",millivolts_/1000,(millivolts_%1000)/10);
-            else snprintf(line,sizeof line,"%s","not read yet");
+            else snprintf(line,sizeof line,"%s",N_("not read yet"));
             dash_.text(601u,line);
             dash_.text(602u,flap[choice<4u ? choice : 0u]);
         } else {
@@ -291,10 +295,10 @@ class MCodes : public bmw::PluginApp {
         if (page==103u && millivolts_>=0) {
             snprintf(line,sizeof line,"%d.%02d",millivolts_/1000,(millivolts_%1000)/10);
             dash_.text(610u,line);
-            dash_.text(611u,"volts");
+            dash_.text(611u,N_("volts"));
         } else {
             dash_.text(610u,page==103u ? "--" : "");
-            dash_.text(611u,page!=103u ? "" : !strcmp(wanted_[71u-kFirstText],"Reading...") ? "Reading..." : "not read yet");
+            dash_.text(611u,page!=103u ? "" : !strcmp(wanted_[71u-kFirstText],"Reading...") ? N_("Reading...") : N_("not read yet"));
         }
     }
     // The knob landed on tile place K (that button's selectAction): the ring moves there at once (a datagram).
@@ -369,7 +373,8 @@ class MCodes : public bmw::PluginApp {
         if (!installed_gateway(kWorker,host)) return false;
         int channel[2];
         if (pipe(channel)<0) return false;
-        const char* args[]={kWorker,"--host",host,option,value,0};
+        // No engine speed from iDrive so far: the worker looks, or the forced flap would end kFlapGraceMs after the press.
+        const char* args[]={kWorker,"--host",host,option,value,job==kFlap && !rpm_ && value && *value!='0' ? "--engine" : 0,0};
         if (fcntl(channel[0],F_SETFL,O_NONBLOCK)>=0 &&
             fcntl(channel[0],F_SETFD,FD_CLOEXEC)>=0 && fcntl(channel[1],F_SETFD,FD_CLOEXEC)>=0)
             child_=trace_launch("MCodes",this,args,channel[1]);
@@ -403,12 +408,12 @@ class MCodes : public bmw::PluginApp {
     // ---- results -> text ----
     static const char* statusWord(const Code& c) {
         // Status bit 0: failing now; bit 2: pending.
-        return c.info ? "Info" : (c.status&0x01u) ? "Active" : (c.status&0x04u) ? "Pending" : "Stored";
+        return c.info ? N_("Info") : (c.status&0x01u) ? N_("Active") : (c.status&0x04u) ? N_("Pending") : N_("Stored");
     }
-    static void moduleLabel(unsigned addr, char (&out)[24]) {
+    static void moduleLabel(unsigned addr, char (&out)[64]) {
         const char* name=moduleName(addr);
-        if (name) snprintf(out,sizeof out,"%s (%02X)",name,addr);
-        else snprintf(out,sizeof out,"Module %02X",addr);
+        if (name) snprintf(out,sizeof out,"%s (%02X)",tr(name),addr);
+        else snprintf(out,sizeof out,tr("Module %02X"),addr);
     }
     // Only the DME has a description table; its titles name the DME themselves.
     static void describe(const Code& c, char (&out)[kTextSize]) {
@@ -419,10 +424,10 @@ class MCodes : public bmw::PluginApp {
             return;
         }
         if (description) { snprintf(out,sizeof out,"%s",description); return; }
-        if (c.addr==0x12u) { snprintf(out,sizeof out,"DME: Description unavailable"); return; }
-        char name[24];
+        if (c.addr==0x12u) { snprintf(out,sizeof out,"%s",tr("DME: Description unavailable")); return; }
+        char name[64];
         moduleLabel(c.addr,name);
-        snprintf(out,sizeof out,"%s: no description available",name);
+        snprintf(out,sizeof out,tr("%s: no description available"),name);
     }
     // The page's rows are the codes, then the notes.
     unsigned rowCount() const { return codeCount_+noteCount_; }
@@ -435,7 +440,7 @@ class MCodes : public bmw::PluginApp {
         Note* row=0;
         for (unsigned i=0;i<moduleCount_;++i) {
             if (modules_[i].answered!=answered || (answered && modules_[i].faults>0)) continue;
-            char name[24];
+            char name[64];
             moduleLabel(modules_[i].addr,name);
             if (row && strlen(row->text)+2u+strlen(name)>kNoteChars) row=0;
             if (!row) {
@@ -462,7 +467,7 @@ class MCodes : public bmw::PluginApp {
             if (take>kWrapChars) {
                 take=kWrapChars;
                 while (take>0 && p[take]!=' ') --take;
-                if (!take) take=kWrapChars;
+                if (!take) { take=kWrapChars; while (take>1 && (p[take]&0xC0)==0x80) --take; }
             }
             const char* rest=p+take;
             while (*rest==' ') ++rest;
@@ -472,7 +477,7 @@ class MCodes : public bmw::PluginApp {
                 if (cut && keep>kWrapChars-3u) {
                     keep=kWrapChars-3u;
                     while (keep>0 && p[keep]!=' ') --keep;
-                    if (!keep) keep=kWrapChars-3u;
+                    if (!keep) { keep=kWrapChars-3u; while (keep>1 && (p[keep]&0xC0)==0x80) --keep; }
                 }
                 while (keep>0 && p[keep-1]==' ') --keep;
                 snprintf(lines[n],kTextSize,"%.*s%s",static_cast<int>(keep),p,cut ? "..." : "");
@@ -524,23 +529,20 @@ class MCodes : public bmw::PluginApp {
         // Kept short enough for the header's one line (~60 characters) in the worst case.
         char tail[48]="";
         if (pages>1) snprintf(tail,sizeof tail," (%u/%u)",codePage_+1,pages);
-        const char* notes=!scanComplete_ && viaMost_ ? " - incomplete, via MOST" : !scanComplete_ ? " - incomplete"
-                          : viaMost_ ? " - via MOST" : "";
+        const char* notes=!scanComplete_ && viaMost_ ? tr(" - incomplete, via MOST") : !scanComplete_ ? tr(" - incomplete")
+                          : viaMost_ ? tr(" - via MOST") : "";
         if (problem) snprintf(buf,sizeof buf,"%s",problem);
-        else if (!codesEverRead_) snprintf(buf,sizeof buf,"Select Read Fault Codes");
+        else if (!codesEverRead_) snprintf(buf,sizeof buf,"%s",N_("Select Read Fault Codes"));
         else if (allModules_) {
-            if (!answered) snprintf(buf,sizeof buf,"No module answered%s",viaMost_ ? " (via MOST)" : "");
-            else {
-                char found[16]="No";
-                if (codeCount_) snprintf(found,sizeof found,"%u",codeCount_);
-                snprintf(buf,sizeof buf,"%s code%s, %u/%u modules%s%s",found,codeCount_==1u ? "" : "s",
-                         answered,moduleCount_,tail,notes);
-            }
+            if (!answered) snprintf(buf,sizeof buf,"%s",viaMost_ ? N_("No module answered (via MOST)") : N_("No module answered"));
+            else if (!codeCount_) snprintf(buf,sizeof buf,tr("No codes, %u/%u modules%s%s"),answered,moduleCount_,tail,notes);
+            else snprintf(buf,sizeof buf,codeCount_==1u ? tr("%u code, %u/%u modules%s%s") : tr("%u codes, %u/%u modules%s%s"),
+                          codeCount_,answered,moduleCount_,tail,notes);
         }
-        else if (!answered) snprintf(buf,sizeof buf,"The engine (DME) did not answer%s",viaMost_ ? " (via MOST)" : "");
-        else if (!codeCount_) snprintf(buf,sizeof buf,"No engine fault codes%s",notes);
+        else if (!answered) snprintf(buf,sizeof buf,"%s",viaMost_ ? N_("The engine (DME) did not answer (via MOST)") : N_("The engine (DME) did not answer"));
+        else if (!codeCount_) snprintf(buf,sizeof buf,tr("No engine fault codes%s"),notes);
         else
-            snprintf(buf,sizeof buf,"%u engine fault code%s%s%s",codeCount_,codeCount_==1u ? "" : "s",tail,notes);
+            snprintf(buf,sizeof buf,codeCount_==1u ? tr("%u engine fault code%s%s") : tr("%u engine fault codes%s%s"),codeCount_,tail,notes);
         text(kHeader,buf);
         unsigned line=0;
         for (unsigned i=problem ? rowCount() : pageStart(codePage_);i<rowCount();++i) {
@@ -562,18 +564,18 @@ class MCodes : public bmw::PluginApp {
     }
     void showBattery() {
         char buf[kTextSize];
-        if (millivolts_<0) text(71u,"Battery voltage: not read");
+        if (millivolts_<0) text(71u,N_("Battery voltage: not read"));
         else {
-            snprintf(buf,sizeof buf,"Battery voltage: %d.%02d V",millivolts_/1000,(millivolts_%1000)/10);
+            snprintf(buf,sizeof buf,tr("Battery voltage: %d.%02d V"),millivolts_/1000,(millivolts_%1000)/10);
             text(71u,buf);
         }
-        text(72u,"Service intervals: coming soon");
-        text(73u,"Car's replies saved for checking");
+        text(72u,N_("Service intervals: coming soon"));
+        text(73u,N_("Car's replies saved for checking"));
     }
     void showFlap(const char* status) {
-        static const char* const resting[]={"Car controls the flap","Flap forced open","Flap forced closed"};
-        static const char* const withRevs[]={"The car controls the flap. Opens at 2,800 rpm.",
-                                             "Flap open. Closes below 2,300 rpm.","Flap closed. Opens at 2,800 rpm."};
+        static const char* const resting[]={N_("Car controls the flap"),N_("Flap forced open"),N_("Flap forced closed")};
+        static const char* const withRevs[]={N_("The car controls the flap. Opens at 2,800 rpm."),
+                                             N_("Flap open. Closes below 2,300 rpm."),N_("Flap closed. Opens at 2,800 rpm.")};
         text(77u,status ? status : (revs_ ? withRevs : resting)[flapMode_]);
     }
 
@@ -610,6 +612,8 @@ class MCodes : public bmw::PluginApp {
                 snprintf(c.dtc,sizeof c.dtc,"%s",dtc);
             } else if (line[0]=='V' && sscanf(line+1,"%d",&a)==1) {
                 millivolts_=a;
+            } else if (!strcmp(line,"Y 1")) {
+                awakeUntil_=nowMs()+kFlapGraceMs;
             } else if (line[0]=='P') {
                 sscanf(line+1," %c %7s %x",&flapType,flapResult,&nrc);
             } else if (line[0]=='E' && line[1]==' ') {
@@ -642,8 +646,8 @@ class MCodes : public bmw::PluginApp {
             if (allModules_) incomplete=incomplete || !expectedModules_ || moduleCount_!=expectedModules_ || reportedVerified!=answered;
             else incomplete=incomplete || !gatewayList || !expectedModules_ || answered!=expectedModules_ || reportedVerified!=expectedModules_;
             if (allModules_ && !problem) {
-                addNotes("OK","",true);
-                addNotes("Not read",gatewayList ? "" : "Not fitted or no answer: ",false);
+                addNotes(N_("OK"),"",true);
+                addNotes(N_("Not read"),gatewayList ? "" : tr("Not fitted or no answer: "),false);
             }
             scanComplete_=!incomplete && !problem;
             codesEverRead_=true;
@@ -663,19 +667,19 @@ class MCodes : public bmw::PluginApp {
                     // None of them actually answered - a silent "all
                     // unreachable" is not a confirmed-clean result either,
                     // even though the loop itself ran to completion.
-                    text(70u,"The engine (DME) did not answer. Try again.");
+                    text(70u,N_("The engine (DME) did not answer. Try again."));
                 } else if (incomplete) {
                     // Not every module was re-checked, so "no codes left" is
                     // not established even when left==0 among the ones that
                     // were - this is the one thing never to say here lightly.
-                    snprintf(buf,sizeof buf,"Stopped early: %u came back so far",left);
+                    snprintf(buf,sizeof buf,tr("Stopped early: %u came back so far"),left);
                     text(70u,buf);
                 } else if (!left) {
                     // Info memory (22 20 00) is captured in the trace but never decoded,
                     // so it can't be called clean - say so plainly rather than "not verified".
-                    text(70u,unknownInfo ? "Fault codes cleared (info memory not checked)" : "Verified: no codes remain.");
+                    text(70u,unknownInfo ? N_("Fault codes cleared (info memory not checked)") : N_("Verified: no codes remain."));
                 } else {
-                    snprintf(buf,sizeof buf,"Done: %u code%s came back",left,left==1 ? "" : "s");
+                    snprintf(buf,sizeof buf,left==1 ? tr("Done: %u code came back") : tr("Done: %u codes came back"),left);
                     text(70u,buf);
                 }
             }
@@ -711,11 +715,11 @@ class MCodes : public bmw::PluginApp {
                 resendAt_=flapMode_ ? nowMs()+kFlapResendMs : 0;
                 revsRetryAt_=nowMs()+(jobArg_ && strcmp(flapResult,"NRC") ? kRevsRetryMs : kFlapResendMs);
                 if (flapType=='-' && revs_) setRevs(false);
-                if (flapType=='-') showFlap("No flap control on this car");
+                if (flapType=='-') showFlap(N_("No flap control on this car"));
                 else if (!strcmp(flapResult,"NRC")) {
-                    snprintf(buf,sizeof buf,"Refused by the DME (%02X)",nrc);
+                    snprintf(buf,sizeof buf,tr("Refused by the DME (%02X)"),nrc);
                     showFlap(buf);
-                } else showFlap("No answer from the DME");
+                } else showFlap(N_("No answer from the DME"));
             }
         }
     }
@@ -729,7 +733,7 @@ class MCodes : public bmw::PluginApp {
     // first job's (different) command.
     void begin(Job job, const char* option, const char* value, unsigned statusModel, const char* running, unsigned arg=0) {
         quiet();
-        if (busy()) { text(statusModel,"Busy. Try again in a moment."); return; }
+        if (busy()) { text(statusModel,N_("Busy. Try again in a moment.")); return; }
         jobArg_=arg;
         if (job==kScan || job==kScanAll || job==kClear) {
             // Clear the old list right away rather than only once finish()
@@ -740,34 +744,34 @@ class MCodes : public bmw::PluginApp {
             allModules_=job==kScanAll;
             // The Fault Codes page's own header too: a clear runs from the
             // confirmation page, but its result lands on this page.
-            text(kHeader,job==kClear ? "Clearing engine codes, then reading again..." : running);
+            text(kHeader,job==kClear ? N_("Clearing engine codes, then reading again...") : running);
             clearFaultLines();
         }
-        if (!startWorker(job,option,value)) { text(statusModel,"Could not start. Reinstall?"); return; }
+        if (!startWorker(job,option,value)) { text(statusModel,N_("Could not start. Reinstall?")); return; }
         text(statusModel,running);
     }
     bool readCodes(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MCodes","readCodes",this,0);
         trace_event("MCodes", "read_codes_button");
-        begin(kScan,"--scan",0,kHeader,"Reading the engine (DME), please wait...");
+        begin(kScan,"--scan",0,kHeader,N_("Reading the engine (DME), please wait..."));
         return true;
     }
     bool readAllCodes(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MCodes","readAllCodes",this,0);
         trace_event("MCodes", "read_all_codes_button");
-        begin(kScanAll,"--scan-all",0,kHeader,"Reading all modules, up to 2 minutes...");
+        begin(kScanAll,"--scan-all",0,kHeader,N_("Reading all modules, up to 2 minutes..."));
         return true;
     }
     bool clearCodes(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MCodes","clearCodes",this,0);
         trace_event("MCodes", "clear_codes_button");
-        begin(kClear,"--clear",0,70u,"Clearing, then reading again...");
+        begin(kClear,"--clear",0,70u,N_("Clearing, then reading again..."));
         return true;
     }
     bool readBattery(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MCodes","readBattery",this,0);
         trace_event("MCodes", "read_battery_button");
-        begin(kBattery,"--battery",0,71u,"Reading...");
+        begin(kBattery,"--battery",0,71u,N_("Reading..."));
         return true;
     }
     // Next page (button on the page, and OPTION) / Previous page (OPTION). Wraps round; does
@@ -797,9 +801,10 @@ class MCodes : public bmw::PluginApp {
         static const char* const values[]={"0","1","2"};
         if (mode!=0u && mhdForces()) {
             quiet();
-            showFlap("MHDLive is forcing the exhaust");
+            showFlap(N_("MHDLive is forcing the exhaust"));
             return;
         }
+        awakeUntil_=nowMs()+kFlapGraceMs;
         if (revs_ && (mode==0u || !busy())) setRevs(false);   // busy: the press is refused below, nothing changes
         if (mode==0u && busy()) {
             // Disabled pressed while another flap job is still in flight:
@@ -810,10 +815,10 @@ class MCodes : public bmw::PluginApp {
             quiet();
             releaseFlapPending_=true;
             ensureTick();
-            showFlap("Will release once the current job finishes");
+            showFlap(N_("Will release once the current job finishes"));
             return;
         }
-        begin(kFlap,"--flap",values[mode],77u,"Sending...",mode);
+        begin(kFlap,"--flap",values[mode],77u,N_("Sending..."),mode);
     }
 
     static bool mhdForces() {
@@ -839,7 +844,8 @@ class MCodes : public bmw::PluginApp {
         HmiTraceCall callback_scope("MCodes","selectRevs",this,0);
         trace_event("MCodes","flap_button=revs");
         quiet();
-        if (mhdForces()) { showFlap("MHDLive is forcing the exhaust"); return true; }
+        if (mhdForces()) { showFlap(N_("MHDLive is forcing the exhaust")); return true; }
+        awakeUntil_=nowMs()+kFlapGraceMs;
         if (!revs_) setRevs(true);
         if (!busy()) showFlap(0);
         ensureTick();
@@ -847,7 +853,7 @@ class MCodes : public bmw::PluginApp {
     }
     // iDrive's car-data feed, {"RPMSpeed":780}. The name and shape come from the head unit's own files; not seen on a car.
     bool onRpm(const bmw::BasicString<unsigned short>& value) {
-        if (!revs_) return true;
+        if (!revs_ && !flapMode_) return true;
         char t[160];
         dash_narrow(value,t,sizeof t);
         const char* p=strstr(t,"\"RPMSpeed\"");
@@ -862,21 +868,24 @@ class MCodes : public bmw::PluginApp {
         rpmAt_=now;
         return true;
     }
+    // The engine speed, for "Opens with revs" and to know a forced flap's car is being driven (carInUse).
+    void listenRpm() {
+        if (revsListening_) return;
+        typedef bmw::Delegate<bool,const bmw::BasicString<unsigned short>&> Cds;
+        Cds d;
+        d.m_obj=this;
+        d.m_exec=&Cds::execImpl<MCodes,&MCodes::onRpm>;
+        bmw::BasicString<char> name("engine.RPMSpeed");
+        cds_subscribe(this, "MCodes", name, d);
+        revsListening_=true;
+    }
+    bool carInUse(uint64_t now) const { return (rpm_ && now-rpmAt_<kRevsStaleMs) || now<awakeUntil_; }
     void revsTick(uint64_t now) {
-        if (!revsListening_) {
-            typedef bmw::Delegate<bool,const bmw::BasicString<unsigned short>&> Cds;
-            Cds d;
-            d.m_obj=this;
-            d.m_exec=&Cds::execImpl<MCodes,&MCodes::onRpm>;
-            bmw::BasicString<char> name("engine.RPMSpeed");
-            cds_subscribe(this, "MCodes", name, d);
-            revsListening_=true;
-        }
         const bool live=now-rpmAt_<kRevsStaleMs;
         if (page_==104u) {
             char line[kTextSize];
-            if (live && rpm_) snprintf(line,sizeof line,"Engine speed: %d rpm",(rpm_+50)/100*100);
-            else snprintf(line,sizeof line,"%s","No engine speed from the car");
+            if (live && rpm_) snprintf(line,sizeof line,tr("Engine speed: %d rpm"),(rpm_+50)/100*100);
+            else snprintf(line,sizeof line,"%s",N_("No engine speed from the car"));
             text(78u,line);
         }
         static const char* const values[]={"0","1","2"};
@@ -885,6 +894,8 @@ class MCodes : public bmw::PluginApp {
         else if (rpm_>=kRevsOpen) want=1u;
         else if (rpmLowAt_ && now-rpmLowAt_>=kRevsCloseMs) want=2u;
         if (want==flapMode_ || busy() || releaseFlapPending_ || now<revsRetryAt_) return;
+        // The hand-back at engine off is tried for kFlapGraceMs, then the parked car is left alone.
+        if (!want && !carInUse(now) && now-rpmAt_>=kRevsStaleMs+kFlapGraceMs) return;
         revsRetryAt_=now+(want ? kRevsRetryMs : kFlapResendMs);   // finish() sets it by the answer
         if (want && mhdForces()) return;
         char event[48];
@@ -896,9 +907,9 @@ class MCodes : public bmw::PluginApp {
 
     // ---- the steering-wheel button ----
     void wheelText() {
-        static const char* const t[]={"Off. Press to choose a steering-wheel button.",
-                                      "Hold the steering-wheel button for 2 s now.",
-                                      "On. Hold the button 1.5 s to open or close the flap."};
+        static const char* const t[]={N_("Off. Press to choose a steering-wheel button."),
+                                      N_("Hold the steering-wheel button for 2 s now."),
+                                      N_("On. Hold the button 1.5 s to open or close the flap.")};
         text(79u,t[wheelState_<3u ? wheelState_ : 0u]);
     }
     void saveWheel(const char* key) {
@@ -955,7 +966,7 @@ class MCodes : public bmw::PluginApp {
     }
     // The listener's pipe closed: a learner that heard nothing, or a listener to start again after a pause.
     void wheelExit() {
-        if (wheelState_==1u) { wheelState_=0; text(79u,"No button heard. Press to try again."); }
+        if (wheelState_==1u) { wheelState_=0; text(79u,N_("No button heard. Press to try again.")); }
         else if (wheelState_==2u && !wheelStartAt_) wheelStartAt_=nowMs()+kWheelRestartMs;
     }
     void readWheel() {
@@ -987,7 +998,7 @@ class MCodes : public bmw::PluginApp {
         if (wheelState_==0u) {
             stopWheel();
             if (startWheel("--wheel-learn",0)) { wheelState_=1u; wheelText(); }
-            else text(79u,"Could not start. Reinstall?");
+            else text(79u,N_("Could not start. Reinstall?"));
             return true;
         }
         const bool wasOn=wheelState_==2u;
@@ -1019,11 +1030,11 @@ class MCodes : public bmw::PluginApp {
             page_=Page;
             focused_=true;
             quiet(kSettleMs);
-            if (Page==101u && !codesEverRead_ && !busy()) text(kHeader,"Select Read Fault Codes");
+            if (Page==101u && !codesEverRead_ && !busy()) text(kHeader,N_("Select Read Fault Codes"));
             if (Page==102u) {
-                text(74u,"Clears the engine (DME) fault memory only");
-                text(75u,"Car parked, ignition on, engine off");
-                if (!busy()) text(70u,"Select Confirm to clear");
+                text(74u,N_("Clears the engine (DME) fault memory only"));
+                text(75u,N_("Car parked, ignition on, engine off"));
+                if (!busy()) text(70u,N_("Select Confirm to clear"));
             }
             // (the battery is read once the page has the focus: pageFocus())
             if (Page==104u) { text(78u,kMhdNote); if (!busy()) showFlap(0); }
@@ -1079,7 +1090,7 @@ class MCodes : public bmw::PluginApp {
         }
         if (batteryReadAt_ && now>=batteryReadAt_ && !busy()) {
             batteryReadAt_=0;
-            if (startWorker(kBattery,"--battery",0)) text(71u,"Reading...");
+            if (startWorker(kBattery,"--battery",0)) text(71u,N_("Reading..."));
         }
         // Hand the flap back the moment the gateway is free, however long that
         // takes - this is the actual release, not just the intent to release.
@@ -1088,13 +1099,14 @@ class MCodes : public bmw::PluginApp {
         // the worker here is just another attempt, paced by releaseRetryAt_
         // once one has already failed so a persistently unreachable gateway
         // does not spawn a new worker every tick.
-        if (releaseFlapPending_ && !busy() && now>=releaseRetryAt_) {
+        if (flapMode_ || revs_) listenRpm();
+        if (releaseFlapPending_ && !busy() && now>=releaseRetryAt_ && carInUse(now)) {
             jobArg_=0;
             if (!startWorker(kFlap,"--flap","0")) releaseRetryAt_=now+kReleaseRetryMs;
         }
         if (revs_) revsTick(now);
         // Keep a forced flap forced, on or off its page: the same command again, no text change.
-        if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && !busy()) {
+        if (resendAt_ && now>=resendAt_ && flapMode_ && !releaseFlapPending_ && !busy() && carInUse(now)) {
             resendAt_=now+kFlapResendMs;
             jobArg_=flapMode_;
             (void)startWorker(kFlap,"--flap",flapMode_==1u ? "1" : "2");
@@ -1134,7 +1146,7 @@ public:
           job_(kNone),jobArg_(0),moduleCount_(0),codeCount_(0),noteCount_(0),allModules_(false),codePage_(0),codesEverRead_(false),scanComplete_(false),resultsOverflow_(false),viaMost_(false),expectedModules_(0),millivolts_(-2),
           flapMode_(0),flapShown_(0),releaseFlapPending_(false),releaseRetryAt_(0),resendAt_(0),
           wheelState_(0),wheelChild_(-1),wheelPipe_(-1),wheelUsed_(0),wheelStartAt_(0),
-          revs_(false),revsListening_(false),rpm_(0),rpmAt_(0),rpmLowAt_(0),revsRetryAt_(0),
+          revs_(false),revsListening_(false),rpm_(0),rpmAt_(0),rpmLowAt_(0),revsRetryAt_(0),awakeUntil_(0),
           page_(0),focused_(true),tickRunning_(false),quietUntil_(0),
           batteryReadAt_(0),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),visibleMask_(0),
           focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
@@ -1226,6 +1238,7 @@ public:
         // Not while MHDLive forces the exhaust (same rule as the buttons); the saved file then waits for the next start.
         flapMode_=loadDigit(kFlapModeFile,2u);
         if (mhdForces()) flapMode_=0;
+        awakeUntil_=nowMs()+kFlapGraceMs;
         if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
         revs_=loadDigit(kRevsFile,1u)!=0u;
         rpm_=0;

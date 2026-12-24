@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -94,6 +95,48 @@ func TestScaleLayoutFitsThePreviewCard(t *testing.T) {
 			}
 			if strings.Contains(page, `<property id="9" value="1280"`) && p.width != 1280 {
 				t.Errorf("%s on %v: the page itself was not scaled:\n%s", name, p, page)
+			}
+		}
+	}
+}
+
+// Touch pressed the wrong button while the knob was right (MTools' effects list): every app's screen program puts its
+// 1280x480 picture as large as fits, never stretched, centred (native/src/screen_layer.h sl_fit_region), but only four
+// apps' pages were fitted that way; the rest were stretched, so on a screen that is not 8:3 their touch areas were
+// not on the drawn buttons. Every page with a picture must sit on the picture, on every screen.
+func TestEveryAppsTouchAreasSitOnItsPicture(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("native", "plugin", "*.xml"))
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".xml")
+		if name == "Airplay" { // no screen_layer picture and no touch areas
+			continue
+		}
+		xml, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		card := regexp.MustCompile(`(?s)<hmiState id="` + string(previewState.FindSubmatch(xml)[1]) + `"[^>]*>.*?</hmiState>`)
+		for _, p := range []panel{{1440, 540}, {1920, 720}, {800, 480}, {1024, 480}, {1280, 480}} {
+			// sl_fit_region's arithmetic
+			fw, fh := min(p.width, p.height*1280/480), min(p.height, p.width*480/1280)
+			fx, fy := (p.width-fw)/2, (p.height-fh)/2
+			want := position.ReplaceAllStringFunc(string(card.ReplaceAll(xml, nil)), func(s string) string {
+				m := position.FindStringSubmatch(s)
+				v, _ := strconv.Atoi(m[2])
+				switch m[1] {
+				case "9":
+					v = (v*fw + 640) / 1280
+				case "20":
+					v = (v*fw+640)/1280 + fx
+				case "10":
+					v = (v*fh + 240) / 480
+				case "21":
+					v = (v*fh+240)/480 + fy
+				}
+				return `<property id="` + m[1] + `" value="` + strconv.Itoa(v) + `"`
+			})
+			if got := string(card.ReplaceAll(scaleLayout(xml, name, p), nil)); got != want {
+				t.Errorf("%s on %v: its touch areas are not where its picture is drawn (%d,%d %dx%d)", name, p, fx, fy, fw, fh)
 			}
 		}
 	}

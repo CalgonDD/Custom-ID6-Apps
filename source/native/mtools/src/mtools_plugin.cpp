@@ -7,7 +7,7 @@
 //     factory one (mtools-picture-qnx does the work).
 //   - Restart iDrive: behind a confirmation page, runs the stock /opt/car/bin/OnOffDSICommander appreset.
 //   - Accent colour (2026-12-07, design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12, owner-approved pages
-//     Previews/MTools_Accent_2026-12-07): page 400 Factory orange + 22 colours + Custom..., page 410 36 hues x 5
+//     Previews/MTools_Accent_2026-12-07): page 400 Factory colour + 22 colours + Custom..., page 410 36 hues x 5
 //     strengths. One press runs mtools-accent-qnx (--apply RRGGBB / --restore); when it reports done (0, or 17
 //     partition still writable) iDrive restarts by itself (the owner: "auto restart"); any other result is shown
 //     and nothing restarts. Its probation (--started / --healthy) runs like the car picture's. The accent tool and
@@ -45,6 +45,7 @@ static void reap_worker(pid_t& child) {
     int code;
     if (child > 0 && mtools_reap(child, &code)) child = -1;
 }
+#include "lang.h"   // N_() in the generated tables
 #include "dash_models_MTools.h"
 #include "dash_ctl.h"
 
@@ -109,7 +110,7 @@ enum { kEffectNone = 0, kLevelMedium = 1 };
 void flagPath(int effect, char* out, size_t size) { snprintf(out, size, "%s%s.on", kFlagPrefix, kFxMode[effect]); }
 
 const char kRestartText[] =
-    "iDrive restarts with the stock command. Navigation, phone and music stop until it is back.";
+    N_("iDrive restarts with the stock command. Navigation, phone and music stop until it is back.");
 
 uint64_t nowMs() {
     struct timespec t;
@@ -124,60 +125,68 @@ bool fileExists(const char* path) {
 
 const char* pictureResult(int code, bool restoring) {
     switch (code) {
-    case 0:  return restoring ? "The factory picture is back. It shows after iDrive restarts."
-                              : "Your picture is installed. It shows after iDrive restarts.";
-    case 10: return "No mtools-picture.png in the root of the USB stick.";
-    case 11: return "mtools-picture.png must be a 378 x 243 pixel PNG with transparency (8-bit RGBA).";
-    case 12: return "Could not read the car model. Nothing changed.";
-    case 13: return "Could not save the factory picture first. Nothing changed.";
-    case 14: return "The system partition could not be opened for writing. Nothing changed.";
-    case 15: return "Writing failed. The old picture is still in place.";
-    case 16: return "The written picture did not check out, so the factory picture was put back.";
-    case 17: return "Done, but restart iDrive now to lock the system partition again.";
-    case 18: return "No factory picture to restore from. Nothing changed.";
-    case 19: return "The written picture did not check out and putting the factory one back failed. Choose Restore.";
-    case 20: return "iDrive did not start properly after the picture change, so the factory picture was put back.";
-    case 21: return "The factory picture was put back after failed iDrive starts. Restart iDrive now.";
-    case 22: return "The safety check for the new picture could not be set up. Nothing changed.";
-    case 23: return "The picture could not be prepared safely. Nothing changed.";
-    case 24: return "This car model is not recognised. Nothing changed.";
-    case 25: return "iDrive has no car picture for this model. Nothing changed.";
-    case 26: return "Car pictures are not supported for this brand. Nothing changed.";
-    default: return "The picture tool stopped unexpectedly. Nothing was confirmed.";
+    case 0:  return restoring ? N_("The factory picture is back. It shows after iDrive restarts.")
+                              : N_("Your picture is installed. It shows after iDrive restarts.");
+    case 10: return N_("No mtools-picture.png in the root of the USB stick.");
+    case 11: return N_("mtools-picture.png must be a 378 x 243 pixel PNG with transparency (8-bit RGBA).");
+    case 12: return N_("Could not read the car model. Nothing changed.");
+    case 13: return N_("Could not save the factory picture first. Nothing changed.");
+    case 14: return N_("The system partition could not be opened for writing. Nothing changed.");
+    case 15: return N_("Writing failed. The old picture is still in place.");
+    case 16: return N_("The written picture did not check out, so the factory picture was put back.");
+    case 17: return N_("Done, but restart iDrive now to lock the system partition again.");
+    case 18: return N_("No factory picture to restore from. Nothing changed.");
+    case 19: return N_("The written picture did not check out and putting the factory one back failed. Choose Restore.");
+    case 20: return N_("iDrive did not start properly after the picture change, so the factory picture was put back.");
+    case 21: return N_("The factory picture was put back after failed iDrive starts. Restart iDrive now.");
+    case 22: return N_("The safety check for the new picture could not be set up. Nothing changed.");
+    case 23: return N_("The picture could not be prepared safely. Nothing changed.");
+    case 24: return N_("This car model is not recognised. Nothing changed.");
+    case 25: return N_("iDrive has no car picture for this model. Nothing changed.");
+    case 26: return N_("Car pictures are not supported for this brand. Nothing changed.");
+    default: return N_("The picture tool stopped unexpectedly. Nothing was confirmed.");
     }
 }
 
 // src/accent_tool.c's exit codes (0 and 17 restart iDrive instead).
 const char* accentResult(int code) {
     switch (code) {
-    case 12: return "This iDrive's theme or one of its colour files is not supported. Nothing changed.";
-    case 13: return "Could not save the factory colour files first. Nothing changed.";
-    case 14: return "The system partition could not be opened for writing. Nothing changed.";
-    case 15: return "Writing failed, so every file was put back to factory orange. Restart iDrive.";
-    case 16: return "A written file did not check out, so factory orange was put back. Restart iDrive.";
-    case 18: return "Some factory files were missing; those were left as they are. Restart iDrive.";
-    case 19: return "Writing failed and putting factory orange back failed too. Choose Factory orange.";
-    case 22: return "The safety check for the new colour could not be set up. Nothing changed.";
-    case 30: return "The colour files on this iDrive are not ones this app knows. Nothing changed.";
-    case 31: return "A recoloured file failed its own check. Nothing changed.";
-    default: return "The colour tool stopped unexpectedly. Nothing was confirmed.";
+    case 12: return N_("This iDrive's theme or one of its colour files is not supported. Nothing changed.");
+    case 13: return N_("Could not save the factory colour files first. Nothing changed.");
+    case 14: return N_("The system partition could not be opened for writing. Nothing changed.");
+    case 15: return N_("Writing failed, so every file was put back to the factory colour. Restart iDrive.");
+    case 16: return N_("A written file did not check out, so the factory colour was put back. Restart iDrive.");
+    case 18: return N_("Some factory files were missing; those were left as they are. Restart iDrive.");
+    case 19: return N_("Writing failed and putting the factory colour back failed too. Choose Factory colour.");
+    case 22: return N_("The safety check for the new colour could not be set up. Nothing changed.");
+    case 30: return N_("The colour files on this iDrive are not ones this app knows. Nothing changed.");
+    case 31: return N_("A recoloured file failed its own check. Nothing changed.");
+    default: return N_("The colour tool stopped unexpectedly. Nothing was confirmed.");
     }
 }
 
 // src/theme_tool.c's exit codes (0 and 17 restart iDrive instead).
 const char* themeResult(int code) {
     switch (code) {
-    case 12: return "This car's brand is not supported. Nothing changed.";
-    case 13: return "Could not save the original files first. Nothing changed.";
-    case 14: return "The system partition could not be opened for writing. Nothing changed.";
-    case 15: return "Writing failed. The theme stays as it was.";
-    case 16: return "A written file did not check out. The theme stays as it was.";
+    case 12: return N_("This car's brand is not supported. Nothing changed.");
+    case 13: return N_("Could not save the original files first. Nothing changed.");
+    case 14: return N_("The system partition could not be opened for writing. Nothing changed.");
+    case 15: return N_("Writing failed. The theme stays as it was.");
+    case 16: return N_("A written file did not check out. The theme stays as it was.");
     case 18:
-    case 30: return "This iDrive version is not one this app can change. Nothing changed.";
-    case 19: return "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall this app from the laptop.";
-    case 22: return "The safety check for the theme could not be set up. Nothing changed.";
-    default: return "The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.";
+    case 30: return N_("This iDrive version is not one this app can change. Nothing changed.");
+    case 19: return N_("Writing failed. Don't restart iDrive. Choose BMW here, or uninstall this app from the laptop.");
+    case 22: return N_("The safety check for the theme could not be set up. Nothing changed.");
+    default: return N_("The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.");
     }
+}
+
+// A colour's name in the chosen language; the 180 custom ones share one text, "Custom #RRGGBB".
+const char* accName(int i) {
+    static char custom[64];
+    if (i < static_cast<int>(kAccCustom0)) return tr(kAccName[i]);
+    snprintf(custom, sizeof custom, tr("Custom #%s"), kAccHex[i]);
+    return custom;
 }
 
 unsigned viewOfPage(unsigned page) {
@@ -247,7 +256,7 @@ class MTools : public bmw::PluginApp {
     unsigned knob_;                    // the tile place the knob is on (0-97)
     unsigned pageKnob_[kViews];        // each view's last knob place (main, car picture, restart, colours, custom)
 
-    // Accent colour (src/accent_tool.c). Colour index: 0 Factory orange, then kAccName / kAccHex.
+    // Accent colour (src/accent_tool.c). Colour index: 0 Factory colour, then kAccName / kAccHex.
     enum { kAccJobUser, kAccJobStarted, kAccJobHealthy };
     int accentCurrent_;                // the colour the files have (colour file); -1 = a colour not in the list
     char accentCurrentHex_[8];
@@ -261,8 +270,8 @@ class MTools : public bmw::PluginApp {
     bool accentShowWorking_;           // the colours / custom page shows the working view (or its result)
     bool accentGuardStartDone_, accentGuardHealthyDone_, accentProbationAtStart_, userAccentThisRun_;
     unsigned selHue_, selStrength_;    // the custom page's choice
-    char accentTitle_[80];
-    char accentMsg_[128];
+    char accentTitle_[144];
+    char accentMsg_[144];
 
     // iDrive theme (src/theme_tool.c).
     enum { kThemeJobUser, kThemeJobStart, kThemeJobOpened, kThemeJobLong, kThemeJobUsed };
@@ -277,8 +286,8 @@ class MTools : public bmw::PluginApp {
     bool themeLongDone_;               // this start has been reported as long or in use
     int themeFocus_[3];                // the last highlighted item (screen, item, line); -1 none
     unsigned themeUsedMinutes_, themeUsedMinute_;   // different minutes in which the knob moved, and the last of them
-    char themeTitle_[80];
-    char themeMsg_[128];
+    char themeTitle_[144];
+    char themeMsg_[144];
 
     typedef bmw::Delegate<bool, const bmw::Parcel&> Handler;
 
@@ -402,9 +411,9 @@ class MTools : public bmw::PluginApp {
 
         // the main page's Effects line, and the Effects page: the chosen effect and level framed, the knob ring
         const bool main = view == kViewMain, fx = view == kViewEffects;
-        char line[48];
-        if (effectWanted_ == kEffectNone) snprintf(line, sizeof line, "%s", "Off");
-        else snprintf(line, sizeof line, "%s - %s", kFxName[effectWanted_], kFxLevelName[level_]);
+        char line[144];
+        if (effectWanted_ == kEffectNone) snprintf(line, sizeof line, "%s", N_("Off"));
+        else snprintf(line, sizeof line, "%s - %s", tr(kFxName[effectWanted_]), tr(kFxLevelName[level_]));
         dash_.text(kFxMainLine, main ? line : "");
         dash_.image(kFxBgModel, fx ? kFxBgImage : kFsBlank);
         for (unsigned i = 0; i < kPlaces - kPlaceEffect0; ++i) {
@@ -417,11 +426,11 @@ class MTools : public bmw::PluginApp {
         const bool known = accentCurrent_ >= 0;
         dash_.image(kAccTileModel, main ? kAccTileImage : kFsBlank);
         dash_.image(kAccRingModel, main && knob_ == kPlaceAccentTile ? kAccTileRing : kFsBlank);
-        dash_.image(kAccMainBar[0], main && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
-        dash_.image(kAccMainBar[1], main && known ? kAccMainBody0 + accentCurrent_ : kFsBlank);
-        char name[40];
-        if (accentPutBack_ && accentCurrent_ == 0) snprintf(name, sizeof name, "%s", "Factory orange (put back)");
-        else if (known) snprintf(name, sizeof name, "%s", kAccName[accentCurrent_]);
+        dash_.image(kAccMainBar[0], main && known ? kAccMainEdge0 + accentBar(accentCurrent_) : kFsBlank);
+        dash_.image(kAccMainBar[1], main && known ? kAccMainBody0 + accentBar(accentCurrent_) : kFsBlank);
+        char name[144];   // translated here: kept below inserts it
+        if (accentPutBack_ && accentCurrent_ == 0) snprintf(name, sizeof name, "%s", tr("Factory colour (put back)"));
+        else if (known) snprintf(name, sizeof name, "%s", accName(accentCurrent_));
         else snprintf(name, sizeof name, "#%s", accentCurrentHex_);
         dash_.text(kAccTextName, main ? name : "");
 
@@ -431,7 +440,7 @@ class MTools : public bmw::PluginApp {
                               : kPlaceCustomTile - kPlaceColour0;
         for (unsigned k = 0; k < 24u; ++k) {
             const bool colours = view == kViewColours;
-            dash_.image(kAccColourOverlay0 + k, colours && k == active ? kAccActive0 + k : kFsBlank);
+            dash_.image(kAccColourOverlay0 + k, colours && k == active ? kAccActive0 + accentBar(k) : kFsBlank);
             dash_.image(kAccColourRing0 + k, colours && knob_ == kPlaceColour0 + k ? kAccColourRing : kFsBlank);
         }
 
@@ -450,15 +459,15 @@ class MTools : public bmw::PluginApp {
         const unsigned chosen = customIndex();
         dash_.image(kAccPreviewBar[0], custom ? kAccPreviewEdge0 + chosen : kFsBlank);
         dash_.image(kAccPreviewBar[1], custom ? kAccPreviewBody0 + chosen : kFsBlank);
-        char hex[48];
-        snprintf(hex, sizeof hex, "#%s  - outline %s", kAccHex[chosen], kAccExact[chosen] ? "exact" : "close match");
+        char hex[144];
+        snprintf(hex, sizeof hex, tr("#%s  - outline %s"), kAccHex[chosen], kAccExact[chosen] ? tr("exact") : tr("close match"));
         dash_.text(kAccTextPreviewLabel, custom ? "ConnectedDrive Store" : "");
         dash_.text(kAccTextHex, custom ? hex : "");
 
         // the working view (and its result when it did not work)
         const bool working = view == kViewWorking;
         const bool themeWorking = view == kViewThemeWorking;
-        const int bar = working ? accentTarget_ : themeWorking ? accentCurrent_ : -1;
+        const int bar = working ? accentBar(accentTarget_) : themeWorking ? accentBar(accentCurrent_) : -1;
         dash_.image(kAccWorkingBar[0], bar >= 0 ? kAccPreviewEdge0 + bar : kFsBlank);
         dash_.image(kAccWorkingBar[1], bar >= 0 ? kAccPreviewBody0 + bar : kFsBlank);
         dash_.text(kAccTextWorkTitle, working ? accentTitle_ : themeWorking ? themeTitle_ : "");
@@ -475,24 +484,24 @@ class MTools : public bmw::PluginApp {
         dash_.image(kThemeTick0 + 1u, themes && isM ? kThemeTickImage : kFsBlank);
         for (unsigned k = 0; k < 2u; ++k)
             dash_.image(kThemeRing0 + k, themes && knob_ == kPlaceBmw + k ? kThemeRingImage : kFsBlank);
-        dash_.image(kThemeBar[0], themes && known ? kAccMainEdge0 + accentCurrent_ : kFsBlank);
-        dash_.image(kThemeBar[1], themes && known ? kAccMainBody0 + accentCurrent_ : kFsBlank);
-        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ == kThemeOther ? "other theme" : theme_ != kThemeBmw ? "not available"
-                                   : themePutBack_ ? "BMW (put back)" : "BMW");
-        char kept[64];
-        snprintf(kept, sizeof kept, "%s - kept in both themes", name);
+        dash_.image(kThemeBar[0], themes && known ? kAccMainEdge0 + accentBar(accentCurrent_) : kFsBlank);
+        dash_.image(kThemeBar[1], themes && known ? kAccMainBody0 + accentBar(accentCurrent_) : kFsBlank);
+        dash_.text(kThemeTextName, !main ? "" : isM ? "BMW M" : theme_ == kThemeOther ? N_("other theme") : theme_ != kThemeBmw ? N_("not available")
+                                   : themePutBack_ ? N_("BMW (put back)") : "BMW");
+        char kept[288];
+        snprintf(kept, sizeof kept, tr("%s - kept in both themes"), name);
         dash_.text(kThemeTextColour, themes ? kept : "");
         const bool back = themePutBack_ && theme_ == kThemeBmw;
         dash_.text(kThemeTextLine0, !themes ? ""
-                   : back ? "BMW was put back by itself: this app was not opened after BMW M was set, and iDrive was hardly used."
-                   : can ? "Press the knob on a theme: it is set and iDrive restarts by itself."
-                   : theme_ == kThemeFactoryM ? "Your car already has the BMW M theme, so there is nothing to change here."
-                   : "This app can't change the theme on this iDrive version yet.");
+                   : back ? N_("BMW was put back by itself: this app was not opened after BMW M was set, and iDrive was hardly used.")
+                   : can ? N_("Press the knob on a theme: it is set and iDrive restarts by itself.")
+                   : theme_ == kThemeFactoryM ? N_("Your car already has the BMW M theme, so there is nothing to change here.")
+                   : N_("This app can't change the theme on this iDrive version yet."));
         dash_.text(kThemeTextLine0 + 1u, !themes || !can ? ""
-                   : back ? "Press BMW M to set it again. After the restart, open this app once and it stays."
-                   : "After choosing BMW M, open this app once to keep it. If the screen stays black, BMW comes back by itself.");
+                   : back ? N_("Press BMW M to set it again. After the restart, open this app once and it stays.")
+                   : N_("After choosing BMW M, open this app once to keep it. If the screen stays black, BMW comes back by itself."));
         dash_.text(kThemeTextLine0 + 2u, themes && can
-                   ? "Your car's coding is not changed. Choose BMW to go back at any time." : "");
+                   ? N_("Your car's coding is not changed. Choose BMW to go back at any time.") : "");
     }
     // The knob landed on tile place K (that button's selectAction): the ring moves there at once (a datagram).
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
@@ -533,13 +542,13 @@ class MTools : public bmw::PluginApp {
         accentShowWorking_ = true;
         // a colour again (issue 42): the tool looks, as an update may have added files still in factory colours
         if (index == accentCurrent_ && index == 0) {
-            snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[index]);
-            snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
+            snprintf(accentTitle_, sizeof accentTitle_, tr("%s is already set"), accName(index));
+            snprintf(accentMsg_, sizeof accentMsg_, "%s", N_("Nothing to change. Turn the knob to choose another colour."));
             return;
         }
         accentAsked_ = index;
-        snprintf(accentTitle_, sizeof accentTitle_, "Setting %s...", kAccName[index]);
-        snprintf(accentMsg_, sizeof accentMsg_, "%s", "iDrive restarts by itself in a few seconds.");
+        snprintf(accentTitle_, sizeof accentTitle_, tr("Setting %s..."), accName(index));
+        snprintf(accentMsg_, sizeof accentMsg_, "%s", N_("iDrive restarts by itself in a few seconds."));
     }
     // A theme was pressed: as a colour (the tick runs the tool).
     const char* themeName() const { return themeTarget_ == 1 ? "BMW M" : "BMW"; }
@@ -547,8 +556,8 @@ class MTools : public bmw::PluginApp {
         if (themeBusy() || accentBusy() || (theme_ != kThemeBmw && theme_ != kThemeM && theme_ != kThemeOther)) return;
         themeAsked_ = themeTarget_ = m;
         themeShowWorking_ = true;
-        snprintf(themeTitle_, sizeof themeTitle_, "Setting %s...", themeName());
-        snprintf(themeMsg_, sizeof themeMsg_, "%s", "iDrive restarts by itself in a few seconds.");
+        snprintf(themeTitle_, sizeof themeTitle_, tr("Setting %s..."), themeName());
+        snprintf(themeMsg_, sizeof themeMsg_, "%s", N_("iDrive restarts by itself in a few seconds."));
     }
     // Car data for full-screen's step-aside rules (as MTemps; registered from a tick, not onInit()).
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
@@ -686,7 +695,7 @@ class MTools : public bmw::PluginApp {
             switching_ = false;
         }
         if (snow_ > 0 && (effectWanted_ != effectRunning_ || level_ != levelRunning_)) {
-            if (effectWanted_ != kEffectNone) switching_ = true;
+            switching_ = true;   // Off too (issue 83): an effect picked just as it ends starts at once, not after the 30 s crash pause
             kill(snow_, SIGTERM);               // it hides itself and exits; reaped on a later tick
         } else if (effectWanted_ != kEffectNone && snow_ <= 0 && now - started_ >= kSnowStartDelayMs &&
                    now >= snowNextTry_ && snowRetries_ < kSnowMaxRetries) {
@@ -720,8 +729,8 @@ class MTools : public bmw::PluginApp {
                 snprintf(pictureStatus_, sizeof pictureStatus_, "%s", pictureResult(code, true));
             } else if (pictureJobKind_ == kJobStarted && code != 0) {
                 snprintf(pictureStatus_, sizeof pictureStatus_,
-                         "Putting the factory picture back after failed iDrive starts did not finish (code %d). "
-                         "Choose Restore factory picture.", code);
+                         tr("Putting the factory picture back after failed iDrive starts did not finish (code %d). "
+                            "Choose Restore factory picture."), code);
             }
             return;
         }
@@ -729,7 +738,7 @@ class MTools : public bmw::PluginApp {
         if (accent_job_ > 0 || theme_job_ > 0) return;   // another tool has /fs/sda0: start after it (a waiting colour waits for us)
         if (restart_job_ > 0) {   // iDrive is about to restart: don't start a write it would interrupt
             installAsked_ = restoreAsked_ = false;
-            snprintf(pictureStatus_, sizeof pictureStatus_, "%s", "iDrive is restarting. Try again afterwards.");
+            snprintf(pictureStatus_, sizeof pictureStatus_, "%s", N_("iDrive is restarting. Try again afterwards."));
             return;
         }
         pictureRestoring_ = restoreAsked_;
@@ -739,7 +748,7 @@ class MTools : public bmw::PluginApp {
         installAsked_ = restoreAsked_ = false;
         picture_job_ = mtools_spawn(argv, kPictureLog);
         snprintf(pictureStatus_, sizeof pictureStatus_, "%s",
-                 picture_job_ > 0 ? "Working..." : "Could not start the picture tool.");
+                 picture_job_ > 0 ? N_("Working...") : N_("Could not start the picture tool."));
     }
 
     // The probation (src/picture_guard.h): count this start on the first tick; after a minute of running, a
@@ -768,6 +777,11 @@ class MTools : public bmw::PluginApp {
             picture_job_ = mtools_spawn(argv, kPictureLog);
             trace_event("MTools", "picture probation healthy start");
         }
+    }
+
+    // The picture number of a colour's bar: the BMW M theme's own factory colour is red (issue 111).
+    int accentBar(int colour) const {
+        return colour == 0 && (theme_ == kThemeM || theme_ == kThemeFactoryM) ? 1 : colour;
     }
 
     // The colour the files have now (the accent tool writes "factory" or RRGGBB after each change).
@@ -801,12 +815,12 @@ class MTools : public bmw::PluginApp {
                 if (code == 0 || code == 17) {
                     accentPutBack_ = false;
                     accentRestartPending_ = true;   // the owner: iDrive restarts by itself after a colour is set
-                    snprintf(accentMsg_, sizeof accentMsg_, "%s", "Done. iDrive restarts now.");
+                    snprintf(accentMsg_, sizeof accentMsg_, "%s", N_("Done. iDrive restarts now."));
                 } else if (code == 4) {
-                    snprintf(accentTitle_, sizeof accentTitle_, "%s is already set", kAccName[accentTarget_]);
-                    snprintf(accentMsg_, sizeof accentMsg_, "%s", "Nothing to change. Turn the knob to choose another colour.");
+                    snprintf(accentTitle_, sizeof accentTitle_, tr("%s is already set"), accName(accentTarget_));
+                    snprintf(accentMsg_, sizeof accentMsg_, "%s", N_("Nothing to change. Turn the knob to choose another colour."));
                 } else {
-                    snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[accentTarget_]);
+                    snprintf(accentTitle_, sizeof accentTitle_, tr("%s was not set"), accName(accentTarget_));
                     snprintf(accentMsg_, sizeof accentMsg_, "%s", accentResult(code));
                 }
                 trace_event("MTools", code == 0 || code == 17 ? "accent set" : "accent not set");
@@ -828,8 +842,8 @@ class MTools : public bmw::PluginApp {
             const int index = accentAsked_;
             accentAsked_ = -1;
             if (restart_job_ > 0) {
-                snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[index]);
-                snprintf(accentMsg_, sizeof accentMsg_, "%s", "iDrive is restarting. Try again afterwards.");
+                snprintf(accentTitle_, sizeof accentTitle_, tr("%s was not set"), accName(index));
+                snprintf(accentMsg_, sizeof accentMsg_, "%s", N_("iDrive is restarting. Try again afterwards."));
                 return;
             }
             userAccentThisRun_ = true;
@@ -838,8 +852,8 @@ class MTools : public bmw::PluginApp {
             const char* restore[] = {kAccentWorker, "--restore", "--brand", brand_, 0};
             accent_job_ = mtools_spawn(index == 0 ? restore : apply, kAccentLog);
             if (accent_job_ <= 0) {
-                snprintf(accentTitle_, sizeof accentTitle_, "%s was not set", kAccName[index]);
-                snprintf(accentMsg_, sizeof accentMsg_, "%s", "Could not start the colour tool. Nothing changed.");
+                snprintf(accentTitle_, sizeof accentTitle_, tr("%s was not set"), accName(index));
+                snprintf(accentMsg_, sizeof accentMsg_, "%s", N_("Could not start the colour tool. Nothing changed."));
             }
             return;
         }
@@ -897,11 +911,11 @@ class MTools : public bmw::PluginApp {
                 if (code == 0 || code == 17) {
                     themeRestartPending_ = true;
                     snprintf(themeMsg_, sizeof themeMsg_, "%s", themeTarget_ == 1
-                             ? "Done. iDrive restarts now. Open this app once afterwards to keep this theme."
-                             : "Done. iDrive restarts now.");
+                             ? N_("Done. iDrive restarts now. Open this app once afterwards to keep this theme.")
+                             : N_("Done. iDrive restarts now."));
                 } else {
-                    snprintf(themeTitle_, sizeof themeTitle_, "%s %s", themeName(), code == 4 ? "is already set" : "was not set");
-                    snprintf(themeMsg_, sizeof themeMsg_, "%s", code == 4 ? "Nothing to change." : themeResult(code));
+                    snprintf(themeTitle_, sizeof themeTitle_, code == 4 ? tr("%s is already set") : tr("%s was not set"), themeName());
+                    snprintf(themeMsg_, sizeof themeMsg_, "%s", code == 4 ? N_("Nothing to change.") : themeResult(code));
                 }
             }
             return;
@@ -917,8 +931,8 @@ class MTools : public bmw::PluginApp {
         if (restart_job_ > 0) {
             if (themeAsked_ < 0) return;
             themeAsked_ = -1;
-            snprintf(themeTitle_, sizeof themeTitle_, "%s was not set", themeName());
-            snprintf(themeMsg_, sizeof themeMsg_, "%s", "iDrive is restarting. Try again afterwards.");
+            snprintf(themeTitle_, sizeof themeTitle_, tr("%s was not set"), themeName());
+            snprintf(themeMsg_, sizeof themeMsg_, "%s", N_("iDrive is restarting. Try again afterwards."));
             return;
         }
         const char* mode = 0;
@@ -951,8 +965,8 @@ class MTools : public bmw::PluginApp {
         const char* argv[] = {kThemeWorker, mode, "--brand", brand_, 0};
         theme_job_ = mtools_spawn(argv, kThemeLog);
         if (theme_job_ <= 0 && themeJobKind_ == kThemeJobUser) {
-            snprintf(themeTitle_, sizeof themeTitle_, "%s was not set", themeName());
-            snprintf(themeMsg_, sizeof themeMsg_, "%s", "Could not start the theme tool. Nothing changed.");
+            snprintf(themeTitle_, sizeof themeTitle_, tr("%s was not set"), themeName());
+            snprintf(themeMsg_, sizeof themeMsg_, "%s", N_("Could not start the theme tool. Nothing changed."));
         }
     }
 
@@ -962,17 +976,17 @@ class MTools : public bmw::PluginApp {
             if (!mtools_reap(restart_job_, &code)) return;
             restart_job_ = -1;
             if (code != 0) snprintf(restartText_, sizeof restartText_,
-                                    "The restart was not accepted (code %d). iDrive keeps running.", code);
+                                    tr("The restart was not accepted (code %d). iDrive keeps running."), code);
             if (code != 0 && accentRestarting_) {
-                snprintf(accentTitle_, sizeof accentTitle_, "%s is set", kAccName[accentTarget_]);
+                snprintf(accentTitle_, sizeof accentTitle_, tr("%s is set"), accName(accentTarget_));
                 snprintf(accentMsg_, sizeof accentMsg_,
-                         "The restart was not accepted (code %d). Choose Restart iDrive to see it.", code);
+                         tr("The restart was not accepted (code %d). Choose Restart iDrive to see it."), code);
             }
             accentRestarting_ = false;
             if (code != 0 && themeRestarting_) {
-                snprintf(themeTitle_, sizeof themeTitle_, "%s is set", themeName());
+                snprintf(themeTitle_, sizeof themeTitle_, tr("%s is set"), themeName());
                 snprintf(themeMsg_, sizeof themeMsg_,
-                         "The restart was not accepted (code %d). Choose Restart iDrive to see it.", code);
+                         tr("The restart was not accepted (code %d). Choose Restart iDrive to see it."), code);
             }
             themeRestarting_ = false;
             return;
@@ -983,25 +997,25 @@ class MTools : public bmw::PluginApp {
         // restart mid-write could leave /fs/sda0 writable and a half-swapped picture behind.
         if (picture_job_ > 0 || installAsked_ || restoreAsked_) {
             snprintf(restartText_, sizeof restartText_, "%s",
-                     "Not now: the car picture is still being written. Try again when the picture page says done.");
+                     N_("Not now: the car picture is still being written. Try again when the picture page says done."));
             return;
         }
         if (accent_job_ > 0 || accentAsked_ >= 0) {   // the same for the accent colour files
             snprintf(restartText_, sizeof restartText_, "%s",
-                     "Not now: the accent colour is still being written. Try again in a moment.");
+                     N_("Not now: the accent colour is still being written. Try again in a moment."));
             return;
         }
         if (theme_job_ > 0 || themeAsked_ >= 0) {   // and for the theme's
             snprintf(restartText_, sizeof restartText_, "%s",
-                     "Not now: the iDrive theme is still being written. Try again in a moment.");
+                     N_("Not now: the iDrive theme is still being written. Try again in a moment."));
             return;
         }
         if (snow_ > 0) kill(snow_, SIGTERM);
         const char* argv[] = {kRestartCommand, "appreset", 0};
         restart_job_ = mtools_spawn(argv, 0);
         snprintf(restartText_, sizeof restartText_, "%s",
-                 restart_job_ > 0 ? "Restart requested. iDrive restarts within a few seconds."
-                                  : "Could not start the restart command.");
+                 restart_job_ > 0 ? N_("Restart requested. iDrive restarts within a few seconds.")
+                                  : N_("Could not start the restart command."));
     }
 
 public:
@@ -1041,8 +1055,8 @@ public:
         accentCurrentHex_[0] = accentTitle_[0] = accentMsg_[0] = themeTitle_[0] = themeMsg_[0] = 0;
         brand_[0] = 0;
         snprintf(pictureStatus_, sizeof pictureStatus_, "%s",
-                 "Put mtools-picture.png (378 x 243 pixels, transparent PNG) in the root of a USB stick, "
-                 "then choose Install.");
+                 N_("Put mtools-picture.png (378 x 243 pixels, transparent PNG) in the root of a USB stick, "
+                    "then choose Install."));
         snprintf(restartText_, sizeof restartText_, "%s", kRestartText);
     }
 

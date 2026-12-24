@@ -31,9 +31,9 @@ const DESIGN_LOOK = {
     const cx = 640, cy = 412, r = 336;
     await shiftParts(X, {
       fixed() { head("Shift", ""); for (let i = -9; i <= 9; i++) bg(`<line x1="${640 + i * 60}" y1="412" x2="${640 + i * 210}" y2="480" stroke="#4A2E8C" stroke-opacity=".6"/>`); [412, 422, 437, 458].forEach(y => bg(R(0, y, 1280, 1, "#4A2E8C", 'opacity=".6"')));
-        for (let i = 0; i < 64; i++) bg(arc(cx, cy, r, 180 + 180 * i / 64 + .5, 180 + 180 * (i + 1) / 64 - .5, 34, C.off)); for (let i = 0; i <= 8; i++) { const [x, y] = pt(cx, cy, r - 40, 180 + i * 22.5); t(x, i % 8 ? y + 8 : y - 8, i, 24, i > 6 ? C.red : C.label, 600, "m"); }
+        for (let i = 0; i < 64; i++) bg(arc(cx, cy, r, 180 + 180 * i / 64 + .5, 180 + 180 * (i + 1) / 64 - .5, 34, C.off)); for (let i = 0; i <= NK; i++) { const [x, y] = pt(cx, cy, r - 40, 180 + i * 180 / NK); t(x, i % NK ? y + 8 : y - 8, i, 24, i * 1000 >= RED ? C.red : C.label, 600, "m"); }
         t(24, 246, "Speed", 26, C.label); t(1256, 246, "Engine", 26, C.label, 500, "r"); t(1256, 386, "rpm", 28, C.pink, 500, "r"); },
-      half: { box: h => [270 + 370 * h, 40, 370, 376], draw(h, n) { for (let i = 32 * h; i < 32 * h + 2 * n; i++) { const a = 180 + 180 * i / 64 + .5, b = 180 + 180 * (i + 1) / 64 - .5, c = i * 125 >= 6500 ? C.red : mix(C.cyan, C.pink, Math.min(1, i * 125 / 6500)); st(arc(cx, cy, r, a - .4, b + .4, 58, c, 'stroke-opacity=".16"') + arc(cx, cy, r, a, b, 34, c)); } } },
+      half: { box: h => [270 + 370 * h, 40, 370, 376], draw(h, n) { for (let i = 32 * h; i < 32 * h + 2 * n; i++) { const a = 180 + 180 * i / 64 + .5, b = 180 + 180 * (i + 1) / 64 - .5, c = i * STEP / 2 >= RED ? C.red : mix(C.cyan, C.pink, Math.min(1, i * STEP / 2 / RED)); st(arc(cx, cy, r, a - .4, b + .4, 58, c, 'stroke-opacity=".16"') + arc(cx, cy, r, a, b, 34, c)); } } },
       mark: { box: [540, 372, 200, 34], draw: v => t(640, 396, "Shift at " + v, 22, C.dim, 500, "m") },
       word: { box: [540, 144, 200, 44], draw: k => t(640, 176, { gear: "Gear", nodata: "No data", shift: "SHIFT" }[k], k === "shift" ? 34 : 26, k === "shift" ? C.red : C.label, 600, "m") },
       gear: { box: [540, 184, 200, 180], draw: (g, bad) => L(640, 352, g, { w: 600, z: 206, c: bad ? C.red : C.text, a: "m" }) },

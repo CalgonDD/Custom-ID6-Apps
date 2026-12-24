@@ -25,6 +25,17 @@ class AddApkTest(unittest.TestCase):
             self.assertEqual(hashes, {out.name: hashlib.sha256(b"PK fake apk").hexdigest()})
 
 
+class LauncherInfoTest(unittest.TestCase):
+    def test_the_installer_update_list_has_the_exe_hash_size_and_version(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "ID6 App Installer.exe"
+            exe.write_bytes(b"MZ fake exe")
+            self.assertEqual(json.loads(build_release.launcher_info(exe, "v2.2.0")), {
+                "format": 1, "installer": "windows-x64", "version": "v2.2.0",
+                "exe_sha256": hashlib.sha256(b"MZ fake exe").hexdigest(), "exe_size": 11})
+
+
 class AndroidReleaseTagTest(unittest.TestCase):
     def test_a_beta_tag_is_refused_because_the_phone_app_could_never_get_apps(self):
         import build_android_release

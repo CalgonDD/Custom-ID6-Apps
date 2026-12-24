@@ -132,3 +132,25 @@ func TestPackRefusesAnAppWhoseFilesAreMissing(t *testing.T) {
 		t.Fatal("a pack was written")
 	}
 }
+
+// sign (app languages, 2026-12-21): a language download's list (native/tools/make_lang_pack.py) gets its signature
+// beside it, made with the same key as the app files.
+func TestSignWritesTheFilesSignature(t *testing.T) {
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, "pack.key")
+	if err := newKey(keyFile, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	priv, _ := readKey(keyFile)
+	list := filepath.Join(dir, "ID6-Lang-de.json")
+	if err := os.WriteFile(list, []byte(`{"format":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := signFile(list, priv); err != nil {
+		t.Fatal(err)
+	}
+	sig, err := os.ReadFile(list + ".sig")
+	if err != nil || !ed25519.Verify(priv.Public().(ed25519.PublicKey), []byte(`{"format":1}`), sig) {
+		t.Fatalf("signature %x, %v", sig, err)
+	}
+}

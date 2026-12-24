@@ -60,5 +60,20 @@ is shown in public, so we do not know what the shop charges. (Commenters' names 
 
 ![Comments under the reel: questions about supported cars and one about the cost](docs/wall-of-shame/coding-at-corner-2026-12-17-comments.png)
 
+## RAFAL Parts & Performance (Germany)
+
+- Instagram: [@rafalparts](https://www.instagram.com/rafalparts/)
+- Post: [reel of 23 December 2026](https://www.instagram.com/rafalparts/reel/DhS3t0Jo2xZ/)
+
+Their reel shows our apps running on a car in their workshop: the M Apps menu with MCodes, MHDLive, MTools and
+Airplay, then MShift, MLaunch, MStrobe and the MTools page (Snow, Meteor shower, Car picture, Restart iDrive, Accent
+colour). The caption says it was "coded for test purposes", and asks people to send a private message so the shop
+can "code this system" for them on F and G series cars. The post does not mention this project, or that the apps can
+be downloaded here for free.
+
+![RAFAL Parts & Performance reel, 23 December 2026: our MTools page, with a caption offering to code it for customers](docs/wall-of-shame/rafal-parts-2026-12-23.png)
+
+No price is shown in public, so we do not know what the shop charges. (Commenters' names and comments are hidden.)
+
 Our apps are free for personal use and [may not be sold or released under another name or logo](LICENSE). Versions
 published earlier under the MIT licence must keep the copyright and licence notice.

@@ -5,6 +5,7 @@
 #define TYRE_FRAME_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 enum { TYRE_FRAME_PORT = 42931, TYRE_PERIOD_MS = 3000, TYRE_NO_FRAME_MS = 10000 };
@@ -28,6 +29,15 @@ enum { TYRE_FL = 0, TYRE_FR = 1, TYRE_RL = 2, TYRE_RR = 3 };   /* word order in 
 static inline int tyre_word_ok(uint16_t v, int pressure)
 {
     return v != 0xFFFF && v != 0xFFFE && !(pressure && v == 0xFFFC);
+}
+
+/* A word as text for a log: bar with one decimal or whole deg C, "--" for a word with no value. */
+static inline const char *tyre_word_text(char *buf, size_t n, uint16_t v, int pressure)
+{
+    if (!tyre_word_ok(v, pressure)) snprintf(buf, n, "--");
+    else if (pressure) snprintf(buf, n, "%.1f", v * kTyrePressBarPerRaw);
+    else snprintf(buf, n, "%.0f", v - kTyreTempOffsetC);
+    return buf;
 }
 
 /* C01 byte 2 A0 = a warning (20 = all fine), byte 3 says which wheel. Its bits run FR 01, FL 02, RR 04, RL 08.

@@ -9,6 +9,12 @@
 // the page stops the receiver, so "BMW iDrive" disappears from the iPhone's list. If the receiver stops while its
 // picture is up, "--restore" puts the screen back. Works parked and driving (owner: off-road testing only, no
 // speed gate).
+//
+// Settings (2026-12-22, owner approved): OPTION > Settings opens state 101, a plain iDrive list as MShift's setting
+// pages. The main page stays shown under it and only loses the focus, so the picture hides and the receiver (with a
+// playing video's sound) runs on. The buttons only change state; the tick saves kSettingsFile and writes the two
+// labels kQuietMs after the last press. The receiver looks at the file once a second (the delay, YouTube only); the
+// name is its --name, so a new name starts it again.
 #ifndef HMI_RESCUE_APP
 #define HMI_RESCUE_APP "Airplay"
 #endif
@@ -19,6 +25,10 @@
 #include "hmi_deadline.h"
 #include "screen_control.h"
 #include "carplay_handover.h"   // phase 1 probe (2026-11-30): read-only, nothing sent to CarPlay
+#include "small_file.h"
+#include "lang.h"
+#include <errno.h>
+#include <string.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdint.h>
@@ -47,6 +57,38 @@ const uint32_t kStatusMagic = 0x4D534352u;
 enum { kDown = 0, kUp = 1, kFailed = 2 };
 const int kReverseGear = 2;
 const int kPdcActive = 1;
+// Settings: next to the receiver's other files (the receiver reads "delay_ms", car_receiver/src/car_settings.h).
+const char kSettingsFile[] = AIRPLAY_DIR "/settings.txt";
+const int kDelayStepMs = 20, kDelayMaxMs = 300;   // the picture earlier (+) or later (-) against the sound
+// iDrive gives a plugin no text entry, so the name is one of these (the first is the receiver's own default).
+const char* const kNames[] = {"BMW iDrive", "BMW", "My BMW", "Car"};
+const unsigned kNameCount = sizeof kNames / sizeof kNames[0];
+const unsigned kDelayLabel = 53u, kNameLabel = 54u;   // plugin/Airplay.xml
+const unsigned kQuietMs = 400u;         // no file or label write this long after a button press (as MShift)
+const unsigned kLabelSettleMs = 1500u;  // nor after the settings page opens or gets the focus back
+
+// The settings file: "delay_ms=N" and "name=..." lines. Anything missing or wrong is the default.
+void airplay_settings_parse(const char* text, int& delay, unsigned& name) {
+    delay = 0;
+    name = 0;
+    for (const char* p = text; p && *p; p = strchr(p, '\n'), p = p ? p + 1 : p) {
+        if (!strncmp(p, "delay_ms=", 9)) {
+            char* end;
+            const long v = strtol(p + 9, &end, 10);
+            if (end != p + 9 && (!*end || *end == '\n' || *end == '\r') && v >= -kDelayMaxMs && v <= kDelayMaxMs &&
+                v % kDelayStepMs == 0) delay = static_cast<int>(v);
+        } else if (!strncmp(p, "name=", 5)) {
+            const size_t n = strcspn(p + 5, "\r\n");
+            for (unsigned i = 0; i < kNameCount; ++i)
+                if (strlen(kNames[i]) == n && !strncmp(p + 5, kNames[i], n)) name = i;
+        }
+    }
+}
+void airplay_delay_text(char* out, size_t size, int delay, int save_errno) {
+    const char* sign = delay > 0 ? "+" : "";
+    if (save_errno) snprintf(out, size, tr("Sound/picture delay: %s%d ms - not saved: %s"), sign, delay, strerror(save_errno));
+    else snprintf(out, size, tr("Sound/picture delay: %s%d ms"), sign, delay);
+}
 }
 
 class Airplay : public bmw::PluginApp {
@@ -66,6 +108,15 @@ class Airplay : public bmw::PluginApp {
     bool cds_registered_;
     int gear_, pdc_, vc_, vc_shown_;
     char gear_raw_[48], pdc_raw_[48], wait_why_[64];
+    // Settings page (state 101)
+    int delay_;                 // ms, -300..300 in 20s
+    unsigned name_;             // kNames
+    unsigned running_name_;     // the name the running receiver was started with
+    bool settings_visible_, settings_focused_;
+    bool save_pending_;         // a change to save, by the tick (never inside a button handler)
+    int save_errno_;            // why the last save failed (0 = it did not), shown in the delay label
+    unsigned labels_dirty_;     // bit 0 the delay label, bit 1 the name label: written by the tick only
+    uint64_t label_at_;         // no save or label write before this
 
     static uint64_t nowMs() {
         struct timespec t;
@@ -80,7 +131,7 @@ class Airplay : public bmw::PluginApp {
         data.writeUInt32(generation_);
         post(bmw::Message(0x40000003u,data),delay);
     }
-    bool wantsFastTick() const { return visible_ || child_>0 || asked_ || state_==kUp; }
+    bool wantsFastTick() const { return visible_ || child_>0 || asked_ || state_==kUp || settings_visible_ || save_pending_; }
 
     // A UDP datagram on loopback: never blocks, no iDrive write, so it is allowed in every handler.
     void command(const char* text) {
@@ -165,10 +216,12 @@ class Airplay : public bmw::PluginApp {
         // The receiver runs while the page is open (a spawn, not an iDrive write).
         if (visible_ && child_<=0 && now>=retry_at_) {
             mkdir(kDir,0755);
-            const char* args[]={kReceiver,"--app",kDir,0};
+            const char* args[]={kReceiver,"--app",kDir,"--name",kNames[name_],0};
             child_=trace_launch("Airplay",this,args,-1);
+            running_name_=name_;
             retry_at_=now+5000u;
         }
+        settingsTick(now);
         waitTrace(now);
         if (allowed(now) && child_>0) {
             char text[32];
@@ -188,6 +241,96 @@ class Airplay : public bmw::PluginApp {
         postTick(wantsFastTick() ? kTickMs : kIdleTickMs);
     }
 
+    // Settings: the file and the labels, kQuietMs after the last press; at most one label write a tick.
+    void settingsTick(uint64_t now) {
+        if (now<label_at_) return;
+        if (save_pending_) {
+            save_pending_=false;
+            char text[96];
+            const int n=snprintf(text,sizeof text,"delay_ms=%d\nname=%s\n",delay_,kNames[name_]);
+            errno=0;
+            const int failed=saveSmallFile(kSettingsFile,reinterpret_cast<const unsigned char*>(text),static_cast<size_t>(n))
+                             ? 0 : (errno ? errno : EIO);
+            if (failed || save_errno_) labels_dirty_|=1u;   // the reason appears in, or goes from, the delay label
+            save_errno_=failed;
+            snprintf(text,sizeof text,"settings delay_ms=%d name=%u save_errno=%d",delay_,name_,failed);
+            trace_event("Airplay",text);
+            // The receiver takes its name when it starts (the iPhone's list shows it): start it again with the new one.
+            if (name_!=running_name_ && child_>0 && !quitting_) { hide("name_changed"); stopReceiver(); }
+        }
+        if (!settings_visible_ || !settings_focused_ || !labels_dirty_) return;
+        char text[160];
+        if (labels_dirty_&1u) {
+            labels_dirty_&=~1u;
+            airplay_delay_text(text,sizeof text,delay_,save_errno_);
+            trace_update(this,"Airplay",kDelayLabel,bmw::BasicString<char>(text));
+        } else {
+            labels_dirty_=0;
+            snprintf(text,sizeof text,tr("Receiver name: %s"),kNames[name_]);
+            trace_update(this,"Airplay",kNameLabel,bmw::BasicString<char>(text));
+        }
+    }
+    // Button handlers: state only (no file or iDrive write inside a handler, as MShift).
+    void changed(unsigned labels) {
+        save_pending_=true;
+        labels_dirty_|=labels;
+        label_at_=hmi_defer_until(label_at_,nowMs(),kQuietMs);
+    }
+    template <int Step> bool stepDelay(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("Airplay","stepDelay",this,0);
+        const int next=delay_+Step;
+        if (next<-kDelayMaxMs || next>kDelayMaxMs) return true;
+        delay_=next;
+        changed(1u);
+        return true;
+    }
+    bool nextName(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("Airplay","nextName",this,0);
+        name_=(name_+1u)%kNameCount;
+        changed(2u);
+        return true;
+    }
+    bool resetSettings(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("Airplay","resetSettings",this,0);
+        delay_=0;
+        name_=0;
+        changed(3u);
+        return true;
+    }
+    bool settingsVisibility(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("Airplay","settingsVisibility",this,0);
+        bool show;
+        if (!event.readBool(show)) return true;
+        trace_event("Airplay", show ? "settings_shown" : "settings_hidden");
+        settings_visible_=show;
+        if (show) {
+            hide("settings");
+            label_at_=hmi_defer_until(label_at_,nowMs(),kLabelSettleMs);
+            ++generation_;          // the idle tick may be a second away
+            tickRunning_=false;
+            postTick(kTickMs);
+        }
+        return true;
+    }
+    bool settingsFocus(const bmw::Parcel& event) {
+        HmiTraceCall callback_scope("Airplay","settingsFocus",this,0);
+        bool focused;
+        if (!event.readBool(focused)) return true;
+        trace_event("Airplay", focused ? "settings_focus_in" : "settings_focus_out");
+        settings_focused_=focused;
+        if (focused) label_at_=hmi_defer_until(label_at_,nowMs(),kLabelSettleMs);
+        return true;
+    }
+    void loadSettings() {
+        char text[256]={0};
+        const int fd=open(kSettingsFile,O_RDONLY);
+        if (fd>=0) {
+            const ssize_t n=read(fd,text,sizeof text-1);
+            close(fd);
+            text[n>0 ? n : 0]=0;
+        }
+        airplay_settings_parse(text,delay_,name_);
+    }
     bool visibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("Airplay","visibility",this,0);
         bool show;
@@ -319,11 +462,16 @@ class Airplay : public bmw::PluginApp {
 
 public:
     unsigned pictureState() const { return state_; }   // host tests
+    int delayMs() const { return delay_; }
+    unsigned nameIndex() const { return name_; }
+    int saveError() const { return save_errno_; }
     Airplay(bmw::IDispatcher& d,bmw::BasicString<char> name,unsigned maj,unsigned min,
             bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),generation_(0),tickRunning_(false),visible_(false),focused_(true),
           child_(-1),control_(-1),status_(-1),state_(kDown),seq_(0),asked_(false),quitting_(false),blocked_(false),pdc_held_(false),
-          at_(0),retry_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1) {
+          at_(0),retry_at_(0),cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),
+          delay_(0),name_(0),running_name_(0),settings_visible_(false),settings_focused_(true),save_pending_(false),
+          save_errno_(0),labels_dirty_(3u),label_at_(0) {
         gear_raw_[0]=pdc_raw_[0]=wait_why_[0]=0;
     }
     virtual ~Airplay() {
@@ -372,6 +520,19 @@ public:
         addHandler(100u,11u,action);
         action.m_exec=&Action::execImpl<Airplay,&Airplay::focus>;
         addHandler(100u,1u,action);
+        action.m_exec=&Action::execImpl<Airplay,&Airplay::settingsVisibility>;
+        addHandler(101u,11u,action);
+        action.m_exec=&Action::execImpl<Airplay,&Airplay::settingsFocus>;
+        addHandler(101u,1u,action);
+        action.m_exec=&Action::execImpl<Airplay,&Airplay::stepDelay<kDelayStepMs> >;    // Picture earlier (+20 ms)
+        addHandler(80u,action);
+        action.m_exec=&Action::execImpl<Airplay,&Airplay::stepDelay<-kDelayStepMs> >;   // Picture later (-20 ms)
+        addHandler(81u,action);
+        action.m_exec=&Action::execImpl<Airplay,&Airplay::nextName>;
+        addHandler(82u,action);
+        action.m_exec=&Action::execImpl<Airplay,&Airplay::resetSettings>;
+        addHandler(83u,action);
+        loadSettings();
         char build[64];
         snprintf(build,sizeof build,"build receiver=%d show_ms=%u",access(kReceiver,X_OK)==0 ? 1 : 0,kShowMs);
         trace_event("Airplay",build);

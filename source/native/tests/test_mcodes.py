@@ -347,6 +347,19 @@ class FlapEnginesTest(unittest.TestCase):
         out, requests = self.run_scan([], flap_dme(family, twin), list(args))
         return out, [r.hex() for e, r in requests if e == ecu]
 
+    def test_engine_speed_is_read_only_when_asked_for(self):
+        # A car whose iDrive gives no engine speed: --engine tells the page whether the engine still runs (issue 99).
+        for rpm, line in ((b"\x0b\xb8", "Y 1\n"), (b"\0\0", "Y 0\n")):
+            dme = flap_dme("b58")
+            reply = lambda ecu, req: [b"\x41\x0c" + rpm] if req == b"\x01\x0c" else dme(ecu, req)
+            out, requests = self.run_scan([], reply, ["--flap", "1", "--engine"])
+            self.assertIn("P E OK\n", out)
+            self.assertIn(line, out)
+            self.assertEqual(requests[-1][1], b"\x01\x0c")
+        out, sent = self.flap("b58", "--flap", "1")
+        self.assertNotIn("Y ", out)
+        self.assertNotIn("010c", sent)
+
     def test_v8_second_dme_gets_every_flap_command_too(self):
         # Issue 40 (G11 750i): two DMEs, one flap each; only the first one opened.
         (self.STATE / "MCodes-flap-dme2").unlink()

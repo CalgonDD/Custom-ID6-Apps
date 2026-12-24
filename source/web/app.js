@@ -6,15 +6,32 @@
 
 const LANGUAGES = [
   { code: "en", name: "English" },
-  { code: "ru", name: "Русский" },
+  { code: "cs", name: "Čeština" },
+  { code: "da", name: "Dansk" },
+  { code: "de", name: "Deutsch" },
+  { code: "et", name: "Eesti" },
   { code: "es", name: "Español" },
   { code: "fr", name: "Français" },
-  { code: "de", name: "Deutsch" },
+  { code: "hr", name: "Hrvatski" },
   { code: "it", name: "Italiano" },
-  { code: "pt", name: "Português" },
+  { code: "lv", name: "Latviešu" },
+  { code: "lt", name: "Lietuvių" },
+  { code: "hu", name: "Magyar" },
   { code: "nl", name: "Nederlands" },
+  { code: "no", name: "Norsk" },
   { code: "pl", name: "Polski" },
+  { code: "pt", name: "Português" },
+  { code: "ro", name: "Română" },
+  { code: "sk", name: "Slovenčina" },
+  { code: "sl", name: "Slovenščina" },
+  { code: "sr", name: "Srpski" },
+  { code: "fi", name: "Suomi" },
+  { code: "sv", name: "Svenska" },
   { code: "tr", name: "Türkçe" },
+  { code: "el", name: "Ελληνικά" },
+  { code: "bg", name: "Български" },
+  { code: "ru", name: "Русский" },
+  { code: "uk", name: "Українська" },
   { code: "zh-Hans", name: "简体中文" },
   { code: "ja", name: "日本語" },
 ];
@@ -23,10 +40,13 @@ const LANGUAGES = [
 // round-trip), so they can be localized exactly instead of as raw English.
 const ERROR_CODES = {
   err_no_apps: "errNoApps",
+  err_no_apps_chosen: "errNoAppsChosen",
   err_need_ips: "errNeedIps",
   err_need_custom_size: "errNeedCustomSize",
   err_need_diag_choice: "errNeedDiagChoice",
   err_car_busy: "errCarBusy",
+  err_bad_language: "errBadLanguage",
+  err_bad_version: "errBadVersion",
 };
 
 const state = {
@@ -62,6 +82,14 @@ async function loadLanguage(code) {
   return resp.json();
 }
 
+// The system's language ("cs-CZ", "nb-NO", "zh-CN") as one of LANGUAGES, else English. Traditional Chinese is not
+// offered Simplified.
+function systemLanguage(code) {
+  const [short, ...rest] = (code || "").split("-");
+  const own = { nb: "no", nn: "no", zh: rest.some((r) => /^(Hant|TW|HK|MO)$/i.test(r)) ? "en" : "zh-Hans" }[short] || short;
+  return LANGUAGES.some((l) => l.code === own) ? own : "en";
+}
+
 async function applyLanguage(code) {
   if (!LANGUAGES.some((l) => l.code === code)) code = "en";
   state.lang = code;
@@ -85,7 +113,17 @@ async function applyLanguage(code) {
   setCarConnected(state.car || null);
   renderAppLists();
   renderDiagSections();
+  updateButtonStates();   // the line beside Install is built from the language too
 }
+
+// Outside links open in the PC's own browser (main.go openOutside); without this the window opened them itself.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest('a[target="_blank"]');
+  if (a && window.openLink && /^https:/.test(a.href)) {
+    e.preventDefault();
+    window.openLink(a.href);
+  }
+});
 
 function renderLanguageMenu() {
   const list = el("language-list");
@@ -143,8 +181,15 @@ function wireMenus() {
     applyTheme(state.theme === "dark" ? "light" : "dark");
     window.goSetTheme(state.theme);
   };
-  el("action-apps-close").onclick = () => (el("apps-bar").hidden = true);
-  el("action-apps-check").onclick = () => { closeMenus(); window.goCheckApps(true); };
+  el("action-apps-close").onclick = () => {
+    el("apps-bar").hidden = true;
+    // Not now for the installer: the apps check that came with it is shown instead.
+    const apps = state.launcher && state.appsAfterLauncher;
+    state.launcher = null;
+    if (apps) onAppsCheck(apps);
+  };
+  el("action-launcher-update").onclick = updateLauncher;
+  el("action-apps-check").onclick = () => { closeMenus(); state.launcher = null; window.goCheckApps(true); };
   el("action-apps-download").onclick = () => useAppVersion(state.askedApps ?? state.latestApps);
   el("action-apps-choose").onclick = () => { closeMenus(); window.goAppVersions(); };
   el("action-apps-use").onclick = () => useAppVersion(el("apps-version-list").value);
@@ -152,15 +197,40 @@ function wireMenus() {
 
 // ---------------- app downloads (newer app files from the latest GitHub release) ----------------
 
-function showAppsBar(text, mode) {
+function showAppsBar(text, mode, aboutLanguage = false) {
+  state.langBar = aboutLanguage;   // a language line goes away when the apps go back to English
   el("apps-bar-text").textContent = text;
   el("action-apps-download").hidden = mode !== "download";
+  el("action-launcher-update").hidden = mode !== "launcher";
   el("action-apps-choose").hidden = mode !== "current";
   el("apps-version-list").hidden = el("action-apps-use").hidden = mode !== "choose";
   el("apps-bar").hidden = false;
 }
 
+// A newer installer (Windows; the installer updates itself, selfupdate.go) is offered before newer apps.
+function onLauncherCheck(l) {
+  state.launcher = l;
+  showAppsBar(t("launcherAvailable", { latest: l.Latest, size: l.SizeMB, using: l.Using }), "launcher");
+}
+
+function updateLauncher() {
+  setBusy(true);
+  showAppsBar(t("launcherDownloading", { pct: 0 }), "");
+  window.goDoAction("launcherupdate", {}).then((code) => {
+    if (code) onLauncherDone({ Busy: t(ERROR_CODES[code] || code) });
+  });
+}
+
+// Only a failure gets here to be read: after a good update the new installer is open and this one closes.
+function onLauncherDone(r) {
+  if (!r.Busy && !r.Error) return;
+  setBusy(false);
+  const reason = r.Busy || t(("launcherErr_" + r.Error) in state.fallbackStrings ? "launcherErr_" + r.Error : "appsErr_" + r.Error);
+  showAppsBar(t("launcherFailed", { reason }), "launcher");
+}
+
 function onAppsCheck(s) {
+  if (state.launcher) { state.appsAfterLauncher = s; return; }
   const bar = el("apps-bar");
   state.latestApps = s.Latest;
   state.askedApps = undefined;
@@ -174,7 +244,9 @@ function onAppsCheck(s) {
     return;
   }
   bar.hidden = true;
-  if (!s.Manual) return; // the quiet check on start says nothing unless there is something to get
+  // the quiet check on start says nothing unless there is something to get; a phone with no apps stored says why now,
+  // not only at Install (at the car there may be no internet)
+  if (!s.Manual && !(window.ID6Native && !s.Using)) return;
   // In the bar: the status line is hidden on Choose apps.
   if (s.State === "current") showAppsBar(t("appsCurrent", { version: s.Using }), "current");
   else if (s.State === "off") showAppsBar(t("appsOff"), "");
@@ -220,12 +292,58 @@ function onAppsDone(r) {
     return;
   }
   showAppsBar(t("appsDone", { version: r.Version }), "");
+  const language = el("field-app-language").value;
+  if (language !== "en") pickAppLanguage(language);   // the download made for these app files, while there is internet
   // Another version can have other apps: show its list at once.
   window.goBootstrap().then((data) => {
     appList = data.Apps || [];
     renderAppLists();
     updateButtonStates();
   });
+}
+
+// ---------------- the apps' language (one download per language; English is built in) ----------------
+
+const langName = (code) => (LANGUAGES.find((l) => l.code === code) || { name: code }).name;
+// Why a language could not be had: its own words where a language needs them, else the app download's.
+function langReason(code, language) {
+  return t(("langErr_" + code) in state.fallbackStrings ? "langErr_" + code : "appsErr_" + code, { language });
+}
+
+function renderAppLanguage() {
+  const list = el("field-app-language");
+  list.replaceChildren(...LANGUAGES.map((l) => new Option(l.name, l.code)));
+  list.value = state.appLang || state.lang;
+}
+
+// Never picked: the apps get the installer's own language, so fetch it now, while there is internet (at the car
+// there often is none, and the install then stops for the missing language).
+function fetchDefaultAppLanguage() {
+  if (!state.appLang && state.lang !== "en" && !document.body.classList.contains("unagreed")) pickAppLanguage(state.lang);
+}
+
+function pickAppLanguage(code) {
+  state.appLang = code;
+  tickDue();
+  setBusy(true);
+  if (code !== "en") showAppsBar(t("langDownloading", { language: langName(code), pct: 0 }), "", true);
+  else if (state.langBar) el("apps-bar").hidden = true;
+  window.goDoAction("applanguage", { AppLanguage: code }).then((err) => {
+    if (err) {
+      setBusy(false);
+      showAppsBar(t(ERROR_CODES[err] || err), "");
+    }
+  });
+}
+
+function onLangDone(r) {
+  setBusy(false);
+  const language = langName(r.Language);
+  if (r.Error) showAppsBar(t("langFailed", { language, reason: langReason(r.Error, language) }), "", true);
+  if (r.Error === "nolangfile") {   // no download for this language yet: English, so an install is never blocked by it
+    state.appLang = el("field-app-language").value = "en";
+    window.goDoAction("applanguage", { AppLanguage: "en" });
+  } else if (!r.Error && r.Language !== "en") showAppsBar(t("langReady", { language }), "", true);
 }
 
 // ---------------- apps / diagnostics lists ----------------
@@ -250,6 +368,9 @@ const MSTROBE_CARS = [
   ["7_Series_750i", "7 Series (750i)"],
 ];
 const MSTROBE_CAR_KEY = "mstrobeCar";
+// MShift's rev range (owner 2026-12-22; mshift_range.go mshiftRevRanges): the top of its rev dial. 8000 is MShift as
+// built and the default. Shown while MShift or M Apps is ticked; the last choice is remembered.
+const MSHIFT_REV_TOPS = [5000, 6000, 7000, 8000], MSHIFT_REV_KEY = "mshiftRevTop";
 // An app's looks (bootstrap appInfo.Looks, first is the default; MHDLive: install.go mhdliveLooks). The picker shows
 // for an app with two or more; the last choice is remembered (MHDLive keeps its old key).
 const lookKey = (name) => (name === "MHDLive" ? "mhdliveLook" : "look:" + name);
@@ -258,7 +379,9 @@ function appLooks(name) {
 }
 const lookName = (look) => look.replace(/_/g, " ");   // "Easy_Read" is a folder
 function chosenLook(name) {
-  const looks = appLooks(name);
+  const looks = appLooks(name), same = sameLook();
+  // One look for all apps is what it says: also for an app with no look of its own saved (new in this installer).
+  if (same && sameLookApps().some((a) => a.Name === name)) return same;
   let look = "";
   try { look = localStorage.getItem(lookKey(name)) || ""; } catch (e) { look = ""; }
   return looks.includes(look) ? look : looks[0] || "";
@@ -281,7 +404,45 @@ function sameLook() {
   return sameLooks().includes(look) ? look : "";
 }
 function setSameLook(look) {
-  try { look ? localStorage.setItem(SAME_LOOK_KEY, look) : localStorage.removeItem(SAME_LOOK_KEY); } catch (e) { /* not remembered */ }
+  try {
+    if (look) localStorage.setItem(SAME_LOOK_KEY, look);
+    else { localStorage.removeItem(SAME_LOOK_KEY); localStorage.removeItem("sameLookOnCar"); }
+  } catch (e) { /* not remembered */ }
+}
+// The same look reaches the apps already on the car only when they are installed again (owner 2026-12-23: "just
+// reinstall ... that way it will work every time"). sameLookDue: those apps, whenever the car's apps become known,
+// until one install has put the look on all of them (sameLookInstalled remembers which look that was).
+const SAME_LOOK_DONE_KEY = "sameLookOnCar";
+function sameLookDue(onCar) {
+  const same = sameLook();
+  let done = "";
+  try { done = localStorage.getItem(SAME_LOOK_DONE_KEY) || ""; } catch (e) { done = ""; }
+  if (!same || done === same) return [];
+  const apps = sameLookApps().map((a) => a.Name);
+  return (onCar || []).filter((n) => apps.includes(n));
+}
+// Done too: an app removed in the same run, and what an M Apps swap replaced (M Apps <-> its five apps).
+// swapTicked: the user ticked the other side of an M Apps swap (ticking one side clears the other), so this app
+// is not ticked for the look over it.
+function swapTicked(name) {
+  return (name === "MApps" ? MAPPS_MEMBERS : MAPPS_MEMBERS.includes(name) ? ["MApps"] : []).some((o) => box("install", o)?.checked);
+}
+function sameLookInstalled(adds, removes, onCar) {
+  const swapped = adds.includes("MApps") ? MAPPS_MEMBERS : adds.some((n) => MAPPS_MEMBERS.includes(n)) ? ["MApps"] : [];
+  const done = adds.concat(removes, swapped);
+  if (!sameLook() || !sameLookDue(onCar).every((n) => done.includes(n))) return;
+  try { localStorage.setItem(SAME_LOOK_DONE_KEY, sameLook()); } catch (e) { /* asked again next time */ }
+}
+
+// All apps on the car share one language file, so another language suits an app only once it is installed again.
+function languageDue() {
+  return state.carLanguage && state.carLanguage !== el("field-app-language").value ? state.onCar || [] : [];
+}
+// Not over a removal the user ticked, nor over an M Apps swap they chose.
+function tickDue() {
+  new Set([...sameLookDue(state.onCar), ...languageDue()]).forEach((n) => {
+    if (!box("uninstall", n)?.checked && !swapTicked(n)) choose(n, "install", true);
+  });
 }
 
 // renderAppLists (re)builds the install/uninstall checkbox lists. Called
@@ -322,6 +483,8 @@ function renderAppLists() {
     }
   }
   renderMStrobeCars();
+  renderMShiftRevs();
+  setupBm3Names();
   renderRows();
   el("field-tune-confirm").onchange = updateButtonStates;
 }
@@ -344,6 +507,51 @@ function renderMStrobeCars() {
   select.onchange = () => {
     try { localStorage.setItem(MSTROBE_CAR_KEY, select.value); } catch (e) { /* not remembered */ }
   };
+}
+
+// renderMShiftRevs (re)builds the rev-range list, keeping the choice (or the remembered one on first render).
+function renderMShiftRevs() {
+  const select = el("field-mshift-rev");
+  let chosen = Number(select.value);
+  if (!chosen) {
+    try { chosen = Number(localStorage.getItem(MSHIFT_REV_KEY)); } catch (e) { chosen = 0; }
+  }
+  select.innerHTML = "";
+  for (const top of MSHIFT_REV_TOPS) {
+    const option = document.createElement("option");
+    option.value = top;
+    option.textContent = `0–${top.toLocaleString("en-US")} RPM` + (top === 8000 ? ` - ${t("mstrobeCarDefault")}` : top === 5000 ? ` - ${t("mshiftRevDiesel")}` : "");
+    select.appendChild(option);
+  }
+  select.value = MSHIFT_REV_TOPS.includes(chosen) ? chosen : 8000;
+  select.onchange = () => {
+    try { localStorage.setItem(MSHIFT_REV_KEY, select.value); } catch (e) { /* not remembered */ }
+  };
+}
+
+// BM3's map buttons under the owner's own names (owner 2026-12-23; install.go bm3MapNamesFile): four boxes, shown and
+// sent while BM3 is being installed, remembered. Only what the car's screen letters have: space to ~, 10 at most.
+const BM3_NAMES_KEY = "bm3MapNames";
+const bm3NameFields = () => [...document.querySelectorAll(".bm3-name")];
+const bm3NameClean = (text) => String(text || "").replace(/[^ -~]/g, "").slice(0, 10);
+const bm3Names = () => bm3NameFields().map((f) => f.value.trim());
+const bm3NamesWanted = () => checkedApps("install").includes("BM3");
+function setupBm3Names() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(BM3_NAMES_KEY)) || []; } catch (e) { saved = []; }
+  bm3NameFields().forEach((field, i) => {
+    field.value = bm3NameClean(saved[i]);
+    field.oninput = () => {
+      if (field.value !== bm3NameClean(field.value)) field.value = bm3NameClean(field.value);
+      try { localStorage.setItem(BM3_NAMES_KEY, JSON.stringify(bm3Names())); } catch (e) { /* not remembered */ }
+    };
+  });
+}
+
+// The rev range is only sent (and shown) when MShift or M Apps is being installed.
+function mshiftRevWanted() {
+  const ticked = checkedApps("install");
+  return ticked.includes("MShift") || ticked.includes("MApps");
 }
 
 function mhdliveLookWanted() {
@@ -451,6 +659,8 @@ function setBusy(busy) {
 function updateButtonStates() {
   const busy = state.busy;
   el("panel-mstrobe-car").hidden = !mstrobeCarWanted();
+  el("panel-mshift-rev").hidden = !mshiftRevWanted();
+  el("panel-bm3-names").hidden = !bm3NamesWanted();
   el("panel-tune").hidden = !tuneWanted();
   document.querySelectorAll(".btn").forEach((b) => (b.disabled = busy));
   const adding = checkedApps("install").length, removing = checkedApps("uninstall").length;
@@ -475,10 +685,13 @@ function buildInput() {
     Apps: checkedApps("install"),
     UninstallApps: checkedApps("uninstall"),
     MStrobeCar: mstrobeCarWanted() ? el("field-mstrobe-car").value : "",
+    MShiftRevTop: mshiftRevWanted() ? Number(el("field-mshift-rev").value) : 0,
+    BM3MapNames: bm3NamesWanted() ? bm3Names() : [],
     MHDLiveLook: mhdliveLookWanted() ? chosenLook("MHDLive") : "",
     Looks: Object.fromEntries(checkedApps("install").filter((n) => n !== "MHDLive" && appLooks(n).length > 1)
       .map((n) => [n, chosenLook(n)])),
     NoMBranding: !mBranding(),
+    AppLanguage: el("field-app-language").value,
     TuneConfirmed: tuneWanted() && el("field-tune-confirm").checked,
     Display: resolution ? resolution.value : "",
     Width: parseInt(el("field-width").value, 10) || 0,
@@ -624,6 +837,7 @@ function runAction(action, label, input) {
       setBusy(false);
       setStatus("");
       if (state.flow) { state.flow = null; goStep(2); }   // it never started: back to the apps
+      if (code === "err_no_apps_chosen") return tell("", { title: t("stepApps"), text: t("errNoAppsChosen") });
       tellProblem({ err_no_apps: "noapps", err_car_busy: "carbusy", err_need_ips: "badaddress", err_need_custom_size: "badscreen" }[code], {}, t(ERROR_CODES[code] || code));
     }
     // "" means it started; the result arrives via __ipcEvent(action, ...).
@@ -669,16 +883,21 @@ function onDiagnosticsResult(result) {
   if (result.Error) lines.push(result.Error);
   if (result.Text) lines.push(result.Text);
   setStatus(lines.join("\n"));
-  if (!result.Error) showDiagSent(true, t("sentWhere", { file: result.File }));
+  if (!result.Error) showDiagSent(true, t("sentWhere", { file: result.File }), result.File);
   else tellProblem(result.Problem, result.Vars, result.Error);
 }
 
 // The diagnostics box has two faces: get a report, and (once it is saved) where to send it.
-function showDiagSent(sent, file = "") {
+function showDiagSent(sent, file = "", name = "") {
   el("diag-title").textContent = t(sent ? "sentTitle" : "pullDiagnostics");
   el("diag-lead").hidden = el("diag-details").hidden = el("action-diagnostics").hidden = sent;
   el("diag-sent").hidden = el("action-diag-show").hidden = !sent;
   el("diag-file").textContent = file;
+  // Send Mail (owner 2026-12-22): the mail app opens addressed and filled in; a mail link cannot attach a file, so the
+  // file is shown in its folder too. Phone: Share report already attaches it.
+  el("action-diag-mail").hidden = !sent || !!window.ID6Native;
+  el("action-diag-mail").href = "mailto:" + el("diag-email").textContent + "?subject=" + encodeURIComponent("ID6 diagnostics") +
+    "&body=" + encodeURIComponent(t("mailBody", { file: name }));
   el("action-copy-email").textContent = t("copyAddress");
   if (sent) el("diag-status").hidden = true;
 }
@@ -787,6 +1006,7 @@ function wireDiagnostics() {
   el("action-diagnostics").onclick = () => ACTIONS.diagnostics();
   el("action-copy-email").onclick = copyEmail;
   el("action-diag-show").onclick = () => window.goShowDiagnostics();
+  el("action-diag-mail").onclick = () => { window.goShowDiagnostics(); };   // the link itself opens the mail app
 }
 
 // First answer from a car: its key is trusted without asking (owner 2026-12-21) and the same action goes on with it.
@@ -831,6 +1051,8 @@ const PROBLEMS = {
   clash: {"tips": 2, "car": true, "go": "", "how": "", "diag": true},
   damagedapp: {"tips": 2, "car": true, "go": "remove", "how": "", "diag": true},
   badinstaller: {"tips": 2, "car": true, "go": "", "how": "", "diag": false},
+  langfail: {"tips": 2, "car": true, "go": "", "how": "", "diag": false},
+  langbad: {"tips": 2, "car": true, "go": "", "how": "", "diag": false},
   baddownload: {"tips": 2, "car": true, "go": "updates", "how": "", "diag": false},
   noapps: {"tips": 2, "car": true, "go": "updates", "how": "", "diag": false},
   newerinstaller: {"tips": 2, "car": true, "go": "", "how": "", "diag": false},
@@ -879,6 +1101,7 @@ const PROBLEM_BUTTONS = {
 function tellProblem(code, vars, raw) {
   if (!PROBLEMS[code]) code = "unknown";
   const p = PROBLEMS[code], v = { raw, ...vars };
+  if (v.langerr) v.reason = langReason(v.langerr, v.language);
   const [go, ongo] = PROBLEM_BUTTONS[p.go] || ["okBtn", null];
   el("diag-sheet").hidden = true;
   tell("p_" + code, { raw, go, ongo, how: p.how, diag: p.diag, title: t("p_" + code, v), text: t("p_" + code + "_why", v),
@@ -944,7 +1167,8 @@ const findAgain = () => el("action-find").click();
 function tellResult(kind, result) {
   const raw = [result.Version, result.Display, result.Result].filter(Boolean).join("\n");
   if (result.Problem) {   // Go gives every failure one
-    if (state.step === 4) goStep(2);
+    if (state.step === 4 && !state.doneStays) goStep(2);
+    state.doneStays = false;
     tellProblem(result.Problem, { raw: result.Result, ...result.Vars }, raw);
   } else if (kind === "restartidrive") {
     if (state.step === 4) el("done-restart").textContent = t("doneRestarting");
@@ -952,6 +1176,9 @@ function tellResult(kind, result) {
   } else if (kind === "deletebackups" || kind === "uninstall") {
     tell(kind === "uninstall" ? "removedAll" : "backupsGone");
     if (kind === "uninstall") { state.onCar = []; renderAppLists(); }
+  } else if ((kind === "install" || kind === "recover") && result.OfferRestart && !state.pendingAction) {
+    // A good install this page never started: Android kept its result while the app was swiped away (EventPump).
+    tell("done", { title: t("doneTitle"), text: t("doneStep1") });
   }
 }
 
@@ -968,6 +1195,15 @@ window.__ipcEvent = function (kind, payload) {
     case "appscheck":
       onAppsCheck(payload);
       break;
+    case "launchercheck":
+      onLauncherCheck(payload);
+      break;
+    case "launcherprogress":
+      showAppsBar(payload.Percent < 100 ? t("launcherDownloading", { pct: payload.Percent }) : t("launcherRestarting"), "");
+      break;
+    case "launcherdone":
+      onLauncherDone(payload);
+      break;
     case "appsversions":
       onAppsVersions(payload);
       break;
@@ -976,6 +1212,12 @@ window.__ipcEvent = function (kind, payload) {
       break;
     case "appsdone":
       onAppsDone(payload);
+      break;
+    case "langprogress":
+      showAppsBar(t("langDownloading", { language: langName(payload.Language), pct: payload.Percent }), "", true);
+      break;
+    case "langdone":
+      onLangDone(payload);
       break;
     case "diagnostics":
       setBusy(false);
@@ -1029,6 +1271,15 @@ function setCarConnected(result) {
     el("car-version").textContent = result.Version || "";
     el("car-screen").textContent = result.Display || "";
   }
+  // Free space where the apps go (install.go carSpace); hidden when the car didn't say.
+  const total = result && result.TotalMB, free = result && result.FreeMB;
+  el("car-space-label").hidden = el("car-space-row").hidden = !total;
+  if (total) {
+    const size = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : mb + " MB");
+    el("car-space-fill").style.width = Math.round(100 * (total - free) / total) + "%";
+    el("car-space-fill").classList.toggle("low", free < 200);
+    el("car-space").textContent = t("carSpaceOf", { free: size(free), total: size(total) });
+  }
 }
 
 function box(prefix, name) {
@@ -1059,10 +1310,22 @@ function updateForBranding() {
   else brandingTicks.forEach((n) => choose(n, "install", true));
 }
 
+// Update all (issue 105): ticks every app on the car, pressed again unticks them. Not over a removal the user ticked,
+// nor over an M Apps swap they chose.
+function updatable() {
+  return (state.onCar || []).filter((n) => box("install", n) && !box("install", n).disabled &&
+    !box("uninstall", n)?.checked && !swapTicked(n));
+}
+function updateAll() {
+  const apps = updatable(), all = apps.every((n) => box("install", n).checked);
+  apps.forEach((n) => choose(n, "install", !all));
+}
+
 // One drawing per app (24 x 24 lines); an app without one shows its letters.
-const APP_ICONS = {"MBoost": ["#5b8cff", "<path d=\"M4 17a8.500 8.500 0 1 1 16 0M12 15l4-5\"/><circle cx=\"12\" cy=\"15\" r=\"1.500\"/>"], "MShift": ["#e5584f", "<circle cx=\"6\" cy=\"5\" r=\"1.700\"/><circle cx=\"12\" cy=\"5\" r=\"1.700\"/><circle cx=\"18\" cy=\"5\" r=\"1.700\"/><path d=\"M6 6.700v10.600M12 6.700v10.600M18 6.700V12H6\"/><circle cx=\"6\" cy=\"19\" r=\"1.700\"/><circle cx=\"12\" cy=\"19\" r=\"1.700\"/>"], "MTemps": ["#f0883e", "<path d=\"M9 13.500V5a3 3 0 0 1 6 0v8.500a5 5 0 1 1-6 0zM12 9v8\"/>"], "MLaunch": ["#f2c94c", "<circle cx=\"12\" cy=\"14\" r=\"7.500\"/><path d=\"M12 14V9.500M9.500 3h5M12 3v3.500M18 7l1.500-1.500\"/>"], "MStrobe": ["#8fd3ff", "<path d=\"M10 6c-5 0-7 3-7 6s2 6 7 6c2-3 2-9 0-12zM15 7l6-1.500M15.500 12H22M15 17l6 1.500\"/>"], "MCodes": ["#f2c94c", "<path d=\"M5 9h3l2-2h6v3h2l1-1.500h2v8h-2L18 15v3h-8l-2-2H5zM2.500 9.500v6M11 4.500h4M13 4.500V7\"/>"], "MService": ["#3caa6e", "<path d=\"M5 5h14v15H5zM5 9.500h14M9 3v4M15 3v4M9 14.500l2.200 2.200L15.500 12.500\"/>"], "MTools": ["#c58bff", "<path d=\"M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500\"/>"], "Airplay": ["#5b8cff", "<path d=\"M7 17H4V5h16v12h-3M12 14.500 17 20.500H7z\"/>"], "SaveDiag": ["#9aa1ae", "<path d=\"M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6\"/>"], "MApps": ["#5b8cff", "<path d=\"M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z\"/>"], "MHDLive": ["#f0883e", "<path d=\"M12 21c-4 0-6.500-2.700-6.500-6 0-4 4-5.500 4-11 3.500 1.500 5 4.500 5 7 1-.5 1.500-1.500 1.500-2.500 1.700 1.700 2.500 4 2.500 6.500 0 3.300-2.500 6-6.500 6z\"/>"], "BM3": ["#ff9a1f", "<path d=\"M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 8h4\"/>"], "MGFlasher": ["#e5584f", "<path d=\"M13 2.500 5 13.500h6l-1 8 8-11h-6z\"/>"], "MHybrid": ["#3caa6e", "<path d=\"M3 7.500h15v9H3zM21 10.500v3M11.500 8.500 8 12.500h5l-3.500 3.500\"/>"]};
+const APP_ICONS = {"MBoost": ["#5b8cff", "<path d=\"M4 17a8.500 8.500 0 1 1 16 0M12 15l4-5\"/><circle cx=\"12\" cy=\"15\" r=\"1.500\"/>"], "MShift": ["#e5584f", "<circle cx=\"6\" cy=\"5\" r=\"1.700\"/><circle cx=\"12\" cy=\"5\" r=\"1.700\"/><circle cx=\"18\" cy=\"5\" r=\"1.700\"/><path d=\"M6 6.700v10.600M12 6.700v10.600M18 6.700V12H6\"/><circle cx=\"6\" cy=\"19\" r=\"1.700\"/><circle cx=\"12\" cy=\"19\" r=\"1.700\"/>"], "MTemps": ["#f0883e", "<path d=\"M9 13.500V5a3 3 0 0 1 6 0v8.500a5 5 0 1 1-6 0zM12 9v8\"/>"], "MLaunch": ["#f2c94c", "<circle cx=\"12\" cy=\"14\" r=\"7.500\"/><path d=\"M12 14V9.500M9.500 3h5M12 3v3.500M18 7l1.500-1.500\"/>"], "MStrobe": ["#8fd3ff", "<path d=\"M10 6c-5 0-7 3-7 6s2 6 7 6c2-3 2-9 0-12zM15 7l6-1.500M15.500 12H22M15 17l6 1.500\"/>"], "MCodes": ["#f2c94c", "<path d=\"M5 9h3l2-2h6v3h2l1-1.500h2v8h-2L18 15v3h-8l-2-2H5zM2.500 9.500v6M11 4.500h4M13 4.500V7\"/>"], "MService": ["#3caa6e", "<path d=\"M5 5h14v15H5zM5 9.500h14M9 3v4M15 3v4M9 14.500l2.200 2.200L15.500 12.500\"/>"], "MTools": ["#c58bff", "<path d=\"M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500\"/>"], "Airplay": ["#5b8cff", "<path d=\"M7 17H4V5h16v12h-3M12 14.500 17 20.500H7z\"/>"], "SaveDiag": ["#9aa1ae", "<path d=\"M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6\"/>"], "MApps": ["#5b8cff", "<path d=\"M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z\"/>"], "MHDLive": ["#f0883e", "<path d=\"M12 21c-4 0-6.500-2.700-6.500-6 0-4 4-5.500 4-11 3.500 1.500 5 4.500 5 7 1-.5 1.500-1.500 1.500-2.500 1.700 1.700 2.500 4 2.500 6.500 0 3.300-2.500 6-6.500 6z\"/>"], "BM3": ["#ff9a1f", "<path d=\"M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 8h4\"/>"], "MGFlasher": ["#e5584f", "<path d=\"M13 2.500 5 13.500h6l-1 8 8-11h-6z\"/>"], "MHybrid": ["#3caa6e", "<path d=\"M3 7.500h15v9H3zM21 10.500v3M11.500 8.500 8 12.500h5l-3.500 3.500\"/>"], "MDrive": ["#ff8a3d", "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/><circle cx=\"15\" cy=\"9\" r=\"1.500\"/>"], "MxDrive": ["#4fb3a5", "<path d=\"M7 6h10M7 18h10M12 6v12\"/><rect x=\"3\" y=\"3.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"17\" y=\"3.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"3\" y=\"15.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"17\" y=\"15.500\" width=\"4\" height=\"5\" rx=\"1\"/>"], "MDPF": ["#9aa3ad", "<rect x=\"5\" y=\"7\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M2 12h3M19 12h3M9 7v10M12 7v10M15 7v10\"/>"]};
 // Apps that only work with a certain tune or car: a group of their own.
 const SOME_CARS = ["MHDLive", "BM3", "MGFlasher", "MHybrid"];
+const TEST_APPS = ["MxDrive", "MDPF"];   // owner 2026-12-24: not full releases, never tried on a car they are made for
 const iconText = (name) => (name.length > 2 && name[0] === "M" ? name.slice(1, 3) : name.slice(0, 2));
 
 function rowButton(label, on, onclick) {
@@ -1101,6 +1364,13 @@ function renderRows() {
     const sub = row.querySelector(".app-sub");
     row.title = appDisplay(app.Name);
     row.querySelector(".app-name").textContent = shortName(app.Name);
+    if (TEST_APPS.includes(app.Name)) {
+      const tag = document.createElement("span");
+      tag.className = "app-test";
+      tag.textContent = t("testVersion");
+      row.querySelector(".app-name").append(" ", tag);
+      row.title += " - " + t("testVersion");
+    }
     if (app.Needs) sub.textContent = t("appsNeedsNewerApp");
     else if (adding && looks.length > 1) {
       sub.textContent = t("lookLabel", { look: lookName(chosenLook(app.Name)) }) + "  ›";
@@ -1136,6 +1406,11 @@ function renderRows() {
     list.appendChild(row);
   }
   el("oncar-title").hidden = onCarRows.children.length === 0;
+  const canUpdate = updatable();
+  el("update-all").hidden = canUpdate.length < 2;
+  el("update-all").textContent = t("updateAllBtn");
+  el("update-all").classList.toggle("on", canUpdate.every((n) => box("install", n).checked));
+  el("update-all").onclick = updateAll;
   el("add-title").hidden = addRows.children.length === 0;
   el("some-title").hidden = someRows.children.length === 0;
 }
@@ -1223,7 +1498,7 @@ function openLookSheet(name) {
 // One look for all apps, in the same box. Apps on the car only change when installed again, so they are ticked.
 function openSameLook() {
   const apps = sameLookApps().map((a) => a.Name), others = appList.filter((a) => !apps.includes(a.Name)).map((a) => shortName(a.Name));
-  const updates = (state.onCar || []).filter((n) => apps.includes(n) && !box("uninstall", n)?.checked);
+  const updates = (state.onCar || []).filter((n) => apps.includes(n) && !box("uninstall", n)?.checked && !swapTicked(n));
   let picked = sameLook() || sameLooks()[0];
   const draw = () => {
     const pictures = apps.includes("MLaunch") ? "MLaunch" : apps[0];
@@ -1247,7 +1522,7 @@ function openSameLook() {
 // Next on Choose apps: the questions some apps need (MStrobe's car picture, the tune warning) in a box first.
 function beforeChanges() {
   const tune = tuneWanted(), confirm = el("field-tune-confirm");
-  const panels = [el("panel-mstrobe-car"), el("panel-tune")].filter((p) => !p.hidden);
+  const panels = [el("panel-mstrobe-car"), el("panel-mshift-rev"), el("panel-bm3-names"), el("panel-tune")].filter((p) => !p.hidden);
   if (!panels.length) return startChanges();
   const back = document.createElement("div");
   back.className = "sheet-backdrop";
@@ -1275,6 +1550,7 @@ function beforeChanges() {
 // Next: install — installs first, then removals, asking before anything on the car is replaced or removed.
 function startChanges(how) {
   const adds = checkedApps("install"), removes = checkedApps("uninstall");
+  if (how === "recover" && adds.length === 0) return ACTIONS.recover();   // the installer answers: tick an app first
   if (adds.length + removes.length === 0) return;
   const go = () => {
     state.flow = { adds, removes, removing: adds.length === 0, onCar: state.onCar || [] };
@@ -1294,13 +1570,24 @@ function afterAction(kind, result) {
   if (kind === "recover") kind = "install";
   if (kind === "inspect" && result.Ready) {
     state.onCar = Array.isArray(result.Installed) ? result.Installed : null;
+    state.carLanguage = result.CarLanguage || "";
     setCarConnected(result);
     renderAppLists();
+    tickDue();
     goStep(2);
     return;
   }
   const flow = state.flow;
   if (!flow || (kind !== "install" && kind !== "uninstallselected")) return;
+  if (!result.OfferRestart && kind === "uninstallselected" && flow.adds.length) {
+    // The removal after a good install. The install still counts: the Done page says what is on the car now.
+    // "Nothing to remove" means the install itself moved those apps aside (M Apps and its five): no fault at all.
+    if (result.Problem === "nothing") result.Problem = "";
+    else { flow.removes = []; state.doneStays = true; }   // the reason for the removal is in the box
+    showDone(flow);
+    el("action-restart-now").hidden = false;
+    return;
+  }
   if (!result.OfferRestart) {
     state.flow = null;
     goStep(2); // the reason is in the box
@@ -1317,6 +1604,8 @@ function afterAction(kind, result) {
 function showDone(flow) {
   state.flow = null;
   brandingTicks = [];
+  if (flow.adds.length) state.carLanguage = el("field-app-language").value;
+  if (state.onCar) sameLookInstalled(flow.adds, flow.removes, flow.onCar);   // car's apps unknown: nothing proven
   if (state.onCar) state.onCar = [...new Set(state.onCar.concat(flow.adds))].filter((n) => !flow.removes.includes(n));
   const list = el("done-list");
   list.innerHTML = "";
@@ -1346,6 +1635,7 @@ function openDiagnostics() {
 
 function wireSteps() {
   el("action-back").onclick = () => goStep(1);
+  el("field-app-language").onchange = (e) => pickAppLanguage(e.target.value);
   el("m-branding").onchange = (e) => {
     try { localStorage.setItem(M_BRANDING_KEY, e.target.checked ? "on" : "off"); } catch (err) { /* not remembered */ }
     updateForBranding();
@@ -1379,10 +1669,21 @@ async function boot() {
   wireSteps();
 
   const data = await window.goBootstrap();
+  // Use at your own risk: nothing else can be pressed until agreed; not agreeing closes the installer.
+  document.body.classList.toggle("unagreed", !data.Agreed);
+  el("risk-box").hidden = !!data.Agreed;
+  el("action-risk-agree").onclick = () => window.goDoAction("agree", {}).then(() => {
+    el("risk-box").hidden = true;
+    document.body.classList.remove("unagreed");
+    fetchDefaultAppLanguage();
+  });
+  el("action-risk-disagree").onclick = () => window.goDoAction("disagree", {});
   appList = data.Apps || [];
   diagSectionList = data.DiagSections || [];
-  await applyLanguage(data.Language || navigator.language || "en");
+  await applyLanguage(data.Language || systemLanguage(navigator.language));
   applyTheme(data.Theme);
+  state.appLang = data.AppLanguage || "";   // never picked: the installer's own language
+  renderAppLanguage();
 
   el("field-head").value = data.Head || ""; // the usual address when nothing is remembered (#50)
   el("field-password").value = data.Password || ""; // the Bavarian default when nothing is remembered
@@ -1404,6 +1705,7 @@ async function boot() {
   }
   updateButtonStates();
   window.goCheckApps(false);
+  fetchDefaultAppLanguage();
 }
 
 boot();

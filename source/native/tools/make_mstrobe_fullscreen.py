@@ -296,7 +296,8 @@ def build(images_zip=None, pack=None, header=True, behind=None):
         f"static const unsigned kDashModelCount = {len(models)}u;\n"
         f"enum {{ kPatternCount = 40u, kTabCount = {len(TABS)}u, kMainTiles = {len(MAIN_ACTIONS)}u, kPvPlaces = {PV_PLACES}u,\n"
         f"       kPvTab0 = {PV_TAB0}u, kPvGrid0 = {PV_GRID0}u, kPvBack = {PV_BACK}u, kPvStop = {PV_STOP}u }};\n"
-        + arr("kPatternName", ['"%s"' % n for n in names], "char* const")
+        + "#ifndef N_   /* src/lang.h's marker (tests include this header without it) */\n#define N_(english) english\n#endif\n"
+        + arr("kPatternName", ['N_("%s")' % n for n in names], "char* const")
         + arr("kPatternTab", [pattern_tab(i) for i in range(40)])
         + arr("kDefaultButtons", DEFAULT_BUTTONS)
         + arr("kMainAction", MAIN_ACTIONS) + arr("kMainButton", list(MAIN_BUTTONS))

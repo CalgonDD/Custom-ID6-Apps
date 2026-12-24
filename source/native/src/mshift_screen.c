@@ -127,6 +127,7 @@ typedef struct {
     unsigned target, unit, seq;
     int gear;                 /* the plugin's CDS driving.gear value, -1 = none */
     int ring;                 /* M Apps (2026-12-07): which left-strip button has the knob ring, -1 = none */
+    int dial;                 /* the dial's speed in km/h to show instead of the worker's real one, -1 = none */
     uint64_t last_show, last_msg;
     int quit;
 } control;
@@ -141,11 +142,12 @@ static int read_control(control *c, uint64_t now) {
         int g;
         msg[got] = 0;
         c->last_msg = now;
-        int r;
+        int r, d;
         if (sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) >= 3) {   /* the gear is optional */
             c->gear = sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) == 4 && g >= -1 && g <= 255 ? g : -1;
             /* M Apps: a fifth number is the strip button with the knob ring (only packs with a strip draw it) */
             c->ring = sscanf(msg, "show %u %u %u %d %d", &t, &u, &s, &g, &r) == 5 && r >= 0 && r < MAPPS_STRIP_N ? r : -1;
+            c->dial = sscanf(msg, "show %u %u %u %d %d %d", &t, &u, &s, &g, &r, &d) == 6 && d >= 0 && d <= 400 ? d : -1;
             c->want = 1;
             c->target = t < kShiftTargetCount ? t : kDefaultTarget;
             c->unit = u == SPEED_KMH ? SPEED_KMH : SPEED_MPH;
@@ -217,6 +219,7 @@ int main(int argc, char **argv) {
         logf_("refused reason=already_running");
         return 3;
     }
+    shift_range_load(pack_path);   /* the rev range this pack was drawn for (src/shift_range.h) */
     rc = sp_load(&pack, pack_path);
     if (rc != 0) {
         logf_("fail step=pack rc=%d path=%s", rc, pack_path);
@@ -242,12 +245,12 @@ int main(int argc, char **argv) {
     ctl.last_msg = start;
     ctl.target = kDefaultTarget;
     ctl.gear = -1;
-    ctl.ring = -1;
+    ctl.ring = ctl.dial = -1;
     memset(&frame, 0, sizeof frame);
     memset(&view, 0, sizeof view);
     memset(posted, 0, sizeof posted);
     (void)sl_prepare(&layer, 0, 0);   /* our window, made while the plugin's show delay runs (2026-12-13) */
-    logf_("begin pack=%s pictures=%u components=%u read_kb=%u", pack_path, pack.nimages, pack.ncomp, (unsigned)(pack.read_words / 256u));
+    logf_("begin pack=%s pictures=%u components=%u read_kb=%u rev_top=%u", pack_path, pack.nimages, pack.ncomp, (unsigned)(pack.read_words / 256u), shift_top);
 
     while (!g_stop && !ctl.quit) {
         fd_set rd;
@@ -285,7 +288,7 @@ int main(int argc, char **argv) {
         if (!allowed) continue;
         live = frame.sampled_ms && now - frame.sampled_ms < DRIVE_HOLD_MS;
         memcpy(image, pack.defaults, sizeof image);
-        sv_models(image, &view, live ? frame.rpm : -1, live ? frame.kph : -1, ctl.gear, ctl.target, ctl.unit);
+        sv_models(image, &view, live ? frame.rpm : -1, live ? (ctl.dial >= 0 ? ctl.dial : frame.kph) : -1, ctl.gear, ctl.target, ctl.unit);
         mapps_ring(image, &pack, ctl.ring);
         if (!layer.shown) {
             uint64_t t0 = now_ms();

@@ -28,10 +28,10 @@ const DESIGN_LOOK = {
     });
   },
   async MShift(X) {
-    const D = K.dial.bind(K), S0 = { n: 1, sub: 1 }, E0 = { n: 8, red: 6500 / 8000, short: 1 }, cx = 1068, cy = 262;
+    const D = K.dial.bind(K), S0 = { n: 1, sub: 1 }, E0 = { n: NK, red: RED / TOP, short: 1 }, cx = 1068, cy = 262;
     await shiftParts(X, {
       moves: true,
-      fixed() { head("Shift", ""); behind(() => D(212, 262, 172, { ...S0, v: 0 })); behind(() => D(640, 258, 208, { ...E0, v: 0, lab: [0, 1, 2, 3, 4, 5, 6, 7, 8], lz: 32 }));
+      fixed() { head("Shift", ""); behind(() => D(212, 262, 172, { ...S0, v: 0 })); behind(() => D(640, 258, 208, { ...E0, v: 0, lab: [...Array(NK + 1).keys()], lz: 32 }));
         t(640, 424, "rpm", 22, C.dim, 500, "m"); hub(cx, cy, 172); for (let i = 0; i < 10; i++) bg(circ(...pt(cx, cy, 140, 162 + i * 24), 13, "#232327", 'stroke="#38383D"')); t(cx, 334, "rpm", 24, C.dim, 500, "m"); },
       half: { box: () => [430, 48, 420, 420], draw: (h, n) => lit_(() => D(640, 258, 208, { ...E0, v: (16 * h + n) / 32 })) },
       scale: { box: [38, 88, 348, 348], draw: f => lit_(() => D(212, 262, 172, { ...S0, v: f })) },

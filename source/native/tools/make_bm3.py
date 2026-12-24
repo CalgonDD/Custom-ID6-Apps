@@ -26,7 +26,8 @@ GOTO = {100: 10, 101: 11}
 # raAction ids (src/bm3.cpp)
 MAP0, BURBLE0, FLAP0, SOUND_ON, SOUND_OFF, READ, YES, NO = 20, 24, 28, 31, 32, 33, 34, 35
 PLACES = (
-    [((42 + i * 146, 130, 136, 64), 100, ("ra", MAP0 + i), f"Map {i + 1}", None) for i in range(4)] +           # 0-3
+    # the map buttons are drawn empty: their names are live text (T_NAME: "Map 1" or the owner's own name, 2026-12-23)
+    [((42 + i * 146, 130, 136, 64), 100, ("ra", MAP0 + i), "", None) for i in range(4)] +                        # 0-3
     [((674 + i * 142, 130, 132, 64), 100, ("ra", BURBLE0 + i), t, None)                                        # 4-7
      for i, t in enumerate(["Off", "4", "8", "12"])] +
     [((42 + i * 193, 274, 183, 64), 100, ("ra", FLAP0 + i), t, None)                                           # 8-10
@@ -42,20 +43,24 @@ GREYABLE = set(range(14))
 TILE_SIZE = {13: 20, 14: 20}
 
 T_BAR, T_MAP, T_BURBLES, T_FLAP, T_SOUND, T_ANSWER = 60, 61, 62, 63, 64, 65
+T_NAME, T_NAME_ON, T_NAME_GREY = 66, 70, 74   # a map button's name, 4 each: plain, lit, greyed (src/bm3.cpp fills one)
+_T = tune_page.THEME[KIND]
+STYLES = {"name": (20, True, _T["off_text"], "lm"), "name_on": (20, True, _T["on_text"], "lm"),
+          "name_grey": (20, True, _T["grey_text"], "lm")}   # 20: ten capitals ("STREET E85") keep a gap to the button's edges
 CARDS = {100: [((24, 84, 640, 214), "Map switching", T_MAP), ((656, 84, 1256, 214), "Burbles", T_BURBLES),
                ((24, 228, 640, 358), "Exhaust flap", T_FLAP), ((656, 228, 1256, 358), "Active Sound", T_SOUND)]}
 
 
-def note_x(box, name):
-    return box[0] + 28 + round(ImageDraw.Draw(Image.new("L", (1, 1))).textlength(name, font=fs_tiles.font(20, True)))
-
-
+# A card's note ends at the card's right edge: the name before it is longer in other languages (2026-12-23).
 TEXTS = ([(T_BAR, 24, 66, 1232, "bar", 0)] +
-         [(model, note_x(box, name), 105, 300, "note", 0) for box, name, model in CARDS[100]][:2] +
-         [(model, note_x(box, name), 249, 300, "note", 0) for box, name, model in CARDS[100]][2:] +
-         [(T_ANSWER, 0, 420, W, "text", 1)])
+         [(model, box[2] - 18 - 300, 105, 300, "note", 2) for box, _name, model in CARDS[100]][:2] +
+         [(model, box[2] - 18 - 300, 249, 300, "note", 2) for box, _name, model in CARDS[100]][2:] +
+         [(T_ANSWER, 0, 420, W, "text", 1)] +
+         [(first + i, 44 + i * 146, 162, 132, style, 1) for first, style in   # 2 px inside the 136 px button
+          ((T_NAME, "name"), (T_NAME_ON, "name_on"), (T_NAME_GREY, "name_grey")) for i in range(4)])
 EXAMPLE = {(100, T_BAR): "CustomROM R4C9H5V02  -  supported", (100, T_MAP): "Map 2", (100, T_BURBLES): "Off",
-           (100, T_FLAP): "Auto", (100, T_SOUND): "On"}
+           (100, T_FLAP): "Auto", (100, T_SOUND): "On", (100, T_NAME): "Map 1", (100, T_NAME_ON + 1): "Map 2",
+           (100, T_NAME + 2): "Map 3", (100, T_NAME + 3): "Map 4"}
 QUESTION = ["BM3 changes your bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles.",
             "Answer Yes only if this car is flashed with bootmod3. Never on MHD, MG Flasher or a stock car.",
             "Nothing is sent to the car until you answer Yes. You can change this here at any time."]

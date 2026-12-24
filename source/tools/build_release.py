@@ -20,6 +20,13 @@ def add_apk(dest, apk, hashes):
     hashes[out.name] = hashlib.sha256(out.read_bytes()).hexdigest()
 
 
+def launcher_info(binary, tag):
+    """The list the installer checks before it updates itself (selfupdate.go): the new exe's version, size and hash."""
+    data = binary.read_bytes()
+    return json.dumps({"format": 1, "installer": "windows-x64", "version": tag,
+                       "exe_sha256": hashlib.sha256(data).hexdigest(), "exe_size": len(data)}, indent=1) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", nargs="?", type=Path, help="output folder (default: dist)")
@@ -61,7 +68,15 @@ def main():
     if tag and os.environ.get("ID6_PACK_KEY"):
         env = {k: v for k, v in os.environ.items() if k not in ("GOOS", "GOARCH")}
         subprocess.run(["go", "run", "-mod=vendor", "./tools/packkey", "pack", tag, str(dest)], check=True, env=env)
-        for pack in ("ID6-App-Files.zip", "ID6-App-Files.json", "ID6-App-Files.json.sig"):
+        packs = ["ID6-App-Files.zip", "ID6-App-Files.json", "ID6-App-Files.json.sig"]
+        # The installer updating itself (selfupdate.go): signed with the same key. Upload the exe exactly as built
+        # here; a special build (another name) is never offered as an update.
+        if binary.name == "ID6 App Installer.exe":
+            info = dest / "ID6-Installer-Windows.json"
+            info.write_text(launcher_info(binary, tag), newline="\n")
+            subprocess.run(["go", "run", "-mod=vendor", "./tools/packkey", "sign", str(info)], check=True, env=env)
+            packs += [info.name, info.name + ".sig"]
+        for pack in packs:
             hashes[pack] = hashlib.sha256((dest / pack).read_bytes()).hexdigest()
     if args.apk:
         add_apk(dest, args.apk.resolve(), hashes)

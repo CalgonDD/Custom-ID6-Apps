@@ -5,7 +5,10 @@ static const unsigned kDashModels[] = {50, 51, 52, 66, 70, 71, 72, 73, 74, 75, 7
 static const unsigned kDashModelCount = 89u;
 enum { kPatternCount = 40u, kTabCount = 6u, kMainTiles = 6u, kPvPlaces = 17u,
        kPvTab0 = 0u, kPvGrid0 = 6u, kPvBack = 15u, kPvStop = 16u };
-static const char* const kPatternName[40] = {"Front", "Rear", "Both", "Insane", "Wig-wag", "Side chase", "Police", "UK Covert X", "Rear wig-wag", "Custom", "Four Four Two", "SOS", "Countdown", "Flashbulb", "Storm Front", "Shift Lights", "Overrun", "Turbo Spool", "Grid Walk", "Pendulum", "Ripple", "Bounce", "Typewriter", "Racing Line", "Lighthouse", "Firefly", "Candlelight", "Rolling Thunder", "Lights Out", "Pit Lane", "Paddock Wink", "Good Morning", "Goodnight", "Copycat", "Tennis Rally", "Park Sonar", "Sector Splits", "Morse Badge", "Birthday", "Disco Ball"};
+#ifndef N_   /* src/lang.h's marker (tests include this header without it) */
+#define N_(english) english
+#endif
+static const char* const kPatternName[40] = {N_("Front"), N_("Rear"), N_("Both"), N_("Insane"), N_("Wig-wag"), N_("Side chase"), N_("Police"), N_("UK Covert X"), N_("Rear wig-wag"), N_("Custom"), N_("Four Four Two"), N_("SOS"), N_("Countdown"), N_("Flashbulb"), N_("Storm Front"), N_("Shift Lights"), N_("Overrun"), N_("Turbo Spool"), N_("Grid Walk"), N_("Pendulum"), N_("Ripple"), N_("Bounce"), N_("Typewriter"), N_("Racing Line"), N_("Lighthouse"), N_("Firefly"), N_("Candlelight"), N_("Rolling Thunder"), N_("Lights Out"), N_("Pit Lane"), N_("Paddock Wink"), N_("Good Morning"), N_("Goodnight"), N_("Copycat"), N_("Tennis Rally"), N_("Park Sonar"), N_("Sector Splits"), N_("Morse Badge"), N_("Birthday"), N_("Disco Ball")};
 static const unsigned kPatternTab[40] = {0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5};
 static const unsigned kDefaultButtons[4] = {0, 1, 7, 9};
 static const unsigned kMainAction[6] = {20, 21, 22, 23, 33, 24};

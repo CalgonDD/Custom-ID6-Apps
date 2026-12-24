@@ -57,12 +57,12 @@ const char kWorker[] = MSERVICE_WORKER;
 const char kDataDir[] = MSERVICE_DATA_DIR;
 const char kDateFile[] = MSERVICE_DATA_DIR "/date-format";   // "US" or "UK"
 const char kUnitsFile[] = MSERVICE_DATA_DIR "/units";         // "mi" or "km"
-const unsigned kFirstText = 60u, kLastText = 119u, kTextSize = 128u;
+const unsigned kFirstText = 60u, kLastText = 119u, kTextSize = 384u;   // 3x: a translated text can be longer, in 2-3 byte letters
 const unsigned kRows = 6u, kMaxEntries = 64u, kMaxCopies = 60u, kSteps = 6u;
 const unsigned kHexMax = 2u*(SH_RECORD_HEAD+SH_MAX_ITEMS*SH_ITEM_LEN)+1u;
 const unsigned kKmWaitMs = 2000u, kListRetryMs = 2000u, kListTries = 5u;
 const unsigned char kItemCode[4] = {1u, 4u, 11u, 16u};   // engine oil, microfilter, air cleaner element, spark plugs
-const char* const kItemName[4] = {"Engine oil", "Microfilter", "Air cleaner element", "Spark plugs"};
+const char* const kItemName[4] = {N_("Engine oil"), N_("Microfilter"), N_("Air cleaner element"), N_("Spark plugs")};
 // raAction ids (tools/make_mservice.py PLACES)
 enum { kPrev100 = 21u, kNext100 = 22u, kPrev105 = 23u, kNext105 = 24u, kPrev107 = 25u, kNext107 = 26u,
        kItem0 = 31u, kToday = 40u, kDateFormat = 47u, kUnits = 48u, kKmDigit0 = 50u, kReadKm = 56u, kNoDigit0 = 60u,
@@ -108,10 +108,10 @@ unsigned daysIn(unsigned month, unsigned year) {
 }
 const char* whyWord(char why) {
     switch (why) {
-    case 'f': return "on first open";   // short: the restore row's column is 290 px (2026-12-09)
-    case 'w': return "before a write";
-    case 'd': return "before a delete";
-    case 'r': return "before a restore";
+    case 'f': return N_("on first open");   // short: the restore row's column is 290 px (2026-12-09)
+    case 'w': return N_("before a write");
+    case 'd': return N_("before a delete");
+    case 'r': return N_("before a restore");
     }
     return "";
 }
@@ -294,7 +294,7 @@ class MService : public bmw::PluginApp {
     void itemList(char* out, size_t room) const {
         out[0]=0;
         for (unsigned j=0;j<4;++j)
-            if (items_&(1u<<j)) snprintf(out+strlen(out),room-strlen(out),"%s%s",out[0] ? ", " : "",kItemName[j]);
+            if (items_&(1u<<j)) snprintf(out+strlen(out),room-strlen(out),"%s%s",out[0] ? ", " : "",tr(kItemName[j]));
     }
     // The UDS request for the new entry (31 01 A0 81 + the record): its length, or 0.
     size_t buildRequest(unsigned char* request) const {
@@ -314,12 +314,12 @@ class MService : public bmw::PluginApp {
     }
     // Why the new entry can't be written yet, or 0.
     const char* writeProblem() const {
-        if (!itemCount()) return "Can't write yet: choose at least one item";
-        if (!digitsValue()) return "Can't write yet: set a mileage above 0 (Date, km, service no...)";
-        if (!loaded_) return "Can't write yet: the history has not been read. Open the list again.";
-        if (file_==kBad) return "Can't write: an entry of the history is unreadable. Use Restore...";
-        if (file_==kUnreadable) return "Can't write: the service history file can't be read";
-        if (entryCount_>=kMaxEntries) return "Can't write: the history is full";
+        if (!itemCount()) return N_("Can't write yet: choose at least one item");
+        if (!digitsValue()) return N_("Can't write yet: set a mileage above 0 (Date, km, service no...)");
+        if (!loaded_) return N_("Can't write yet: the history has not been read. Open the list again.");
+        if (file_==kBad) return N_("Can't write: an entry of the history is unreadable. Use Restore...");
+        if (file_==kUnreadable) return N_("Can't write: the service history file can't be read");
+        if (entryCount_>=kMaxEntries) return N_("Can't write: the history is full");
         return 0;
     }
 
@@ -420,10 +420,10 @@ class MService : public bmw::PluginApp {
                     copies_[copyCount_++]=c;
             } else if (line[0]=='J' && line[1]==' ') {
                 if (!strcmp(line+2,"running")) running=true;
-                else if (!strcmp(line+2,"ok")) snprintf(recovery,sizeof recovery,"%s","The last job was cut off after it finished; it was checked and kept.");
-                else if (!strcmp(line+2,"undone")) snprintf(recovery,sizeof recovery,"%s","The last job was cut off before it changed anything. Nothing changed.");
+                else if (!strcmp(line+2,"ok")) snprintf(recovery,sizeof recovery,"%s",N_("The last job was cut off after it finished; it was checked and kept."));
+                else if (!strcmp(line+2,"undone")) snprintf(recovery,sizeof recovery,"%s",N_("The last job was cut off before it changed anything. Nothing changed."));
                 else if (!strncmp(line+2,"restore ",8))
-                    snprintf(recovery,sizeof recovery,"The last job was cut off half way. Use Restore... and pick the newest copy.");
+                    snprintf(recovery,sizeof recovery,"%s",N_("The last job was cut off half way. Use Restore... and pick the newest copy."));
             } else if (line[0]=='S' && line[1]==' ') addStep(line+2);
             else if (line[0]=='E' && line[1]==' ') {
                 snprintf(error,sizeof error,"%s",line+2);
@@ -440,22 +440,22 @@ class MService : public bmw::PluginApp {
                 char kind[12]="", reason[8]="-";
                 unsigned id=0, nrc=0;
                 sawQ=sscanf(line+2,"%11s %x %x %7s",kind,&id,&nrc,reason)>=2;
-                if (!strcmp(kind,"ok")) snprintf(cbsResult_,sizeof cbsResult_,"%s","Done: the car shows the reset");
-                else if (!strcmp(kind,"unchanged")) snprintf(cbsResult_,sizeof cbsResult_,"%s","Sent, but the car still shows the old value");
-                else if (reason[0]=='-') snprintf(cbsResult_,sizeof cbsResult_,"%s","The car refused the reset (no reason given)");
-                else snprintf(cbsResult_,sizeof cbsResult_,"The car refused the reset: %s",cbs_refusal_text(static_cast<unsigned>(atoi(reason))));
+                if (!strcmp(kind,"ok")) snprintf(cbsResult_,sizeof cbsResult_,"%s",N_("Done: the car shows the reset"));
+                else if (!strcmp(kind,"unchanged")) snprintf(cbsResult_,sizeof cbsResult_,"%s",N_("Sent, but the car still shows the old value"));
+                else if (reason[0]=='-') snprintf(cbsResult_,sizeof cbsResult_,"%s",N_("The car refused the reset (no reason given)"));
+                else snprintf(cbsResult_,sizeof cbsResult_,tr("The car refused the reset: %s"),tr(cbs_refusal_text(static_cast<unsigned>(atoi(reason)))));
             }
             else if (line[0]=='X' && line[1]==' ') snprintf(outcome,sizeof outcome,"%s",line+2);
             else if (line[0]=='K' && line[1]==' ') {
                 unsigned long km=0;
                 char grouped[24];
-                if (!strcmp(line+2,"none")) snprintf(kmNote_,sizeof kmNote_,"%s","The car gave no km (no value)");
-                else if (!strncmp(line+2,"error ",6)) snprintf(kmNote_,sizeof kmNote_,"No km from the car: %s",line+8);
+                if (!strcmp(line+2,"none")) snprintf(kmNote_,sizeof kmNote_,"%s",N_("The car gave no km (no value)"));
+                else if (!strncmp(line+2,"error ",6)) snprintf(kmNote_,sizeof kmNote_,tr("No km from the car: %s"),line+8);
                 else if (sscanf(line+2,"%lu",&km)==1 && km<=999999ul) {
                     setKm(km);
                     showMileage(km,grouped,sizeof grouped);
-                    snprintf(kmNote_,sizeof kmNote_,"Read from the car: %s %s",grouped,unitWord());
-                } else snprintf(kmNote_,sizeof kmNote_,"%s","The car's km does not fit 6 digits");
+                    snprintf(kmNote_,sizeof kmNote_,tr("Read from the car: %s %s"),grouped,unitWord());
+                } else snprintf(kmNote_,sizeof kmNote_,"%s",N_("The car's km does not fit 6 digits"));
             }
             line=next;
         }
@@ -468,45 +468,45 @@ class MService : public bmw::PluginApp {
             if (sawCbs) { cbsLoaded_=true; snprintf(cbsBar_,sizeof cbsBar_,"%s",errors); }
             else if (job==kCbsListJob) {
                 cbsLoaded_=true;
-                snprintf(cbsBar_,sizeof cbsBar_,"%s",errors[0] ? errors : "The service status could not be read. Use Read again.");
+                snprintf(cbsBar_,sizeof cbsBar_,"%s",errors[0] ? errors : N_("The service status could not be read. Use Read again."));
             }
             if (job==kCbsResetJob) {
                 if (!sawQ) snprintf(cbsResult_,sizeof cbsResult_,"%s",error[0] ? error
-                                    : "The program behind this page stopped. Use Read again to see whether it took.");
+                                    : N_("The program behind this page stopped. Use Read again to see whether it took."));
                 cbsLocked_=false;
             }
         } else if (job==kList) {
             if (running) {   // a write is still finishing (the app was closed and opened again): ask again shortly
-                snprintf(bar_,sizeof bar_,"%s","A write is still finishing. The list follows in a moment.");
+                snprintf(bar_,sizeof bar_,"%s",N_("A write is still finishing. The list follows in a moment."));
                 listWanted_=true; listRetryAt_=now+kListRetryMs;
             } else if (!sawDone || overflow_) {
                 if (++listTries_<kListTries) { listWanted_=true; listRetryAt_=now+kListRetryMs*listTries_; }
-                else snprintf(bar_,sizeof bar_,"%s","The history could not be read. Close this app and open it again.");
+                else snprintf(bar_,sizeof bar_,"%s",N_("The history could not be read. Close this app and open it again."));
             } else listTries_=0;
         } else if (job==kKm) {
-            if (!sawDone) snprintf(kmNote_,sizeof kmNote_,"%s","No km from the car: the worker stopped");
+            if (!sawDone) snprintf(kmNote_,sizeof kmNote_,"%s",N_("No km from the car: the worker stopped"));
             kmQuietUntil_=now+kKmWaitMs;
         } else if (job==kWriteJob || job==kDeleteJob || job==kRestoreJob) {
-            static const char* const done[]={"Written and checked","Deleted and checked","Restored and checked"};
-            static const char* const failed[]={"Not written","Not deleted","Not restored"};
+            static const char* const done[]={N_("Written and checked"),N_("Deleted and checked"),N_("Restored and checked")};
+            static const char* const failed[]={N_("Not written"),N_("Not deleted"),N_("Not restored")};
             const unsigned k=job==kWriteJob ? 0u : job==kDeleteJob ? 1u : 2u;
             if (sawDone && ok) {
                 snprintf(resultTitle_,sizeof resultTitle_,"%s",done[k]);
-                snprintf(resultText_,sizeof resultText_,"%s","iDrive's own page shows it after Home, then reopen Service history.");
-                snprintf(bar_,sizeof bar_,"%s. iDrive's page shows it after Home, then reopen Service history.",done[k]);
+                snprintf(resultText_,sizeof resultText_,"%s",N_("iDrive's own page shows it after Home, then reopen Service history."));
+                snprintf(bar_,sizeof bar_,tr("%s. iDrive's page shows it after Home, then reopen Service history."),tr(done[k]));
                 if (job==kWriteJob) { snprintf(newHex_,sizeof newHex_,"%s",jobArg1_); items_=0; }
             } else {
                 snprintf(resultTitle_,sizeof resultTitle_,"%s",failed[k]);
                 if (!strncmp(outcome,"needs-restore",13))
-                    snprintf(resultText_,sizeof resultText_,"%s%s",error[0] ? error : "A step failed",
-                             ". The old history could not be put back: use Restore..., newest copy.");
+                    snprintf(resultText_,sizeof resultText_,tr("%s. The old history could not be put back: use Restore..., newest copy."),
+                             error[0] ? error : tr("A step failed"));
                 else if (!strcmp(outcome,"restored"))
-                    snprintf(resultText_,sizeof resultText_,"%s%s",error[0] ? error : "A step failed",
-                             ". The history was put back as it was.");
+                    snprintf(resultText_,sizeof resultText_,tr("%s. The history was put back as it was."),
+                             error[0] ? error : tr("A step failed"));
                 else if (error[0]) snprintf(resultText_,sizeof resultText_,"%s",error);
-                else if (!sawDone) snprintf(resultText_,sizeof resultText_,"%s","The program behind this page stopped. Open the list again to check the history.");
-                else snprintf(resultText_,sizeof resultText_,"%s","Nothing changed.");
-                snprintf(bar_,sizeof bar_,"%s: %s",failed[k],resultText_);
+                else if (!sawDone) snprintf(resultText_,sizeof resultText_,"%s",N_("The program behind this page stopped. Open the list again to check the history."));
+                else snprintf(resultText_,sizeof resultText_,"%s",N_("Nothing changed."));
+                snprintf(bar_,sizeof bar_,"%s: %s",tr(failed[k]),tr(resultText_));
                 if (!sawFile) listWanted_=true;
             }
             actionDone_=true;
@@ -549,14 +549,14 @@ class MService : public bmw::PluginApp {
         for (unsigned i=0;i<3;++i) if (cbsMod_[i].ecu==ecu) return &cbsMod_[i];
         return 0;
     }
-    static const char* moduleName(unsigned ecu) { return ecu==0x12u ? "engine" : ecu==0x29u ? "DSC" : "cluster"; }
+    static const char* moduleName(unsigned ecu) { return ecu==0x12u ? N_("engine") : ecu==0x29u ? "DSC" : N_("cluster"); }
     // What is left: km (in the units choice), % or days, then the due month per the date choice.
     void cbsLeft(const CbsRow& r, char* out, size_t room) const {
-        char left[40]="", due[24]="";
+        char left[40]="", due[48]="";
         if (!strcmp(r.unit,"km")) { char grouped[24]; showMileage(r.value,grouped,sizeof grouped); snprintf(left,sizeof left,"%s %s",grouped,unitWord()); }
         else if (!strcmp(r.unit,"%")) snprintf(left,sizeof left,"%u %%",r.value);
-        else if (!strcmp(r.unit,"days")) snprintf(left,sizeof left,"%u days",r.value);
-        if (r.month && r.year) snprintf(due,sizeof due,"due %02u%c%u",r.month,usDates_ ? '/' : '.',r.year);
+        else if (!strcmp(r.unit,"days")) snprintf(left,sizeof left,tr("%u days"),r.value);
+        if (r.month && r.year) snprintf(due,sizeof due,tr("due %02u%c%u"),r.month,usDates_ ? '/' : '.',r.year);
         snprintf(out,room,"%s%s%s",left,left[0] && due[0] ? "  -  " : "",due);
     }
 
@@ -688,8 +688,8 @@ class MService : public bmw::PluginApp {
         }
         if (take(kReadKm) && job_!=kKm && now>=kmQuietUntil_) {
             if (busy()) presses_[kReadKm]=1;   // after the list that is running
-            else if (startWorker(kKm,"--km")) snprintf(kmNote_,sizeof kmNote_,"%s","Reading the km over MOST...");
-            else { snprintf(kmNote_,sizeof kmNote_,"%s","Could not start. Reinstall?"); kmQuietUntil_=now+kKmWaitMs; }
+            else if (startWorker(kKm,"--km")) snprintf(kmNote_,sizeof kmNote_,"%s",N_("Reading the km over MOST..."));
+            else { snprintf(kmNote_,sizeof kmNote_,"%s",N_("Could not start. Reinstall?")); kmQuietUntil_=now+kKmWaitMs; }
         }
         {   // Service status: Previous / Next page (every press counts), Read again, Reset (one at a time).
             const unsigned prev=take(kCbsPrev), next=take(kCbsNext);
@@ -721,21 +721,21 @@ class MService : public bmw::PluginApp {
         if (why) { snprintf(problem_,sizeof problem_,"%s",why); trace("write_refused %s",why); return; }
         unsigned char request[SH_MAX_REQUEST];
         const size_t n=buildRequest(request);
-        if (n<4u+SH_RECORD_HEAD) { snprintf(problem_,sizeof problem_,"%s","Can't write: the entry is not valid"); return; }
+        if (n<4u+SH_RECORD_HEAD) { snprintf(problem_,sizeof problem_,"%s",N_("Can't write: the entry is not valid")); return; }
         for (size_t i=4;i<n;++i) snprintf(jobArg1_+2u*(i-4u),3,"%02X",request[i]);
         jobArg2_[0]=0;
         lockAction(kWriteJob,103u);
     }
     void queueDelete() {
-        if (delPick_<0 || static_cast<unsigned>(delPick_)>=entryCount_) { snprintf(problem_,sizeof problem_,"%s","No entry there. Go back and pick one."); return; }
+        if (delPick_<0 || static_cast<unsigned>(delPick_)>=entryCount_) { snprintf(problem_,sizeof problem_,"%s",N_("No entry there. Go back and pick one.")); return; }
         const Entry& e=entries_[delPick_];
-        if (!e.mine) { snprintf(problem_,sizeof problem_,"%s","Not added here - can't be deleted"); return; }
+        if (!e.mine) { snprintf(problem_,sizeof problem_,"%s",N_("Not added here - can't be deleted")); return; }
         snprintf(jobArg1_,sizeof jobArg1_,"%d",delPick_);
         snprintf(jobArg2_,sizeof jobArg2_,"%s",e.hex);
         lockAction(kDeleteJob,106u);
     }
     void queueRestore() {
-        if (resPick_<0 || static_cast<unsigned>(resPick_)>=copyCount_) { snprintf(problem_,sizeof problem_,"%s","No copy there. Go back and pick one."); return; }
+        if (resPick_<0 || static_cast<unsigned>(resPick_)>=copyCount_) { snprintf(problem_,sizeof problem_,"%s",N_("No copy there. Go back and pick one.")); return; }
         snprintf(jobArg1_,sizeof jobArg1_,"%s",copies_[resPick_].name);
         jobArg2_[0]=0;
         lockAction(kRestoreJob,108u);
@@ -747,8 +747,8 @@ class MService : public bmw::PluginApp {
                              : actionJob_==kDeleteJob ? startWorker(kDeleteJob,"--delete",jobArg1_,jobArg2_)
                              : startWorker(kRestoreJob,"--restore",jobArg1_);
             if (!started) {
-                snprintf(resultTitle_,sizeof resultTitle_,"%s","Not started");
-                snprintf(resultText_,sizeof resultText_,"%s","Could not start the program behind this page. Nothing changed. Reinstall?");
+                snprintf(resultTitle_,sizeof resultTitle_,"%s",N_("Not started"));
+                snprintf(resultText_,sizeof resultText_,"%s",N_("Could not start the program behind this page. Nothing changed. Reinstall?"));
                 actionDone_=true; actionLocked_=false; actionJob_=kNone;
             }
             return;
@@ -758,21 +758,21 @@ class MService : public bmw::PluginApp {
             snprintf(id,sizeof id,"%02X",cbsResultId_&0xFFu);
             cbsResetWanted_=false;
             if (!startWorker(kCbsResetJob,"--cbs-reset",id)) {
-                snprintf(cbsResult_,sizeof cbsResult_,"%s","Could not start the program behind this page. Nothing changed. Reinstall?");
+                snprintf(cbsResult_,sizeof cbsResult_,"%s",N_("Could not start the program behind this page. Nothing changed. Reinstall?"));
                 cbsLocked_=false;
             }
             return;
         }
         if (cbsWanted_) {
             cbsWanted_=false;
-            if (!startWorker(kCbsListJob,"--cbs-list")) snprintf(cbsBar_,sizeof cbsBar_,"%s","The program behind this page could not start. Reinstall?");
+            if (!startWorker(kCbsListJob,"--cbs-list")) snprintf(cbsBar_,sizeof cbsBar_,"%s",N_("The program behind this page could not start. Reinstall?"));
             return;
         }
         if (listWanted_ && now>=listRetryAt_) {
             listWanted_=false;
             if (!startWorker(kList,"--list")) {
                 if (++listTries_<kListTries) { listWanted_=true; listRetryAt_=now+kListRetryMs*listTries_; }
-                else snprintf(bar_,sizeof bar_,"%s","The program behind this page could not start. Reinstall?");
+                else snprintf(bar_,sizeof bar_,"%s",N_("The program behind this page could not start. Reinstall?"));
             }
         }
     }
@@ -781,7 +781,7 @@ class MService : public bmw::PluginApp {
     __attribute__((format(printf,3,4))) void put(unsigned model, const char* fmt, ...) {
         va_list ap;
         va_start(ap,fmt);
-        vsnprintf(text_[model-kFirstText],kTextSize,fmt,ap);
+        vsnprintf(text_[model-kFirstText],kTextSize,tr(fmt),ap);   // fmt in the chosen language (src/lang.h)
         va_end(ap);
     }
     void entryDate(const sh_entry& e, char (&out)[16]) const { showDate(e.day,e.month,e.year,out); }
@@ -794,17 +794,17 @@ class MService : public bmw::PluginApp {
     void entryItems(const sh_entry& e, char* out, size_t room) const {
         out[0]=0;
         for (unsigned i=0;i<e.count && i<SH_MAX_ITEMS;++i) {
-            const char* label=sh_item_label(e.items[i].code);
-            char unknown[16];
+            const char* label=tr(sh_item_label(e.items[i].code));
+            char unknown[48];
             // A code iDrive isn't proven to name: its number, as the spec says ("code N").
-            if (!label) { snprintf(unknown,sizeof unknown,"code %u",e.items[i].code); label=unknown; }
+            if (!label) { snprintf(unknown,sizeof unknown,tr("code %u"),e.items[i].code); label=unknown; }
             snprintf(out+strlen(out),room-strlen(out),"%s%s",out[0] ? ", " : "",label);
         }
     }
     // One entry in the three row columns (date | km and number | items).
     void entryRow(unsigned row, unsigned i, bool forDelete) {
         const Entry& entry=entries_[i];
-        if (!entry.ok) { put(kTRow0+3u*row,"%s","?"); put(kTRow0+3u*row+2u,"%s","unreadable entry"); return; }
+        if (!entry.ok) { put(kTRow0+3u*row,"%s","?"); put(kTRow0+3u*row+2u,"%s",N_("unreadable entry")); return; }
         char date[16], number[12], km[24], items[kTextSize];
         entryDate(entry.e,date);
         entryNumber(entry.e,number);
@@ -812,8 +812,8 @@ class MService : public bmw::PluginApp {
         entryItems(entry.e,items,sizeof items);
         put(kTRow0+3u*row,"%s",date);
         put(kTRow0+3u*row+1u,"%s %s   %s BMW",km,unitWord(),number);
-        if (forDelete && !entry.mine) put(kTRow0+3u*row+2u,"not added here - can't be deleted");
-        else put(kTRow0+3u*row+2u,"%s%s",items,entry.mine && newHex_[0] && !strcmp(entry.hex,newHex_) && !forDelete ? "   - new" : "");
+        if (forDelete && !entry.mine) put(kTRow0+3u*row+2u,N_("not added here - can't be deleted"));
+        else put(kTRow0+3u*row+2u,entry.mine && newHex_[0] && !strcmp(entry.hex,newHex_) && !forDelete ? N_("%s   - new") : "%s",items);
     }
     void copyWhen(const Copy& c, char (&date)[16], char (&clock)[8]) const {
         time_t seconds=c.epoch;
@@ -825,27 +825,28 @@ class MService : public bmw::PluginApp {
     void listBar(unsigned l, unsigned count) {
         const unsigned pages=count ? (count+kRows-1u)/kRows : 1u;
         if (listPage_[l]>=pages) listPage_[l]=pages-1u;
-        put(kTBarRight,"Page %u of %u",listPage_[l]+1u,pages);
+        put(kTBarRight,N_("Page %u of %u"),listPage_[l]+1u,pages);
     }
     void historyLine() {
         if (bar_[0]) put(kTBar,"%s",bar_);
-        else if (!loaded_) put(kTBar,"%s","Reading the service history...");
-        else if (file_==kMissing || (file_==kOk && !entryCount_)) put(kTBar,"%s","iDrive's service history is empty");
-        else if (file_==kBad) put(kTBar,"Entry %u of the history is unreadable - use Restore...",badAt_);
-        else if (file_==kUnreadable) put(kTBar,"%s","The service history file can't be read");
-        else put(kTBar,"%u entr%s in iDrive's service history, in iDrive's order",entryCount_,entryCount_==1u ? "y" : "ies");
+        else if (!loaded_) put(kTBar,"%s",N_("Reading the service history..."));
+        else if (file_==kMissing || (file_==kOk && !entryCount_)) put(kTBar,"%s",N_("iDrive's service history is empty"));
+        else if (file_==kBad) put(kTBar,N_("Entry %u of the history is unreadable - use Restore..."),badAt_);
+        else if (file_==kUnreadable) put(kTBar,"%s",N_("The service history file can't be read"));
+        else put(kTBar,entryCount_==1u ? N_("%u entry in iDrive's service history, in iDrive's order")
+                                         : N_("%u entries in iDrive's service history, in iDrive's order"),entryCount_);
     }
     void progress(unsigned page) {
-        static const char* const running[]={"Writing...","Deleting...","Restoring..."};
+        static const char* const running[]={N_("Writing..."),N_("Deleting..."),N_("Restoring...")};
         const unsigned k=page==103u ? 0u : page==106u ? 1u : 2u;
         put(kTTitle,"%s",actionDone_ ? resultTitle_ : running[k]);
         for (unsigned i=0;i<stepCount_;++i) {
-            put(kTKey0+i,"%s",!actionDone_ && i+1u==stepCount_ ? "..." : "done");
+            put(kTKey0+i,"%s",!actionDone_ && i+1u==stepCount_ ? "..." : N_("done"));
             put(kTValue0+i,"%s",steps_[i]);
         }
-        if (!actionDone_ && !stepCount_) { put(kTKey0,"%s","..."); put(kTValue0,"%s","Starting"); }
+        if (!actionDone_ && !stepCount_) { put(kTKey0,"%s","..."); put(kTValue0,"%s",N_("Starting")); }
         if (actionDone_) put(kTStatus,"%s",resultText_);
-        else put(kTStatus,"%s","Keep the ignition on. Leaving this page doesn't stop it.");
+        else put(kTStatus,"%s",N_("Keep the ignition on. Leaving this page doesn't stop it."));
     }
     void checkWrite() {
         char date[16], km[24], items[kTextSize], number[8];
@@ -854,37 +855,39 @@ class MService : public bmw::PluginApp {
         serviceNo(number);
         number[5]=0;
         itemList(items,sizeof items);
-        put(kTTitle,"%s","Add this entry to iDrive's service history?");
-        put(kTKey0,"%s","Date");          put(kTValue0,"%s",date);
-        put(kTKey0+1u,"%s","Mileage");
+        put(kTTitle,"%s",N_("Add this entry to iDrive's service history?"));
+        put(kTKey0,"%s",N_("Date"));          put(kTValue0,"%s",date);
+        put(kTKey0+1u,"%s",N_("Mileage"));
         if (miles_) {   // the car keeps km: the exact km written, after rounding
             char exact[24];
             groupKm(kmValue(),exact,sizeof exact);
-            put(kTValue0+1u,"%s mi  (written as %s km)",km,exact);
+            put(kTValue0+1u,N_("%s mi  (written as %s km)"),km,exact);
         } else put(kTValue0+1u,"%s km",km);
-        put(kTKey0+2u,"%s","Service no."); put(kTValue0+2u,"%s  BMW",number);
-        put(kTKey0+3u,"%s","Items");      put(kTValue0+3u,"%s  -  done on time",items[0] ? items : "none chosen");
-        put(kTLine0+4u,"%s","So it shows at the top, this app saves a copy, erases the history, writes this entry,");
-        if (entryCount_) put(kTLine0+5u,"then writes the %u existing entr%s back after it, unchanged. Each step is checked.",entryCount_,entryCount_==1u ? "y" : "ies");
-        else put(kTLine0+5u,"%s","and that is all: the history is empty now. Each step is checked.");
+        put(kTKey0+2u,"%s",N_("Service no.")); put(kTValue0+2u,"%s  BMW",number);
+        put(kTKey0+3u,"%s",N_("Items"));      put(kTValue0+3u,N_("%s  -  done on time"),items[0] ? items : tr("none chosen"));
+        put(kTLine0+4u,"%s",N_("So it shows at the top, this app saves a copy, erases the history, writes this entry,"));
+        if (entryCount_) put(kTLine0+5u,entryCount_==1u ? N_("then writes the %u existing entry back after it, unchanged. Each step is checked.")
+                                                 : N_("then writes the %u existing entries back after it, unchanged. Each step is checked."),entryCount_);
+        else put(kTLine0+5u,"%s",N_("and that is all: the history is empty now. Each step is checked."));
         unsigned char request[SH_MAX_REQUEST];
         const size_t n=itemCount() ? buildRequest(request) : 0u;
         if (n) {
-            char line[kTextSize]="New entry:  ";
+            char line[kTextSize];
+            snprintf(line,sizeof line,"%s",tr("New entry:  "));
             for (size_t i=0;i<n && i<26u;++i) snprintf(line+strlen(line),sizeof line-strlen(line),"%02X ",request[i]);
             put(kTBytes0,"%s",line);
             line[0]=0;
             for (size_t i=26;i<n;++i) snprintf(line+strlen(line),sizeof line-strlen(line),"%02X ",request[i]);
             put(kTBytes0+1u,"%s",line);
         }
-        put(kTBytes0+2u,"%s","Erase:  31 01 A0 80        Each existing entry:  31 01 A0 81 + its own bytes");
+        put(kTBytes0+2u,"%s",N_("Erase:  31 01 A0 80        Each existing entry:  31 01 A0 81 + its own bytes"));
         const char* why=problem_[0] ? problem_ : writeProblem();
         put(kTStatus,"%s",why ? why : "");
     }
     void checkDelete() {
         if (delPick_<0 || static_cast<unsigned>(delPick_)>=entryCount_) {
-            put(kTTitle,"%s","No entry there");
-            put(kTLine0+1u,"%s","Go back and pick an entry from the list.");
+            put(kTTitle,"%s",N_("No entry there"));
+            put(kTLine0+1u,"%s",N_("Go back and pick an entry from the list."));
             return;
         }
         const Entry& entry=entries_[delPick_];
@@ -892,34 +895,35 @@ class MService : public bmw::PluginApp {
         if (entry.ok) { entryDate(entry.e,date); entryNumber(entry.e,number); showMileage(entry.e.km,km,sizeof km); entryItems(entry.e,items,sizeof items); }
         put(kTCenter,"%s  -  %s %s  -  %s  -  %s",date,km,unitWord(),number,items);
         if (!entry.mine) {
-            put(kTTitle,"%s","This entry can't be deleted");
-            put(kTLine0+2u,"%s","Only entries added in this app can be deleted.");
+            put(kTTitle,"%s",N_("This entry can't be deleted"));
+            put(kTLine0+2u,"%s",N_("Only entries added in this app can be deleted."));
             return;
         }
-        put(kTTitle,"%s","Delete this entry from iDrive's service history?");
-        put(kTLine0+1u,"%s","iDrive can't remove one entry, so this app will:");
-        put(kTLine0+2u,"%s","1.  save a copy of the whole history on the head unit,");
-        put(kTLine0+3u,"%s","2.  erase the history,");
-        put(kTLine0+4u,"3.  write the other %u entr%s back, exactly as it was, in the same order.",entryCount_-1u,entryCount_==2u ? "y" : "ies");
-        put(kTLine0+5u,"%s","If anything fails, the history is put back; Restore... can always bring back a copy.");
+        put(kTTitle,"%s",N_("Delete this entry from iDrive's service history?"));
+        put(kTLine0+1u,"%s",N_("iDrive can't remove one entry, so this app will:"));
+        put(kTLine0+2u,"%s",N_("1.  save a copy of the whole history on the head unit,"));
+        put(kTLine0+3u,"%s",N_("2.  erase the history,"));
+        put(kTLine0+4u,entryCount_==2u ? N_("3.  write the other %u entry back, exactly as it was, in the same order.")
+                                        : N_("3.  write the other %u entries back, exactly as it was, in the same order."),entryCount_-1u);
+        put(kTLine0+5u,"%s",N_("If anything fails, the history is put back; Restore... can always bring back a copy."));
         put(kTStatus,"%s",problem_);
     }
     void checkRestore() {
         if (resPick_<0 || static_cast<unsigned>(resPick_)>=copyCount_) {
-            put(kTTitle,"%s","No copy there");
-            put(kTLine0+1u,"%s","Go back and pick a copy from the list.");
+            put(kTTitle,"%s",N_("No copy there"));
+            put(kTLine0+1u,"%s",N_("Go back and pick a copy from the list."));
             return;
         }
         const Copy& c=copies_[resPick_];
         char date[16], clock[8];
         copyWhen(c,date,clock);
-        put(kTTitle,"%s","Restore this copy?");
-        put(kTCenter,"Copy from %s %s (%s)  -  %u entr%s",date,clock,whyWord(c.why),c.count,c.count==1u ? "y" : "ies");
-        put(kTLine0+1u,"%s","This app will:");
-        put(kTLine0+2u,"%s","1.  save a copy of the history as it is now,");
-        put(kTLine0+3u,"%s","2.  erase the history and write the copy's entries back, in the same order.");
-        put(kTLine0+4u,"%s","Entries iDrive added itself since the copy are kept, after the copy's entries.");
-        put(kTLine0+5u,"%s","If anything fails, the history is put back as it is now.");
+        put(kTTitle,"%s",N_("Restore this copy?"));
+        put(kTCenter,c.count==1u ? N_("Copy from %s %s (%s)  -  %u entry") : N_("Copy from %s %s (%s)  -  %u entries"),date,clock,tr(whyWord(c.why)),c.count);
+        put(kTLine0+1u,"%s",N_("This app will:"));
+        put(kTLine0+2u,"%s",N_("1.  save a copy of the history as it is now,"));
+        put(kTLine0+3u,"%s",N_("2.  erase the history and write the copy's entries back, in the same order."));
+        put(kTLine0+4u,"%s",N_("Entries iDrive added itself since the copy are kept, after the copy's entries."));
+        put(kTLine0+5u,"%s",N_("If anything fails, the history is put back as it is now."));
         put(kTStatus,"%s",problem_);
     }
     void fillTexts(unsigned page) {
@@ -942,13 +946,13 @@ class MService : public bmw::PluginApp {
             serviceNo(number);
             number[5]=0;
             if (page==101u) {
-                put(kTBar,"%s  -  %s %s  -  service no. %s",date,km,unitWord(),number);
-                put(kTBarRight,"%u item%s chosen",itemCount(),itemCount()==1u ? "" : "s");
+                put(kTBar,N_("%s  -  %s %s  -  service no. %s"),date,km,unitWord(),number);
+                put(kTBarRight,itemCount()==1u ? N_("%u item chosen") : N_("%u items chosen"),itemCount());
                 put(kTSub,"%s  -  %s %s  -  %s",date,km,unitWord(),number);
             } else {
                 if (kmNote_[0]) put(kTBar,"%s",kmNote_);
-                else put(kTBar,"%s","Push a digit to raise it by one (9 goes to 0).  Check and write needs a mileage above 0.");
-                put(kTKmLabel,"%s",miles_ ? "MILEAGE (MILES)" : "MILEAGE (KM)");
+                else put(kTBar,"%s",N_("Push a digit to raise it by one (9 goes to 0).  Check and write needs a mileage above 0."));
+                put(kTKmLabel,"%s",miles_ ? N_("MILEAGE (MILES)") : N_("MILEAGE (KM)"));
                 put(kTDate,"%s",date);
                 put(kTKm,"%s",km);
                 put(kTNo,"%s",number);
@@ -964,7 +968,7 @@ class MService : public bmw::PluginApp {
             else checkRestore();
             break;
         case 105u:
-            put(kTBar,"%s","Only entries added in this app can be deleted");
+            put(kTBar,"%s",N_("Only entries added in this app can be deleted"));
             listBar(1u,entryCount_);
             for (unsigned r=0;r<kRows;++r) {
                 const unsigned i=listPage_[1]*kRows+r;
@@ -973,50 +977,50 @@ class MService : public bmw::PluginApp {
             break;
         case 109u: {
             if (cbsBar_[0]) put(kTBar,"%s",cbsBar_);
-            else if (!cbsLoaded_ || job_==kCbsListJob) put(kTBar,"%s","Reading the service status...");
-            else put(kTBar,"%u item%s the cluster reports",cbsCount_,cbsCount_==1u ? "" : "s");
+            else if (!cbsLoaded_ || job_==kCbsListJob) put(kTBar,"%s",N_("Reading the service status..."));
+            else put(kTBar,cbsCount_==1u ? N_("%u item the cluster reports") : N_("%u items the cluster reports"),cbsCount_);
             const unsigned pages=cbsCount_ ? (cbsCount_+kRows-1u)/kRows : 1u;
             if (cbsListPage_>=pages) cbsListPage_=pages-1u;
-            put(kTBarRight,"Page %u of %u",cbsListPage_+1u,pages);
+            put(kTBarRight,N_("Page %u of %u"),cbsListPage_+1u,pages);
             for (unsigned r=0;r<kRows;++r) {
                 const unsigned i=cbsListPage_*kRows+r;
                 if (i>=cbsCount_) continue;
                 put(kTRow0+3u*r,"%s",cbs_item_name(cbsRows_[i].id));
                 cbsLeft(cbsRows_[i],line,sizeof line);
                 put(kTRow0+3u*r+1u,"%s",line);
-                put(kTRow0+3u*r+2u,"%s",cbsRows_[i].resettable ? cbs_status_text(cbsRows_[i].status) : "reset not offered");
+                put(kTRow0+3u*r+2u,"%s",cbsRows_[i].resettable ? cbs_status_text(cbsRows_[i].status) : N_("reset not offered"));
             }
             break;
         }
         case 110u: {
             const CbsRow* row=cbsRow(cbsPick_);
-            if (!row) { put(kTTitle,"%s","No item there"); put(kTLine0+1u,"%s","Go back and pick an item from the list."); break; }
+            if (!row) { put(kTTitle,"%s",N_("No item there")); put(kTLine0+1u,"%s",N_("Go back and pick an item from the list.")); break; }
             const CbsModule* m=cbsModule(row->owner);
             put(kTTitle,"%s",cbs_item_name(row->id));
-            put(kTKey0,"%s","Module");       put(kTValue0,"%s (0x%02X)",moduleName(row->owner),row->owner);
-            put(kTKey0+1u,"%s","CBS version");
-            if (!m || !m->index[0]) put(kTValue0+1u,"No answer from the %s",moduleName(row->owner));
-            else if (m->version=='5' || m->version=='6') put(kTValue0+1u,"CBS %c  (index %s)",m->version,m->index);
-            else put(kTValue0+1u,"%s","not supported on this car yet");
-            put(kTKey0+2u,"%s","Request");
+            put(kTKey0,"%s",N_("Module"));       put(kTValue0,"%s (0x%02X)",tr(moduleName(row->owner)),row->owner);
+            put(kTKey0+1u,"%s",N_("CBS version"));
+            if (!m || !m->index[0]) put(kTValue0+1u,N_("No answer from the %s"),tr(moduleName(row->owner)));
+            else if (m->version=='5' || m->version=='6') put(kTValue0+1u,N_("CBS %c  (index %s)"),m->version,m->index);
+            else put(kTValue0+1u,"%s",N_("not supported on this car yet"));
+            put(kTKey0+2u,"%s",N_("Request"));
             if (row->resettable && row->hex[0]) {
                 line[0]=0;
                 for (size_t i=0;row->hex[i] && row->hex[i+1];i+=2)
                     snprintf(line+strlen(line),sizeof line-strlen(line),"%s%c%c",i ? " " : "",row->hex[i],row->hex[i+1]);
                 put(kTValue0+2u,"%s",line);
-            } else put(kTValue0+2u,"%s","Reset not offered for this item");
-            put(kTKey0+3u,"%s","Now");
+            } else put(kTValue0+2u,"%s",N_("Reset not offered for this item"));
+            put(kTKey0+3u,"%s",N_("Now"));
             cbsLeft(*row,line,sizeof line);
             put(kTValue0+3u,"%s",line);
             if (row->id==0x02u || row->id==0x06u)
-                put(kTLine0+4u,"%s","Only reset after fitting new pads and wear sensors. A worn sensor sets the warning again.");
-            put(kTLine0+5u,"%s","Ignition on, car stopped. The car refuses a reset while moving.");
-            if (cbsLocked_) put(kTStatus,"%s","Resetting... Keep the ignition on and the car stopped.");
+                put(kTLine0+4u,"%s",N_("Only reset after fitting new pads and wear sensors. A worn sensor sets the warning again."));
+            put(kTLine0+5u,"%s",N_("Ignition on, car stopped. The car refuses a reset while moving."));
+            if (cbsLocked_) put(kTStatus,"%s",N_("Resetting... Keep the ignition on and the car stopped."));
             else if (cbsResultId_==row->id) put(kTStatus,"%s",cbsResult_);
             break;
         }
         case 107u:
-            put(kTBar,"%s",copyCount_ ? "Saved copies of the history, newest first" : "No copies saved yet");
+            put(kTBar,"%s",copyCount_ ? N_("Saved copies of the history, newest first") : N_("No copies saved yet"));
             listBar(2u,copyCount_);
             for (unsigned r=0;r<kRows;++r) {
                 const unsigned i=listPage_[2]*kRows+r;
@@ -1024,9 +1028,8 @@ class MService : public bmw::PluginApp {
                 char date[16], clock[8];
                 copyWhen(copies_[i],date,clock);
                 put(kTRow0+3u*r,"%s",date);
-                put(kTRow0+3u*r+1u,"%s  %s",clock,whyWord(copies_[i].why));
-                snprintf(line,sizeof line,"%u entr%s",copies_[i].count,copies_[i].count==1u ? "y" : "ies");
-                put(kTRow0+3u*r+2u,"%s",line);
+                put(kTRow0+3u*r+1u,"%s  %s",clock,tr(whyWord(copies_[i].why)));
+                put(kTRow0+3u*r+2u,copies_[i].count==1u ? N_("%u entry") : N_("%u entries"),copies_[i].count);
             }
             break;
         }

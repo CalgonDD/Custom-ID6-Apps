@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="237" text="Airplay">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="239" text="Airplay">
     <entryButton id="1" action="10" previewModel="950">
       <properties>
         <property id="23" value="2" />
@@ -8,14 +8,24 @@
     </entryButton>
     <actions>
       <hmiAction id="10" target="100" />
+      <hmiAction id="40" target="101" />
+      <raAction id="80" />
+      <raAction id="81" />
+      <raAction id="82" />
+      <raAction id="83" />
     </actions>
     <models>
+      <raDataModel id="53" modelType="Richtext" />
+      <raDataModel id="54" modelType="Richtext" />
       <imageIdModel id="126" imageId="55998" />
       <raPreviewModel id="950" modelType="StatePreview" previewState="196" />
       <imageIdModel id="951" imageId="59000" />
     </models>
     <hmiStates>
       <hmiState id="100" text="Airplay">
+        <optionComponents>
+          <button id="30" action="40" text="Settings" />
+        </optionComponents>
         <components>
           <image id="299" model="126">
             <properties>
@@ -27,6 +37,16 @@
               <property id="3" value="true" />
             </properties>
           </image>
+        </components>
+      </hmiState>
+      <hmiState id="101" parentId="100" text="Settings">
+        <components>
+          <label id="300" model="53" />
+          <button id="301" action="80" text="Picture earlier (+20 ms)" />
+          <button id="302" action="81" text="Picture later (-20 ms)" />
+          <label id="303" model="54" />
+          <button id="304" action="82" text="Change receiver name" />
+          <button id="305" action="83" text="Reset to defaults" />
         </components>
       </hmiState>
       <hmiState id="196" text="Airplay">

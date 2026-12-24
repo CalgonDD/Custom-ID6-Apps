@@ -62,6 +62,23 @@ def plain(data):
     return out + words[end:]
 
 
+def patch(data, wanted):
+    """The pack with nothing but these pictures (source/look_pictures.go swaps them in)."""
+    w = plain(data)
+    keep = [w[a:b] for a, b in _records(w)[1] if w[a] in wanted]
+    flat = w[:3] + [0, 0, len(keep)] + [v for r in keep for v in r] + [0, 0, 0]   # no places, models, texts or letters
+    return with_index(struct.pack(f"<{len(flat)}I", *flat))
+
+
+def changed(data, base):
+    """The pictures of pack `data` that pack `base` does not have the same; everything else must be the same."""
+    w, b = plain(data), plain(base)
+    (first, recs, end), (bfirst, brecs, bend) = _records(w), _records(b)
+    assert w[:first] == b[:bfirst] and w[end:] == b[bend:], "the packs differ in more than their pictures"
+    old = {b[s]: b[s:e] for s, e in brecs}
+    return {w[s] for s, e in recs if old.get(w[s]) != w[s:e]}
+
+
 def _keep_plain():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import make_accent_maps   # noqa: E402  (its PICS list only; importing it reads no files)

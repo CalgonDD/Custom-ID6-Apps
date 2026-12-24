@@ -96,6 +96,15 @@ def _mcodes():
     return _paged(m.PAGES, m.PLACE_PAGE, tile)
 
 
+def _mdrive():
+    """MDrive opens on G-Force: that view's picture and its strip button lit (src/mdrive.cpp dashValues)."""
+    import make_mdrive as m
+    import tune_app
+    looks = _tune("make_mdrive")
+    looks[100].update({m.M_VIEW: m.I_VIEW0, TILE_MODEL0: tune_app.ON_IMAGE0})
+    return looks
+
+
 # app -> its pages' looks {page: {model: picture}} ({} = what the screen file shows before any value)
 APPS = {
     "MTemps": lambda: {100: {}}, "MShift": lambda: {100: {}},
@@ -104,6 +113,7 @@ APPS = {
     "MCodes": _mcodes, "MService": _mservice,
     "BM3": lambda: _tune("make_bm3"), "MGFlasher": lambda: _tune("make_mgflasher"),
     "MHybrid": lambda: _tune("make_mhybrid"), "SaveDiag": lambda: _tune("make_savediag"),
+    "MxDrive": lambda: _tune("make_mxdrive"), "MDPF": lambda: _tune("make_mdpf"), "MDrive": _mdrive,
 }
 
 

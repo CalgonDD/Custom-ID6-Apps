@@ -27,13 +27,13 @@ const DESIGN_LOOK = {
     });
   },
   async MShift(X) {
-    const at_ = v => 134 + 1106 * v / 8000;
+    const at_ = v => 134 + 1106 * v / TOP;
     await shiftParts(X, {
       moves: true,
       fixed() { head("Shift", ""); behind(() => K.disc(640, 196, 148, 1, C.cyan)); t(240, 118, "SPEED", 26, C.label, 500, "m"); t(1040, 118, "ENGINE", 26, C.label, 500, "m"); t(1040, 282, "rpm", 28, C.dim, 500, "m");
-        for (let i = 0; i <= 8; i++) t(at_(i * 1000), 470, i, 22, i > 6 ? C.red : C.label, 600, "m"); },
-      half: { box: () => [0, 354, 1280, 96], draw(h, n) { const x = at_((16 * h + n) * 250), c = 16 * h + n >= 26 ? C.red : C.cyan; st(K.wall(24, x - 112, 436, 44, c) + K.bike(x, 438, c)); } },
-      mark: { box: [780, 370, 500, 82], draw(v) { const x = at_(v); st(R(x - 2, 376, 4, 72, C.red) + R(x - 8, 376, 16, 72, C.red, 'fill-opacity=".2"')); L(x + 14, 394, "Shift " + v, { w: 500, z: 20, c: C.amber, a: "l" }); } },
+        for (let i = 0; i <= NK; i++) t(at_(i * 1000), 470, i, 22, i * 1000 >= RED ? C.red : C.label, 600, "m"); },
+      half: { box: () => [0, 354, 1280, 96], draw(h, n) { const x = at_((16 * h + n) * STEP), c = 16 * h + n >= 26 ? C.red : C.cyan; st(K.wall(24, x - 112, 436, 44, c) + K.bike(x, 438, c)); } },
+      mark: { box: [780, 370, 500, 82], draw(v) { const x = at_(v); st(R(x - 2, 376, 4, 72, C.red) + R(x - 8, 376, 16, 72, C.red, 'fill-opacity=".2"')); L(x + (x > 1100 ? -14 : 14), 394, "Shift " + v, { w: 500, z: 20, c: C.amber, a: x > 1100 ? "r" : "l" }); } },
       gear: { box: [456, 12, 368, 368], draw(g, bad) { lit_(() => K.disc(640, 196, 148, 1, bad ? C.red : C.cyan)); L(640, 258, g, { w: 600, z: 132, c: bad ? C.red : C.text, a: "m" }); } },
       word: { box: [560, 100, 160, 40], draw: k => t(640, 128, { gear: "GEAR", nodata: "NO DATA", shift: "SHIFT" }[k], 24, k === "shift" ? C.red : C.label, 600, "m") },
       number: { speed: 240, rpm: 1040, y: 230, z: 94, w: 600, c: C.text }, legend: wordAt(240, 282, 28, 130, "m", C.dim),

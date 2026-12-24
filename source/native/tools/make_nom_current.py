@@ -2,8 +2,8 @@
 the app names so yes MBoost goes to Boost"). For each app this writes plugin/looks/<App>/Current-noM/ with:
   - every screen pack of the app with its title band (picture 55997, tools/fs_header.py) redrawn as the name alone
   - the app's pictures zip with its plain iDrive page (55998, tools/plain_page.py) redrawn the same way, and its My
-    Vehicle hover picture (the one its XML's StatePreview page shows) redrawn as the carbon with the name alone, the
-    style the owner chose for Airplay (owner 2026-12-21: M branding off must also drop the M from that picture)
+    Vehicle hover picture (the one its XML's StatePreview page shows) redrawn without the M (owner 2026-12-21) as
+    tools/nom_preview.py draws it (owner 2026-12-23: the name alone on carbon looked boring)
   - its texts zip when an app's name is in it (MTools: its My Vehicle name)
   - M Apps: also its side strip (picture 60002) and its five plain pages with the plain names
 MStrobe's other car pictures (plugin/mstrobe_cars) get the same, into plugin/looks/mstrobe-cars/<car>/ (install.go
@@ -23,10 +23,10 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import add_still_previews  # noqa: E402
 import fs_header  # noqa: E402
 import make_mapps  # noqa: E402
 import make_screen_pack  # noqa: E402
+import nom_preview  # noqa: E402
 import pack_index  # noqa: E402
 import page_stills  # noqa: E402
 import plain_page  # noqa: E402
@@ -35,12 +35,10 @@ import png_small  # noqa: E402
 NATIVE = Path(__file__).resolve().parents[1]
 PAYLOAD = NATIVE.parent / "payload"
 NAMES = {"MTemps": "Temps", "MBoost": "Boost", "MLaunch": "Launch", "MCodes": "Codes", "MService": "Service",
-         "MStrobe": "Strobe", "MTools": "Tools", "MShift": "Shift", "MHybrid": "Hybrid", "SaveDiag": "Save Diagnostics"}
+         "MStrobe": "Strobe", "MTools": "Tools", "MShift": "Shift", "MHybrid": "Hybrid", "SaveDiag": "Save Diagnostics",
+         "MDrive": "Drive", "MxDrive": "xDrive", "MDPF": "DPF"}
 
-# The word on each app's hover picture today, without the M logo above it (MApps' preview is MShift's).
-PREVIEW_WORDS = {"MTemps": "TEMPS", "MBoost": "BOOST", "MLaunch": "LAUNCH", "MCodes": "CODES", "MService": "SERVICE",
-                 "MStrobe": "STROBE", "MTools": "TOOLS", "MShift": "SHIFT", "MHybrid": "HYBRID",
-                 "SaveDiag": "SAVE\nDIAGNOSTICS", "BM3": "BM3", "MGFlasher": "MG FLASHER", "MApps": "SHIFT"}
+PREVIEW_APPS = nom_preview.APPS   # the apps whose hover picture is redrawn (MApps' own, not MShift's)
 
 
 def preview_image_id(xml):
@@ -55,8 +53,14 @@ def preview_image_id(xml):
     return int(re.search(r'<imageIdModel id="%s" imageId="(\d+)"' % model, xml).group(1))
 
 
-def preview_nom(word):
-    return png_small.small_png(add_still_previews.name_only_artwork(word))   # small: iDrive drops zips near 1 MB
+def preview_nom(app):
+    """As png_small (256 colours, no dithering, 8-bit RGBA: iDrive drops zips near 1 MB) but with median-cut colours:
+    png_small's octree showed the soft glow as rings."""
+    colours = 64 if app in ("MShift", "MTemps") else 256   # those two picture files are at the size limit already
+    reduced = nom_preview.picture(app).quantize(colors=colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    out = io.BytesIO()
+    reduced.convert("RGBA").save(out, "PNG", optimize=True)
+    return out.getvalue()
 
 
 def swap_picture(data, image_id, picture):
@@ -143,14 +147,14 @@ def build_zip(app, old_path, hover, out):
                 elif info.filename == page:
                     data = plain_page_nom(data, NAMES[app])
                 elif info.filename == hover:
-                    data = preview_nom(PREVIEW_WORDS[app])
+                    data = preview_nom(app)
                 elif info.filename in plains:
                     data = mapps_plain_nom(data, plains[info.filename])
                 new.writestr(info, data)
     return True
 
 
-M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b")   # install.go mBrandedName
+M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF)\b")   # install.go mBrandedName
 
 
 def build_texts(old_path, out):
@@ -162,13 +166,13 @@ def build_texts(old_path, out):
     out.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out / old_path.name, "w", zipfile.ZIP_DEFLATED) as new:
         for info, data in entries:
-            new.writestr(info, M_NAME.sub(rb"\1", data))
+            new.writestr(info, M_NAME.sub(rb"\1\2", data))
     return True
 
 
 def hover_picture(app):
     hover = preview_image_id((PAYLOAD / app / f"{app}.xml").read_text(encoding="utf-8", errors="replace"))
-    return f"{hover}.png" if hover is not None and app in PREVIEW_WORDS else None
+    return f"{hover}.png" if hover is not None and app in PREVIEW_APPS else None
 
 
 def build(app):
@@ -201,7 +205,7 @@ def build_cars():
 
 
 if __name__ == "__main__":
-    for app in PREVIEW_WORDS:
+    for app in PREVIEW_APPS:
         files = build(app)
         print(f"{app}: {', '.join(files) or 'nothing with the M logo'}")
     build_cars()

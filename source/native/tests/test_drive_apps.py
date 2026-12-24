@@ -112,6 +112,20 @@ class DriveAppsTest(unittest.TestCase):
             self.assertGreater(sampled_ms, 0)
             self.assertEqual((rpm,kph), (6250,100))
 
+    def test_no_speed_with_the_engine_off_is_zero_not_255(self):
+        """Issue 110: parked with the engine off the DME answers 01 0D with FF. A real 255 has the engine turning."""
+        for args, transactions, want in (
+                ([], [("010c", ["410c0000"]), ("010d", ["410dff"])], (0, 0)),
+                ([], [("010c", ["410c61a8"]), ("010d", ["410dff"])], (6250, 255)),
+                (["--speed-only"], [("010d", ["410dff"]), ("010c", ["410c0000"])], (-1, 0)),        # MLaunch
+                (["--speed-only"], [("010d", ["410dff"]), ("010c", ["410c61a8"])], (-1, 255)),
+                (["--speed-only"], [("010d", ["410dff"]), ("010c", ["7f0131"])], (-1, 255))):   # not known: kept
+            with self.subTest(args=args, want=want), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.settimeout(2)
+                self.run_worker("mshift-worker", ["--cycles", "1", "--udp-port", str(listener.getsockname()[1]), *args],
+                                transactions)
+                self.assertEqual(struct.unpack("=Qii", listener.recv(64))[1:], want)
 
     def test_shift_worker_waits_for_a_busy_gateway(self):
         with socket.socket() as gateway, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as lock:

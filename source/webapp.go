@@ -42,6 +42,8 @@ type app struct {
 	apps appsState
 	// report is the last diagnostics zip's path (a string).
 	report atomic.Value
+	// recoverPending: the car waits for a recovery; the installer is not updated meanwhile (selfupdate.go).
+	recoverPending atomic.Bool
 }
 
 // showDiagnostics shows the last report in its folder, or opens the phone's Share sheet.
@@ -95,7 +97,9 @@ type appInfo struct {
 
 type bootstrapData struct {
 	Theme, Language        string
+	AppLanguage            string // the language picked for the apps; "" = never picked (the page uses its own)
 	Remembered             bool
+	Agreed                 bool // this version's use-at-your-own-risk box was agreed to; false: the page shows it first
 	Head, Gateway, Version string
 	Password               string
 	Display                string
@@ -116,6 +120,8 @@ func (a *app) bootstrap() (bootstrapData, error) {
 			data.Theme = saved.Theme
 		}
 		data.Language = saved.Language
+		data.AppLanguage = saved.AppLanguage
+		data.Agreed = saved.AgreedVersion == disclaimerMark()
 		if saved.Remembered {
 			data.Remembered = true
 			if saved.Head != "" {
@@ -174,10 +180,13 @@ type actionInput struct {
 	Remember                                             bool
 	Remount                                              bool
 	MStrobeCar                                           string            // MStrobe's car picture (install.go mstrobeCars)
+	MShiftRevTop                                         int               // MShift's rev range (mshift_range.go; 0 = 8000)
 	MHDLiveLook                                          string            // MHDLive's look (install.go mhdliveLooks)
 	Looks                                                map[string]string // each app's look (install.go appLooks)
 	NoMBranding                                          bool              // the M branding switch off
 	TuneConfirmed                                        bool              // the BM3 / MGFlasher warning ticked (install.go tuneApps)
+	BM3MapNames                                          []string          // the owner's names for BM3's map buttons (install.go bm3MapNamesFile)
+	AppLanguage                                          string            // the apps' language (applang_pack.go); "" = English
 }
 
 // buildVehicleInput mirrors the old ui.buildInput(): validates, fills in the
@@ -197,10 +206,12 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		Apps:          in.Apps,
 		UninstallApps: in.UninstallApps,
 		MStrobeCar:    in.MStrobeCar,
+		MShiftRevTop:  in.MShiftRevTop,
 		MHDLiveLook:   in.MHDLiveLook,
 		Looks:         in.Looks,
 		NoMBranding:   in.NoMBranding,
 		TuneConfirmed: in.TuneConfirmed,
+		BM3MapNames:   in.BM3MapNames,
 	}
 	out.DisplayResolution = in.Display
 	if in.Display == "custom" {
@@ -257,20 +268,49 @@ func (a *app) findCar() (string, error) {
 
 func (a *app) doAction(action string, in actionInput) (string, error) {
 	logActionStart(action, in)
-	if action == "install" && !carriesApps && !a.hasApps() {
+	if action == "applanguage" { // picked on the Apps page: no car involved (a binding of its own would need the Android shim)
+		return a.pickAppLanguage(in.AppLanguage)
+	}
+	if action == "agree" { // the use-at-your-own-risk box shown first (owner 2026-12-22)
+		return "", saveAgreed()
+	}
+	if action == "disagree" { // not agreed: the installer closes (the phone app closes on "quit")
+		a.w.send("quit", []byte("null"))
+		quitLauncher()
+		return "", nil
+	}
+	if action == "launcherupdate" { // the same way: the installer itself (selfupdate.go)
+		return a.updateLauncherNow()
+	}
+	installs := action == "install" || action == "recover" // "Clean up and install" installs too
+	if installs && !carriesApps && !a.hasApps() {
 		return "err_no_apps", nil
+	}
+	if installs && len(in.Apps) == 0 { // an empty list means every app further down
+		return "err_no_apps_chosen", nil
 	}
 	vin, errCode := buildVehicleInput(in)
 	if errCode != "" {
 		return errCode, nil
 	}
 	started := a.withCar(func() {
-		if action == "install" && !a.recheckApps() {
+		if installs && !a.recheckApps() {
 			a.emit(action, inspection{Problem: "baddownload", Result: "Nothing was installed: the downloaded apps failed their check. " +
 				"Get them again with Check for updates."})
 			return
 		}
+		if installs {
+			lang, code := a.prepareLanguage(in.AppLanguage)
+			if code != "" {
+				name := appLanguageNames[in.AppLanguage]
+				a.emit(action, inspection{Problem: "langfail", Vars: map[string]string{"language": name, "langerr": code},
+					Result: "Nothing was installed: could not get " + name + " for the apps (" + code + ")."})
+				return
+			}
+			vin.Language = lang
+		}
 		result := doVehicleAction(action, vin, in.Remount)
+		a.noteCarResult(result)
 		a.emit(action, result)
 	})
 	if !started {

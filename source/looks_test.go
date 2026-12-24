@@ -65,7 +65,7 @@ func TestNoMBrandingRenamesOurAppsOnly(t *testing.T) {
 
 func TestUnknownLookIsRefusedBeforeAnything(t *testing.T) {
 	withLooks(t)
-	_, err := installWithLooks(nil, "", panel{1280, 480}, false, nil, "", map[string]string{"MTemps": "../MTemps"}, false)
+	_, err := installWithLooks(nil, "", panel{1280, 480}, false, nil, "", map[string]string{"MTemps": "../MTemps"}, false, 0)
 	if err == nil {
 		t.Fatal("a look the installer does not have must be refused")
 	}

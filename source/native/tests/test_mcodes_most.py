@@ -10,6 +10,7 @@ import os
 import socket
 import subprocess
 import threading
+import time
 import unittest
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
@@ -72,6 +73,25 @@ class MCodesMostTest(unittest.TestCase):
         out, _ = self.run_job(["--flap", "0"])
         self.assertEqual(out, ["N MOST", "P E OK", "DONE"])
         self.assertEqual((STATE / "MCodes-flap-mode").read_text().strip(), "0")
+
+    def test_flap_goes_straight_to_most_when_the_gauges_found_no_obd(self):
+        """Issue 87: the forced flap is sent again every 15 s. Trying the absent OBD gateway five times first kept
+        the shared link for about 5 s each time, and MTemps, MBoost and MLaunch lost their readings."""
+        marker = STATE / "HSFZ-unreachable"   # written by a gauge worker once it had to use the MOST tunnel
+        marker.unlink(missing_ok=True)
+        start = time.monotonic()
+        plain, _ = self.run_job(["--flap", "1"])
+        tried_obd = time.monotonic() - start
+        marker.write_text("")
+        try:
+            start = time.monotonic()
+            out, _ = self.run_job(["--flap", "1"])
+            straight = time.monotonic() - start
+        finally:
+            marker.unlink()
+        self.assertEqual(out, plain)
+        self.assertEqual(out, ["N MOST", "P E OK", "DONE"])
+        self.assertLess(straight, tried_obd - 1.5)
 
     def test_scan_reads_the_engine_only_and_completes(self):
         # Engine (DME) only, so over MOST - where only the DME is known to answer - a scan is complete.

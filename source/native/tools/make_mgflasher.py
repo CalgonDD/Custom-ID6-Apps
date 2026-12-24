@@ -69,13 +69,10 @@ T_SUB0 = 70           # 70-73 page 100 bottom tile subs
 T_AL_VALUE, T_ET_VALUE, T_ANSWER, T_GEN = 74, 75, 76, 77
 
 
-def note_x(box, name):
-    return box[0] + 28 + round(ImageDraw.Draw(Image.new("L", (1, 1))).textlength(name, font=fs_tiles.font(20, True)))
-
-
+# A card's note ends at the card's right edge: the name before it is longer in other languages (2026-12-23).
 TEXTS = ([(T_HEAD, 330, 26, 620, "note", 1), (T_MSG, 0, 444, W, "bar", 1)] +
-         [(T_NOTE0 + i, note_x(box, name), box[1] + 21, 260, "note", 0) for i, (box, name) in enumerate(CARDS[100])] +
-         [(T_NOTE0 + 5 + i, note_x(box, name), box[1] + 21, 400, "note", 0) for i, (box, name) in enumerate(CARDS[101])] +
+         [(T_NOTE0 + i, box[2] - 18 - 260, box[1] + 21, 260, "note", 2) for i, (box, _name) in enumerate(CARDS[100])] +
+         [(T_NOTE0 + 5 + i, box[2] - 18 - 400, box[1] + 21, 400, "note", 2) for i, (box, _name) in enumerate(CARDS[101])] +
          [(T_SUB0 + i, x, y + 50, w, "note", 1) for i, ((x, y, w, h), *_r) in enumerate(PLACES[18:22])] +
          [(T_AL_VALUE, 142, 126, 240, "big", 1), (T_ET_VALUE, 142, 248, 240, "big", 1),
           (T_ANSWER, 0, 420, W, "text", 1), (T_GEN, 0, 350, W, "text", 1)])

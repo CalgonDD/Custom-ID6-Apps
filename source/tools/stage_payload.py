@@ -32,6 +32,10 @@ APPS = (
     ("MGFlasher", "mgflasher-qnx", "252"),
     ("MHybrid", "mhybrid-qnx", "202"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
     ("SaveDiag", "savediag-snapshot.sh", "203"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
+    # 2026-12-21: the new apps, on connector IDs clear of iDriveDeck's and our own (coexist_test.go).
+    ("MDrive", "mboost-collector-qnx", "207"),   # docs/superpowers/specs/2026-12-15-mdrive-design.md: its own copy of MBoost's collector
+    ("MxDrive", "mxdrive-qnx", "208"),   # docs/superpowers/specs/2026-12-15-mxdrive-design.md
+    ("MDPF", "mdpf-qnx", "209"),   # docs/superpowers/specs/2026-12-16-mdpf-design.md
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -57,6 +61,9 @@ RUNTIME_IMAGES = {
     "MGFlasher": set(),  # everything is in MGFlasher_screen.pak
     "MHybrid": set(),    # everything is in MHybrid_screen.pak
     "SaveDiag": set(),   # everything is in SaveDiag_screen.pak
+    "MDrive": set(),     # everything is in MDrive_screen.pak
+    "MxDrive": set(),    # everything is in MxDrive_screen.pak
+    "MDPF": set(),       # everything is in MDPF_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -90,6 +97,9 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MGFlasher": (("out", "dash-screen-qnx"), ("plugin", "MGFlasher_screen.pak")),   # 2026-12-09
           "MHybrid": (("out", "dash-screen-qnx"), ("plugin", "MHybrid_screen.pak")),       # 2026-12-10
           "SaveDiag": (("out", "dash-screen-qnx"), ("plugin", "SaveDiag_screen.pak")),     # 2026-12-12
+          "MDrive": (("out", "dash-screen-qnx"), ("plugin", "MDrive_screen.pak"), ("out", "mdrive-health-qnx"), ("out", "mtyres-qnx")),   # 2026-12-15
+          "MxDrive": (("out", "dash-screen-qnx"), ("plugin", "MxDrive_screen.pak")),   # 2026-12-15
+          "MDPF": (("out", "dash-screen-qnx"), ("plugin", "MDPF_screen.pak")),         # 2026-12-16
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
@@ -144,6 +154,9 @@ def check_accent_map(path, native, payload=None):
         # MStrobe's packs per car picture, the separate app and in M Apps: every car's version must be listed, and nothing else
         cars = payload / CARS_DIR if payload else native / "plugin" / "mstrobe_cars"
         versions = [target] + sorted(cars.glob(f"*/{name}"))
+        # and the app without M branding (make_accent_maps.variants: not M Apps)
+        nom = (payload / LOOKS_DIR if payload else native / "plugin" / LOOKS_DIR) / app / "Current-noM" / name
+        versions += [nom] if app != "MApps" and nom.is_file() else []
         if {hashlib.sha256(v.read_bytes()).hexdigest() for v in versions} != shas:
             raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
                              "(run native/tools/make_accent_maps.py after the packs)")
@@ -254,6 +267,18 @@ def main():
                 if archive.testzip() is not None:
                     raise ValueError(f"{built}: damaged archive")
         copies.append((built, payload / LOOKS_DIR / built.parent.parent.name / built.parent.name / built.name))
+    # A look is whole or not there: every look of an app holds the same files. The installer takes a file a look lacks
+    # from the standard app without a word (install.go payloadPath), which would leave that app half in the look.
+    whole = {}
+    for built in looks.glob("*/*/*") if looks.is_dir() else []:
+        look = built.parent.name
+        if look not in ("Current", "Current-noM"):
+            whole.setdefault((built.parent.parent.name, look.endswith("-noM")), {}).setdefault(look, set()).add(built.name)
+    for (app, _), by_look in sorted(whole.items()):
+        full = set().union(*by_look.values())
+        for look, names in sorted(by_look.items()):
+            if names != full:
+                raise ValueError(f"{app}: the look {look} lacks {', '.join(sorted(full - names))}; build that look again")
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
@@ -282,7 +307,31 @@ def main():
         for source, destination in copies:
             destination.parent.mkdir(parents=True, exist_ok=True)
             copyfile(source, destination)
-    print(f"Verified all {len(APPS)} app payloads and the ARM helper.")
+    packed = payload_zip(payload, args.check)
+    print(f"Verified all {len(APPS)} app payloads and the ARM helper ({packed >> 20} MB compressed).")
+
+
+def payload_zip(payload, check):
+    """payload.zip beside the payload folder: what the installer carries (source/payload_embed.go), every staged file
+    compressed. Staging writes it; --check wants it to hold exactly the staged files. Returns its size."""
+    import zlib
+    from zipfile import ZIP_DEFLATED, ZipInfo
+    target = payload.parent / "payload.zip"
+    files = sorted(f for f in payload.rglob("*") if f.is_file())
+    names = [f.relative_to(payload.parent).as_posix() for f in files]
+    if check:
+        if not target.is_file():
+            raise ValueError(f"{target} is missing; stage again")
+        with ZipFile(target) as archive:
+            have = {i.filename: i.CRC for i in archive.infolist()}
+        want = {n: zlib.crc32(f.read_bytes()) for n, f in zip(names, files)}
+        if have != want:
+            raise ValueError(f"{target} does not hold the staged payload; stage again")
+    else:
+        with ZipFile(target, "w", ZIP_DEFLATED, compresslevel=6) as archive:
+            for name, f in zip(names, files):   # a fixed date: the same payload gives the same file
+                archive.writestr(ZipInfo(name, (2026, 1, 1, 0, 0, 0)), f.read_bytes(), ZIP_DEFLATED, 6)
+    return target.stat().st_size
 
 
 if __name__ == "__main__":

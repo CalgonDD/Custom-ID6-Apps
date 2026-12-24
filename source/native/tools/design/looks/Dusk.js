@@ -27,11 +27,11 @@ const DESIGN_LOOK = {
   async MShift(X) {
     const X0 = 52, W = 1176, s = W / 32;
     await shiftParts(X, {
-      fixed() { head("Shift", ""); tile(24, 58, 1232, 112); bg(R(X0, 84, W, 36, C.off, 'rx="18"')); for (let i = 0; i <= 8; i++) t(i === 0 ? X0 + 4 : i === 8 ? X0 + W - 4 : X0 + W * i / 8, 156, i, 22, i > 6 ? C.red : C.dim, 600, i === 0 ? "l" : i === 8 ? "r" : "m");
+      fixed() { head("Shift", ""); tile(24, 58, 1232, 112); bg(R(X0, 84, W, 36, C.off, 'rx="18"')); for (let i = 0; i <= NK; i++) t(i === 0 ? X0 + 4 : i === NK ? X0 + W - 4 : X0 + W * i / NK, 156, i, 22, i * 1000 >= RED ? C.red : C.dim, 600, i === 0 ? "l" : i === NK ? "r" : "m");
         tile(24, 184, 458, 282); tile(494, 184, 292, 282); tile(798, 184, 458, 282); t(52, 230, "Speed", 28, C.label); t(826, 230, "Engine speed", 28, C.label); t(1228, 230, "rpm", 28, C.dim, 500, "r"); },
       // drawn wider than its box, so only the bar's outer ends are round
       half: { box: h => [X0 + W / 2 * h, 84, W / 2, 36], draw(h, n) { if (!h) return st(R(X0, 84, Math.max(36, s * n) + (n > 15 ? 30 : 0), 36, BLUE, 'rx="18"')); const e = 16 + n, to = X0 + s * e; for (const [k, c] of [[32, "#E23A31"], [26, ORANGE], [20, BLUE]]) if (e > (k === 32 ? 26 : k === 26 ? 20 : 0)) { const end = Math.min(to, X0 + s * k); st(R(X0 + 300, 84, end - X0 - 300, 36, c, end === to ? 'rx="18"' : "")); } } },
-      mark: { box: [900, 60, 300, 80], draw: v => st(R(X0 + W * v / 8000 - 2, 74, 4, 56, C.text)) },
+      mark: { box: [740, 60, 460, 80], draw: v => st(R(X0 + W * v / TOP - 2, 74, 4, 56, C.text)) },
       word: { box: [500, 188, 280, 36], draw: k => t(640, 216, { gear: "Gear", nodata: "No data", shift: "Shift now" }[k], 26, k === "shift" ? C.red : C.label, 600, "m") },
       gear: { box: [524, 222, 232, 232], draw(g, bad) { st(circ(640, 338, 112, bad ? "#E23A31" : "#1667C2")); L(640, 396, g, { w: 600, z: 160, c: "#FFFFFF", a: "m" }); } },
       number: { speed: 253, rpm: 1027, y: 400, z: 146, w: 600, c: C.text }, legend: wordAt(454, 230, 28, 110, "r", C.dim),

@@ -2,6 +2,7 @@
 # Built app files are not kept in git: publish them as a release zip.
 # Every app folder and the tools folder under payload/; payload/README.md stays.
 /payload/*/
+/payload.zip
 /native/out/
 /native/build/
 /native/build_host_mtools_accent/
@@ -13,11 +14,15 @@
 /native/plugin/looks/*/Current-noM/
 /native/plugin/looks/mstrobe-cars/
 # The menu apps' looks and every look's page pictures (native/tools/menu_look.py).
+/native/plugin/looks/MApps/
 /native/plugin/looks/MCodes/
+/native/plugin/looks/MDPF/
+/native/plugin/looks/MDrive/
 /native/plugin/looks/MHybrid/
 /native/plugin/looks/MService/
 /native/plugin/looks/MStrobe/
 /native/plugin/looks/MTools/
+/native/plugin/looks/MxDrive/
 /native/plugin/looks/SaveDiag/
 /native/plugin/looks/*/*/*_stills.zip
 __pycache__/

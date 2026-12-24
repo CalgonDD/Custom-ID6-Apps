@@ -6,6 +6,7 @@
  *
  *   dash-screen-qnx --app NAME --pack PATH --port CONTROL --status STATUS --surface ID
  *   dash-screen-qnx --surface ID --restore          take the layer off (the plugin runs this if the program died)
+ *   host build only: --demo-history                 the pack's history graphs start full (still previews)
  *
  * Control (UDP 127.0.0.1:CONTROL), one packet each, all uint32: magic DASH_MAGIC, command (1 show, 2 hide, 3 quit),
  * seq, count, then count entries: (model, 0, picture id) or (model, 1, length, text bytes padded to 4).
@@ -111,6 +112,7 @@ static sp_pack g_pack;
 static dv_tables g_tables;
 static uint32_t g_image[SP_MAX_MODEL];
 static char g_text[SP_MAX_MODEL][DV_TEXT_MAX + 1];
+static dv_history g_hist;   /* the pack's graphs: the last 8 s of what the page showed */
 static int g_dirty;
 
 typedef struct {
@@ -183,6 +185,7 @@ static int stop_check(void *arg) {
 static void draw(sl_layer *layer) {
     uint32_t *dst = sl_back(layer);
     sp_compose(&g_pack, g_image, dst, SL_W, SL_W, SL_H);
+    dv_graphs(&g_tables, &g_hist, dst, SL_W, SL_W, SL_H);
     dv_texts(&g_tables, g_image, g_text, dst, SL_W, SL_W, SL_H);
     sl_post(layer);
     g_dirty = 0;
@@ -206,6 +209,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--status") && i + 1 < argc) g_status_port = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--surface") && i + 1 < argc) surface = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--restore")) restore_only = 1;
+#ifndef __QNX__
+        else if (!strcmp(argv[i], "--demo-history")) dv_demo = 1;
+#endif
         else return 64;
     }
     if (!surface || (!restore_only && (!pack_path || !port || !g_status_port))) return 64;
@@ -253,6 +259,7 @@ int main(int argc, char **argv) {
     }
     memcpy(g_image, g_pack.defaults, sizeof g_image);
     memset(g_text, 0, sizeof g_text);
+    dv_history_clear(&g_hist);
     start = now_ms();
     rc = ctl.fd;
     memset(&ctl, 0, sizeof ctl);
@@ -280,6 +287,7 @@ int main(int argc, char **argv) {
         allowed = ctl.want && now - ctl.last_show < SCREEN_SHOW_TIMEOUT_MS && !failed;
         aside = mb_aside(&buttons, allowed, now);
         if (aside) allowed = 0;   /* iDrive's memory button preview is under us (issue 49) */
+        if (dv_sample(&g_tables, &g_hist, allowed ? g_image : 0, g_text, now)) g_dirty = 1;
         if (!allowed && layer.shown) {
             sl_hide(&layer);
             logf_("hidden reason=%s seq=%u", aside ? "memory_button" : ctl.want ? "no_show_for_1s" : "hide", ctl.seq);

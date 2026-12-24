@@ -13,6 +13,7 @@
 #include <string.h>
 #include "screen_control.h"
 #include "shift_assets.h"
+#include "shift_range.h"
 
 enum { SV_TACH_LOW = 55800, SV_TACH_HIGH = 55833, SV_TACH_HALF = 16, SV_SPEED_SCALE = 55951, SV_SPEED_TICKS = 45,
        SV_HYSTERESIS = 100, SV_MODELS = 128 };
@@ -24,7 +25,7 @@ typedef struct {
 
 static unsigned sv_target_rpm(unsigned target) {
     if (target >= kShiftTargetCount) target = kDefaultTarget;
-    return kShiftTargetMin + target * kShiftTargetStep;
+    return shift_target_min() + target * kShiftTargetStep;
 }
 
 /* The gear picture for the head unit's CDS driving.gear value (owner's drives, 2026-11-29: 1 N, 2 R, 3 P, 5-12 =
@@ -52,20 +53,17 @@ static void sv_models(uint32_t *image, sv_state *st, int rpm, int kph, int gear,
     const int target_rpm = (int)sv_target_rpm(target);
     const int live = rpm >= 0 || kph >= 0;
     unsigned bars, lights;
-    int approach, speed;
+    int speed;
     char text[16];
     if (target >= kShiftTargetCount) target = kDefaultTarget;
     st->shift_on = rpm >= 0 && (rpm >= target_rpm || (st->shift_on && rpm >= target_rpm - SV_HYSTERESIS));
     image[57] = kShiftOff;   /* SHIFT is in the status line now: the centre holds the gear */
     image[56] = kTargetBase + target;
     image[68] = kMarkBase + target;
-    bars = rpm > 0 ? (unsigned)(rpm + 125) / 250u : 0u;
-    if (bars > 32u) bars = 32u;
+    bars = shift_bars(rpm);
     image[54] = SV_TACH_LOW + (bars < SV_TACH_HALF ? bars : SV_TACH_HALF);
     image[59] = SV_TACH_HIGH + (bars > SV_TACH_HALF ? bars - SV_TACH_HALF : 0u);
-    approach = rpm - (target_rpm - 2000);
-    lights = st->shift_on ? 13u : approach > 0 ? (unsigned)approach * 12u / 2000u : 0u;
-    if (lights > 13u) lights = 13u;
+    lights = shift_lights(rpm, target_rpm, st->shift_on);
     image[55] = kLightBase + lights;
     if (rpm < 0) strcpy(text, "--");
     else snprintf(text, sizeof text, "%d", (rpm + 5) / 10 * 10 > 9999 ? 9999 : (rpm + 5) / 10 * 10);

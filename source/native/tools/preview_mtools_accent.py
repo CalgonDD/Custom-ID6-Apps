@@ -2,7 +2,7 @@
 (tools/preview_fs_four.py helpers). Design: MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12.
 
   MTools_accent_1_main.png     main page with the new "Accent colour" tile
-  MTools_accent_2_colours.png  Factory orange + 22 named colours + Custom (one press sets it and restarts iDrive)
+  MTools_accent_2_colours.png  Factory colour + 22 named colours + Custom (one press sets it and restarts iDrive)
   MTools_accent_3_custom.png   36 hues x 5 strengths, a preview, and "Set this colour"
   MTools_accent_4_working.png  what shows while it is being set, just before the automatic restart
 

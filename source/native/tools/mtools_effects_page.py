@@ -70,14 +70,15 @@ def add(comps, defaults, images, blank, main_tile):
 
 def header_lines():
     q = lambda xs: ", ".join(f'"{s}"' for s in xs)   # noqa: E731
+    n_ = lambda xs: ", ".join(f'N_("{s}")' for s in xs)   # noqa: E731  marked for tools/make_lang.py
     return (
         "/* The Effects page (tools/mtools_effects_page.py): knob places 80 + i, i 0 Off, 1-14 the effects (worker\n"
         " * --mode kFxMode[i]), 15-17 Light / Medium / Heavy; tile picture kFxTileImage0 + 2 i + (chosen ? 1 : 0). */\n"
         f"static const int kFxCount = {len(NAMES)};\n"
         f"static const char* const kFxMode[{len(NAMES)}] = {{\"\", {q(MODES)}}};\n"
-        f"static const char* const kFxName[{len(NAMES)}] = {{{q(NAMES)}}};\n"
+        f"static const char* const kFxName[{len(NAMES)}] = {{{n_(NAMES)}}};\n"
         'static const char* const kFxLevel[3] = {"light", "medium", "heavy"};\n'
-        f"static const char* const kFxLevelName[3] = {{{q(LEVELS)}}};\n"
+        f"static const char* const kFxLevelName[3] = {{{n_(LEVELS)}}};\n"
         f"static const unsigned kFxBgModel = {BG_MODEL}u, kFxBgImage = {BG_IMAGE}u, kFxTileModel0 = {TILE_MODEL0}u;\n"
         f"static const unsigned kFxRingModel0 = {RING_MODEL0}u, kFxRingImage = {RING_IMAGE}u, kFxTileImage0 = {TILE_IMAGE0}u;\n"
         f"static const unsigned kFxMainLine = {MAIN_LINE}u;\n")

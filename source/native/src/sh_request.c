@@ -1,4 +1,6 @@
+#define _POSIX_C_SOURCE 200809L   /* lang.h: open, fstat, close under -std=c99 on QNX */
 #include "sh_request.h"
+#include "lang.h"
 
 #include <stdlib.h>
 
@@ -6,10 +8,10 @@
  * 2026-12-08: the car's record holds codes 1, 4, 11 and 16). iDrive's full code-to-name table lives in its
  * text archives, which are not on this PC; add a code only once iDrive has shown its name. */
 const sh_item_name sh_item_names[] = {
-    {1, "Engine oil"},
-    {4, "Microfilter"},
-    {11, "Air cleaner element"},
-    {16, "Spark plugs"}
+    {1, N_("Engine oil")},
+    {4, N_("Microfilter")},
+    {11, N_("Air cleaner element")},
+    {16, N_("Spark plugs")}
 };
 const unsigned sh_item_name_count = sizeof sh_item_names / sizeof sh_item_names[0];
 

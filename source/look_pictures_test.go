@@ -3,7 +3,9 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -57,7 +59,7 @@ func TestMenuAppLooksInstallWithTheirTitleCarAndPages(t *testing.T) {
 			looks[name] = c.look
 		}
 		dir := t.TempDir()
-		if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, selected, c.car, looks, c.noM); err != nil {
+		if _, err := installWithLooks(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, selected, c.car, looks, c.noM, 0); err != nil {
 			t.Fatalf("%+v: %v", c, err)
 		}
 		for _, name := range names {
@@ -107,11 +109,49 @@ func TestMenuAppLooksInstallWithTheirTitleCarAndPages(t *testing.T) {
 	}
 }
 
+// A look's "last 8 seconds" graphs (2026-12-22, native/src/dash_view.h) are a section after the pack's letters:
+// swapping a picture leaves it, and everything else after the pictures, as it was.
+func TestLookPictureSwapKeepsTheGraphs(t *testing.T) {
+	pack := func(pixel uint32, after ...uint32) []byte {
+		w := []uint32{packMagic, 2, 0xFF000000, 0, 0, 1, 7, 0, 0, 1, 1, 1, 0, 1, pixel}
+		w = append(w, after...)
+		w = append(w, 7, 0, 0, 1, 1, 6, 9, 15, uint32(len(w)), 1, packIndexMagic)
+		data, _ := binary.Append(nil, binary.LittleEndian, w)
+		return data
+	}
+	after := []uint32{0, 0, 0, 1, 3, 1, 0, 0, 0, 100, 300, 400, 100, 0xFF40E080, 0x40103820}
+	got, err := swapPictures(pack(0xFF111111, after...), pack(0xFF222222, 0, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	words, tail, end, _, err := packPictures(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(pictureRecords(t, got)[7], []uint32{7, 0, 0, 1, 1, 1, 0, 1, 0xFF222222}) {
+		t.Errorf("the picture was not swapped: %x", pictureRecords(t, got)[7])
+	}
+	if !slices.Equal(words[tail:end], after) {
+		t.Errorf("after the pictures: %x, want %x", words[tail:end], after)
+	}
+}
+
 func TestDamagedLookPicturesAreRefused(t *testing.T) {
 	if _, err := swapPictures([]byte("MSP1"), []byte("x")); err == nil {
 		t.Error("a damaged screen file was accepted")
 	}
 	if _, err := swapStills([]byte("x"), []byte("x")); err == nil {
 		t.Error("a damaged images file was accepted")
+	}
+}
+
+// iDrive shows an app blank when its pictures file is 1,000,000 bytes or more.
+func TestATooLargePicturesFileIsRefused(t *testing.T) {
+	if err := picturesFit("MTools", map[string][]byte{"MTools_ALL_Images.zip": make([]byte, 999_999), "MTools_screen.pak": make([]byte, 2_000_000)}); err != nil {
+		t.Errorf("999,999 bytes was refused: %v", err)
+	}
+	err := picturesFit("MTools", map[string][]byte{"MTools_ALL_Images.zip": make([]byte, 1_000_000)})
+	if err == nil || !strings.Contains(err.Error(), "MTools") || !strings.Contains(err.Error(), "1000000 bytes") {
+		t.Errorf("1,000,000 bytes: %v", err)
 	}
 }

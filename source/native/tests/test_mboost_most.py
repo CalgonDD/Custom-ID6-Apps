@@ -8,8 +8,12 @@ cycle, and the DME reads after it in the list must keep going.
 from pathlib import Path
 import os
 import re
+import shutil
 import socket
+import struct
 import subprocess
+import threading
+import time
 import unittest
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
@@ -34,6 +38,38 @@ class MBoostMostTest(unittest.TestCase):
         self.assertGreaterEqual(counts["224300"], 2, counts)   # the DME read after it still runs
         self.assertGreaterEqual(counts["22580F"], 2, counts)
 
+
+    def test_a_busy_link_ends_the_round_instead_of_failing_every_value(self):
+        """Issue 87: while another app has the link, MBoost asked all its values anyway, each waiting 300 ms and then
+        pausing 2 s. Now the round ends at the first busy answer and nothing is paused."""
+        env = dict(os.environ, ID6_FAKE_MOST="up")
+        state = BUILD / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        events = state / "MOST-events.txt"
+        events.unlink(missing_ok=True)
+        lease = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+        def other_app():   # takes the link for 3 s once MBoost is reading over MOST
+            for _ in range(600):
+                if events.exists() and "transport: MOST" in events.read_text():
+                    break
+                time.sleep(0.05)
+            time.sleep(0.5)
+            while True:
+                try:
+                    lease.bind(("127.0.0.1", 42861))
+                    break
+                except OSError:
+                    time.sleep(0.01)
+            time.sleep(3)
+            lease.close()
+        threading.Thread(target=other_app, daemon=True).start()
+        result = subprocess.run(
+            [str(BUILD / "mboost-most"), "--host", "127.0.0.1", "--port", str(closed_port()), "--cycles", "80"],
+            capture_output=True, text=True, timeout=120, env=env)
+        busy = events.read_text().count("link busy")
+        self.assertGreaterEqual(busy, 1, result.stderr[-2000:])
+        self.assertLessEqual(busy, 6, events.read_text()[-3000:])
 
     def test_a_car_that_needed_most_goes_there_after_one_failed_connect_next_time(self):
         """GitHub issue 44: MTemps took 4-9 s to reopen because every new worker tried the unreachable OBD gateway 5
@@ -129,6 +165,74 @@ class MBoostMostTest(unittest.TestCase):
                 err = proc.communicate()[1]
         self.assertTrue(values, err[-2000:])
         self.assertEqual(values[0], 42.0)
+
+
+class MShiftMostTest(unittest.TestCase):
+    """GitHub issue 48: without a cable MShift showed -- as soon as another app had the link. A missed reading now keeps
+    the last value for DRIVE_HOLD_MS (2 s); MLaunch's timer (--speed-only) must still hear about it at once."""
+
+    def frames(self, mode, busy_s, seconds, *extra):
+        """[(seconds since the first full frame, rpm, kph)] with the link taken by another app busy_s long after 1 s."""
+        (BUILD / "state").mkdir(parents=True, exist_ok=True)
+        lease = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+        def other_app():
+            time.sleep(1)
+            while True:
+                try:
+                    lease.bind(("127.0.0.1", 42861))
+                    break
+                except OSError:
+                    time.sleep(0.003)
+            time.sleep(busy_s)
+            lease.close()
+        got, start = [], None
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rx:
+            rx.bind(("127.0.0.1", 0))
+            rx.settimeout(20)
+            # through sh: the worker leaves when its parent is gone, and a Windows Python is no parent to it
+            command = " ".join(["./build/mshift-most", "--host 127.0.0.1", "--port", str(closed_port()), "--udp-port",
+                                str(rx.getsockname()[1]), "--cycles 300", *extra, "; true"])
+            proc = subprocess.Popen([shutil.which("sh"), "-c", command], cwd=BUILD.parent, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, env=dict(os.environ, ID6_FAKE_MOST=mode))
+            other = None
+            try:
+                while start is None or time.monotonic() - start < seconds:
+                    _, rpm, kph = struct.unpack("<Qii", rx.recv(64)[:16])
+                    if start is None:
+                        if max(rpm, kph) < 0:
+                            continue
+                        start = time.monotonic()
+                        if busy_s:
+                            other = threading.Thread(target=other_app, daemon=True)
+                            other.start()
+                    got.append((time.monotonic() - start, rpm, kph))
+            finally:
+                proc.kill()
+                proc.wait()
+                if other:
+                    other.join()
+                lease.close()
+        return got
+
+    def test_a_short_busy_link_keeps_the_last_values(self):
+        got = self.frames("mshift", 1.0, 3.5)
+        self.assertEqual({(rpm, kph) for _, rpm, kph in got}, {(3000, 80)}, got)
+        self.assertGreater(got[-1][0], 2.5)   # and it carries on afterwards
+
+    def test_a_long_busy_link_still_ends_in_no_value(self):
+        got = self.frames("mshift", 4.0, 6.5)
+        self.assertIn(-1, [rpm for _, rpm, _ in got], got)
+        self.assertGreater(min(t for t, rpm, _ in got if rpm < 0), 2.5, got)
+        self.assertEqual(got[-1][1:], (3000, 80))
+
+    def test_a_car_without_road_speed_still_shows_the_engine_speed(self):
+        got = self.frames("mshift-no-speed", 0, 2.0)
+        self.assertEqual({(rpm, kph) for _, rpm, kph in got}, {(3000, -1)}, got)
+
+    def test_mlaunch_hears_about_a_missed_speed_at_once(self):
+        got = self.frames("mshift", 1.0, 3.0, "--speed-only")
+        self.assertLess(min([t for t, _, kph in got if kph < 0], default=9), 2.2, got)
 
 
 if __name__ == "__main__":

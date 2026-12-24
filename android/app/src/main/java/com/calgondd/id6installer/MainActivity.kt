@@ -24,6 +24,9 @@ import androidx.webkit.WebViewAssetLoader
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var cover: TextView
+    /** The page can take events (EventPump keeps a car action's result until then). */
+    @Volatile var pageReady = false
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,13 +37,19 @@ class MainActivity : Activity() {
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
         web.webViewClient = object : WebViewClient() {
+            // A car action that ended while the app was closed or still opening: its result goes to the page now, once.
+            override fun onPageFinished(view: WebView, url: String) {
+                pageReady = true
+                EventPump.takeMissed()?.let { onInstallerEvent(it.first, it.second) }
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(request.url)
 
             // The page never leaves the app's own address; the guide (GitHub) and the Bavarian app's site open in the phone's browser.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == Uri.parse(PAGE).host) return false
-                if (request.url.scheme == "https" && request.url.host in listOf("github.com", "ssh.bavarian-aa.uk")) {
+                if (request.url.scheme == "https" && request.url.host in listOf("github.com", "ssh.bavarian-aa.uk", "www.instagram.com", "tr.ee")) {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                 }
                 return true
@@ -96,6 +105,7 @@ class MainActivity : Activity() {
             "busy" -> {}
             "share" -> runOnUiThread { EventPump.diagnosticsZip?.let { Share.send(this, it) } }
             "idle" -> runOnUiThread { cover.visibility = View.GONE }
+            "quit" -> runOnUiThread { finishAndRemoveTask() }   // the use-at-your-own-risk box was not agreed to
             else -> runOnUiThread { web.evaluateJavascript(Events.pageJs(kind, payloadJson), null) }
         }
     }

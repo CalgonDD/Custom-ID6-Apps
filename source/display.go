@@ -67,8 +67,10 @@ func manualPanel(value string) panel {
 // preserving the native menu controls, text sizing, model IDs and actions.
 func scaleLayout(xml []byte, name string, p panel) []byte {
 	xScale, yScale := p.width, p.height
-	if name == "MShift" || name == "MHDLive" || name == "MCodes" || name == "MStrobe" {
-		// Fit the bitmap canvas inside the panel without stretching it.
+	if name != "Airplay" {
+		// Every app's screen program puts its picture as large as fits, never stretched, centred (screen_layer.h
+		// sl_fit_region); the pages' touch areas must sit on it. Stretched instead (all but four apps until
+		// 2026-12-23), touch pressed the wrong button on a screen that is not 8:3. Airplay has neither.
 		xScale = min(xScale, p.height*1280/480)
 		yScale = min(yScale, p.width*480/1280)
 	}

@@ -104,7 +104,7 @@ func TestMToolsUninstallRestoresTheAccentFirst(t *testing.T) {
 	guard := strings.Index(script, `case " $apps " in
     *" MTools "*)`)
 	if guard < 0 || restore < guard || !strings.Contains(script, `if test -d "$root/MTools-accent"`) ||
-		!strings.Contains(script, "Choose Accent colour > Factory orange in MTools") {
+		!strings.Contains(script, "Choose Accent colour > Factory colour in MTools") {
 		t.Fatal("the accent restore must sit inside the MTools-only case, guarded and failing safe")
 	}
 }

@@ -31,7 +31,8 @@
     "settings": [
       "MShift-shift-light",
       "MShift-shift-rpm",
-      "MShift-speed-unit"
+      "MShift-speed-unit",
+      "MShift-speed-source"
     ]
   },
   {
@@ -72,6 +73,8 @@
       "MCodes-flap.txt",
       "MCodes-flap-mode",
       "MCodes-flap-variant",
+      "MCodes-flap-revs",
+      "MCodes-wheel",
       "MCodes-scan.txt.previous",
       "MCodes-clear.txt.previous",
       "MCodes-battery.txt.previous",
@@ -276,6 +279,67 @@
     },
     "settings": [
       "SaveDiag"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MDrive",
+    "worker": "mboost-collector-qnx",
+    "slot": "207",
+    "extras": [
+      "dash-screen-qnx",
+      "MDrive_screen.pak",
+      "mdrive-health-qnx",
+      "mtyres-qnx"
+    ],
+    "display": {
+      "en": "MDrive (G-force, dyno, drive recording, engine health and tyres)"
+    },
+    "settings": [
+      "MDrive-units",
+      "MDrive-units.tmp",
+      "MDrive-tyre-units",
+      "MDrive-tyre-units.tmp",
+      "MDrive-health-log.txt",
+      "MDrive-health-log.txt.previous",
+      "MDrive-logs"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MxDrive",
+    "worker": "mxdrive-qnx",
+    "slot": "208",
+    "extras": [
+      "dash-screen-qnx",
+      "MxDrive_screen.pak"
+    ],
+    "display": {
+      "en": "MxDrive (rear-wheel drive on request, F-series xDrive only)"
+    },
+    "settings": [
+      "MxDrive-accepted",
+      "MxDrive-accepted.tmp",
+      "MxDrive-log.txt",
+      "MxDrive-log.txt.previous"
+    ],
+    "accent": true
+  },
+  {
+    "name": "MDPF",
+    "worker": "mdpf-qnx",
+    "slot": "209",
+    "extras": [
+      "dash-screen-qnx",
+      "MDPF_screen.pak"
+    ],
+    "display": {
+      "en": "MDPF (diesels only: particulate filter, regeneration, new filter fitted)"
+    },
+    "settings": [
+      "MDPF-cancel.txt",
+      "MDPF-log.txt",
+      "MDPF-log.txt.previous"
     ],
     "accent": true
   },

@@ -126,7 +126,7 @@ h2 {
 .brand { display: flex; flex-direction: column; margin-right: 18px; line-height: 1.1; }
 .brand-logo { width: 34px; height: 34px; border-radius: 8px; margin-right: 10px; flex: none; }
 .brand-title { font-weight: 700; font-size: 13px; }
-.brand-sub { font-size: 10.5px; color: var(--text-faint); }
+.brand-sub { font-size: 12px; font-weight: 600; color: var(--accent); }   /* the maker, on every screen (owner 2026-12-22) */
 .menu { position: relative; }
 .menu-btn {
   background: none; border: none; color: var(--text);
@@ -277,6 +277,10 @@ body { display: flex; flex-direction: column; }
 .car-facts { margin: 0; display: grid; gap: 2px; }
 .car-facts dt { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
 .car-facts dd { margin: 0; font-size: 15px; font-weight: 600; }
+.space-bar { height: 8px; border-radius: 4px; background: var(--card-border); overflow: hidden; margin: 4px 0 2px; }
+.space-bar i { display: block; height: 100%; background: var(--accent); }
+.space-bar i.low { background: var(--danger); }
+#car-space { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .car-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .car-actions .btn, .more .btn { width: 100%; text-align: left; padding: 10px 14px; }
 .more > summary, .advanced > summary { list-style: none; cursor: pointer; color: var(--text-muted); font-weight: 600; padding: 6px 0; }
@@ -315,7 +319,7 @@ body { display: flex; flex-direction: column; }
 .app-sub.accent, .app-note { color: var(--accent); }
 .app-note { font-size: 12.5px; }
 .app-row .btn { min-width: 110px; }
-.app-row .btn.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.app-row .btn.on, .rows-head .btn.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .app-row.disabled { opacity: .55; }
 
 .look-inline { background: var(--card); border: 1px solid var(--accent); border-top: none; border-radius: 0 0 var(--radius) var(--radius); padding: 12px; display: flex; gap: 16px; align-items: center; margin-bottom: 6px; }
@@ -389,7 +393,7 @@ body { display: flex; flex-direction: column; }
 .look-pic { width: 100%; aspect-ratio: 8 / 3; object-fit: cover; border-radius: 6px; display: block; }
 
 /* Both choices for all apps at the top, side by side and only as wide as they need (owner 2026-12-21). */
-.app-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 440px)); gap: 10px; }
+.app-choices { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 0.7fr); gap: 10px; }
 @media (max-width: 760px) { .app-choices { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 .same-look { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--card); border: 2px solid var(--accent); border-radius: 12px; }
 .same-look[hidden] { display: none; }
@@ -411,11 +415,14 @@ body { display: flex; flex-direction: column; }
 #step-apps .app-row.chosen { border-color: var(--accent); }
 #step-apps .app-icon { width: 34px; height: 34px; font-size: 13px; flex: none; }
 #step-apps .app-text { min-width: 0; flex: 1; }
-#step-apps .app-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#step-apps .app-name { font-size: 14px; overflow-wrap: anywhere; }   /* a long name ("Save Diagnostics") goes on two lines, never cut */
+#step-apps .app-test { display: inline-block; padding: 0 4px; border: 1px solid currentColor; border-radius: 6px; font-size: 10px; font-weight: 600; color: #e6a532; }
 #step-apps .app-sub { font-size: 12px; overflow-wrap: anywhere; }
 #step-apps .app-sub.link { cursor: pointer; margin: 0; }
 #step-apps .app-row .btn { min-width: 0; padding: 5px 10px; font-size: 13px; flex: none; }
 #step-apps .mapps-note { display: none; }
+.rows-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rows-head .btn { padding: 4px 10px; font-size: 12px; min-width: 0; }
 #oncar-rows .app-row .btn { padding: 4px 8px; font-size: 12px; }
 #step-apps #oncar-rows { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }   /* two buttons need the room */
 #step-apps .app-row .btn + .btn { margin-left: -4px; }
@@ -475,6 +482,15 @@ body { display: flex; flex-direction: column; }
 .diag-scroll .check { font-size: 13.5px; }
 .diag-status { margin-top: 12px; padding: 10px 12px; max-height: 20vh; background: var(--bg); border: 1px solid var(--card-border); border-radius: var(--radius-sm); font-family: var(--font); font-size: 13px; color: var(--text); flex: none; }
 .diag-buttons { margin-top: 14px; }
+a.btn { text-decoration: none; text-align: center; display: block; }   /* Send Mail is a mail link */
+.risk-backdrop { position: fixed; inset: 0; background: var(--bg); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 60px 16px 16px; }
+.risk { max-width: 640px; max-height: 100%; overflow-y: auto; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 24px; }
+.risk p { margin: 10px 0; line-height: 1.45; }
+.risk .risk-by { margin: 2px 0 12px; font-weight: 700; color: var(--accent); }
+.risk .btn-row { margin-top: 16px; }
+body.unagreed .menubar { position: relative; z-index: 85; }   /* the language menu stays usable above the box */
+body.unagreed #action-apps-check, body.unagreed #apps-bar { display: none; }
+.copyright { position: fixed; right: 10px; bottom: 3px; font-size: 10.5px; color: var(--text-faint); pointer-events: none; }
 @media (min-width: 761px) {   /* the window stays put: the panel and the steps each keep to their own space */
   body { height: 100vh; overflow: hidden; }
   .shell { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
@@ -495,12 +511,15 @@ body { display: flex; flex-direction: column; }
 .top-btn svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .top-btn .short { display: none; }
 .caret { width: 6px; height: 6px; border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: translateY(-2px) rotate(45deg); }
-#menu-language .menu-drop { left: auto; right: 0; min-width: 160px; max-height: 70vh; overflow-y: auto; }
+#menu-language .menu-drop { left: auto; right: 0; max-height: 70vh; overflow-y: auto; }
+#language-list { columns: 3; column-gap: 4px; width: max-content; }   /* 29 languages without scrolling */
+@media (max-width: 480px) { #menu-language .menu-drop { position: fixed; left: 6px; right: 6px; top: 48px; } #language-list { columns: 3 6.6em; width: auto; } }
 body[data-theme="dark"] .moon, body[data-theme="light"] .sun { display: none; }
 .apps-bar { font-size: 13px; }
 .bar-close { margin-left: auto; background: none; border: none; color: var(--text-muted); font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer; }
 @media (max-width: 760px) {
-  .brand-sub, .top-btn .long { display: none; }
+  .top-btn .long { display: none; }
+  .brand-sub { font-size: 10.5px; }
   .top-btn .short { display: inline; }
   .brand { margin-right: 4px; }
   .top-actions { gap: 6px; }
@@ -524,7 +543,7 @@ body[data-theme="dark"] .moon, body[data-theme="light"] .sun { display: none; }
 body.busy .shell:has(#step-apps:not([hidden])) #card-status:not(.empty), body.busy .shell:has(#step-done:not([hidden])) #card-status:not(.empty) { display: flex; }
 .app-icon svg { width: 64%; height: 64%; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #step-apps .app-sub.only { color: #e6a532; }
-body[data-theme="light"] #step-apps .app-sub.only, body[data-theme="light"] .warn { color: #96630a; }
+body[data-theme="light"] #step-apps .app-sub.only, body[data-theme="light"] #step-apps .app-test, body[data-theme="light"] .warn { color: #96630a; }
 .done .numbered { margin-top: 4px; }
 .how-sheet, .tell-sheet { display: flex; flex-direction: column; max-height: 92vh; }
 .how-sheet h2, .tell-sheet h2 { font-size: 20px; }
@@ -586,7 +605,70 @@ body[data-theme="light"] #step-apps .app-sub.only, body[data-theme="light"] .war
   .car-actions #panel-recover { grid-column: 1 / -1; }
   #car-empty { margin: 0; }
   #step-apps .app-name { white-space: normal; line-height: 1.2; }
-  .car-panel { position: sticky; top: 47px; z-index: 40; }
+  .car-panel { position: sticky; top: 65px; z-index: 40; }   /* = .menubar's height below */
 }
 #diag-sent .numbered { margin: 12px 0 0; }
 #diag-sent b { user-select: text; }
+
+/* Apps page, PC: look, M branding and Language for the apps on one row, each title above its control (owner
+   2026-12-22: "text above the button like languages", tighter); a mid-size window drops the long lines. */
+@media (min-width: 761px) {
+  .app-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .app-choices > .switch-row, .app-choices > .same-look { flex-wrap: wrap; align-content: flex-start; gap: 8px 10px; padding: 10px 12px; margin: 0; }
+  .app-choices .switch-text { flex: 1 0 100%; }
+  .app-choices .same-look .switch-text { flex: 1 1 0; min-width: 0; }
+  .app-choices .same-look-icon { width: 26px; height: 26px; }
+  .app-choices .same-look .btn, .app-choices select { flex: 1 0 100%; width: 100%; }
+  .app-choices .same-look .btn { padding: 6px 10px; }
+  .app-choices .switch-row .switch-state { margin-left: auto; }   /* "On" stays next to its switch */
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  .app-choices .switch-row small, .same-look:not(.on) small { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {   /* narrowest PC/tablet: long titles (fr, pt, de) get the icon's room */
+  .app-choices .same-look-icon { display: none; }
+  .app-choices .same-look .btn { padding: 6px 8px; line-height: 1.2; }
+}
+@media (max-width: 760px) { .app-choices select { width: auto; flex: none; } }   /* phone: title and list on one line */
+
+/* BM3 map names (2026-12-23): four short boxes in a row */
+.bm3-names { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.bm3-names input { min-width: 0; }
+.brand-sub a { color: inherit; text-decoration: underline; }   /* the repo and Instagram (owner 2026-12-23) */
+
+/* M branding and the apps' language in one box (owner 2026-12-23) */
+.app-choices { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 760px) { .app-choices { grid-template-columns: minmax(0, 1fr); } }
+.choice-pair { display: flex; flex-direction: column; justify-content: center; background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; }
+#step-apps .choice-pair .switch-row { background: none; border: 0; border-radius: 0; flex-wrap: nowrap; padding: 8px 14px; }
+#step-apps .choice-pair .switch-row + .switch-row { border-top: 1px solid var(--card-border); }
+.choice-pair .switch-text { flex: 1 1 auto; min-width: 0; }
+.choice-pair .switch-row .switch-state { margin-left: auto; }
+.choice-pair select { flex: none; width: auto; max-width: 55%; }
+.brand-sub a.support { display: inline-block; margin-left: 6px; padding: 1px 9px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+
+/* Just above the phone width (about 780 px, emulator 2026-12-23): long translations pushed "Show me how" off the edge
+   and cut "Language for the apps"; there the step's text may shrink and the pair's rows may wrap. */
+@media (min-width: 761px) and (max-width: 860px) {
+  #step-connect .numbered li { flex-wrap: wrap; }
+  #step-connect .numbered li > span { min-width: 0; flex: 1 1 200px; }
+  #step-apps .choice-pair .switch-row { flex-wrap: wrap; }
+}
+
+/* Phone: the maker's line gets a row of its own. Beside the buttons it was squeezed into five lines on a 360 px phone,
+   and the taller bar covered My car. The bar's height is fixed: My car sticks right under it. */
+@media (max-width: 760px) {
+  .menubar { flex-wrap: wrap; align-content: center; gap: 2px 4px; height: 65px; box-sizing: border-box; }
+  .brand { display: contents; }
+  .brand-title { flex: 1 1 0; min-width: 0; line-height: 1.1; }
+  .brand-sub { order: 1; flex: 1 0 100%; white-space: nowrap; line-height: 16px; }
+  .brand-logo { margin-right: 4px; }
+}
+
+/* 35 looks are longer than the window: the button that uses the picked one stays in sight. */
+#look-sheet-ok { position: sticky; bottom: 0; box-shadow: 0 14px 0 14px var(--bg-elevated); }
+@media (max-width: 400px) {   /* the longest languages (de, el, es) on the narrowest phones */
+  .brand-title { font-size: 11.5px; line-height: 1; }
+  .brand-sub { font-size: 9.5px; letter-spacing: -.2px; }
+  .brand-sub a.support { margin-left: 3px; padding: 1px 6px; }
+}

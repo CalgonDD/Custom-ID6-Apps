@@ -82,6 +82,23 @@ worker src/mgf_worker.c src/mgf_proto.c out/core.o -o out/mgflasher-qnx
 # 01 to the DME) over HSFZ or MOST.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mhybrid.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMHybrid.so -o out/libMHybrid.so
 worker src/mhybrid_worker.c src/hybrid_proto.c out/core.o -o out/mhybrid-qnx
+# MDrive's Tyres view (MTyres until 2026-12-21): mtyres-qnx Gets the head unit's own 05.00.C01/C02/C09 on MOST (never a
+# Notification Set).
+worker src/mtyres_worker.c src/most_vehicle.c out/core.o -o out/mtyres-qnx
+# MDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mdrive-design.md): full-screen only; listens to the car-data
+# feed, its only worker is its own copy of MBoost's collector (installed as its worker).
+c -Isrc -O2 -fPIC -c src/mdrive_core.c -o out/mdrive_core.o
+worker src/mdrive_health_worker.c out/core.o -o out/mdrive-health-qnx   # Engine Health reads (2026-12-19)
+c -Isrc -O2 -fPIC -c src/launch_timer.c -o out/launch_timer.o
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mdrive.cpp out/mdrive_core.o out/core.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket     -Wl,--allow-shlib-undefined -Wl,-soname,libMDrive.so -o out/libMDrive.so
+# MxDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mxdrive-design.md): full-screen only; mxdrive-qnx makes every
+# request and every safety check.
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mxdrive.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMxDrive.so -o out/libMxDrive.so
+worker src/mxdrive_worker.c out/core.o -o out/mxdrive-qnx
+# MDPF (2026-12-16, docs/superpowers/specs/2026-12-16-mdpf-design.md): full-screen only; mdpf-qnx makes every request and
+# every safety check.
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mdpf.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMDPF.so -o out/libMDPF.so
+worker src/mdpf_worker.c out/core.o -o out/mdpf-qnx
 # Save Diagnostics (2026-12-12, docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): full-screen only; its
 # worker is the shell script native/plugin/savediag-snapshot.sh (no program to build).
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/savediag.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libSaveDiag.so -o out/libSaveDiag.so

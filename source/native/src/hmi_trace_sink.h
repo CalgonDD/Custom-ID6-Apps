@@ -2,8 +2,18 @@
 #define HMI_TRACE_SINK_H
 
 #include "hmi_trace_protocol.h"
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #ifndef ID6_DATA_ROOT
 #define ID6_DATA_ROOT "/var/opt/hmi/data/ID5"
@@ -21,6 +31,13 @@ static int hmi_trace_installed(void) {
         ID6_DATA_ROOT "/Plugins/MStrobe/mstrobe-qnx",
         ID6_DATA_ROOT "/Plugins/MTemps/mtemp-qnx",
         ID6_DATA_ROOT "/Plugins/MLaunch/mlaunch-qnx",
+        ID6_DATA_ROOT "/Plugins/MDrive/mboost-collector-qnx",
+        ID6_DATA_ROOT "/Plugins/MxDrive/mxdrive-qnx",
+        ID6_DATA_ROOT "/Plugins/MDPF/mdpf-qnx",
+        ID6_DATA_ROOT "/Plugins/BM3/bm3-qnx",
+        ID6_DATA_ROOT "/Plugins/MGFlasher/mgflasher-qnx",
+        ID6_DATA_ROOT "/Plugins/MHybrid/mhybrid-qnx",
+        ID6_DATA_ROOT "/Plugins/MService/mservice-qnx",
         ID6_DATA_ROOT "/Plugins/MApps/mshift-qnx"};   /* M Apps installs all five workers together */
     unsigned i;
     for (i=0;i<sizeof workers/sizeof workers[0];++i)

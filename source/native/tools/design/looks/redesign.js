@@ -12,7 +12,7 @@ const FITS = {
   save: ["Save diagnostics"], status: ["Saved 18:47 (stopped early: the iDrive is low on space)", "Press Save diagnostics straight after a problem."],
   step: ["Module checks skipped: MG Flasher was running", "Module checks skipped: M Memory was running", "Now saving: AirPlay and CarPlay logs"], snap: ["18:47  28 Dec  2.9 MB", "No snapshots saved yet"],
   most: ["MOST"],
-  effect: ["Fairy lights - Medium", "Warp speed - Medium"], accent: ["Factory orange (put back)", "Custom #888888"], theme: ["BMW (put back)", "not available"],
+  effect: ["Fairy lights - Medium", "Warp speed - Medium"], accent: ["Factory colour (put back)", "Custom #888888"], theme: ["BMW (put back)", "not available"],
 };
 const wide = (s, z, w, f = "I") => { M.font = `${weight(w)} ${z}px ${F[f]}`; const n = Math.max(...[..."0123456789"].map(c => M.measureText(c).width)); return [...s].reduce((a, c) => a + Math.round(/\d/.test(c) ? n : M.measureText(c).width), 0); };
 const fitting = (words, z, w, width, f) => { while (z > 18 && words.some(s => wide(s, z, w, f) > width)) z--; return z; };
@@ -90,6 +90,8 @@ const lights = draw => ["Wait", "Ready", "Go", "Abort"].forEach((s, i) => draw(s
 const barOf = c => [c, C.green, C.amber, C.red][S.colour || 0];
 const keysAt = (cells, z = 24) => { PLACES.keys = cells; const k = S.key; if (k) B(...cells[k.at], NAMED[k.mode], { on: k.on, z }); if (S.focus >= 0) B(...cells[S.focus], "", { focus: 1 }); };
 const keys = (y = 394, h = 62) => keysAt([0, 1, 2, 3].map(i => [24 + i * 311, y, 299, h]));
+// the live speed's last 8 seconds, drawn by the car in this box (line "#RRGGBB", fill "#RRGGBBAA")
+const graph = (x, y, w, h, line, fill) => { PLACES.graph = [[x, y, w, h], line, fill]; };
 
 const NEW = {
   // ============================================================== CLASSIC: round controls and dials
@@ -384,9 +386,48 @@ const NEW = {
   },
 };
 
+// ============================================================== STUDIO and CHROME: one layout, plain tiles and a ring (looks3.js)
+NEW.Studio = NEW.Chrome = {
+  MTools() {   // as approved: plain tiles, no drawings; the accent colour in use is a short bar
+    t(24, 84, "Screen effects", 20, C.label); B(24, 100, 1232, 130, "", {}); boxed(0, 24, 100, 1232, 130, 14); name(0, 640, 158, 30, "m"); under(0, 640, 202, 22, 600, "m", C.cyan);
+    t(24, 278, "Car", 20, C.label);
+    for (let i = 1; i < 5; i++) { const x = 24 + (i - 1) * 311, cx = x + 150; B(x, 292, 299, 130, "", {}); boxed(i, x, 292, 299, 130, 14); name(i, cx, i === 3 ? 339 : 354, 26, "m"); under(i, cx, i === 3 ? 402 : 386, 18, 270, "m"); }
+    PLACES.drop = [`<rect x="736" y="358" width="120" height="14" rx="3"/>`, `<rect x="736" y="358" width="120" height="14" rx="3" fill="none"/>`];
+  },
+  MHybrid() {
+    EIGHT.forEach(i => { const x = 24 + i % 4 * 228, y = 62 + (i >> 2) * 174; tile(x, y, 218, 164, 14); label(i, x + 18, y + 36, 20, 184); value(i, x + 18, y + 100, 40, 150, { w: 500 }); unit(i, x + 204, y + 100, 18, 40, { a: "r" });
+      level(i, (f, c) => steps(x + 18, y + 130, 182, 12, 16, f, c)); });
+    const x = 956, w = 280; tile(936, 62, 320, 338, 14); t(x, 98, "Power", 20, C.label); power(1096, 200, 72, 280, { a: "m", w: 500 }); t(1096, 246, "kW", 24, C.dim, 500, "m");
+    bar(x, 290, w, 34, 24, 0, C.off, 3); bg(R(x + w * P0 - 1, 280, 2, 54, C.text)); t(x, 366, "charging", 18, C.green); t(x + w, 366, "using", 18, C.amber, 500, "r");
+    flow((a, b, c) => st(R(x + w * a, 290, w * (b - a), 34, c) + R(x + w * P0 - 1, 280, 2, 54, C.text)));
+    tile(24, 412, 1232, 48, 14); live("most", 992, 36, 22, 90, { a: "r", w: 600, c: C.amber }); live("hybrid", 48, 444, 22, 600, { c: C.text }); live("warn", 48, 444, 22, 1180, { c: C.amber });
+    detail(1008, 6, 250, 44, 20);
+  },
+  SaveDiag() {
+    saveKey(1010, 10, 246, 36, 20); tile(24, 58, 610, 290, 14); status(48, 112, 28, 562); step(48, 160, 20, 562); t(48, 226, MUST + ".", 24, C.amber, 600);
+    tile(646, 58, 610, 290, 14); t(670, 100, "Saved snapshots", 24, C.text, 600); [0, 1, 2, 3, 4].forEach(i => { hline(670, 110 + i * 44, 562); snap(i, 670, 142 + i * 44, 20, 562, { c: i ? C.label : C.text }); });
+    t(24, 388, "Press Save diagnostics straight after a problem. It takes about 2 minutes.", 20, C.text);
+    t(24, 422, "Next time you connect the laptop, Get diagnostics in the installer collects the snapshots.", 18, C.label);
+    t(24, 454, "Keeps the newest 5 (3 MB each at most). Saves only on the iDrive; nothing leaves the car.", 18, C.label);
+  },
+  MLaunch() {
+    const R_ = LK.RING; R_.dial(640, 222, 150, 0, { n: 50, m: 5 }); if (S.f) st(R_.k.arc(640, 222, 149, 135, 135 + 270 * S.f, barOf(R_.k.lit)));
+    mode(640, 150, 22, 220, { a: "m" }); time(640, 262, 88, 250, { a: "m" }); t(640, 300, "SECONDS", 18, C.dim, 500, "m"); word(640, 340, 20, 200, { a: "m" });
+    lights((s, i, on, c) => { const y = 104 + i * 54; bg(circ(52, y - 8, 9, "none", `stroke="${R_.k.tickOff}" stroke-width="2"`)); if (on) st(circ(52, y - 8, 9, c)); t(76, y, s, 24, on ? C.text : C.dim); });
+    split(40, 330, 22, 330); peak(40, 368, 22, 330, { c: C.label }); speed(1170, 122, 64, 170, { a: "r" }); mph(1180, 122, 22, 60);
+    RUNS.forEach((s, i) => { const y = 176 + i * 44; t(850, y, s.toUpperCase(), 20, C.label); run(i, 1240, y, 26, 160, { a: "r" }); }); gap(1240, 368, 22, 200, { a: "r" }); keys(400, 56);
+  },
+};
+
+// The looks of 2026-12-22 (design kit looks5-10.js) keep their MLaunch beside their other pages, in looks/<Look>.js:
+// LAUNCH_LOOK = h => function drawing the whole screen, h = these parts (h.S: the state being drawn).
+// The Studio pages give tile() a corner radius; some looks' tiles take a colour there instead.
+if (globalThis.LAUNCH_LOOK && LOOKS[LOOK]?.tile) { const K = LOOKS[LOOK], T = K.tile; K.tile = (x, y, w, h, c) => T.call(K, x, y, w, h, typeof c === "string" ? c : undefined); }
+if (globalThis.LAUNCH_LOOK) NEW[LOOK] = { ...NEW.Studio, MLaunch: LAUNCH_LOOK({ get S() { return S; }, time, speed, run, split, peak, gap, mode, mph, word, lights, lightOf, barOf, keys, keysAt, RUNS, NAMED, WORDS, live, says, graph }) };
+
 // The whole screen of one app in state s: what is behind, the parts and letters over it, the knob ring, the live texts.
 globalThis.REDESIGN = {
-  has: (look, app) => app in NEW[look],
+  has: (look, app) => app in (NEW[look] || {}),
   draw(look, app, s) {
     S = s; PLACES = {};
     start(app + look, "r" + Object.entries(s).flat().map(v => typeof v === "object" ? Object.values(v).join("") : v).join("_"));

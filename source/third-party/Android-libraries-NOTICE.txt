@@ -1,0 +1,11 @@
+Android installer - third-party libraries
+
+The Android installer app includes these libraries, unchanged, under the Apache License 2.0
+(Android-libraries-Apache-2.0-LICENSE):
+
+- AndroidX (WebKit, Core and the AndroidX libraries they need), The Android Open Source Project
+  https://developer.android.com/jetpack/androidx
+- Kotlin standard library and kotlinx.coroutines, JetBrains s.r.o. and contributors
+  https://github.com/JetBrains/kotlin, https://github.com/Kotlin/kotlinx.coroutines
+- ListenableFuture from Guava, Google
+  https://github.com/google/guava

@@ -449,8 +449,8 @@ func runVehicleAction(action string, in vehicleInput, remount bool) inspection {
 		if in.MHDLiveLook != "" {
 			looks["MHDLive"] = in.MHDLiveLook
 		}
-		backup, err := installWithLooks(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
-			looks, in.NoMBranding)
+		backup, err := installWithNames(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
+			looks, in.NoMBranding, in.MShiftRevTop, in.Language, in.BM3MapNames)
 		if err != nil {
 			checked.fail(err)
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
@@ -480,6 +480,7 @@ func runVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			}
 			checked.Result = "Installed and verified " + strings.Join(names, ", ") + ". " + restartNote(" After iDrive starts again, open My Vehicle.") + "\nBackup location: " + backup
 			checked.OfferRestart = true
+			checked.Problem = "" // a leftover lock found by the check before it was cleaned up by this install
 		}
 		checked.Ready = false
 	}

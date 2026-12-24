@@ -20,7 +20,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | App | What it does |
 | --- | --- |
 | **MBoost** | Nine live engine gauges (boost, temperatures, ethanol and more), bar or dial style, metric or imperial units and alerts. |
-| **MShift** | Rev bar with a shift light, speed, the current gear and a selectable shift point. |
+| **MShift** | Rev bar with a shift light, speed, the current gear and a selectable shift point. The rev range (5,000, 6,000, 7,000 or 8,000 rpm) is chosen in the installer. |
 | **MHDLive** | MHD map, exhaust and cooling controls on one page, with what the engine reports back. Classic or V2 look. |
 | **MCodes** | Engine fault codes (read and clear), battery voltage and exhaust-flap control. |
 | **MService** | iDrive's service history: add an entry, delete an entry MService added, or restore a saved copy. See [MService](#mservice). |
@@ -28,20 +28,73 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **MTemps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **MLaunch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **M Apps** | MShift, MBoost, MTemps, MLaunch and MStrobe in one app, with a strip of buttons on the left to switch between them. Install M Apps or those five, not both. |
-| **MTools** | 14 screen effects over iDrive (snow, rain, fairy lights and more), your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (six iDrive versions, untested on a car), and Restart iDrive. |
+| **MTools** | 14 screen effects over iDrive (snow, rain, fairy lights and more), your own car picture in My Vehicle (see [MTools: your own car picture](#mtools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (thirteen iDrive versions, most tested on an emulator only, not on a car), and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
 | **MHybrid** | Plug-in hybrids only: the high-voltage battery live (charge, health, pack voltage and current, power, temperatures, 12 V), eight tiles you choose and a Battery detail view. Reads only. **Untested on a car.** See [MHybrid](#mhybrid). |
+| **MDrive** | Five pages in one app: G-force, a power and torque estimate (Dyno), drive recording, Engine Health (misfires, distance with the engine light on, time at each temperature) and tyre pressures and temperatures. Reads only. **Partly tested on a car.** See [MDrive](#mdrive). |
+| **MxDrive** (test version) | Rear-wheel drive on request for one F-series xDrive setup, until the ignition is switched off. It asks the brake module (DSC) to stop driving the transfer case. **Untested on a car.** Read the warning first: see [MxDrive](#mxdrive). |
+| **MDPF** (test version) | Diesels only (DDE 7 or DDE 8): the particulate filter's soot, ash, temperature and distance since the last regeneration. It can ask the engine computer for a regeneration and register a new filter. **Untested on a car.** See [MDPF](#mdpf). |
 | **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Get diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
 
 BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
 installed, and only on a car that runs that tune (never with MHD or a stock tune).
 
+MxDrive and MDPF are test versions, not full releases. They change things on the car, and neither has been tested on a car it is made for. Read
+[MxDrive](#mxdrive) and [MDPF](#mdpf) before you use them.
+
 ## Looks
 
-Pick how the apps look in the installer, for one app or the **same look for all apps**. Here is MBoost in each look
-(previews made on a PC, not photos):
+Pick how the apps look in the installer, for one app or the **same look for all apps**. There are 36 looks. Here is MBoost
+in each of them (previews made on a PC, not photos).
+
+**24 new looks** (not tried on a car yet):
+
+<table>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Amber.jpg" alt="MBoost in the Amber look (preview)" width="270"><br><sub>Amber</sub></td>
+    <td><img src="source/web/looks/MBoost-Arcade.jpg" alt="MBoost in the Arcade look (preview)" width="270"><br><sub>Arcade</sub></td>
+    <td><img src="source/web/looks/MBoost-Avionics.jpg" alt="MBoost in the Avionics look (preview)" width="270"><br><sub>Avionics</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Blueprint.jpg" alt="MBoost in the Blueprint look (preview)" width="270"><br><sub>Blueprint</sub></td>
+    <td><img src="source/web/looks/MBoost-Brass.jpg" alt="MBoost in the Brass look (preview)" width="270"><br><sub>Brass</sub></td>
+    <td><img src="source/web/looks/MBoost-Broadcast.jpg" alt="MBoost in the Broadcast look (preview)" width="270"><br><sub>Broadcast</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Carbon.jpg" alt="MBoost in the Carbon look (preview)" width="270"><br><sub>Carbon</sub></td>
+    <td><img src="source/web/looks/MBoost-Chrome.jpg" alt="MBoost in the Chrome look (preview)" width="270"><br><sub>Chrome</sub></td>
+    <td><img src="source/web/looks/MBoost-Chronograph.jpg" alt="MBoost in the Chronograph look (preview)" width="270"><br><sub>Chronograph</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Comic.jpg" alt="MBoost in the Comic look (preview)" width="270"><br><sub>Comic</sub></td>
+    <td><img src="source/web/looks/MBoost-Cyber.jpg" alt="MBoost in the Cyber look (preview)" width="270"><br><sub>Cyber</sub></td>
+    <td><img src="source/web/looks/MBoost-Industrial.jpg" alt="MBoost in the Industrial look (preview)" width="270"><br><sub>Industrial</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Pop.jpg" alt="MBoost in the Pop look (preview)" width="270"><br><sub>Pop</sub></td>
+    <td><img src="source/web/looks/MBoost-Segment_Amber.jpg" alt="MBoost in the Segment Amber look (preview)" width="270"><br><sub>Segment Amber</sub></td>
+    <td><img src="source/web/looks/MBoost-Segment_Blue.jpg" alt="MBoost in the Segment Blue look (preview)" width="270"><br><sub>Segment Blue</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Segment_Green.jpg" alt="MBoost in the Segment Green look (preview)" width="270"><br><sub>Segment Green</sub></td>
+    <td><img src="source/web/looks/MBoost-Segment_Red.jpg" alt="MBoost in the Segment Red look (preview)" width="270"><br><sub>Segment Red</sub></td>
+    <td><img src="source/web/looks/MBoost-Segment_White.jpg" alt="MBoost in the Segment White look (preview)" width="270"><br><sub>Segment White</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Stripe.jpg" alt="MBoost in the Stripe look (preview)" width="270"><br><sub>Stripe</sub></td>
+    <td><img src="source/web/looks/MBoost-Studio.jpg" alt="MBoost in the Studio look (preview)" width="270"><br><sub>Studio</sub></td>
+    <td><img src="source/web/looks/MBoost-Synthwave.jpg" alt="MBoost in the Synthwave look (preview)" width="270"><br><sub>Synthwave</sub></td>
+  </tr>
+  <tr>
+    <td><img src="source/web/looks/MBoost-Tactical.jpg" alt="MBoost in the Tactical look (preview)" width="270"><br><sub>Tactical</sub></td>
+    <td><img src="source/web/looks/MBoost-Telemetry.jpg" alt="MBoost in the Telemetry look (preview)" width="270"><br><sub>Telemetry</sub></td>
+    <td><img src="source/web/looks/MBoost-Thermal.jpg" alt="MBoost in the Thermal look (preview)" width="270"><br><sub>Thermal</sub></td>
+  </tr>
+</table>
+
+**The first 12:**
 
 <table>
   <tr>
@@ -66,17 +119,43 @@ Pick how the apps look in the installer, for one app or the **same look for all 
   </tr>
 </table>
 
-- MBoost, MTemps and MLaunch have all twelve looks. MShift, MCodes, MService, MStrobe, MTools, MHybrid and Save
-  Diagnostics have eleven (no Clean). MHDLive has its own two, Classic and V2. BM3, MGFlasher and Airplay have one.
+- MBoost, MTemps and MLaunch have all 36 looks. MShift, MCodes, MService, MStrobe, MTools, MHybrid, Save
+  Diagnostics, MDrive, MxDrive, MDPF and M Apps have 35 (no Clean). MHDLive has its own two, Classic and V2. BM3,
+  MGFlasher and Airplay have one.
+- **History graphs:** in Brass, Cyber, Pop, Stripe, Tactical and Telemetry the gauge pages also draw a small graph
+  of the last 8 seconds under each value.
 - **M branding:** switch it off in the installer and the apps lose the M in their names and pictures: MBoost becomes
   Boost, MTemps becomes Temps, and so on.
 - To change either later, install the app again. Your settings and records stay.
+
+## Languages
+
+- **The apps on the car** can be in English, Bulgarian, Czech, Danish, Estonian, French, German, Greek, Italian,
+  Polish or Spanish. Pick one under **Language for the apps** in the installer, which then downloads it. More will
+  follow. The translations are new and not tried on a car yet.
+- **The installer** itself is in 28 languages besides English, and opens in your computer's language.
 
 ## Screenshots
 
 Photos of the apps running on the head unit in the car. Pictures marked *screen render* or *preview* were made on a PC from the app's own pictures, not photographed. Pictures marked *emulator* come from our private iDrive emulator, not a car.
 
 <table>
+  <tr>
+    <td><img src="docs/screenshots/mdrive-dyno.jpg" alt="MDrive: Dyno, power and torque on a live graph (preview)" width="400"><br><sub>MDrive: Dyno, power and torque on a live graph (preview)</sub></td>
+    <td><img src="docs/screenshots/mdrive-gforce.jpg" alt="MDrive: G-Force with its trail and peaks (preview)" width="400"><br><sub>MDrive: G-Force with its trail and peaks (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mdrive-tyres.jpg" alt="MDrive: Tyres, pressure and temperature (preview)" width="400"><br><sub>MDrive: Tyres, pressure and temperature (preview)</sub></td>
+    <td><img src="docs/screenshots/mdrive-record.jpg" alt="MDrive: Record a drive (preview)" width="400"><br><sub>MDrive: Record a drive (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mdrive-health.jpg" alt="MDrive: Health, misfires and time at each temperature (preview)" width="400"><br><sub>MDrive: Health, misfires and time at each temperature (preview)</sub></td>
+    <td><img src="docs/screenshots/mxdrive.jpg" alt="MxDrive: rear-wheel drive on request (preview)" width="400"><br><sub>MxDrive: rear-wheel drive on request (preview)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mdpf.jpg" alt="MDPF: soot, ash and regeneration (preview)" width="400"><br><sub>MDPF: soot, ash and regeneration (preview)</sub></td>
+    <td></td>
+  </tr>
   <tr>
     <td><img src="docs/screenshots/mshift.jpg" alt="MShift: shift light, speed, RPM and the current gear" width="400"><br><sub>MShift: shift light, speed, RPM and the current gear</sub></td>
     <td><img src="docs/screenshots/mboost.jpg" alt="MBoost: live engine gauges" width="400"><br><sub>MBoost: live engine gauges</sub></td>
@@ -214,8 +293,13 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 ### MShift
 
 - Rev bar with a shift light, speed and the current gear (1-8, P, R, N).
-- **OPTION → Shift light setting:** the shift point, 5,500 to 7,000 rpm in 100 rpm steps.
-- **OPTION → Speed units:** mph or km/h.
+- **Rev range:** when MShift or M Apps is ticked, the installer shows an **MShift rev range** list for the top of
+  the rev dial: 0-5,000 (most diesels), 0-6,000, 0-7,000 or 0-8,000 rpm (the default). Pick the one nearest your
+  engine's red line. To change it later, install MShift again.
+- **OPTION → Shift light setting:** the shift point in 100 rpm steps: 5,500 to 7,000 rpm on the 0-8,000 dial,
+  5,000 to 6,500 on 0-7,000, 4,000 to 5,500 on 0-6,000 and 3,000 to 4,500 on 0-5,000.
+- **OPTION → Speed units:** mph or km/h, and **Real speed** or **Speed like the dial** (the speed your instrument
+  cluster shows). The rev ranges and Speed like the dial are new and not tried on a car yet.
 
 ### MHDLive
 
@@ -231,11 +315,12 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Engine fault codes:** **Read fault codes** lists the codes with their status and description; **Next / Previous
   page** pages through them. **Clear fault codes** asks first; clear with the car parked, ignition on and engine off.
 - **Battery & service:** the battery voltage.
-- **Exhaust flap** (cars without MHD): Disabled (the car decides), Force Open or Force Closed. A forced flap
+- **Exhaust flap** (cars without MHD): Disabled (the car decides), Force Open, Force Closed or **Opens with revs**
+  (opens at 2,800 rpm and closes again below 2,300; you cannot change these yet). A forced flap
   stays forced after you leave the page or close the app, and is put back when iDrive starts, until you choose
   **Disabled**. On a car with MHD, use MHDLive for the exhaust instead.
-  - MCodes works out which flap command your engine's DME accepts and remembers it. While the flap is forced it
-    sends the setting again every 15 seconds, because some DMEs drop it after about 20 seconds.
+  - MCodes works out which flap command your engine's DME accepts, remembers it and keeps a forced flap in place
+    while you drive.
   - Only the B58 command has been tested in a car. The commands for other engines (S55, S58, N20, N55, N63TU,
     S63TU and other DME 8 cars) are **untested**. If you try the flap on one of those, whether it worked or not,
     please use **Get diagnostics** in the installer and email the zip it saves to
@@ -279,6 +364,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   - **Exhaust flap:** Auto, Open or Closed. Open and Closed are sent again every second while the page is open;
     leaving the page puts the flap back to Auto. If MCodes is holding the flap, set it to Disabled there first.
   - **Active Sound:** on or off.
+- **Your own map names:** when you tick BM3, the installer shows four boxes where you can name the Map 1-4 buttons
+  yourself (for example Street, Sport, Race), up to 10 English letters or numbers each. Leave a box empty to keep
+  "Map 1". To change a name later, install BM3 again.
 - Maps and burbles need a ROM in BM3's list; if yours isn't listed, the page says so and only the flap and sound
   work. If no bootmod3 marker is found, nothing can be changed.
 - **S55 (M3, M4, M2 Competition):** BM3 recognises these in another way. The flap and sound should work on every one.
@@ -313,6 +401,84 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   **All back to default**.
 - A reading that stops answering shows **--**. If the battery unit never answers, the page says so.
 - **Untested on a car.** Please send **Get diagnostics** (MHybrid section) after trying it, working or not.
+
+### MDrive
+
+- **Needs:** nothing special. It only reads: nothing is written to iDrive or the car. Like the other apps it uses
+  the network (ENET) cable when it is plugged in and the MOST fallback without it. A value the car does not send
+  shows **--**.
+- One page with five buttons on the left: **G-Force**, **Dyno**, **Record**, **Health** and **Tyres**.
+- **G-Force:** sideways and forward / back g-force live, a dot with a trail (braking up, accelerating down) and five
+  peaks: left, right, accel, brake and combined. **Reset peaks** clears them.
+- **Dyno:** power (hp), torque (Nm) and engine speed, with the peaks, your last run and a live power graph of
+  the last 12 seconds. It is an estimate from the car's own torque value, not a measurement. **Reset** clears it.
+- **Record:** **Start recording** saves the live values 5 times a second, whatever page is shown, until **Stop
+  recording**. Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first. **Get diagnostics**
+  in the installer brings them all back.
+- **Health:** read from the engine computer when you open it and on **Read again**: misfires per cylinder (up to 12
+  cylinders), the distance driven with the engine light on, and the share of time spent at each coolant, oil and
+  gearbox temperature. The figures count since the last engine software update. An engine that has none of them
+  shows **Not available on this engine**.
+- **Tyres:** each wheel's pressure and temperature, as iDrive itself has them, with a red frame on a wheel the car
+  has flagged. The line under each wheel shows if it is cold, good or hot. The top-right button switches bar and psi.
+- **OPTION:** **Tyres: change C / F**, **Tyres: change cold limit** (10-35 °C), **Tyres: change hot limit**
+  (60-110 °C), **Show car's raw values** and **All back to default**.
+- **Partly tested on a car:** G-Force, Dyno, Record and the tyre readings ran on an F22 M235i in test builds.
+  Health is **untested on a car**; the G-Force page itself still says
+  "not confirmed yet". Please send **Get diagnostics** after trying it, working or not.
+
+### MxDrive
+
+- **Needs:** an F-series xDrive car with one known pair of modules: brake module (DSC) type `0F1860` with transfer
+  case type `0F1480`. The page shows the two types it read. On any other car it says "This car's xDrive modules are
+  not supported. Nothing is sent." Opening the app only reads.
+- **What it changes:** it asks the brake module (DSC) to stop driving the transfer case, so only the rear wheels are
+  driven. Nothing is coded into the car. It lasts until you push **xDrive** or switch the ignition off and on.
+- **Read the warning first.** The **Rear-wheel drive** button stays off until you open **Warning...** and push
+  **I understand** (**Not now** keeps it off). The warning says:
+
+  > This changes how the car drives. Wheelspin and slides come more easily, worst in the wet, snow or a corner.
+  > How ABS and stability control behave in this mode has not been proven. Use it only on a dry, closed area.
+  > The car may store a fault or show a drivetrain warning. Wear and warranty effects are unknown.
+  > It only switches in Park, standing still, with the engine running. Nothing is coded into the car:
+  > switching the ignition off and on brings xDrive back.
+
+- **Switching:** only in Park, standing still, with the engine running; the page shows **Ready to switch** or
+  **Needs Park, engine running**. Push **Rear-wheel drive**, then push it again within 6 seconds. **xDrive** switches
+  back with one push, under the same conditions.
+- The request is sent once and never repeated. The page then shows what the transfer case itself reports. If that
+  does not arrive it says "Not confirmed. Switch the ignition off and on to be sure xDrive is back."
+- **Untested on a car.** It has only been tried on a rear-wheel-drive car, where it refuses as it should. Please
+  send **Get diagnostics** (MxDrive section) before and after trying it, working or not.
+
+### MDPF
+
+- **Needs:** a diesel with a DDE 7 or DDE 8 engine computer that MDPF knows. On any other engine it says "This engine
+  is not supported: diesels with DDE 7 or DDE 8 only. Nothing is sent." Opening the app only reads.
+- **What it shows:** the filter's state, **Soot** and **Ash** in grams, **Filter temperature** and the distance since
+  the last regeneration (km and miles), read again every 10 seconds while the page is open.
+- **Start regeneration:** tells the engine computer (DDE) that a regeneration is due; the car then does it while you
+  drive. Push it, then push it again within 6 seconds. It needs the engine running and at least 10 litres of fuel,
+  and it refuses when the car has locked regeneration or one is already due or running. The page says:
+
+  > It runs while you drive: about 30 minutes at a steady 90 km/h (55 mph). You can only cancel it here before it
+  > starts. To stop it once it runs: park, then switch off. The car tries again later. Very hot exhaust: no dry
+  > grass. Not with exhaust or filter faults.
+
+- **Cancel request:** takes back a request made in MDPF, and only before the regeneration starts.
+- **New filter fitted...:** tells the engine computer (DDE) that a new particulate filter is fitted. Push
+  **1. Yes, a new filter is fitted**, then **2. Reset the filter values** within 15 seconds. Its page says:
+
+  > Only after the particulate filter was really replaced. It tells the car the filter is empty.
+  > With the old filter still fitted the car would let it fill up too far: it can overheat, crack or block.
+  > Cleaning the filter, a warning light or a fault code is no reason to press this.
+  > Car parked, engine off, ignition on. Not for cars that take AdBlue: there it refuses.
+  > The old values are saved on the car first. This app cannot put them back.
+
+- Every request is sent once and never repeated, and only after every check was answered: a missing or odd answer
+  means nothing is sent.
+- **Untested on a car.** It has only been tried on a petrol car, where it refuses as it should. Please send
+  **Get diagnostics** (MDPF section) after trying it, working or not.
 
 ### Save Diagnostics
 
@@ -367,7 +533,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   aborts it.
 - After a run: the time (gold for a new best), the split (0-30 mph in 0-60 mph mode, 0-50 km/h in 0-100 km/h
   mode), peak speed and the gap to your
-  best. Best, last, previous and third times are kept per mode.
+  best. Best, last, previous and third times are kept per mode. Your saved times stay when MLaunch (or M Apps) is
+  removed and added again, for example to change its look; only **Remove all apps** clears them.
 
 ### M Apps
 
@@ -386,7 +553,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   choose **Off** to stop it.
   They hide while a camera view shows. The choice is kept: the effect comes back about 20 seconds after iDrive starts.
 - **Car picture:** your own picture on My Vehicle, see [MTools: your own car picture](#mtools-your-own-car-picture).
-- **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory orange**, one of 22
+- **Accent colour:** replaces iDrive's orange highlights with another colour. Choose **Factory colour**, one of 22
   colours, or **Custom...** (36 hues in 5 strengths, then **Set this colour**). iDrive restarts by itself to show it.
   The button outlines and knob rings of our full-screen apps follow the colour, also in M Apps; gauges and other
   pictures never change.
@@ -394,8 +561,9 @@ iDrive screen or a menu, and comes back when its page has the controller again.
     starting 3 times in a row after a new colour, MTools puts factory orange back by itself.
   - Uninstalling MTools puts factory orange back first.
 - **iDrive theme:** the **BMW M** look on a car without it, or **BMW**, the normal look. iDrive restarts by itself.
-  The accent colour works in both themes, and your car's coding is not changed. It works on six iDrive versions:
-  NBTevo_S19221I, V20153I, X20511I, Y21432J, Y22292I and Y24073J (untested on a car). On any other, MTools says so and
+  The accent colour works in both themes, and your car's coding is not changed. It works on thirteen iDrive versions:
+  NBTevo_M17345I, O18184I, P18362I, R19144I, S19221I, S19322I, U20083I, V20153I, X20511I, Y21432J, Y22292I, Y23236I and
+  Y24073J (most of them tested on an emulator only, not on a car). On any other, MTools says so and
   changes nothing. There, **Get diagnostics** in the installer
   also saves the files we need to add your version (folder `theme`).
   - If your car already has BMW's own M theme, MTools shows **BMW M** as selected, on every iDrive version.
@@ -413,7 +581,7 @@ See [Airplay (iPhone screen mirroring)](#airplay-iphone-screen-mirroring) below.
 ## Airplay (iPhone screen mirroring)
 
 Airplay shows your iPhone's screen on the iDrive display using the iPhone's own **Screen Mirroring**. The car
-appears on the iPhone as **BMW iDrive**.
+appears on the iPhone as **BMW iDrive** (or the name you choose in Settings).
 
 - **Picture:** landscape fills the screen, YouTube too; portrait is shown in the middle at full height. Turning the phone while
   mirroring works.
@@ -425,6 +593,10 @@ appears on the iPhone as **BMW iDrive**.
   after a restart.
 - **Steps aside at once** for reverse gear, park distance control, another iDrive screen or a menu, and comes back
   when the Airplay page has the controller again. If the receiver stops, the app restarts it.
+- **Settings** (**OPTION → Settings** on the Airplay page): **Picture earlier (+20 ms)** and **Picture later
+  (-20 ms)** set the sound/picture delay for YouTube videos in 20 ms steps, up to 300 ms either way (mirroring is
+  not changed). **Change receiver name** picks the name the iPhone sees from a short list: BMW iDrive, BMW, My BMW
+  or Car. **Reset to defaults** puts both back. New and not tried on a car yet.
 
 ### Requirements
 
@@ -540,7 +712,8 @@ included. See [`source/docs/BUILD.md`](source/docs/BUILD.md).
 
 Use these apps only when it is safe and legal to do so. Install and test parked. MStrobe's light patterns have no
 Park or speed check in this build: use them only off the public road. The MHD and flap controls change how the car
-behaves: check your local rules before using them on the road. You use this software
+behaves: check your local rules before using them on the road. MxDrive changes how the car drives and MDPF changes
+values in the engine computer: read their warnings first. You use this software
 at your own risk.
 
 ## Licence
@@ -574,8 +747,11 @@ Developed by CalgonDD, with help from Claude (Anthropic).
   [`source/third-party/BM3-MGFlasher-NOTICE.txt`](source/third-party/BM3-MGFlasher-NOTICE.txt).
   bootmod3 and MG Flasher are trademarks of their owners; BM3 and MGFlasher are not made or supported by them.
 * MHybrid's idea and its list of hybrid battery readings come from iDriveDeck's HybridDeck (MIT).
+* MxDrive's requests to the brake module and the meaning of the replies come from iDriveDeck (MIT).
 * UxPlay by FDH2 and contributors provides the AirPlay protocol in Airplay's receiver (GPL-3).
   [UxPlay source and license](https://github.com/FDH2/UxPlay)
 * The Chinese translation of the installer is by 小白151 ([JackieZ123430](https://github.com/JackieZ123430)) (MIT).
 * The installer's window uses go-webview2 and go-winloader by John Chadwick (MIT and ISC).
   [go-webview2](https://github.com/jchv/go-webview2), [go-winloader](https://github.com/jchv/go-winloader)
+* The Android app uses Google's AndroidX libraries and JetBrains' Kotlin libraries (Apache 2.0). See
+  [`source/third-party/Android-libraries-NOTICE.txt`](source/third-party/Android-libraries-NOTICE.txt).

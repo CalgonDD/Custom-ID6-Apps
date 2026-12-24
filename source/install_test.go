@@ -249,10 +249,16 @@ func TestCheckShowsALeftoverLock(t *testing.T) {
 	input := vehicleInput{Head: "169.254.21.10", Version: "NBTevo_Y21432J", DisplayResolution: "1280x480"}
 	none := func(_, _ string) (string, error) { return "", nil }
 	got := inspect(lockedCar{fixture, "staged-only"}, input, none)
+	if got.Problem != "leftover" || !got.Ready { // the page shows a box only for a Problem (launcher audit 2026-12-22)
+		t.Fatalf("a clearable lock at Check has no box of its own: %+v", got)
+	}
 	if !got.CanRecover || !strings.Contains(got.Result, "Clean up and install") {
 		t.Fatalf("a clearable lock is not offered at Check: %+v", got)
 	}
 	got = inspect(lockedCar{fixture, "review"}, input, none)
+	if got.Problem != "leftoverbig" {
+		t.Fatalf("the review case at Check has no box of its own: %+v", got)
+	}
 	if got.CanRecover || !strings.Contains(got.Result, "Uninstall") || !strings.Contains(got.Result, "settings") {
 		t.Fatalf("the review case names no way out at Check: %+v", got)
 	}
@@ -286,8 +292,8 @@ func TestFrameworkReadErrorIsShown(t *testing.T) {
 	}
 }
 
-// The iDrive version and the display resolution are both required; a car whose version file is unreadable
-// over SSH is accepted only with the typed version, and a typo (digit 1 for the final letter I) is refused.
+// A car that tells no iDrive version (China cars show none either, issue 108) is judged by its framework files, as
+// every car is; a typed version still counts, and a typo (digit 1 for the final letter I) is refused.
 func TestVersionAndResolutionAreRequired(t *testing.T) {
 	pair := profiles["NBTevo_N18092I"]
 	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
@@ -296,7 +302,6 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 	profiles["NBTevo_N18092I"] = frameworkPair{digest(fixture.app), digest(fixture.core)}
 	reportsHead := func(_, _ string) (string, error) { return "169.254.21.10", nil }
 	for _, c := range []struct{ version, display, want string }{
-		{"", "1280x480", "Enter the full NBTevo code"},
 		{"NBTevo_N180921", "1280x480", "Enter the full NBTevo code"},
 		{"N18092I", "1280x480", "Enter the full NBTevo code"},
 	} {
@@ -308,6 +313,14 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 	in := vehicleInput{Head: "169.254.21.10", Gateway: "169.254.21.3", Version: "nbtevo_n18092i", DisplayResolution: "1280x480"}
 	if got := inspect(fixture, in, reportsHead); !got.Ready || got.Version != "NBTevo_N18092I" {
 		t.Fatalf("typed version refused: %+v", got)
+	}
+	in.Version = ""
+	if got := inspect(fixture, in, reportsHead); !got.Ready || got.Version != "" {
+		t.Fatalf("approved files refused for want of a version: %+v", got)
+	}
+	fixture.app = []byte("other app")
+	if got := inspect(fixture, in, reportsHead); got.Ready || got.Problem != "noversion" {
+		t.Fatalf("unknown files without a version: %+v", got)
 	}
 }
 
@@ -332,7 +345,7 @@ func TestVersionAndScreenAreDetected(t *testing.T) {
 }
 
 func TestFirmwareProfilesAreLoaded(t *testing.T) {
-	if len(profiles) != 26 || profiles["NBTevo_W20204I"] != profiles["NBTevo_V20153I"] || !captureOnly["NBTevo_J16383I"] ||
+	if len(profiles) != 27 || !strings.HasPrefix(profiles["NBTevo_T22181I"].app, "48e2aa1f6abb") || profiles["NBTevo_W20204I"] != profiles["NBTevo_V20153I"] || !captureOnly["NBTevo_J16383I"] ||
 		profiles["NBTevo_T24081I"] != profiles["NBTevo_Y24073J"] {
 		t.Fatal(len(profiles))
 	}
@@ -746,7 +759,7 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck || cmd == installedCheck() || cmd == installLockCheck {
+	if cmd == writableCheck || cmd == installedCheck() || cmd == carLanguageCheck || cmd == installLockCheck || cmd == freeSpaceScript {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)
@@ -848,5 +861,17 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 	}
 	if got := inspect(fixture, input, func(_, _ string) (string, error) { return "169.254.21.100", nil }); got.Ready || !strings.Contains(got.Result, "different head unit") {
 		t.Fatal(got)
+	}
+}
+
+// The page's free-space bar under My car (owner 2026-12-21): free and total MB from the car's df (QNX: 512-byte
+// blocks; total, used, available, capacity, mount at the end of the line); unknown (0, 0) when df can't be read.
+func TestCarSpaceReadsFreeAndTotal(t *testing.T) {
+	free, total := carSpace(shellFixture{dir: t.TempDir(), df: "/dev/hd0t177 277192672 96717032 180475640 35% /mnt/data/"})
+	if free != 180475640/2/1024 || total != 277192672/2/1024 {
+		t.Fatalf("free %d MB of %d MB", free, total)
+	}
+	if free, total := carSpace(shellFixture{dir: t.TempDir(), df: "df: cannot stat"}); free != 0 || total != 0 {
+		t.Fatalf("an unreadable df gave %d of %d", free, total)
 	}
 }

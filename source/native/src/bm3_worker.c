@@ -18,6 +18,8 @@
 #include "diag_link.h"
 #include "worker_log.h"
 #include "gauge_core.h"
+#include "lang.h"
+#include "hmi_trace_sink.h"
 
 #include <poll.h>
 #include <signal.h>
@@ -52,6 +54,16 @@ static int ask(const unsigned char *req, size_t n, const unsigned char *prefix, 
 
 static int result(const char *fmt, const char *a, unsigned v) {
     printf(fmt, a, v);
+    putchar('\n');
+    fflush(stdout);
+    return 0;
+}
+
+/* A WARN / REFUSED / ERROR line the page shows: the word stays English (src/bm3.cpp reads it), the text after it is
+ * in the driver's language (src/lang.h). */
+static int said(const char *kind, const char *text, unsigned v) {
+    printf("%s ", kind);
+    printf(tr(text), v);
     putchar('\n');
     fflush(stdout);
     return 0;
@@ -169,30 +181,33 @@ static int do_burbles(int row, unsigned preset) {
     unsigned char en[16], tm[BM3_MAX_REQUEST], req[16], on, t[BM3_BURBLE_TABLE], want[BM3_BURBLE_TABLE];
     size_t en_n = bm3_req_burble_enable(row, preset != 0, en), tm_n = bm3_req_burble_timing(row, preset, tm);
     int a, b;
-    if (!en_n || !tm_n) return result("REFUSED Burbles are not known for this ROM%s", "", 0);
+    if (!en_n || !tm_n) return said("REFUSED", N_("Burbles are not known for this ROM"), 0);
     /* On: the timing table first, then enable. Off: disable first, then the table. */
     a = write_mem(row, preset ? tm : en, preset ? tm_n : en_n);
     b = a == 1 ? write_mem(row, preset ? en : tm, preset ? en_n : tm_n) : a;
-    if (a == -2 || b == -2) return result("REFUSED Burbles refused by the DME (NRC %s%02X)", "", last_nrc);
-    if (a == -1 || b == -1) return result("WARN Burbles sent, no reply%s", "", 0);
+    if (a == -2 || b == -2) return said("REFUSED", N_("Burbles refused by the DME (NRC %02X)"), last_nrc);
+    if (a == -1 || b == -1) return said("WARN", N_("Burbles sent, no reply"), 0);
     bm3_burble_table(row, preset, want);
     if (read_mem(req, bm3_req_burble_timing_read(row, req), t, BM3_BURBLE_TABLE) && !memcmp(t, want, sizeof t) &&
         read_mem(req, bm3_req_burble_enable_read(row, req), &on, 1) && on == (preset != 0))
         return result("OK burbles=%s%u verified", "", preset);
-    return result("WARN Burbles %s%u sent, the read-back did not match", "", preset);
+    return said("WARN", N_("Burbles %u sent, the read-back did not match"), preset);
 }
 
 static int do_map(int row, unsigned slot) {
     unsigned char req[16];
     int w = write_mem(row, req, bm3_req_map(row, slot, req)), now;
-    if (w == -2) return result("REFUSED Map change refused by the DME (NRC %s%02X)", "", last_nrc);
+    if (w == -2) return said("REFUSED", N_("Map change refused by the DME (NRC %02X)"), last_nrc);
     now = current_map(row);
     if (w == 1 && now == (int)slot) return result("OK map=%s%u verified", "", slot);
     if (now) {
-        printf("WARN Map %u not confirmed, the DME reports map %d\n", slot, now);
+        printf("WARN ");
+        printf(tr("Map %u not confirmed, the DME reports map %d"), slot, now);
+        putchar('\n');
+        fflush(stdout);
         return 0;
     }
-    return result("WARN Map %s%u not confirmed", "", slot);
+    return said("WARN", N_("Map %u not confirmed"), slot);
 }
 
 static int do_flap(unsigned mode) {
@@ -204,9 +219,9 @@ static int do_flap(unsigned mode) {
     if (got == -2 && last_nrc == 0x13 && (n = bm3_req_flap_s55(mode, req)) != 0) got = ask(req, n, ack, 4, reply, sizeof reply);
     if (got >= 0) return result("OK flap=%s%u sent", "", mode);
     if (got == -2 && (last_nrc == 0x13 || last_nrc == 0x31))
-        return result("REFUSED Flap not supported on this engine yet - send diagnostics%s", "", 0);
-    if (got == -2) return result("REFUSED Flap refused by the DME (NRC %s%02X)", "", last_nrc);
-    return result("WARN Flap sent, no reply%s", "", 0);
+        return said("REFUSED", N_("Flap not supported on this engine yet - send diagnostics"), 0);
+    if (got == -2) return said("REFUSED", N_("Flap refused by the DME (NRC %02X)"), last_nrc);
+    return said("WARN", N_("Flap sent, no reply"), 0);
 }
 
 static int do_sound(int on) {
@@ -214,8 +229,8 @@ static int do_sound(int on) {
     static const unsigned char ack[] = {0x6E, 0x5F, 0xFD};
     int got = ask(req, bm3_req_sound(on, req), ack, 3, reply, sizeof reply);
     if (got >= 0) return result("OK sound=%s%u sent", "", (unsigned)on);
-    if (got == -2) return result("REFUSED Active Sound refused by the DME (NRC %s%02X)", "", last_nrc);
-    return result("WARN Active Sound sent, no reply%s", "", 0);
+    if (got == -2) return said("REFUSED", N_("Active Sound refused by the DME (NRC %02X)"), last_nrc);
+    return said("WARN", N_("Active Sound sent, no reply"), 0);
 }
 
 static int connect_link(void) {
@@ -240,6 +255,7 @@ int main(int argc, char **argv) {
     unsigned char marker[BM3_MARKER_SIZE], software[BM3_SOFTWARE_SIZE];
     struct diag_link_cfg cfg;
 
+    if (argc == 2 && !strcmp(argv[1], "--hmi-trace")) return hmi_trace_sink();   /* shared trace writer */
     worker_log_open(ID6_DATA_ROOT "/BM3-log.txt", argc, argv);
 
     for (i = 1; i < argc; ++i) {
@@ -264,7 +280,7 @@ int main(int argc, char **argv) {
         (!strcmp(job, "--sound") && value > 1) || (!strcmp(job, "--burbles") && value > 3))
         return usage();
     if (!confirmed(file)) return result("REFUSED Not confirmed%s", "", 0);
-    if (most && !strcmp(job, "--burbles")) return result("REFUSED Burbles need the network connection%s", "", 0);
+    if (most && !strcmp(job, "--burbles")) return said("REFUSED", N_("Burbles need the network connection"), 0);
 
     memset(&cfg, 0, sizeof cfg);
     cfg.host = host;
@@ -274,14 +290,14 @@ int main(int argc, char **argv) {
     cfg.dsi_name = "bm3";
     diag_link_signals();
     diag_link_init(&dlink, &cfg);
-    if (!diag_link_reserve_oneshot(&dlink)) return result("ERROR Another app is using the diagnostics%s", "", 0);
+    if (!diag_link_reserve_oneshot(&dlink)) return said("ERROR", N_("Another app is using the diagnostics"), 0);
     if (!connect_link()) {
         diag_link_close(&dlink);
         return result("ERROR no reply%s", "", 0);
     }
     if (!strcmp(job, "--burbles") && diag_link_on_most(&dlink)) {
         diag_link_close(&dlink);
-        return result("REFUSED Burbles need the network connection%s", "", 0);
+        return said("REFUSED", N_("Burbles need the network connection"), 0);
     }
     /* Full review S6: the page's 1 s repeat of a forced flap. This page found the marker for the first send
        seconds ago; the confirmed file is checked above. Only the flap goes out, no re-identification. */
@@ -294,7 +310,7 @@ int main(int argc, char **argv) {
     row = found == 1 ? bm3_match(marker) : -1;
     if (!found && (found = s55_marker(marker, software)) == 1) row = bm3_s55_match(marker, software);
     if (found == -1) rc = result("ERROR no reply%s", "", 0);
-    else if (found == -2) rc = result("ERROR Marker read refused (NRC %s%02X)", "", last_nrc);
+    else if (found == -2) rc = said("ERROR", N_("Marker read refused (NRC %02X)"), last_nrc);
     else if (!found) rc = result("NOMARKER%s", "", 0);
     else if (!strcmp(job, "--flap")) rc = do_flap(value);
     else if (!strcmp(job, "--sound")) rc = do_sound((int)value);

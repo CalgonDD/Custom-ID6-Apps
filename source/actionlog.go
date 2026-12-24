@@ -69,10 +69,10 @@ var buildID = "dev"
 // password, which is never written anywhere in plain text.
 func logActionStart(action string, in actionInput) {
 	logAction("START %s installer=%s build=%q on=%s head=%s gateway=%s local=%s version=%s apps=%v uninstall=%v display=%s size=%dx%d "+
-		"remount=%v trusted_key=%v looks=%v mhdlive_look=%q m_branding=%v mstrobe_car=%q tune_confirmed=%v",
+		"remount=%v trusted_key=%v looks=%v mhdlive_look=%q m_branding=%v mstrobe_car=%q mshift_rev_top=%d tune_confirmed=%v",
 		action, installerVersion, buildID, runtime.GOOS, in.Head, in.Gateway, in.Local, in.Version, in.Apps, in.UninstallApps,
 		in.Display, in.Width, in.Height, in.Remount, in.Fingerprint != "", in.Looks, in.MHDLiveLook, !in.NoMBranding,
-		in.MStrobeCar, in.TuneConfirmed)
+		in.MStrobeCar, in.MShiftRevTop, in.TuneConfirmed)
 }
 
 // logActionEvent records one event sent to the window (a progress line or a result).

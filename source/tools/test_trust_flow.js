@@ -13,7 +13,7 @@ const window = {
   goDoAction: async (...args) => { calls.push(args); return ""; },
   goPullDiagnostics: async (...args) => { calls.push(["diagnostics", ...args]); return ""; },
 };
-const ctx = vm.createContext({ window, document: { getElementById: node, querySelectorAll: () => [], querySelector: () => null }, console, navigator: { language: "en" } });
+const ctx = vm.createContext({ window, document: { addEventListener() {}, body: { classList: { toggle() {} } }, getElementById: node, querySelectorAll: () => [], querySelector: () => null }, console, navigator: { language: "en" } });
 const source = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8").replace(/boot\(\);\s*$/, "");
 vm.runInContext(source, ctx);
 const told = [];
@@ -75,7 +75,7 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
   for (const m of go.matchAll(/return "([a-z]+)", (?:nil|details)\r?\n/g)) sent.add(m[1]);
   sent.delete("damaged");   // a download reason (appsErr_), not a problem box
   assert.deepEqual([...sent].sort(), Object.keys(PROBLEMS).sort());
-  const blanks = { version: 1, screen: 1, need: 1, free: 1, app: 1, other: 1, count: 1, reason: 1, raw: 1 };
+  const blanks = { version: 1, screen: 1, need: 1, free: 1, app: 1, other: 1, count: 1, reason: 1, raw: 1, language: 1 };
   const dir = path.join(__dirname, "../web/i18n");
   const english = JSON.parse(fs.readFileSync(path.join(dir, "en.json"), "utf8"));
   const placeholders = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
@@ -123,7 +123,7 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
 }
 
 // #50: the head unit address shows at start with nothing remembered; a remembered one wins.
-vm.runInContext("wireMenus = wireSteps = wireRestart = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
+vm.runInContext("wireMenus = wireSteps = wireRestart = renderAppLanguage = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
 window.goCheckApps = () => {};
 (async () => {
   for (const [saved, head] of [[{ Head: "169.254.199.119" }, "169.254.199.119"],

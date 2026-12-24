@@ -223,6 +223,7 @@ int main(int argc, char **argv) {
         send_status(SCREEN_FAILED, 0);
         return 4;
     }
+    if (mv_load_letters(&pack) != 0) logf_("letters ignored: the screen file's letters are damaged");   /* English still draws */
 #ifdef __QNX__
     rc = sl_bind(&api);
 #else

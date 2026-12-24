@@ -31,8 +31,8 @@ func usableIP(text string) (netip.Addr, error) {
 	if err != nil || !ip.Is4() || !ip.IsLinkLocalUnicast() {
 		return netip.Addr{}, because("badaddress", errors.New("use an ENET IPv4 address in 169.254.x.x"))
 	}
-	b := ip.As4()
-	if b[2] == 0 || b[2] == 255 {
+	// 169.254.0.x and 169.254.255.x are ordinary addresses here: only the range's own two are no device's.
+	if ip == linkLocalNet.Addr() || ip == netip.AddrFrom4([4]byte{169, 254, 255, 255}) {
 		return netip.Addr{}, because("badaddress", errors.New("use a usable ENET link-local address"))
 	}
 	return ip, nil
@@ -124,6 +124,30 @@ func enetLinks() (cable, others []enetLink, err error) {
 		}
 	}
 	return cable, others, nil
+}
+
+// adapterNet is the small network (mask 255.255.255.0 or smaller) this device's 169.254 address local is on, when it
+// is: a Wi-Fi ENET adapter that hands out 169.254 addresses of its own (a tester's VXSCAN, 2026-12-23: 169.254.255.x,
+// router .1, head unit .101, gateway .102). The head unit is then one of its few addresses, not the cable's usual one.
+// It counts only with the car's gateway among those addresses: a cable with a typed-in address and a small mask has
+// the gateway elsewhere in 169.254, and stays as it was.
+func adapterNet(local netip.Addr, gateways ...string) (enetLink, bool) {
+	small, ok := smallNet(local)
+	return small, ok && slices.ContainsFunc(gateways, func(g string) bool {
+		ip, err := netip.ParseAddr(g)
+		return err == nil && small.net.Contains(ip)
+	})
+}
+
+func smallNet(local netip.Addr) (enetLink, bool) {
+	addrs, _ := localAddrs()
+	for _, addr := range addrs {
+		prefix, err := netip.ParsePrefix(addr.String())
+		if err == nil && prefix.Addr().Unmap() == local && local.IsLinkLocalUnicast() && prefix.Bits() >= 24 && prefix.Bits() <= 30 {
+			return enetLink{local, netip.PrefixFrom(local, prefix.Bits()).Masked()}, true
+		}
+	}
+	return enetLink{}, false
 }
 
 // linkTo finds the link host is on. Outside 169.254 an address counts only on a network this device is itself on, so
@@ -492,6 +516,12 @@ func headIP(local, gateway string) string {
 	if err != nil {
 		return ""
 	}
+	// On an adapter's own small 169.254 network the same goes for an address outside it.
+	if mine, e := netip.ParseAddr(local); e == nil {
+		if small, ok := adapterNet(mine, gateway); ok {
+			link = small
+		}
+	}
 	if ip, e := netip.ParseAddr(result); e == nil && link.has(ip) && ip.String() != gateway && ip.String() != local {
 		return ip.String()
 	}
@@ -568,24 +598,37 @@ func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
 	if !carHere {
 		waits = waits[:1]
 	}
+	answered := carHere
 	carHere = carHere || link.net == linkLocalNet
 	local := link.ip.String()
-	rank := make([]int, len(hosts))
-	for try, wait := range waits {
-		if slices.Contains(rank, 2) {
-			break
+	find := func(hosts []string, carHere bool) string {
+		rank := make([]int, len(hosts))
+		for try, wait := range waits {
+			if slices.Contains(rank, 2) || len(hosts) == 0 {
+				break
+			}
+			if try > 0 {
+				time.Sleep(askEvery)
+			}
+			rankSSH(local, hosts, carHere, wait, rank)
 		}
-		if try > 0 {
-			time.Sleep(askEvery)
+		for want := 2; want > 0; want-- {
+			if i := slices.Index(rank, want); i >= 0 {
+				return hosts[i]
+			}
 		}
-		rankSSH(local, hosts, carHere, wait, rank)
+		return ""
 	}
-	for want := 2; want > 0; want-- {
-		if i := slices.Index(rank, want); i >= 0 {
-			return hosts[i]
-		}
+	head := find(hosts, carHere)
+	small, ok := adapterNet(link.ip, gateways...)
+	if !ok && !answered { // nothing answered the search: some adapters pass none on
+		small, ok = smallNet(link.ip)
 	}
-	return ""
+	if head == "" && ok && link.net == linkLocalNet {
+		// Not at the cable's addresses: the adapter's own few, and only SSH as old as the car's (its router answers too).
+		head = find(slices.DeleteFunc(small.near(), func(h string) bool { return slices.Contains(gateways, h) || slices.Contains(hosts, h) }), false)
+	}
+	return head
 }
 
 // sshWaits: how long each try for the head unit's SSH port may take.

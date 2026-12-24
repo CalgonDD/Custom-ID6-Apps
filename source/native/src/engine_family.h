@@ -191,4 +191,20 @@ __attribute__((unused)) static int engine_family(struct diag_link *link) {
     return family;   /* engine_probe asked 22 F150 first: the log has which DDE (issue 54) */
 }
 
+/* With the engine off a petrol DME answers 01 5C with exactly 0 C (seen on a car 2026-12-24: 81 C, two seconds later 0,
+ * coolant still 82). Asked only after such a 0: 1 when the engine is off and the coolant above 20 C, so the 0 is no
+ * reading; 0 when it may be real frost (also when a read is refused); -1 or -3 as diag_link_request. */
+__attribute__((unused)) static int oil_zero_is_empty(struct diag_link *link) {
+    unsigned char reply[16];
+    unsigned negative;
+    int n = diag_link_request(link, 0x12, (const unsigned char *)"\x01\x0c", 2, (const unsigned char *)"\x41\x0c", 2,
+                              reply, sizeof reply, 450, &negative);
+    if (n == -1 || n == -3) return n;
+    if (n != 4 || reply[2] || reply[3]) return 0;
+    n = diag_link_request(link, 0x12, (const unsigned char *)"\x01\x05", 2, (const unsigned char *)"\x41\x05", 2,
+                          reply, sizeof reply, 450, &negative);
+    if (n == -1 || n == -3) return n;
+    return n == 3 && reply[2] > 60;   /* A - 40 */
+}
+
 #endif

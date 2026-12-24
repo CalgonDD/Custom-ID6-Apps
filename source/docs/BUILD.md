@@ -120,6 +120,20 @@ python3 native/tools/make_design_pack.py <export folder> MTemps Clean --nom
 python3 native/tools/design/render_pack.py native/plugin/looks/MTemps/Clean/MTemps_screen.pak MTemps out.png '{"texts": {"53": "Ready"}}'
 ```
 
+Each app language is a download of its own, built when `payload/` is final:
+
+```sh
+python3 native/tools/make_lang_patches.py de            # word pictures of the apps' own pages (in a scratch copy of source/)
+python3 native/tools/make_lang_themes.py <design> <out folder> de,ru MBoost,MTemps,MLaunch,MShift Clean,Tactical,Neon 14
+python3 native/tools/make_lang_pack.py v2.2.0 dist de   # letters, texts and both kinds of pictures: ID6-Lang-de.zip/.json
+```
+
+The second one redraws the words in the looks of the gauge apps with the design kit (`tools/design/lang.js`, words in
+`native/i18n/<code>.json`, shorter ones for tight places in `tools/design/short_words.json`), 14 browsers at once: about
+15 minutes for every look and language. It says which words have no translation, lists in `<out folder>/report.jsonl` those
+that do not fit, and refuses a look whose design no longer draws what its screen file holds. Every download holds only what a
+word changes in a picture (`lang_pictures.go`); the last step refuses a look that was not redrawn.
+
 What an app shows on the car is in `native/tools/design/apps/<App>.js`: which model ids the app sends and how each
 picture is drawn with the design's own parts. A new design for an app that has such a file only needs a new design
 folder; a new app needs its file. `web/looks/<App>-<Look>[-noM].jpg` is the picture the installer shows for a look.
@@ -167,6 +181,6 @@ With the ARM outputs staged and checked, run:
 python3 tools/build_release.py
 ```
 
-An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
+An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. With `ID6_RELEASE_TAG` and `ID6_PACK_KEY` set it also writes `ID6-Installer-Windows.json` and `ID6-Installer-Windows.json.sig` (the exe's version, size and SHA-256, signed with the app files' key): upload both with every release, together with `ID6 App Installer.exe` exactly as built in that run (GitHub shows it as `ID6.App.Installer.exe`). Installers from this version on read them to offer "Update installer" (`selfupdate.go`); an exe rebuilt or changed after signing is refused by every installer as damaged. A normal Go build works on Windows only after `python3 tools/stage_payload.py` has run: the installer embeds `payload.zip`, which that step writes and git does not keep, so `go build` fails on a fresh clone. Use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
 
 Use [the installer guide](../README.md#connect-and-install). The live folders are `/var/opt/hmi/data/ID5/Plugins/MBoost`, `MShift`, `MHDLive`, `MCodes` and `MStrobe`. Recovery must use the reported transaction folder and only the affected apps. Do not confuse a successful local build with an installation or an on-car test.

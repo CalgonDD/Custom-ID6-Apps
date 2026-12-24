@@ -29,9 +29,9 @@ const DESIGN_LOOK = {
     const N = 32, s = 38.5, H = i => Math.round(20 + 112 * Math.pow(i / (N - 1), .75));
     const rev = (i, put, c) => { for (let j = 0; j < H(i); j += 9) put(R((24 + i * s).toFixed(1), 190 - j, 32, 6, c)); };
     await shiftParts(X, {
-      fixed() { head("Shift", ""); for (let i = 0; i < N; i++) rev(i, bg, C.off); for (let i = 0; i <= 8; i++) t(i === 8 ? 1256 : 24 + i * 154, 226, i, 26, i > 6 ? C.red : C.label, 500, i === 0 ? "l" : i === 8 ? "r" : "m");
+      fixed() { head("Shift", ""); for (let i = 0; i < N; i++) rev(i, bg, C.off); for (let i = 0; i <= NK; i++) t(i === NK ? 1256 : 24 + i * 1232 / NK, 226, i, 26, i * 1000 >= RED ? C.red : C.label, 500, i === 0 ? "l" : i === NK ? "r" : "m");
         tile(24, 246, 440, 220); tile(476, 246, 280, 220); tile(768, 246, 488, 220); t(44, 280, "SPEED", 24, C.label); t(788, 280, "ENGINE RPM", 24, C.label); },
-      half: { box: h => [24 + 616 * h, 50, 616, 150], draw(h, n) { for (let i = 16 * h; i < 16 * h + n; i++) rev(i, st, i * 250 >= 6500 ? C.red : i * 250 >= 5000 ? C.amber : C.text); } },
+      half: { box: h => [24 + 616 * h, 50, 616, 150], draw(h, n) { for (let i = 16 * h; i < 16 * h + n; i++) rev(i, st, i * STEP >= RED ? C.red : i * STEP >= AMB ? C.amber : C.text); } },
       mark: markAt(560, 92, 26, 280, "r", C.label),
       word: { box: [486, 254, 260, 34], draw: k => t(616, 280, { gear: "GEAR", nodata: "NO DATA", shift: "SHIFT" }[k], 26, k === "shift" ? C.red : C.label, 500, "m") },
       gear: { box: [500, 300, 232, 160], draw: (g, bad) => L(616, 434, g, { ...(/\d/.test(g) ? seven : {}), w: 500, z: /\d/.test(g) ? 128 : 150, c: bad ? C.red : C.text, a: "m" }) },

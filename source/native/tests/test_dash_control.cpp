@@ -171,6 +171,30 @@ static void boost_frames(bmw::PluginApp* app,uint64_t ms,int part){
     }
 }
 #endif
+// With a file name as argument (tools/design: pictures of a look with filled values): the page with believable readings, its
+// last "show" written to the file as sent, and nothing else of this test.
+static void preview(bmw::PluginApp* app,const char* out){
+    const uint64_t until=hmi_test_now+8000;
+    struct sockaddr_in to;memset(&to,0,sizeof to);to.sin_family=AF_INET;to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    while(hmi_test_now<until){
+#if DASH_APP==1
+        warm_frame f;memset(&f,0,sizeof f);
+        for(unsigned i=0;i<WARM_COUNT;++i)f.sample[i]=hmi_test_now;
+        f.celsius[WARM_OIL]=102;f.celsius[WARM_COOLANT]=91;f.celsius[WARM_TRANS]=68;
+        to.sin_port=htons(WARM_PORT);sendto(sender,&f,sizeof f,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to);
+#elif DASH_APP==2
+        bd_frame f;memset(&f,0,sizeof f);f.sent_ms=hmi_test_now;f.valid=BD_ALL;
+        for(unsigned i=0;i<BD_COUNT;++i){   // every gauge at about two thirds, each a little different
+            double v=-1000;while(bd_bar(i,v)<550+(int)(i*37u%300u) && v<100000)v+=bd_bar(i,v+1)==bd_bar(i,v+0.05) ? 1 : 0.05;
+            f.value[i]=v;
+        }
+        char packet[BD_MAX_PACKET];const int n=bd_encode(&f,packet,sizeof packet);
+        to.sin_port=htons(BD_UDP_PORT);sendto(sender,packet,n,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to);
+#endif
+        usleep(200);app->advance(hmi_test_now+100);count(1);
+    }
+    FILE* file=fopen(out,"wb");assert(file);fwrite(last_packet,4,last_words,file);fclose(file);
+}
 static bool wrote_main_page(unsigned begin){
     for(unsigned i=begin;i<hmi_test_write_count;++i)
         for(unsigned k=0;k<kDashModelCount;++k)
@@ -178,7 +202,7 @@ static bool wrote_main_page(unsigned begin){
     return false;
 }
 
-int main(){
+int main(int argc,char** argv){
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     control=socket(AF_INET,SOCK_DGRAM,0);assert(control>=0);
     struct sockaddr_in a;memset(&a,0,sizeof a);
@@ -204,6 +228,7 @@ int main(){
     assert(launches==1 && strstr(last_args,"--pack") && count(1)>=1 && last_show_has(kProbeModel));
     run(app,1000);assert(count(1)>=8);
     status(SCREEN_UP);run(app,200);
+    if(argc>1){preview(app,argv[1]);return 0;}
 #ifdef DASH_KNOB_RING
     // The knob: the ring starts on the first tile; moving onto the third sends a "show" at once (no tick needed)
     // with the ring there and nowhere else.

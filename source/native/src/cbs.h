@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+#include "lang.h"
 
 enum { CBS_ITEM_BYTES = 12 };
 
@@ -62,47 +63,47 @@ static inline const struct cbs_family *cbs_family_of(const unsigned char *reply,
 
 static inline const char *cbs_item_name(unsigned id) {
     switch (id) {
-    case 0x01: return "Engine oil";            case 0x02: return "Front brake pads";
-    case 0x03: return "Brake fluid";           case 0x05: return "Service Inclusive";
-    case 0x06: return "Rear brake pads";       case 0x07: return "Particulate filter";
-    case 0x08: return "State of health";       case 0x0A: return "Spark/glow plugs";
-    case 0x0D: return "NOx additive";          case 0x11: return "Vehicle check";
-    case 0x14: return "Handover inspection";   case 0x15: return "Running-in check";
-    case 0x17: return "Water filter";          case 0x20: return "MOT";
-    case 0x21: return "Emissions test";        case 0x23: return "Gearbox oil";
-    case 0x31: return "Tyre age";              case 0x32: return "Clutch";
-    case 0x33: return "Bonnet gas strut";      case 0x34: return "First-aid kit";
-    case 0x35: return "Tire Fit";              case 0x36: return "Catalyst";
-    case 0x37: return "Shock absorbers";       case 0x64: return "Vehicle check (linked)";
-    case 0xFF: return "Delivery state";
+    case 0x01: return N_("Engine oil");            case 0x02: return N_("Front brake pads");
+    case 0x03: return N_("Brake fluid");           case 0x05: return N_("Service Inclusive");
+    case 0x06: return N_("Rear brake pads");       case 0x07: return N_("Particulate filter");
+    case 0x08: return N_("State of health");       case 0x0A: return N_("Spark/glow plugs");
+    case 0x0D: return N_("NOx additive");          case 0x11: return N_("Vehicle check");
+    case 0x14: return N_("Handover inspection");   case 0x15: return N_("Running-in check");
+    case 0x17: return N_("Water filter");          case 0x20: return N_("MOT");
+    case 0x21: return N_("Emissions test");        case 0x23: return N_("Gearbox oil");
+    case 0x31: return N_("Tyre age");              case 0x32: return N_("Clutch");
+    case 0x33: return N_("Bonnet gas strut");      case 0x34: return N_("First-aid kit");
+    case 0x35: return N_("Tire Fit");              case 0x36: return N_("Catalyst");
+    case 0x37: return N_("Shock absorbers");       case 0x64: return N_("Vehicle check (linked)");
+    case 0xFF: return N_("Delivery state");
     }
-    return "unknown item";
+    return N_("unknown item");
 }
 
 static inline const char *cbs_status_text(unsigned status) {
     switch (status) {
-    case 0x0: return "ok";
-    case 0x1: return "substitute values";
-    case 0x2: return "module client";
-    case 0x4: return "data manipulated";
+    case 0x0: return N_("ok");
+    case 0x1: return N_("substitute values");
+    case 0x2: return N_("module client");
+    case 0x4: return N_("data manipulated");
     }
-    return status >= 0x8 ? "signal invalid" : "status unknown";
+    return status >= 0x8 ? N_("signal invalid") : N_("status unknown");
 }
 
 /* 22 10 02's first data byte: why a reset was refused (CBS 6). */
 static inline const char *cbs_refusal_text(unsigned code) {
     switch (code) {
-    case 0: return "none";
-    case 1: return "bad odometer";
-    case 2: return "bad date";
-    case 3: return "bad coding";
-    case 4: return "module not ready";
-    case 5: return "vehicle moving";
-    case 6: return "reset not allowed for CBR";
-    case 7: return "substitute value active";
-    case 8: return "car parked (Wohnen)";
+    case 0: return N_("none");
+    case 1: return N_("bad odometer");
+    case 2: return N_("bad date");
+    case 3: return N_("bad coding");
+    case 4: return N_("module not ready");
+    case 5: return N_("vehicle moving");
+    case 6: return N_("reset not allowed for CBR");
+    case 7: return N_("substitute value active");
+    case 8: return N_("car parked (Wohnen)");
     }
-    return "unknown reason";
+    return N_("unknown reason");
 }
 
 /* One item (12 bytes) as one line of text. version: the module's CBS version (6 adds the shown/hidden bit). */

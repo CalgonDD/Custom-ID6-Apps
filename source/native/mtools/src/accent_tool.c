@@ -34,7 +34,7 @@
  *   22 the probation could not be written, nothing changed
  *   14 could not make the system partition writable, nothing changed
  *   15 a write failed; every file is factory again        16 a file did not read back; every file is factory again
- *   19 a write failed AND putting the factory files back failed (choose Factory orange)
+ *   19 a write failed AND putting the factory files back failed (choose Factory colour)
  *   17 done, but the partition stayed writable (the restart fixes it)
  *   18 restore: no factory copy for some files (those were left as they are)
  *   20 --started: put back to factory automatically       21 as 20, partition stayed writable */

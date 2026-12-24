@@ -30,6 +30,7 @@ The hover preview 55950 is kept. Shift-light targets (2026-11-26): 5,500-7,000 R
 Usage: python tools/make_mshift_art.py   (from native/)"""
 import io
 import math
+import os
 import re
 import zipfile
 from pathlib import Path
@@ -43,7 +44,13 @@ ZIP = ROOT / "plugin" / "MShift_ALL_Images.zip"
 XML = ROOT / "plugin" / "MShift.xml"
 from system_fonts import FONTS  # Arial installed on this computer (not shipped)
 SS = 3
-TARGETS = tuple(range(5500, 7001, 100))   # src/shift_assets.h kShiftTargetMin/Step/Count
+# The rev range (owner 2026-12-22: chosen in the installer). 8000 is the page, the zip and src/shift_assets.h; with
+# MSHIFT_TOP=5000 / 6000 / 7000 only plugin/MShift_screen_<top>.pak is written. The 32 ticks, their colours and the
+# 16 shift points keep their places on the dial; the same table is in src/shift_view.h (sv_target_min) and
+# tools/design/looks/parts.js (T0).
+RANGES = {5000: 3000, 6000: 4000, 7000: 5000, 8000: 5500}   # top of the dial: the first shift point
+TOP = int(os.environ.get("MSHIFT_TOP", "8000"))
+TARGETS = tuple(range(RANGES[TOP], RANGES[TOP] + 1501, 100))   # src/shift_assets.h kShiftTargetMin/Step/Count
 
 # ---- screen layout (page coordinates) ----
 WING_W, WING_H = 330, 400
@@ -223,7 +230,7 @@ def tachometer(lit, first=0, count=TICKS):
 def target_marker(target):
     """A small white wedge just inside the tachometer at the target RPM."""
     big, d = canvas(WING_W, WING_H)
-    p, dirn = at(TACH, length(TACH) * target / 8000.0)
+    p, dirn = at(TACH, length(TACH) * target / float(TOP))
     n = inward(dirn, True)
     tip = (p[0] + n[0] * (SPEED_TRACK + 1), p[1] + n[1] * (SPEED_TRACK + 1))
     back = (p[0] + n[0] * (SPEED_TRACK + 10), p[1] + n[1] * (SPEED_TRACK + 10))
@@ -705,7 +712,7 @@ def build_images():
         images[55701 + i] = small_text(TARGET_LABEL[2:], str(rpm), (240, 170, 170), 20)
         images[55721 + i] = target_marker(rpm)
         images[55741 + i] = status_part(rpm, True)
-    images[55760] = status_part(6500, False)
+    images[55760] = status_part(TARGETS[10], False)
     images[55930] = small_text(STATUS[2:], "NO DATA", DIM, 17)
     images[55761], images[55762] = speed_legend("MPH"), speed_legend("KM/H")
     images[55763] = Image.new("RGBA", (1, 1), (0, 0, 0, 0))   # nothing (the status number with no data)
@@ -835,8 +842,9 @@ def layout():
     design.write_bytes(t.encode("utf-8"))
 
 
-DEFAULT_TARGET = TARGETS.index(6500)   # src/shift_assets.h kDefaultTarget
+DEFAULT_TARGET = 10   # src/shift_assets.h kDefaultTarget (6,500 of 5,500-7,000)
 TARGET_ACTION, MPH_ACTION, KMH_ACTION, UNITS_PAGE_ACTION = 80, 96, 97, 46
+REAL_ACTION, DIAL_ACTION = 98, 99   # which speed is shown (src/mshift.cpp setDial)
 
 
 def settings(t):
@@ -845,7 +853,7 @@ def settings(t):
     actions = ['<hmiAction id="10" target="100" />', '<hmiAction id="40" target="101" />',
                f'<hmiAction id="{UNITS_PAGE_ACTION}" target="102" />']
     actions += [f'<raAction id="{TARGET_ACTION + i}" />' for i in range(len(TARGETS))]
-    actions += [f'<raAction id="{MPH_ACTION}" />', f'<raAction id="{KMH_ACTION}" />']
+    actions += [f'<raAction id="{a}" />' for a in (MPH_ACTION, KMH_ACTION, REAL_ACTION, DIAL_ACTION)]
     m = re.search(r'\n( *)<actions>.*?</actions>', t, re.S)
     ind = m.group(1)
     t = t[:m.start()] + f"\n{ind}<actions>\n" + "".join(f"{ind}  {a}\n" for a in actions) + f"{ind}</actions>" + t[m.end():]
@@ -862,7 +870,9 @@ def settings(t):
     rows += [f'{ind}    <button id="{301 + i}" action="{TARGET_ACTION + i}" text="{rpm:,} RPM" />'
              for i, rpm in enumerate(TARGETS)]
     units = [f'{ind}    <label id="320" model="75" />', f'{ind}    <button id="321" action="{MPH_ACTION}" text="mph" />',
-             f'{ind}    <button id="322" action="{KMH_ACTION}" text="km/h" />']
+             f'{ind}    <button id="322" action="{KMH_ACTION}" text="km/h" />',
+             f'{ind}    <button id="323" action="{REAL_ACTION}" text="Real speed" />',
+             f'{ind}    <button id="324" action="{DIAL_ACTION}" text="Speed like the dial" />']
     block = (f'\n{ind}<hmiState id="101" parentId="100" text="Shift light setting">\n{ind}  <components>\n' +
              "\n".join(rows) + f'\n{ind}  </components>\n{ind}</hmiState>\n'
              f'{ind}<hmiState id="102" parentId="100" text="Speed units">\n{ind}  <components>\n' +
@@ -886,7 +896,24 @@ def write_assets_header():
     (ROOT / "src" / "shift_assets.h").write_text(text, encoding="utf-8", newline="\n")
 
 
+def range_pack():
+    """Another rev range: the full-screen pack alone, with this range's shift points in place of the 8,000 ones."""
+    imgs = build_images()
+    ids = [b + i for b in (55701, 55721, 55741) for i in range(len(TARGETS))] + [55760]
+    import fs_header
+    import make_screen_pack
+    extra = gear_pictures()
+    gear_none = GEAR_BASE + GEAR_CHARS.index("-")
+    return make_screen_pack.build(
+        "MShift", 0x08090B, pictures={k: v for k, v in extra.items() if k != gear_none},
+        extras=[fs_header.pack_extra("Shift"), (GEAR_MODEL, GEAR[0] + SCREEN_DX) + GEAR[1:] + (gear_none, extra[gear_none])],
+        dx=SCREEN_DX, replace={i: Image.open(io.BytesIO(small_png(imgs[i]))) for i in ids}, suffix=f"_{TOP}")
+
+
 if __name__ == "__main__":
+    if TOP != 8000:
+        pack, count, ncomp = range_pack()
+        raise SystemExit(f"MShift art, 0-{TOP} RPM: {pack.name} {count} pictures")
     imgs = build_images()
     # The plain iDrive page (tools/plain_page.py): full-screen background + header, the only thing page 100 shows.
     imgs[plain_page.IMAGE_ID] = plain_page.picture("MShift", "Shift", 0x08090B)

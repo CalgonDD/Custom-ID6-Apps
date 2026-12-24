@@ -12,6 +12,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <stdarg.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,7 @@
 #include <unistd.h>
 
 #include "hmi_trace_sink.h"
+#include "lang.h"
 
 static volatile sig_atomic_t running = 1;
 static uint64_t job_deadline;
@@ -32,6 +34,15 @@ static uint64_t job_deadline;
 #include "most_vehicle.h"
 #include "wheel_hold.h"
 static int stream_failed;
+/* "E <text>" for MCodes, which shows the text as it is: translated here (src/lang.h). */
+static inline void error_line(const char *english, ...) {
+    va_list ap;
+    va_start(ap, english);
+    fputs("E ", stdout);
+    vprintf(tr(english), ap);
+    va_end(ap);
+    putchar('\n');
+}
 static const char *connection_host;
 static unsigned connection_port;
 #endif
@@ -183,15 +194,12 @@ static int discover_gateway(char host[16]) {
             ssize_t n = recvfrom(fd, buf, sizeof buf, 0, (struct sockaddr *)&from, &flen);
             int i;
             uint32_t reply_ip;
-            unsigned char second, third;
             if (n < 6 || buf[4] != 0 || buf[5] != 0x11) continue;
             /* Only trust a reply from an address that is itself a usable
                169.254.x.x host (matching enet.go's own usableIP check) -
                never write something else into gateway-ip.txt. */
             reply_ip = ntohl(from.sin_addr.s_addr);
-            second = (unsigned char)((reply_ip >> 16) & 0xffu);
-            third = (unsigned char)((reply_ip >> 8) & 0xffu);
-            if ((reply_ip >> 24) != 0xa9u || second != 0xfeu || third == 0 || third == 0xff) continue;
+            if (!gateway_usable(reply_ip)) continue;
             for (i = 6; i + 9 <= (int)n; ++i)
                 if (!memcmp(buf + i, "DIAGADR10", 9) && !(i + 9 < (int)n && buf[i + 9] >= '0' && buf[i + 9] <= '9')) {
                     if (found && first.s_addr != from.sin_addr.s_addr) ambiguous = 1;
@@ -624,20 +632,20 @@ static int clear_dme(int *fd, unsigned ecu, int *extended) {
     ok = n >= 0;
     if (!ok) {
         if (ecu != 0x12 && n == -2)
-            printf("E Clear refused by the second DME (NRC %02X).\n", nrc);
+            error_line(N_("Clear refused by the second DME (NRC %02X)."), nrc);
         else if (ecu != 0x12)
-            puts("E Clear of the second DME not confirmed (no answer).");
+            error_line(N_("Clear of the second DME not confirmed (no answer)."));
         else if (n == -2 && (nrc == 0x22 || nrc == 0x83 || nrc == 0x88))
             /* Issue 9: a DME that answers reads but refuses clears is often not at full ignition (radio
                only); over MOST some DMEs may refuse a clear through the head unit, so suggest a cable. */
-            printf("E Clear refused (NRC %02X). %s\n", nrc,
-                   use_most ? "Ignition fully on, or try a cable." : "Ignition fully on, engine off, in P.");
+            error_line(use_most ? N_("Clear refused (NRC %02X). Ignition fully on, or try a cable.")
+                                : N_("Clear refused (NRC %02X). Ignition fully on, engine off, in P."), nrc);
         else if (n == -2 && nrc == 0x33)
-            puts("E Clear refused (NRC 33): the DME wants authorised diagnostics.");
+            error_line(N_("Clear refused (NRC 33): the DME wants authorised diagnostics."));
         else if (n == -2)
-            printf("E Clear refused by the DME (NRC %02X).\n", nrc);
+            error_line(N_("Clear refused by the DME (NRC %02X)."), nrc);
         else
-            puts("E Clear not confirmed (no answer). Codes read again below; check them before clearing again.");
+            error_line(N_("Clear not confirmed (no answer). Codes read again below; check them before clearing again."));
     } else if (running) {
         info = diag_request(fd, ecu, erase_info, sizeof erase_info, reply, sizeof reply, CLEAR_MS, &nrc) >= 0;
     }
@@ -755,7 +763,7 @@ static int flap_force(int *fd, unsigned variant, unsigned mode, unsigned *nrc) {
     return flap_send(fd,variant==3 ? 0x61 : 0x60,variant==3 ? 0x1e : 0xfd,data[variant][mode-1],size[variant],nrc);
 }
 static void flap_result(char type, int n, unsigned nrc) {
-    if (n == -4) puts("E Could not save flap ownership");
+    if (n == -4) error_line(N_("Could not save flap ownership"));
     else if (n >= 3) printf("P %c OK\n", type);
     else if (n == -2) printf("P %c NRC %02X\n", type, nrc);
     else printf("P %c NONE 00\n", type);
@@ -766,7 +774,7 @@ static void flap(int *fd, unsigned mode) {
     unsigned variant = state_digit(flap_variant_file), owner = state_digit(flap_state_file);
     int n, regulated = 0;
     char type = 'E';
-    if (mode && state_digit(mhd_exhaust_file)>1) { puts("E MHDLive is forcing the exhaust"); return; }
+    if (mode && state_digit(mhd_exhaust_file)>1) { error_line(N_("MHDLive is forcing the exhaust")); return; }
     if (mode == 0) {
         /* Hand back what was forced. NRC 31 = the DME has no regulated flap, so it was not forced there. */
         n = -1;
@@ -780,14 +788,14 @@ static void flap(int *fd, unsigned mode) {
         }
         if (n < 3) { flap_result(type, n, nrc); return; }
         if (save_state(flap_state_file,0) && save_state(flap_variant_file,0)) printf("P %c OK\n", type);
-        else puts("E Released; could not save flap ownership");
+        else error_line(N_("Released; could not save flap ownership"));
         return;
     }
     if (!running) return;
     /* Already ours (re-sent every 15 s, or open <-> closed): the format is known, so no probe, which would
        briefly hand the flap back. */
     if ((owner == 1 || owner == 2) && variant >= 1 && variant <= 4) {
-        if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
+        if (!save_state(flap_state_file,mode)) { error_line(N_("Could not save flap ownership")); return; }
         flap_result('E', flap_force(fd, variant, mode, &nrc), nrc);
         return;
     }
@@ -796,10 +804,10 @@ static void flap(int *fd, unsigned mode) {
     if (n < 3) { type = 'P'; n = flap_release(fd, 0x60, 0xc1, &nrc); }
     if (n < 3) { printf("P - NONE %02X\n", nrc); return; }
     if (!running) return;
-    if (!save_state(flap_state_file,mode)) { puts("E Could not save flap ownership"); return; }
+    if (!save_state(flap_state_file,mode)) { error_line(N_("Could not save flap ownership")); return; }
     if (type == 'P') {
         /* Vacuum flap: unchanged, never tested on a car. */
-        if (!save_state(flap_variant_file,0)) { puts("E Could not save flap ownership"); return; }
+        if (!save_state(flap_variant_file,0)) { error_line(N_("Could not save flap ownership")); return; }
         vacuum[2] = (unsigned char)(mode == 1 ? 0 : 1);
         n = flap_send(fd, 0x60, 0xc1, vacuum, sizeof vacuum, &nrc);
     } else if (regulated) {
@@ -816,7 +824,7 @@ static void flap(int *fd, unsigned mode) {
     }
     /* A definite refusal forced nothing: not "ours", so no 15 s re-send and BM3 is not blocked (full review S4).
        A timeout keeps the mode: the force may have taken. */
-    if (n == -2 && !save_state(flap_state_file,0)) { puts("E Could not save flap ownership"); return; }
+    if (n == -2 && !save_state(flap_state_file,0)) { error_line(N_("Could not save flap ownership")); return; }
     flap_result(type, n, nrc);
 }
 
@@ -869,13 +877,16 @@ int main(int argc, char **argv) {
     const char *host = 0, *job = 0;
     char path[96], fresh[16];
     unsigned port = 6801, flap_mode = 0;
-    int i, lock = -1, fd, tries, release_only=0;
+    int engine_too = 0;
+    int i, lock = -1, fd, tries, release_only=0, most_first=0;
+    struct diag_link_cfg cfg;
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc && !host) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = number(argv[++i], 1, 65535);
         else if (!job && (!strcmp(argv[i], "--scan") || !strcmp(argv[i], "--scan-all") || !strcmp(argv[i], "--clear") || !strcmp(argv[i], "--battery"))) job = argv[i] + 2;
         else if (!job && !strcmp(argv[i], "--release")) { job="flap"; release_only=1; }
         else if (!job && !strcmp(argv[i], "--flap") && i + 1 < argc) { job = "flap"; flap_mode = number(argv[++i], 0, 2); }
+        else if (!strcmp(argv[i], "--engine")) engine_too = 1;
         else return 2;
     }
     if (!host || !job) return 2;
@@ -891,11 +902,23 @@ int main(int argc, char **argv) {
     host = fresh_gateway(argv[0], host, fresh);
     if (trace_file) { fprintf(trace_file,"# selected gateway: %s:%u\n",*host ? host : "unavailable",port); fflush(trace_file); }
     connection_host=host; connection_port=port;
+    memset(&cfg,0,sizeof cfg);
+    cfg.transport=DIAG_MOST; cfg.kind=DIAG_ONESHOT; cfg.dsi_name="mcodes"; cfg.any_ecu=1;
+    /* Issue 87: the forced flap is sent again every 15 s. With no OBD gateway, five connect tries and the tunnel's
+       start all happened while holding the lease (about 5 s), and every gauge lost its readings each time. When
+       the gauges have already found there is no gateway, the tunnel is opened first and the lease is held only
+       for the request itself. Scans keep the old order: over OBD they reach every module. */
+    if (!strcmp(job,"flap") && diag_link_hsfz_unreachable()) {
+        diag_link_init(&most_link,&cfg);
+        most_first=diag_link_up(&most_link);
+        if (!most_first) diag_link_close(&most_link);
+    }
     /* The gauge workers give the connection up when someone waits for it. */
     for (tries=0; running && (release_only ? bd_mono_ms()<job_deadline : tries<10) && (lock=reserve_gateway())<0 && errno==EADDRINUSE; ++tries) pause_ms(300);
     if (lock < 0) {
         if (trace_file) { fputs("# diagnostic lease unavailable\n",trace_file); fclose(trace_file); }
-        puts("E Diagnostics busy. Try again.\nDONE"); return 0;
+        if (most_first) diag_link_close(&most_link);
+        error_line(N_("Diagnostics busy. Try again.")); puts("DONE"); return 0;
     }
     /* The gateway can take a few seconds to come up after the car wakes
        with nothing in the OBD port (observed on the car; see the ENET
@@ -904,8 +927,8 @@ int main(int argc, char **argv) {
        later tick to fall back on, so it gets a few short tries of its own
        before giving up. Bounded by job_deadline like every other wait here,
        so scan/clear still keep their own budget for the actual job. */
-    fd = connect_gw(host, port);
-    for (i = 0; fd < 0 && running && i < 4 && bd_mono_ms() < job_deadline; ++i) {
+    fd = most_first ? -1 : connect_gw(host, port);
+    for (i = 0; !most_first && fd < 0 && running && i < 4 && bd_mono_ms() < job_deadline; ++i) {
         pause_ms(500);
         fd = connect_gw(host, port);
     }
@@ -914,18 +937,17 @@ int main(int argc, char **argv) {
            through it (diag_request() switches on use_most); this process already holds the lease,
            so a one-shot link takes none of its own. any_ecu: every module is asked, so the trace
            shows which ones answer over MOST - only the DME is known to. */
-        struct diag_link_cfg cfg;
         if (trace_file) {
-            fprintf(trace_file,"# gateway connection failed (errno %d); trying the MOST tunnel\n",errno);
+            if (most_first) fputs("# no gateway seen by the gauges: MOST tunnel first\n",trace_file);
+            else fprintf(trace_file,"# gateway connection failed (errno %d); trying the MOST tunnel\n",errno);
             fflush(trace_file);
         }
-        memset(&cfg,0,sizeof cfg);
-        cfg.transport=DIAG_MOST; cfg.kind=DIAG_ONESHOT; cfg.dsi_name="mcodes"; cfg.any_ecu=1;
-        diag_link_init(&most_link,&cfg);
-        if (!running || bd_mono_ms()>=job_deadline || !diag_link_up(&most_link)) {
+        if (!most_first) diag_link_init(&most_link,&cfg);
+        if (!running || bd_mono_ms()>=job_deadline || (!most_first && !diag_link_up(&most_link))) {
             if (trace_file) { fputs("# MOST tunnel unavailable too\n",trace_file); fclose(trace_file); }
             diag_link_close(&most_link);
-            puts("E Car not reachable over OBD or MOST. Ignition on?\nDONE");
+            error_line(N_("Car not reachable over OBD or MOST. Ignition on?"));
+            puts("DONE");
             close(lock);
             return 0;
         }
@@ -942,7 +964,16 @@ int main(int argc, char **argv) {
         if (trace_file) { fputs("# transport: MOST tunnel (DME confirmed; other modules unverified)\n",trace_file); fflush(trace_file); }
     } else if (trace_file) { fprintf(trace_file,"# connected gateway: %s:%u\n",host,port); fflush(trace_file); }
     if (!strcmp(job, "battery")) battery(&fd);
-    else if (!strcmp(job, "flap")) flap(&fd, flap_mode);
+    else if (!strcmp(job, "flap")) {
+        flap(&fd, flap_mode);
+        if (engine_too && running) {   /* "Y 1": the engine turns, for a car whose iDrive gives no engine speed */
+            static const unsigned char rpm[] = {0x01, 0x0c};
+            unsigned char reply[16];
+            unsigned nrc;
+            if (diag_request(&fd, 0x12, rpm, 2, reply, sizeof reply, 1000, &nrc) == 4)
+                printf("Y %d\n", (reply[2] | reply[3]) != 0);
+        }
+    }
     else if (!strcmp(job, "scan-all")) { if (!scan_all(&fd)) puts("T"); }
     else {
         /* T marks a scan/clear that did not finish. Without it the app could not tell "came back clean" from
@@ -1087,12 +1118,13 @@ static int obd_reading_link(struct diag_link *link, unsigned char pid) {
     unsigned negative;
     int n=diag_link_request(link,0x12,req,sizeof req,prefix,sizeof prefix,reply,sizeof reply,500,&negative);
     if (pid==0x42) return n==4 ? (int)reply[2]*256+reply[3] : -999;
+    if (pid==0x5C && n==3 && reply[2]==40 && oil_zero_is_empty(link)==1) return -999;
     return n==3 ? (int)reply[2]-40 : -999;
 }
 
 int main(int argc, char **argv) {
     if (argc==2 && !strcmp(argv[1],"--hmi-trace")) return hmi_trace_sink();
-    static const char *const exhaust_names[]={"OEM","Force Open","Force Closed"};
+    static const char *const exhaust_names[]={N_("Exhaust OEM"),N_("Exhaust Force Open"),N_("Exhaust Force Closed")};
     const char *host=0;
     char fresh[16];
     unsigned port=6801, slot=0, mode=0, cool=0, negative;
@@ -1126,11 +1158,11 @@ int main(int argc, char **argv) {
     cfg.dsi_name="mhdlive";
     diag_link_init(&link,&cfg);
     if (!diag_link_reserve_oneshot(&link)) {
-        puts("STATE 0 0 0\nDiagnostics busy. Wait a moment and try again.");
+        printf("STATE 0 0 0\n%s\n",tr("Diagnostics busy. Wait a moment and try again."));
         return 0;
     }
     if (!diag_link_up(&link)) {
-        puts("STATE 0 0 0\nDiagnostic gateway unavailable");
+        printf("STATE 0 0 0\n%s\n",tr("Diagnostic gateway unavailable"));
         diag_link_close(&link);
         return 0;
     }
@@ -1142,16 +1174,15 @@ int main(int argc, char **argv) {
         printf("LIVE %d %d %d\n",volt,coolant,obd_reading_link(&link,0x5C));
         puts("");
     } else if (have_mode && mode && state_digit(flap_state_file)) {
-        puts("STATE 0 0 0\nThe codes app is holding the flap");
+        printf("STATE 0 0 0\n%s\n",tr("The codes app is holding the flap"));
     } else if (have_cool && cool==1 && ((rpm=engine_rpm_link(&link))<500)) {
         /* MHD only allows Max Cooling on with the engine running (over 500 rpm). */
         print_state_link(&link);
-        if (rpm<0) puts("Max Cooling not turned on: engine speed could not be read.");
-        else puts("Max Cooling not turned on: start the engine first.");
+        puts(tr(rpm<0 ? N_("Max Cooling not turned on: engine speed could not be read.") : N_("Max Cooling not turned on: start the engine first.")));
     } else {
         unsigned old_exhaust=state_digit(mhd_exhaust_file);
         if (have_mode && mode && !save_state(mhd_exhaust_file,mode+1)) {
-            puts("STATE 0 0 0\nExhaust unchanged: could not save ownership.");
+            printf("STATE 0 0 0\n%s\n",tr("Exhaust unchanged: could not save ownership."));
             diag_link_close(&link); return 0;
         }
         request[0]=0x2f; prefix[0]=0x6f;
@@ -1166,17 +1197,17 @@ int main(int argc, char **argv) {
         else if (have_mode && n==-2 && old_exhaust<=3) save_state(mhd_exhaust_file,old_exhaust);
         print_state_link(&link);
         if (slot) {
-            if (n>=3) printf("Confirmed: Map %u\n",slot);
-            else if (n==-2) printf("Map %u refused by DME (NRC %02X)\n",slot,negative);
-            else puts("Map result unknown. Check Current Map in MHD.");
+            if (n>=3) { fputs("Confirmed: ",stdout); printf(tr("Map %u"),slot); putchar('\n'); }
+            else if (n==-2) { printf(tr("Map %u refused by DME (NRC %02X)"),slot,negative); putchar('\n'); }
+            else puts(tr("Map result unknown. Check Current Map in MHD."));
         } else if (have_mode) {
-            if (n>=3) printf("Confirmed: Exhaust %s\n",exhaust_names[mode]);
-            else if (n==-2) printf("Exhaust %s refused by DME (NRC %02X)\n",exhaust_names[mode],negative);
-            else puts("Exhaust result unknown.");
+            if (n>=3) printf("Confirmed: %s\n",tr(exhaust_names[mode]));
+            else if (n==-2) { printf(tr("%s refused by DME (NRC %02X)"),tr(exhaust_names[mode]),negative); putchar('\n'); }
+            else puts(tr("Exhaust result unknown."));
         } else {
-            if (n>=3) printf("Confirmed: Max Cooling %s\n",cool ? "On" : "Off");
-            else if (n==-2) printf("Max Cooling %s refused by DME (NRC %02X)\n",cool ? "On" : "Off",negative);
-            else puts("Max Cooling result unknown.");
+            if (n>=3) printf("Confirmed: %s\n",cool ? tr("Max Cooling On") : tr("Max Cooling Off"));
+            else if (n==-2) { printf(tr("%s refused by DME (NRC %02X)"),cool ? tr("Max Cooling On") : tr("Max Cooling Off"),negative); putchar('\n'); }
+            else puts(tr("Max Cooling result unknown."));
         }
     }
     diag_link_close(&link);
@@ -1185,13 +1216,14 @@ int main(int argc, char **argv) {
 #elif defined(MSHIFT_ONLY)
 #include "drive_frame.h"
 
+/* 0: the link is lost. 1: answered (value -1 = refused). 2: missed over MOST - no reply, or another app has the link. */
 static int read_live_pid(struct diag_link *link, unsigned char pid, int width, int *value) {
     unsigned char req[]={0x01,pid}, prefix[]={0x41,pid}, reply[4];
     unsigned negative;
     int n=diag_link_request(link,0x12,req,sizeof req,prefix,sizeof prefix,reply,sizeof reply,250,&negative);
     *value=-1;
     if (n==width+2) *value=width==1 ? reply[2] : ((unsigned)reply[2]*256+reply[3])/4;
-    return n!=-1;   /* -2 (negative reply) and -3 (MOST, link kept) both just mean "no value this time" */
+    return n==-1 ? 0 : n==-3 ? 2 : 1;
 }
 
 int main(int argc, char **argv) {
@@ -1202,7 +1234,7 @@ int main(int argc, char **argv) {
     pid_t parent=getppid();
     struct sockaddr_in dest, screen_dest;
     int sock, i, most_lost=0, speed_only=0, last_kph=-1;
-    uint64_t discover_at=0, speed_due=0;
+    uint64_t discover_at=0, speed_due=0, rpm_at=0, kph_at=0;
     /* Pacing: engine speed every cycle (35 ms) and road speed only every 65 ms,
        the last value reused in between, so the shift light gets fresher RPM for the same number of speed
        reads. --speed-only (MLaunch): road speed alone every 40 ms, rpm sent as -1. */
@@ -1258,10 +1290,24 @@ int main(int argc, char **argv) {
                the plugin starts a fresh worker, which can fall back to MOST. */
             if (diag_link_lost(&link)) { most_lost=1; break; }
         } else {
-            int ok=1;
-            if (!speed_only) ok=read_live_pid(&link,0x0c,2,&rpm);
-            if (ok && start>=speed_due) {
+            int ok=1, held=0;
+            if (!speed_only) {
+                ok=read_live_pid(&link,0x0c,2,&rpm);
+                if (rpm>=0) rpm_at=bd_mono_ms();
+                /* Issue 48: a missed read sends no frame, so MShift keeps its last value for DRIVE_HOLD_MS; after that
+                   -1 goes out as before. MLaunch's timer must hear of it at once. */
+                else held=ok==2 && rpm_at && bd_mono_ms()-rpm_at<DRIVE_HOLD_MS;
+            }
+            if (ok && !held && start>=speed_due) {
                 ok=read_live_pid(&link,0x0d,1,&kph);
+                /* Issue 110: parked with the engine off the DME answers FF; a real 255 has the engine turning. */
+                if (ok && kph==255) {
+                    int turning=rpm;
+                    if (speed_only) ok=read_live_pid(&link,0x0c,2,&turning);
+                    if (!turning) kph=0;
+                }
+                if (kph>=0) kph_at=bd_mono_ms();
+                else if (ok==2 && !speed_only && kph_at && bd_mono_ms()-kph_at<DRIVE_HOLD_MS) kph=last_kph;
                 if (ok) { last_kph=kph; speed_due=start+speed_ms; }
             } else {
                 kph=last_kph;
@@ -1269,7 +1315,7 @@ int main(int argc, char **argv) {
             if (!ok) {
                 diag_link_drop(&link);
                 if (diag_link_lost(&link)) { most_lost=1; break; }
-            } else {
+            } else if (!held) {
                 f.sampled_ms=bd_mono_ms();
                 f.rpm=rpm;
                 f.kph=kph;
@@ -1352,7 +1398,18 @@ static int read_pid(struct diag_link *link, unsigned char pid, double *value) {
     if (n==-2) return 0;
     if (n==-3) return -3;
     if (n<0) return -1;
-    return n>=2 && bd_decode_obd(pid,reply+2,(size_t)n-2,value);
+    if (n<2 || !bd_decode_obd(pid,reply+2,(size_t)n-2,value)) return 0;
+    if (pid==0x0d && *value==255) {   /* issue 110: FF with the engine off means no speed, not 255 km/h */
+        double rpm;
+        n=read_pid(link,0x0c,&rpm);
+        if (n<0) return n;
+        if (n && !rpm) *value=0;
+    }
+    if (pid==0x5c && !*value) {
+        n=oil_zero_is_empty(link);
+        return n<0 ? n : !n;
+    }
+    return 1;
 }
 
 /* PID 40 advertises 41..60; some DMEs stay silent on an unsupported PID there (5E fuel rate, 52 ethanol), which
@@ -1564,6 +1621,7 @@ int main(int argc, char **argv) {
                 /* A gearbox that does not answer through the tunnel (another car, another gateway): each
                    miss costs the ~2 s MOST wait, so pause just this read for 30 s and go on with the DME
                    reads after it instead of ending the tick. */
+                if (rc == -3 && diag_link_busy(&link)) break;   /* issue 87: another app has the link for a moment; the round ends, nothing is paused */
                 if (rc == -3 && on_most && dids[i] == 0xda12) {
                     failed_until[i]=bd_mono_ms()+30000;
                     f.valid &= ~BD_BIT(BD_TRANS);
@@ -1662,6 +1720,7 @@ int main(int argc, char **argv) {
                 if (k == BD_CHARGE_AIR && family == ENG_PETROL && !charge_air_obd && rc == 0) {
                     charge_air_obd=1; obd_due[i]=0;
                 }
+                if (rc == -3 && diag_link_busy(&link)) break;   /* issue 87: another app has the link for a moment; the round ends, nothing is paused */
                 if (rc == -3) { obd_failed_until[i]=bd_mono_ms()+2000; continue; }
                 if (rc < 0) {
                     diag_link_drop(&link);

@@ -11,7 +11,9 @@ write_pack(path, background, comps, defaults, images, models, texts, styles)
             (the middle of the line for "lm" styles)
   styles    {(size, bold, (r, g, b), anchor): style id}
   fonts     optional {style id: [(code, advance, picture, pen x, pen y)]}: letters drawn elsewhere (tools/design,
-            the design's own font) instead of Arial from the style key"""
+            the design's own font) instead of Arial from the style key
+  graphs    optional [(model, kind, first, count, steps, x, y, w, h, line, fill)]: history graphs (src/dash_view.h),
+            line / fill premultiplied 0xAARRGGBB. None or empty: the pack is as it always was"""
 import struct
 
 import fs_header
@@ -20,7 +22,7 @@ import make_screen_pack
 import pack_index  # the picture index (tools/pack_index.py, 2026-12-13)
 
 
-def write_pack(path, background, comps, defaults, images, models, texts, styles, fonts=None):
+def write_pack(path, background, comps, defaults, images, models, texts, styles, fonts=None, graphs=None):
     slots = {}
     for m in models:
         slots.setdefault(m, len(slots))
@@ -58,6 +60,10 @@ def write_pack(path, background, comps, defaults, images, models, texts, styles,
         for code, advance, cell, px, py in glyphs:
             ox, oy, cw, ch, words = make_screen_pack.runs(cell)
             out += [code, advance, (ox - px) & 0xFFFFFFFF, (oy - py) & 0xFFFFFFFF, cw, ch] + words
+    if graphs:
+        out += [len(graphs)]
+        for model, *rest in graphs:
+            out += [slots[model]] + [v & 0xFFFFFFFF for v in rest]
     path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return kept
 

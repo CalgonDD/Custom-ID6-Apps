@@ -19,6 +19,7 @@ struct diag_link {
     int fd, lock;                     /* HSFZ connection and lease lock, -1 when closed */
     int held;                         /* diag_link_hold()'s lease on MOST, else -1 */
     int on_most, most_usable, lost;
+    int busy;                         /* the last request's -3: another worker held the link, the car was not asked */
     int hsfz_seen;                    /* HSFZ has connected: never switch to MOST */
     unsigned hsfz_fails;              /* failed HSFZ connects in a row */
     uint64_t retry_at, lease_until, most_retry_at;
@@ -43,6 +44,9 @@ int  diag_link_hold(struct diag_link *);
 void diag_link_release(struct diag_link *);
 void diag_link_drop(struct diag_link *);       /* HSFZ: release fd+lock, retry later; MOST: no-op */
 int  diag_link_on_most(const struct diag_link *);
+/* A gauge worker found no OBD gateway and went to the MOST tunnel; cleared when one connects again. */
+int  diag_link_hsfz_unreachable(void);
+int  diag_link_busy(const struct diag_link *);   /* the last -3 was a busy link, not a silent car */
 /* MOST link gone, or HSFZ gone after having worked in this process: a loop worker should exit 1
    so the plugin restarts it and the fresh process can choose MOST. */
 int  diag_link_lost(const struct diag_link *);

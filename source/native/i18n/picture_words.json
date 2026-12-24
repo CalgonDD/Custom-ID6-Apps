@@ -1,0 +1,1369 @@
+{
+ "picture_words": {
+  "%d° WARM": [
+   "tools/design"
+  ],
+  "%d° warm": [
+   "tools/design"
+  ],
+  "(car decides)": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "1.  Yes, a new filter is fitted": [
+   "tools/make_mdpf.py"
+  ],
+  "2.  Reset the filter values": [
+   "tools/make_mdpf.py"
+  ],
+  "> CHECK": [
+   "tools/design"
+  ],
+  "> PRESS": [
+   "tools/design"
+  ],
+  "> THEN": [
+   "tools/design"
+  ],
+  "ABORT": [
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/design"
+  ],
+  "ABORTED": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py"
+  ],
+  "ACCEL": [
+   "tools/make_mdrive.py"
+  ],
+  "ACCENT COLOUR": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "ALERT": [
+   "tools/design"
+  ],
+  "Abort": [
+   "tools/design"
+  ],
+  "Aborted": [
+   "tools/design"
+  ],
+  "Accel": [
+   "tools/make_mdrive.py"
+  ],
+  "Accent": [
+   "tools/design"
+  ],
+  "Accent colour": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Active Sound": [
+   "tools/make_bm3.py"
+  ],
+  "Add entry...": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Added": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Answer Yes only for Custom Code 7.3 to 7.3.4. Never on MHD, bootmod3 or a stock car.": [
+   "tools/make_mgflasher.py"
+  ],
+  "Answer Yes only if this car is flashed with bootmod3. Never on MHD, MG Flasher or a stock car.": [
+   "tools/make_bm3.py"
+  ],
+  "Antilag RPM": [
+   "tools/make_mgflasher.py"
+  ],
+  "App": [
+   "tools/make_mgflasher.py"
+  ],
+  "Ash": [
+   "tools/make_mdpf.py"
+  ],
+  "Auto": [
+   "tools/make_bm3.py"
+  ],
+  "BACK returns without changing anything": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "BATTERY UNIT": [
+   "tools/make_mhybrid.py",
+   "tools/menu_look.py"
+  ],
+  "BATTERY VOLTAGE": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "BEST": [
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/design"
+  ],
+  "BM3 changes your bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles.": [
+   "tools/make_bm3.py"
+  ],
+  "BRAKE": [
+   "tools/make_mdrive.py"
+  ],
+  "Back to the list": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Battery &": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Before you press": [
+   "tools/design"
+  ],
+  "Best": [
+   "tools/design"
+  ],
+  "Brake": [
+   "tools/make_mdrive.py"
+  ],
+  "Burbles": [
+   "tools/make_bm3.py",
+   "tools/make_mgflasher.py"
+  ],
+  "CALM": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "CHOOSE A THEME": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "CLASSIC": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "CLEAR FAULT CODES": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "COLD": [
+   "tools/design"
+  ],
+  "COLOUR": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "CONNECT THE LAPTOP": [
+   "tools/design"
+  ],
+  "COOLANT": [
+   "tools/design"
+  ],
+  "CUSTOM COLOUR": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Cancel request": [
+   "tools/make_mdpf.py"
+  ],
+  "Car": [
+   "tools/design"
+  ],
+  "Car parked, engine off, ignition on. Not for cars that take AdBlue: there it refuses.": [
+   "tools/make_mdpf.py"
+  ],
+  "Car picture": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Celsius": [
+   "tools/make_mhybrid.py"
+  ],
+  "Charging": [
+   "tools/design"
+  ],
+  "Check and write...": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Choose your DME generation": [
+   "tools/make_mgflasher.py"
+  ],
+  "Cleaning the filter, a warning light or a fault code is no reason to press this.": [
+   "tools/make_mdpf.py"
+  ],
+  "Cold": [
+   "tools/design"
+  ],
+  "Collect it": [
+   "tools/design"
+  ],
+  "Combined": [
+   "tools/make_mdrive.py"
+  ],
+  "Confirm clear": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Control Centre  >  Screen Mirroring  >  BMW iDrive": [
+   "tools/make_airplay_app.py"
+  ],
+  "Coolant": [
+   "tools/make_mdrive.py",
+   "tools/design"
+  ],
+  "Custom Code 7.3 - 7.3.4.  The first two characters of your A2L / software name.": [
+   "tools/make_mgflasher.py"
+  ],
+  "Custom...": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Cyan": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "DELTA": [
+   "tools/design"
+  ],
+  "DIFFERENTIAL": [
+   "tools/design"
+  ],
+  "Date, km, service no...": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Date: UK": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Date: US": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Day +": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Day -": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Delete entry": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Delete entry...": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Differential": [
+   "tools/design"
+  ],
+  "Disabled": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Does this car run MG Flasher Custom Code 7.3?": [
+   "tools/make_mgflasher.py"
+  ],
+  "Does this car run bootmod3?": [
+   "tools/make_bm3.py"
+  ],
+  "Done": [
+   "tools/design"
+  ],
+  "Drive mode now": [
+   "tools/make_mxdrive.py"
+  ],
+  "Dyno": [
+   "tools/make_mdrive.py"
+  ],
+  "EFFECTS": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "EMERGENCY": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "ENGINE": [
+   "tools/design"
+  ],
+  "ENGINE MAPS": [
+   "tools/make_mhd_v2.py"
+  ],
+  "ENGINE OIL": [
+   "tools/design"
+  ],
+  "ENGINE RPM": [
+   "tools/design"
+  ],
+  "EXHAUST": [
+   "tools/make_mhd_fullscreen.py"
+  ],
+  "Effects": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Engine": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py",
+   "tools/design"
+  ],
+  "Engine must be running": [
+   "tools/design"
+  ],
+  "Engine must be running.": [
+   "tools/make_savediag.py",
+   "tools/menu_look.py"
+  ],
+  "Engine must be running.  Press it straight after a problem.": [
+   "tools/design"
+  ],
+  "Engine oil": [
+   "tools/design"
+  ],
+  "Engine running": [
+   "tools/design"
+  ],
+  "Engine speed": [
+   "tools/make_mdrive.py",
+   "tools/design"
+  ],
+  "Ethanol Override": [
+   "tools/make_mgflasher.py"
+  ],
+  "Exhaust": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Exhaust Flap": [
+   "tools/make_mgflasher.py"
+  ],
+  "FAULT CODES": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Factory": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Fahrenheit": [
+   "tools/make_mhybrid.py"
+  ],
+  "Fault Codes": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Fifth": [
+   "tools/design"
+  ],
+  "Filter temperature": [
+   "tools/make_mdpf.py"
+  ],
+  "Finish": [
+   "tools/design"
+  ],
+  "Force Closed": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Force Open": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Forward / back": [
+   "tools/make_mdrive.py"
+  ],
+  "Fourth": [
+   "tools/design"
+  ],
+  "Full": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "G-Force": [
+   "tools/make_mdrive.py"
+  ],
+  "GEAR": [
+   "tools/make_mshift_art.py",
+   "tools/design"
+  ],
+  "GEARBOX": [
+   "tools/design"
+  ],
+  "GO": [
+   "tools/design"
+  ],
+  "Gear": [
+   "tools/design"
+  ],
+  "Gearbox": [
+   "tools/make_mdrive.py",
+   "tools/design"
+  ],
+  "Generation...": [
+   "tools/make_mgflasher.py"
+  ],
+  "Get diagnostics": [
+   "tools/design"
+  ],
+  "Go": [
+   "tools/design"
+  ],
+  "Gold": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "HI-SCORE": [
+   "tools/design"
+  ],
+  "HI-SCORE TABLE": [
+   "tools/design"
+  ],
+  "HI-SCORES": [
+   "tools/design"
+  ],
+  "HIGH": [
+   "tools/design"
+  ],
+  "Health": [
+   "tools/make_mdrive.py"
+  ],
+  "How ABS and stability control behave in this mode has not been proven. Use it only on a dry, closed area.": [
+   "tools/make_mxdrive.py"
+  ],
+  "I understand": [
+   "tools/make_mxdrive.py"
+  ],
+  "IDLE": [
+   "tools/make_mlaunch_art.py"
+  ],
+  "IDRIVE THEME": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "INTENSITY": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "If a file can't be written, the theme stays as it was and iDrive is not restarted.": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "If anything goes wrong, the factory colour is put back and iDrive is not restarted.": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Indigo": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Install picture": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "It only switches in Park, standing still, with the engine running. Nothing is coded into the car:": [
+   "tools/make_mxdrive.py"
+  ],
+  "It runs while you drive: about 30 minutes at a steady 90 km/h (55 mph). You can only cancel it here before it starts.": [
+   "tools/make_mdpf.py"
+  ],
+  "KEEPS THE NEWEST 5": [
+   "tools/design"
+  ],
+  "Keeps the newest 5 (3 MB each at most). Saves only on the iDrive; nothing leaves the car.": [
+   "tools/make_savediag.py",
+   "tools/menu_look.py"
+  ],
+  "LAST": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/design"
+  ],
+  "LIGHTS": [
+   "tools/design"
+  ],
+  "LIVE": [
+   "tools/design"
+  ],
+  "LIVE DATA": [
+   "tools/design"
+  ],
+  "Laptop: Get diagnostics": [
+   "tools/design"
+  ],
+  "Last": [
+   "tools/design"
+  ],
+  "Last 20 seconds": [
+   "tools/design"
+  ],
+  "Last run": [
+   "tools/make_mdrive.py"
+  ],
+  "Last saved": [
+   "tools/design"
+  ],
+  "Left": [
+   "tools/make_mdrive.py"
+  ],
+  "MAIN MENU": [
+   "tools/design"
+  ],
+  "MAPS": [
+   "tools/make_mhd_fullscreen.py"
+  ],
+  "MAX COOLING": [
+   "tools/make_mhd_fullscreen.py",
+   "tools/make_mhd_v2.py"
+  ],
+  "MGFlasher changes your MG Flasher tune's live settings: maps, burbles, cooling, antilag and more.": [
+   "tools/make_mgflasher.py"
+  ],
+  "MOVING": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Magenta": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Map": [
+   "tools/make_bm3.py",
+   "tools/make_mhd_v2.py"
+  ],
+  "Map switching": [
+   "tools/make_bm3.py"
+  ],
+  "Max Cooling": [
+   "tools/make_mgflasher.py"
+  ],
+  "Misfires": [
+   "tools/make_mdrive.py"
+  ],
+  "Misfires per cylinder": [
+   "tools/make_mdrive.py"
+  ],
+  "Month +": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Month -": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "NEW BEST": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py"
+  ],
+  "NO DATA": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/make_mshift_art.py",
+   "tools/design"
+  ],
+  "NOTHING LEAVES THE CAR": [
+   "tools/design"
+  ],
+  "NOW": [
+   "tools/design"
+  ],
+  "Navigation, phone and music stop until iDrive is back. Our own apps change with it.": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "New best": [
+   "tools/design"
+  ],
+  "New filter fitted": [
+   "tools/make_mdpf.py"
+  ],
+  "New filter fitted...": [
+   "tools/make_mdpf.py"
+  ],
+  "Newest": [
+   "tools/design"
+  ],
+  "Next time you connect the laptop, Get diagnostics in the installer collects the snapshots.": [
+   "tools/make_savediag.py",
+   "tools/menu_look.py"
+  ],
+  "No": [
+   "tools/make_bm3.py",
+   "tools/make_mgflasher.py"
+  ],
+  "No data": [
+   "tools/design"
+  ],
+  "Not now": [
+   "tools/make_mxdrive.py"
+  ],
+  "Nothing is sent to the car until you answer Yes. You can change this here at any time.": [
+   "tools/make_bm3.py"
+  ],
+  "ONE EFFECT AT A TIME": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Oil": [
+   "tools/make_mdrive.py"
+  ],
+  "Only after the particulate filter was really replaced. It tells the car the filter is empty.": [
+   "tools/make_mdpf.py"
+  ],
+  "Only in Park, standing still, engine running.  Switching the ignition off and on brings xDrive back.": [
+   "tools/make_mxdrive.py"
+  ],
+  "Opens": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "PATTERNS": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "PEAK": [
+   "tools/design"
+  ],
+  "PLAY": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "POWER": [
+   "tools/make_mhybrid.py",
+   "tools/menu_look.py",
+   "tools/design"
+  ],
+  "PRE-STAGE": [
+   "tools/make_mlaunch_art.py"
+  ],
+  "PREV": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py"
+  ],
+  "PREVIEW": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "PREVIOUS": [
+   "tools/design"
+  ],
+  "Pastel": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Peak accel": [
+   "tools/make_mdrive.py"
+  ],
+  "Peak brake": [
+   "tools/make_mdrive.py"
+  ],
+  "Peak combined": [
+   "tools/make_mdrive.py"
+  ],
+  "Peak left": [
+   "tools/make_mdrive.py"
+  ],
+  "Peak power": [
+   "tools/make_mdrive.py"
+  ],
+  "Peak right": [
+   "tools/make_mdrive.py"
+  ],
+  "Peak torque": [
+   "tools/make_mdrive.py"
+  ],
+  "Pink": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Pinks/roses and green-to-cyan shades get a close-match outline; the fill and arrows are exact.": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Power": [
+   "tools/make_mdrive.py"
+  ],
+  "Press Save": [
+   "tools/design"
+  ],
+  "Press Save diagnostics straight after a problem. It takes about 2 minutes.": [
+   "tools/make_savediag.py",
+   "tools/menu_look.py"
+  ],
+  "Press after a problem": [
+   "tools/design"
+  ],
+  "Press it straight after a problem": [
+   "tools/design"
+  ],
+  "Press the knob on a colour: it is set and iDrive restarts by itself.": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Press to change": [
+   "tools/design"
+  ],
+  "Previous": [
+   "tools/design"
+  ],
+  "Push an item to add it, push again to take it off.  Every entry is saved as done on time.": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "QUICK": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "READY": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/design"
+  ],
+  "RESTART IDRIVE": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "REVS": [
+   "tools/design"
+  ],
+  "ROM and current map": [
+   "tools/make_bm3.py"
+  ],
+  "RUNNING": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py"
+  ],
+  "RUNS": [
+   "tools/design"
+  ],
+  "Radiator Flap": [
+   "tools/make_mgflasher.py"
+  ],
+  "Read again": [
+   "tools/make_bm3.py",
+   "tools/make_mcodes_fullscreen.py",
+   "tools/make_mdpf.py",
+   "tools/make_mservice.py",
+   "tools/make_mxdrive.py",
+   "tools/menu_look.py"
+  ],
+  "Read current": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Read fault codes": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Read this before using rear-wheel drive": [
+   "tools/make_mxdrive.py"
+  ],
+  "Read this first": [
+   "tools/make_mdpf.py"
+  ],
+  "Readings": [
+   "tools/make_mhybrid.py",
+   "tools/menu_look.py"
+  ],
+  "Ready": [
+   "tools/design"
+  ],
+  "Rear-wheel drive": [
+   "tools/make_mxdrive.py"
+  ],
+  "Record": [
+   "tools/make_mdrive.py"
+  ],
+  "Records the live values 5 times a second while on, whatever page is shown.": [
+   "tools/make_mdrive.py"
+  ],
+  "Regeneration": [
+   "tools/make_mdpf.py"
+  ],
+  "Reset": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Reset the filter values": [
+   "tools/make_mdpf.py"
+  ],
+  "Restart": [
+   "tools/design"
+  ],
+  "Restart iDrive": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Restart iDrive now?": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Restore copy": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Restore factory": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Restore...": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Right": [
+   "tools/make_mdrive.py"
+  ],
+  "Running": [
+   "tools/design"
+  ],
+  "SAVE, RIGHT AFTER A PROBLEM": [
+   "tools/design"
+  ],
+  "SAVED ON THIS CAR": [
+   "tools/design"
+  ],
+  "SCREEN EFFECTS": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "SECONDS": [
+   "tools/design"
+  ],
+  "SERVICE HISTORY": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "SHIFT": [
+   "tools/design"
+  ],
+  "SHIFT %d": [
+   "tools/design"
+  ],
+  "SHIFT AT %d": [
+   "tools/design"
+  ],
+  "SHIFT LIGHT AT %d RPM": [
+   "tools/design"
+  ],
+  "SHIFT NOW": [
+   "tools/design"
+  ],
+  "SHIFT!": [
+   "tools/design"
+  ],
+  "SPD": [
+   "tools/design"
+  ],
+  "SPEED": [
+   "tools/design"
+  ],
+  "SPLIT": [
+   "tools/design"
+  ],
+  "STAGE": [
+   "tools/make_mlaunch_art.py"
+  ],
+  "STOP": [
+   "tools/make_mstrobe_cars.py",
+   "tools/make_mstrobe_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "STRENGTH": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Saved snapshots": [
+   "tools/make_savediag.py",
+   "tools/menu_look.py"
+  ],
+  "Screen effects": [
+   "tools/design"
+  ],
+  "Second": [
+   "tools/design"
+  ],
+  "Select a light pattern": [
+   "tools/menu_look.py"
+  ],
+  "Service intervals": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Set": [
+   "tools/make_mgflasher.py"
+  ],
+  "Set this colour": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Setup...": [
+   "tools/make_mgflasher.py"
+  ],
+  "Shift %d": [
+   "tools/design"
+  ],
+  "Shift at": [
+   "tools/design"
+  ],
+  "Shift at %d": [
+   "tools/design"
+  ],
+  "Shift light at %d rpm": [
+   "tools/design"
+  ],
+  "Shift now": [
+   "tools/design"
+  ],
+  "Shift up": [
+   "tools/design"
+  ],
+  "Sideways": [
+   "tools/make_mdrive.py"
+  ],
+  "Since the last one": [
+   "tools/make_mdpf.py"
+  ],
+  "Slot": [
+   "tools/make_mgflasher.py"
+  ],
+  "Soft": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Soot": [
+   "tools/make_mdpf.py"
+  ],
+  "Speed": [
+   "tools/design"
+  ],
+  "Start regeneration": [
+   "tools/make_mdpf.py"
+  ],
+  "Straight after a problem": [
+   "tools/design"
+  ],
+  "Strong": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Switchable Maps": [
+   "tools/make_mgflasher.py"
+  ],
+  "TARGET": [
+   "tools/make_mshift_art.py"
+  ],
+  "THIRD": [
+   "tools/make_mlaunch_art.py",
+   "tools/design"
+  ],
+  "TOO HOT": [
+   "tools/design"
+  ],
+  "TURN TO CHOOSE • PUSH TO START": [
+   "tools/design"
+  ],
+  "Temperatures in": [
+   "tools/make_mhybrid.py",
+   "tools/menu_look.py"
+  ],
+  "The app can't check this itself: your answer is the only protection. Nothing is sent until Yes.": [
+   "tools/make_mgflasher.py"
+  ],
+  "The car may store a fault or show a drivetrain warning. Wear and warranty effects are unknown.": [
+   "tools/make_mxdrive.py"
+  ],
+  "The old values are saved on the car first. This app cannot put them back.": [
+   "tools/make_mdpf.py"
+  ],
+  "Then connect the laptop": [
+   "tools/design"
+  ],
+  "Then connect the laptop: Get diagnostics": [
+   "tools/design"
+  ],
+  "Then connect the laptop: Get diagnostics in the installer.": [
+   "tools/design"
+  ],
+  "Then use the laptop": [
+   "tools/design"
+  ],
+  "Then use the laptop:": [
+   "tools/design"
+  ],
+  "Third": [
+   "tools/design"
+  ],
+  "This changes how the car drives. Wheelspin and slides come more easily, worst in the wet, snow or a corner.": [
+   "tools/make_mxdrive.py"
+  ],
+  "Tile": [
+   "tools/make_mhybrid.py",
+   "tools/menu_look.py"
+  ],
+  "Time spent at each temperature (°C)": [
+   "tools/make_mdrive.py"
+  ],
+  "To stop it once it runs: park, then switch off. The car tries again later. Very hot exhaust: no dry grass. Not with exhaust or filter faults.": [
+   "tools/make_mdpf.py"
+  ],
+  "Today": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Too hot": [
+   "tools/design"
+  ],
+  "Torque": [
+   "tools/make_mdrive.py"
+  ],
+  "Tune question...": [
+   "tools/make_bm3.py"
+  ],
+  "Turn the knob along the colours and strengths, then choose Set this colour.": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Turn the knob to choose, push to open": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Turn to choose • push to start": [
+   "tools/design"
+  ],
+  "Turn to choose, press to open": [
+   "tools/design"
+  ],
+  "Turn to look along the wall": [
+   "tools/design"
+  ],
+  "Tyres": [
+   "tools/make_mdrive.py"
+  ],
+  "Units": [
+   "tools/make_bars.py",
+   "tools/make_mapps.py",
+   "tools/make_mdrive.py",
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/make_mservice.py"
+  ],
+  "Units: km": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Units: miles": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Unofficial iDrive app, not made or supported by BMW.  Untested on a car: please send Diagnostics.": [
+   "tools/make_mdpf.py",
+   "tools/make_mxdrive.py"
+  ],
+  "Unofficial iDrive app, not made or supported by MG Flasher.  Untested on a car: please send Diagnostics.": [
+   "tools/make_mgflasher.py"
+  ],
+  "Unofficial iDrive app, not made or supported by bootmod3.  Untested on a car: please send Diagnostics.": [
+   "tools/make_bm3.py"
+  ],
+  "Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first.": [
+   "tools/make_mdrive.py"
+  ],
+  "Use these values": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Using": [
+   "tools/design"
+  ],
+  "Valet Mode": [
+   "tools/make_mgflasher.py"
+  ],
+  "WAIT": [
+   "tools/make_mlaunch_fullscreen.py",
+   "tools/design"
+  ],
+  "WAITING": [
+   "tools/make_mlaunch_art.py",
+   "tools/make_mlaunch_fullscreen.py"
+  ],
+  "WARM": [
+   "tools/design"
+  ],
+  "WARM %d°": [
+   "tools/design"
+  ],
+  "WARM-UP GUIDE": [
+   "tools/make_mtemps_art.py"
+  ],
+  "WARMING UP": [
+   "tools/design"
+  ],
+  "Wait": [
+   "tools/design"
+  ],
+  "Waiting": [
+   "tools/design"
+  ],
+  "Waiting for your iPhone": [
+   "tools/make_airplay_app.py"
+  ],
+  "Warm": [
+   "tools/design"
+  ],
+  "Warm from %d°": [
+   "tools/design"
+  ],
+  "Warm-up guide  %d RPM": [
+   "tools/design"
+  ],
+  "Warming up": [
+   "tools/design"
+  ],
+  "Warning": [
+   "tools/make_mxdrive.py"
+  ],
+  "Warning...": [
+   "tools/make_mxdrive.py"
+  ],
+  "Wheel button": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "With the old filter still fitted the car would let it fill up too far: it can overheat, crack or block.": [
+   "tools/make_mdpf.py"
+  ],
+  "Write entry": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Year +": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Year -": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "Yes": [
+   "tools/make_bm3.py",
+   "tools/make_mgflasher.py"
+  ],
+  "Yes, restart now": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Your speed": [
+   "tools/design"
+  ],
+  "about 2 minutes": [
+   "tools/design"
+  ],
+  "above 125": [
+   "tools/make_mdrive.py"
+  ],
+  "above 129": [
+   "tools/make_mdrive.py"
+  ],
+  "all wheels, the normal mode": [
+   "tools/make_mxdrive.py"
+  ],
+  "asks first": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "below 80": [
+   "tools/make_mdrive.py"
+  ],
+  "below 98": [
+   "tools/make_mdrive.py"
+  ],
+  "bootmod3: Yes / No": [
+   "tools/make_bm3.py"
+  ],
+  "charging  /  using": [
+   "tools/make_mhybrid.py",
+   "tools/menu_look.py"
+  ],
+  "colour": [
+   "tools/design"
+  ],
+  "coming soon": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "day.month.year": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "fault codes": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "flap": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "for every effect": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "from USB": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "from USB or restore": [
+   "tools/design"
+  ],
+  "gear": [
+   "tools/design"
+  ],
+  "iDrive": [
+   "tools/design"
+  ],
+  "iDrive clock": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "iDrive restarts": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "iDrive theme": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "install from USB / restore": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "kilometres": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "kilowatts": [
+   "tools/design"
+  ],
+  "km from the car": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "miles": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "miles from the car": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "month/day/year": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "no data": [
+   "tools/design"
+  ],
+  "now": [
+   "tools/design"
+  ],
+  "only before it starts": [
+   "tools/make_mdpf.py"
+  ],
+  "or it cannot save": [
+   "tools/design"
+  ],
+  "orange": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "outline close": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "per cylinder": [
+   "tools/make_mdrive.py"
+  ],
+  "picture": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "press": [
+   "tools/design"
+  ],
+  "press the knob": [
+   "tools/design"
+  ],
+  "press twice": [
+   "tools/make_mxdrive.py"
+  ],
+  "press twice, then drive": [
+   "tools/make_mdpf.py"
+  ],
+  "seconds": [
+   "tools/design"
+  ],
+  "send nothing": [
+   "tools/make_mgflasher.py"
+  ],
+  "service": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "shows on iDrive as the number, then BMW": [
+   "tools/make_mservice.py",
+   "tools/menu_look.py"
+  ],
+  "shows the new picture": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "speed, last 8 seconds": [
+   "tools/design"
+  ],
+  "switching the ignition off and on brings xDrive back.": [
+   "tools/make_mxdrive.py"
+  ],
+  "the look M cars have": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "the normal iDrive look": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "the white line": [
+   "tools/design"
+  ],
+  "theme": [
+   "tools/design"
+  ],
+  "warm %d°": [
+   "tools/design"
+  ],
+  "warm at": [
+   "tools/design"
+  ],
+  "warm at %d°": [
+   "tools/design"
+  ],
+  "warm at the mark": [
+   "tools/design"
+  ],
+  "with revs": [
+   "tools/make_mcodes_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "x 1000 rpm - best power seen in each band": [
+   "tools/make_mdrive.py"
+  ]
+ }
+}

@@ -81,8 +81,8 @@ SHIFT_X = {"MStrobe": 18, "MShift": 16, "MBoost": 45}
 
 
 class Transform:
-    def __init__(self, app):
-        x0, y0, x1, y1 = CONTENT[app]
+    def __init__(self, app, box=None):
+        x0, y0, x1, y1 = box or CONTENT[app]
         room_x0, room_w, room_h = RAIL_W + PAD, W - RAIL_W - 2 * PAD, H - BAND - PAD
         self.s = min(1.0, room_w / float(x1 - x0), room_h / float(y1 - y0))
         pw, ph = (x1 - x0) * self.s, (y1 - y0) * self.s
@@ -105,29 +105,38 @@ def font(size, bold=False):
     return ImageFont.truetype(str(FONTS / ("arialbd.ttf" if bold else "arial.ttf")), size)
 
 
-def strip_picture(active, names=APPS):
+# The strip's colours and letters; another look gives its own (tools/make_mapps_looks.py).
+STYLE = dict(bg=(14, 15, 17), line=(46, 48, 53), off=(27, 29, 32), on=(30, 52, 78), bar=BLUE, ring=BLUE,
+             text_on=(240, 242, 246), text_off=(160, 166, 176), font=None)
+
+
+def strip_picture(active, names=APPS, style=None):
     """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit (names: without M branding). The lit button follows the
     MTools accent (make_accent_maps.py, ring rule: bluish pixels), so every other colour here is a neutral grey."""
-    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), (14, 15, 17, 255))
+    c = style or STYLE
+    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), c["bg"] + (255,))
     d = ImageDraw.Draw(im)
-    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=(46, 48, 53, 255), width=1)
+    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=c["line"] + (255,), width=1)
+    letters = ImageFont.truetype(str(c["font"]), 16) if c["font"] else font(16, True)
     for k, name in enumerate(names):
         x0, y0, x1, y1 = strip_box(k)
         box = (x0, y0 - BAND, x1, y1 - BAND)
         if k == active:
-            d.rounded_rectangle(box, radius=6, fill=(30, 52, 78, 255))
-            d.rectangle((x0, box[1] + 8, x0 + 3, box[3] - 8), fill=BLUE + (255,))
+            d.rounded_rectangle(box, radius=6, fill=c["on"] + (255,))
+            d.rectangle((x0, box[1] + 8, x0 + 3, box[3] - 8), fill=c["bar"] + (255,))
         else:
-            d.rounded_rectangle(box, radius=6, fill=(27, 29, 32, 255))
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=font(16, True), anchor="mm",
-               fill=(240, 242, 246, 255) if k == active else (160, 166, 176, 255))
+            d.rounded_rectangle(box, radius=6, fill=c["off"] + (255,))
+        while letters.getlength(name) > box[2] - box[0] - 10:   # a wide look font: smaller until the name fits
+            letters = letters.font_variant(size=letters.size - 1)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=letters, anchor="mm",
+               fill=(c["text_on"] if k == active else c["text_off"]) + (255,))
     return im
 
 
-def ring_picture():
+def ring_picture(style=None):
     x0, y0, x1, y1 = strip_box(0)
     im = Image.new("RGBA", (x1 - x0 + 1, y1 - y0 + 1), (0, 0, 0, 0))
-    ImageDraw.Draw(im).rounded_rectangle((0, 0, x1 - x0, y1 - y0), radius=6, outline=BLUE + (255,), width=3)
+    ImageDraw.Draw(im).rounded_rectangle((0, 0, x1 - x0, y1 - y0), radius=6, outline=(style or STYLE)["ring"] + (255,), width=3)
     return im
 
 
@@ -156,13 +165,11 @@ def read_picture(w, at):
         for _ in range(spans):
             skip, count = w[at], w[at + 1]
             x += skip
-            for i in range(count):
-                p = w[at + 2 + i]
-                o = (r * cw + x + i) * 4
-                data[o:o + 4] = bytes(((p >> 16) & 255, (p >> 8) & 255, p & 255, p >> 24))
+            o = (r * cw + x) * 4
+            data[o:o + 4 * count] = struct.pack(f"<{count}I", *w[at + 2:at + 2 + count])
             x += count
             at += 2 + count
-    return ox, oy, Image.frombytes("RGBa", (cw, ch), bytes(data)), at
+    return ox, oy, Image.frombytes("RGBa", (cw, ch), bytes(data), "raw", "BGRa"), at
 
 
 def picture_words(ox, oy, pic):
@@ -224,6 +231,10 @@ def read_pack(path):
                 glyphs.append((code, advance, ox, oy, pic))
             fonts.append((font_id, glyphs))
         pack["fonts"] = fonts
+        pack["graphs"] = []   # optional section (src/dash_view.h): slot, kind, first, count, steps, x, y, w, h, line, fill
+        if at < len(w):
+            pack["graphs"] = [list(w[at + 1 + 11 * i:at + 12 + 11 * i]) for i in range(w[at])]
+            at += 1 + 11 * w[at]
         assert at == len(w), path
     else:
         assert at == len(w), path
@@ -235,13 +246,16 @@ def header_slots(pack):
     return {c[0] for c in pack["comps"] if pack["defaults"].get(c[0]) == 55997}
 
 
-def mapps_pack(app, source=None, target=None):
-    """source / target: another version of the app's pack (MStrobe per car, tools/make_mstrobe_cars.py)."""
+def mapps_pack(app, source=None, target=None, box=None, style=None, names=APPS):
+    """source / target: another version of the app's pack (MStrobe per car, tools/make_mstrobe_cars.py). box: what
+    is fitted beside the strip when that is not the app's own CONTENT (another look, tools/make_mapps_looks.py,
+    whose pack may have no title band of ours; its title is then fitted with the page). style, names: the strip's
+    (strip_picture)."""
     k = APPS.index(app)
     pack = read_pack(source or PLUGIN / f"{app}_screen.pak")
-    t = Transform(app)
-    head = header_slots(pack)
-    assert head, app
+    t = Transform(app, box)
+    head = set() if box else header_slots(pack)
+    assert head or box, app
     comps = []
     for m, x, y, cw, ch in pack["comps"]:
         if m in head:
@@ -263,13 +277,13 @@ def mapps_pack(app, source=None, target=None):
         assert free[-5:] == list(range(ring0, ring0 + 5)) and free[-6] == ring0 - 1, app
     comps.append((strip_slot, 0, BAND, RAIL_W + 1, H - BAND))
     defaults[strip_slot] = STRIP_IMAGE
-    images[STRIP_IMAGE] = (0, 0, strip_picture(k).convert("RGBa"))
+    images[STRIP_IMAGE] = (0, 0, strip_picture(k, names, style).convert("RGBa"))
     for i in range(5):
         x0, y0, x1, y1 = strip_box(i)
         comps.append((ring0 + i, x0, y0, x1 - x0 + 1, y1 - y0 + 1))
         defaults[ring0 + i] = RING_OFF
     images[RING_OFF] = (0, 0, None)
-    images[RING_ON] = (0, 0, ring_picture().convert("RGBa"))
+    images[RING_ON] = (0, 0, ring_picture(style).convert("RGBa"))
     out = [make_screen_pack.MAGIC, pack["version"], pack["background"], len(comps), len(defaults), len(images)]
     for m, x, y, cw, ch in comps:
         out += [m, x & 0xFFFFFFFF, y & 0xFFFFFFFF, cw, ch]
@@ -293,6 +307,10 @@ def mapps_pack(app, source=None, target=None):
             for code, advance, ox, oy, pic in glyphs:
                 gx, gy, gpic = scaled(ox, oy, pic, t)
                 out += [code, t.size(advance) & 0xFFFFFFFF] + picture_words(gx, gy, gpic)
+        if pack["graphs"]:
+            out += [len(pack["graphs"])]
+            for *what, x, y, w, h, line, fill in pack["graphs"]:
+                out += what + [t.x(x), t.y(y), max(8, t.size(w)), max(8, t.size(h)), line, fill]   # 8: the car's least
     data = pack_index.with_index(struct.pack(f"<{len(out)}I", *out))
     (target or PLUGIN / f"MApps_{app}_screen.pak").write_bytes(data)
     return t, len(data)

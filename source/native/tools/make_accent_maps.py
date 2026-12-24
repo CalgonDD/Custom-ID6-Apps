@@ -93,6 +93,14 @@ for app, first, sizes, kind, twin in (("MService", 56980, 11, "r", None), ("MHyb
 for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
     PICS.append(("MApps", member, 60001, "r", None))
     PICS.append(("MApps", member, 60002, "r", None))
+# The apps in MHybrid's style (tools/tune_app.py RING_IMAGE0): one knob ring per tile size.
+# (MHybrid and SaveDiag are in the loop above.)
+for app, sizes in (("MDrive", 2), ("MxDrive", 3), ("MDPF", 2)):
+    for k in range(sizes):
+        PICS.append((app, "pak", 57210 + k, "r", None))
+# MDrive's lit strip button (tools/make_mdrive.py on_tile, ON_IMAGE0 + k) against its plain tile (TILE_IMAGE0 + k).
+for k in range(5):   # G-Force, Dyno, Record, Health (2026-12-19), Tyres (2026-12-21)
+    PICS.append(("MDrive", "pak", 57100 + k, "g", 56910 + k))
 
 
 def file_name(app, kind):
@@ -183,9 +191,13 @@ def load(app, kind):
 def variants(app, kind):
     """Other versions of an app's file the installer may put on the car instead: MStrobe's pack for each car picture
     (tools/make_mstrobe_cars.py, owner 2026-12-09). Same name, same listed pictures (only the car differs)."""
+    # and the app without M branding (tools/make_nom_current.py: only the title differs), so the accent colour follows
+    # there too (owner 2026-12-23: the orange must match the accent). Other looks have their own colours: never listed.
+    # not M Apps: its listed title picture (60002) is the one that differs without the M
+    nom = [p for p in [PLUGIN / "looks" / app / "Current-noM" / file_name(app, kind)] if app != "MApps" and p.is_file()]
     if (app, kind) not in (("MStrobe", "pak"), ("MApps", "MStrobe")):
-        return []
-    return sorted((PLUGIN / "mstrobe_cars").glob(f"*/{file_name(app, kind)}"))
+        return nom
+    return sorted((PLUGIN / "mstrobe_cars").glob(f"*/{file_name(app, kind)}")) + nom
 
 
 def build_map():

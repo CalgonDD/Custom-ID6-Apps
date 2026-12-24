@@ -45,6 +45,48 @@ var themeVersions = []themeVersion{
 		"b2099a40dd49e0bce9f8507777aae4ad9b0a0dd9fcf3a9eadaf3ecd320b8b7a0",
 		"dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b",
 		"82d6ce11df1a35279d99de7ddd1fb13576ff3c1bf7e8f8880036340e25cab510"},
+	// NBTevo_R19144I (NBTevo_W20204I has V20153I's files: its row)
+	{"f9a6d68e55b006229792d1b4bb417378dabc503076044fa574a810cd61a45e85",
+		"78ca46f796f7ddc9f94af671efbdd3f2cb7bd8e47d3709693036044fc605d3fc",
+		"da150cc7b1e24cd1350e8759c95e8838af6010bd7697fd350da59e2af175dc27",
+		"06f7f51e9bb336d6e82f9d2ed275219780bee2e6632534d222f375bbed45c080"},
+	// NBTevo_S19322I
+	{"e9c22db201b03d6efe1e8f946c5dbe550fa0f805d3894cee4a65e09f5bcb7b37",
+		"fce157829417f3732432c5513b68012e5510fc1590ee05081bea560a659e094e",
+		"dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b",
+		"82d6ce11df1a35279d99de7ddd1fb13576ff3c1bf7e8f8880036340e25cab510"},
+	// NBTevo_U20083I
+	{"1de648a15392fb19bf752b6284774caa1cf7bd3a86e3ffbfc81d219f15f8bcba",
+		"7e8e9b302528f37edb93f0706f056eb7ead87e8786e80f42292301d9bb60d6a8",
+		"dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b",
+		"82d6ce11df1a35279d99de7ddd1fb13576ff3c1bf7e8f8880036340e25cab510"},
+	// NBTevo_Y23236I
+	{"c277c899eab070f23b2b4448353157def7c2e5e4eaceb27d7ccd10d1a33747c9",
+		"0ab04e3af6abe8fe4e80b83b9b5e69876e9a428ee2da934afba67829d7dbe051",
+		"dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b",
+		"82d6ce11df1a35279d99de7ddd1fb13576ff3c1bf7e8f8880036340e25cab510"},
+	// NBTevo_M17345I
+	{"4e00308960a8dfc4f22d6d978ec97ac8761a8eb39d2da3390379e1aed089e8ce",
+		"709af418db8824d9be5603eb140a213bdf33b23387e9af5d75b9bbf16bcaeafe",
+		"c6bc4d94b79ab3c635793841befa24cbae472d406ee1242a434221a5f3106f65",
+		"9f9dd014306082a7632a5177ce5fd611a2bfc229cc1e8468e0bab6e46b8e6e7e"},
+	// NBTevo_O18184I
+	{"c96642dbb95dc974f62a154c821fd3152ac037cfed437f35600634e171ff2544",
+		"93ae2f35360a0245fedc46ba4f3359d609968aef9ce7aac5f87819e40aa666ab",
+		"3becc4231c24a33279a03233194aa57b0bd727bc869254711550e84523269666",
+		"031d0b32df6ebeb8f7cc9fd3f16a549b6b7f4c95c0b2a7e738cc8057896c2169"},
+	// NBTevo_P18362I
+	{"290a87736622e64593e61da98722b6d8eb8ebb3b5b26c69eab03123f3a51a417",
+		"c2c1c1c81f6766ff85045691394052a9ddd61b8e4a432c170a180bba22854da5",
+		"ad103cf46568daa79b92ce19fca488a71179e5830d2a28b94230f62e32f40a37",
+		"5258a30d54090c40f672dfd8e78b9a4f9cea37efb2c24180d8a8b9b830cd5946"},
+}
+
+// themeOldMLists: BMW's M list where it is not themeMList (the 006 versions), by library.
+var themeOldMLists = map[string]string{
+	"4e00308960a8dfc4f22d6d978ec97ac8761a8eb39d2da3390379e1aed089e8ce": "e01bc2c50ea7df8222daf4074e9125765cf67ee18f9c1ce5f71831ff9b902bec",
+	"c96642dbb95dc974f62a154c821fd3152ac037cfed437f35600634e171ff2544": "15468a66818d93ff315cf054615b4f40d41101ba366f2afe7f0d3261d423b9bb",
+	"290a87736622e64593e61da98722b6d8eb8ebb3b5b26c69eab03123f3a51a417": "15468a66818d93ff315cf054615b4f40d41101ba366f2afe7f0d3261d423b9bb",
 }
 
 // fetchThemeFiles downloads what is needed to add the M theme for this car's iDrive version: nothing (supported) when
@@ -65,8 +107,12 @@ func fetchThemeFiles(r longRunner) (files map[string][]byte, missing []string, s
 		sums = append(sums, digest(get(f.name, "cat "+f.path, 8<<20)))
 	}
 	for _, v := range themeVersions {
+		mList := themeMList
+		if old := themeOldMLists[v.library]; old != "" {
+			mList = old
+		}
 		supported = supported || (sums[0] == v.library || sums[0] == v.libraryM) &&
-			(sums[1] == themeMList || sums[1] == v.longList) && sums[2] == v.normalList
+			(sums[1] == mList || sums[1] == v.longList) && sums[2] == v.normalList
 	}
 	if supported {
 		return nil, nil, true

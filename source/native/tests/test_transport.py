@@ -68,6 +68,9 @@ SLOT_MODES = {"dde_slot": (DDE8, set()), "dde9_slot": (DDE9, set()),        # ev
               "dde_mixed": (DDE8, set(DDE8) - {0x428E}),                    # only the oil temperature refused plain
               "dde_silent": ({0xDA12: DDE8[0xDA12]}, set())}                # says diesel, refuses both ways
 OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x0D: bytes([0]), 0x0F: bytes([0x50]), 0x5C: bytes([0x8C]), 0x42: bytes([0x37, 0xDC])}
+# Oil answered as raw 40 = 0 C: (engine speed, coolant) say whether that is a measurement (2026-12-24).
+OIL_ZERO = {"oil_off_warm": {0x0C: bytes(2), 0x05: bytes([120])}, "oil_off_frost": {0x0C: bytes(2), 0x05: bytes([41])},
+            "oil_cold_start": {0x0C: bytes([0x0B, 0xB8]), 0x05: bytes([75])}}
 # DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
 # mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
 DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
@@ -115,6 +118,12 @@ class TransportTest(unittest.TestCase):
                                 data = bytes([0x80])
                             if pid == 0x0D and mode == "dde8_moving":
                                 data = bytes([80])
+                            if pid == 0x0D and mode in ("engine_off", "at_255"):
+                                data = bytes([255])
+                            if mode in OIL_ZERO and pid in (0x0C, 0x05, 0x5C):
+                                data = {**OIL_ZERO[mode], 0x5C: bytes([40])}[pid]
+                            if pid == 0x0C and mode == "engine_off":
+                                data = bytes(2)
                             if pid == 0x01:   # monitor status: byte B bit 3 = compression ignition
                                 data = bytes([0, 0x0F if mode in SLOT_MODES else 0x07, 0, 0])
                             conn.sendall(frame(2, req))  # ack
@@ -295,6 +304,23 @@ class TransportTest(unittest.TestCase):
         self.assertAlmostEqual(float(packet[5 + 2 * 11]), 750.0)   # RPM: 0x0BB8 / 4
         self.assertAlmostEqual(float(packet[5 + 2 * 9]), 100.0)    # oil: 0x8C - 40
         self.assertAlmostEqual(float(packet[5 + 2 * 10]), 14.3, places=3)
+
+    def test_no_speed_with_the_engine_off_is_zero_not_255(self):
+        # Issue 110: with the engine off the DME answers 01 0D with FF; a real 255 km/h has the engine turning.
+        for mode, want in (("engine_off", 0), ("at_255", 255)):
+            with self.subTest(mode=mode):
+                packet, _, _ = self.run_collector(mode, ("--signals", str(1 << 0 | 1 << 12)), cycles=12)
+                self.assertTrue(int(packet[3]) & (1 << 12))
+                self.assertEqual(float(packet[5 + 2 * 12]), want)
+
+    def test_oil_zero_with_the_engine_off_and_warm_is_no_value(self):
+        # 2026-12-24, owner's recording: 81 C, engine off, 0 C two seconds later with the coolant at 82 C.
+        for mode, shown in (("oil_off_warm", False), ("oil_off_frost", True), ("oil_cold_start", True)):
+            with self.subTest(mode=mode):
+                packet, _, _ = self.run_collector(mode, ("--signals", str(1 << 9)), cycles=12)
+                self.assertEqual(bool(int(packet[3]) & (1 << 9)), shown)
+                if shown:
+                    self.assertEqual(float(packet[5 + 2 * 9]), 0)
 
     def test_charge_air_before_the_throttle(self):
         # Issue 45 (B48): BMW's own measured temperature in front of the throttle, 22 59D4; a diesel has its own number.

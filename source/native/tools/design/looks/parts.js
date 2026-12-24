@@ -45,13 +45,13 @@ async function tempsParts(X, o) {
     // holds three screens under each other and each reading's part starts higher: the car draws only what is on screen.
     const all = document.createElement("canvas");
     all.width = 1280; all.height = 1440;
-    for (let i = 0; i < 3; i++) { start("MTemps", `s${s}_${i}`); o.step.own(i, s, word(s)); all.getContext("2d").drawImage(await raster(P.st + textsSvg(P.tx), P.defs), 0, 480 * i); }
+    for (let i = 0; i < 3; i++) { start("MTemps", `s${s}_${i}`); o.step.own(i, s, word(s)); await LANG?.plan(P, FULL); all.getContext("2d").drawImage(await raster(P.st + textsSvg(P.tx), P.defs), 0, 480 * i); }
     await X.canvas(58100 + s, all);
   }
   for (let i = 0; i < 3; i++) X.comp(60 + i, o.step.box ? o.step.box(i) : [0, -480 * i, 1280, 1440], 58100);
   const n = o.number, cw = widest(n.z, weight(n.w), n.f), H = tall(n);
   const cell = (i, k) => [Math.round(n.x(i) - 2 * cw + k * cw), H[0] + i * (n.dy || 0), Math.ceil(1.5 * cw), H[1]];
-  const unit = s => (x, y) => L(x + 4, y - n.z * .45, s, { w: 600, z: n.uz, c: n.uc });
+  const unit = s => (x, y) => L(x + (n.ux ?? 4), y - (n.ub ? 0 : n.z * .45), s, { w: n.uw || 600, z: n.uz, c: n.uc });   // ub: on the number's line, not raised
   await cellSet(X, [[58700, 0], [58720, 1]], cell(0, 0), cw, ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "-", "", unit("°C"), unit("°F")], n);
   [[70, 71, 72, 79], [73, 74, 75, 82], [76, 77, 78, 85]].forEach((ms, i) => ms.forEach((m, k) => X.comp(m, cell(i, k), [58730, 58730, 58732, 58731][k])));
   for (let k = 0; k <= 18; k++) {
@@ -66,6 +66,9 @@ async function tempsParts(X, o) {
   for (const [id, rpm] of [[58161, 2500], [58162, 3500]]) await X.picture(id, o.guide.box, () => o.guide.draw(rpm));
   X.comp(54, o.guide.box, 58160);
   X.text(53, o.status, o.status.width);
+  // o.graph = {box: i => [x, y, w, h], line, fill}: reading i's last 8 seconds, from the step its bar shows (line, fill: a colour or i => colour)
+  const per = (v, i) => typeof v === "function" ? v(i) : v;
+  if (o.graph) for (let i = 0; i < 3; i++) X.graph(60 + i, 0, 58100, 21, 21, o.graph.box(i), per(o.graph.line, i), per(o.graph.fill, i));
 }
 
 const UNITS = ["psi", "bar", "kPa", "deg", "°C", "°F", "%", "V", "rpm", "km/h", "mph", "g/s", "L/h"];
@@ -87,7 +90,11 @@ async function boostParts(X, o) {
     X.comp(320 + s, o.small.bar(i), 55000);
     X.text(370 + s, o.small.name(i), o.small.name(i).width);
     X.text(300 + s, o.small.value(i), o.small.value(i).width);
+    // o.graph = {small: i => [x, y, w, h], hero: [x, y, w, h], line: i => colour, fill: i => colour} (the hero is i = 8):
+    // each value's last 8 seconds, from the number the app sends
+    if (o.graph?.small?.(i)) X.graph(300 + s, 1, 0, 0, 0, o.graph.small(i), o.graph.line(i), o.graph.fill(i));
   }
+  if (o.graph?.hero) X.graph(308, 1, 0, 0, 0, o.graph.hero, o.graph.line(8), o.graph.fill(8));
   X.comp(328, o.hero.bar, 56100);
   X.text(378, o.hero.name, o.hero.name.width);
   X.text(308, { chars: DIGITS, ...o.hero.value }, o.hero.value.width);
@@ -95,6 +102,11 @@ async function boostParts(X, o) {
   X.comp(362, o.hero.unit.box, 58400);
 }
 
+// MShift's rev range (owner 2026-12-22: the installer offers 0-5000 / 6000 / 7000 / 8000; export.html?top=5000).
+// STEP: RPM per rev step (32 steps), RED / AMB: where red and amber start, NK: thousands on the scale, T0: the first
+// of the 16 shift points (tools/make_mshift_art.py RANGES).
+const TOP = +Q.get("top") || 8000, STEP = TOP / 32, RED = TOP * 6500 / 8000, AMB = TOP * 5000 / 8000, NK = TOP / 1000;
+const T0 = { 5000: 3000, 6000: 4000, 7000: 5000, 8000: 5500 }[TOP];
 // MShift: only pictures. o.half.draw(h, n): the rev counter's lower (0) or upper (1) half with n of 16 steps lit (250
 // RPM each). o.moves: the drawing has one part that moves (a needle), so the upper half's pictures are drawn whole, on
 // top of the lower half's needle at its end.
@@ -110,7 +122,7 @@ async function shiftParts(X, o) {
     X.comp(model, o.half.box(h), base);
   }
   X.blank(55914); X.blank(55763);
-  const targets = [...Array(16).keys()].map(i => 5500 + 100 * i);
+  const targets = [...Array(16).keys()].map(i => T0 + 100 * i);
   for (let i = 0; i < 16; i++) await X.picture(55721 + i, o.mark.box, () => o.mark.draw(targets[i]));
   X.comp(68, o.mark.box, 55731);
   for (let n = 0; n <= 13; n++) o.lights ? await X.picture(55866 + n, o.lights.box, () => o.lights.draw(n)) : X.blank(55866 + n);

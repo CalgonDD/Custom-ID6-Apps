@@ -38,31 +38,58 @@
 #include "picture_guard.h"
 
 /* A start costs THEME_START, a long one gives back half of it, a used one clears it (guard_state.pending). */
-enum { THEME_START = 2, THEME_LIMIT = 4, THEME_USED_STARTS = 2, MREG_STOCK_N = 14160 };
-static const char kRegStock[] = "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f";   /* every version's */
+enum { THEME_START = 2, THEME_LIMIT = 4, THEME_USED_STARTS = 2 };
+#define REG7 "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f", 14160, 0   /* every 007 version's */
 /* The iDrive versions MTools can change (source/theme_files.go has them too). To add one: theme_version_facts.py of
  * Handoffs/2026-12-17_MTools_M_theme_versions_ANSWERS on its library and both lists, then start it on the emulator.
- * at: the nine words' place. was: the one of them that differs per version. */
-typedef struct { const char *lib, *libM, *regM; unsigned at, was; } version;
+ * at: the nine words' place. was: the one of them that differs per version. reg, regN: BMW's own M list and its length.
+ * near: the 006 versions' block 0x3000 reader is this many words nearer (the last word's place and three jumps). */
+typedef struct { const char *lib, *libM, *regM; unsigned at, was; const char* reg; long regN; unsigned near; } version;
 static const version kVersions[] = {
     {"2096b6e9451dc21a1b3a191ef00af6ba617c2ffe0e2200b8b95956b43535a82b",   /* NBTevo_S19221I, swfl_00002720 007_001_016 */
      "962ce83f88cb63bd87844ccf96032ced65aab2c48d18214f6dd83b8ce291d4a6",
-     "deb916f75b46662016c895c400ef65f87fe7ab93de333b1968a2a3e05682c041", 0x65d08u, 0xebff8196u},
+     "deb916f75b46662016c895c400ef65f87fe7ab93de333b1968a2a3e05682c041", 0x65d08u, 0xebff8196u, REG7},
     {"bb55845bbbbfce1ba5b6cafaf7a626d3a36ac9580b6b553685b409a05caca8d4",   /* NBTevo_V20153I */
      "9b07bfdf0b9521ae94cfb59ef5360e3aad18d19cdc592b7d0e8d2e2a7b6aa8b2",
-     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65decu, 0xebff816du},
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65decu, 0xebff816du, REG7},
     {"d1b52567a853d944a2a2ad0a50361c9ab82a0825889d9deed3b9af7739774a4d",   /* NBTevo_X20511I, 007_030_001 */
      "f20ea40759ca5a119f942291bb3f847d333d74b465de0ebb73ee3e57554edc3d",
-     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65fe8u, 0xebff8124u},
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65fe8u, 0xebff8124u, REG7},
     {"cc6c11d49192739865f70a310ba40f97e9e7d786a97eab76e317171c1b03f16e",   /* NBTevo_Y21432J, 007_039_008 */
      "62fe2da2665d7dec2d133661f6e8df322df46b052e0c602d0c612a82e6d933a7",
-     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x663bcu, 0xebff8087u},
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x663bcu, 0xebff8087u, REG7},
     {"557744b457c20a6d87764ddf7d62e7645f4aad12e94b38fdb0977ec49667c4b9",   /* NBTevo_Y22292I, 007_047_001 */
      "21ca216fcef7c5fbc4f1d431164798c5d54f8b1ef1c3db714c706eb22015679a",
-     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66480u, 0xebff8086u},
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66480u, 0xebff8086u, REG7},
     {"2bce4ed3f22b87f9eeea9b104d9674d5e13da9ac031a81203215a6254973036b",   /* NBTevo_Y24073J, 007_051_002 */
      "b2099a40dd49e0bce9f8507777aae4ad9b0a0dd9fcf3a9eadaf3ecd320b8b7a0",
-     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66434u, 0xebff8086u}};
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66434u, 0xebff8086u, REG7},
+    /* emulator 2026-12-23: four more with the 007 M list. NBTevo_W20204I (007_022_002) has V20153I's library: its row. */
+    {"f9a6d68e55b006229792d1b4bb417378dabc503076044fa574a810cd61a45e85",   /* NBTevo_R19144I, 006_072_002 (= 006_032_012) */
+     "78ca46f796f7ddc9f94af671efbdd3f2cb7bd8e47d3709693036044fc605d3fc",
+     "da150cc7b1e24cd1350e8759c95e8838af6010bd7697fd350da59e2af175dc27", 0x659acu, 0xebff8203u, REG7},
+    {"e9c22db201b03d6efe1e8f946c5dbe550fa0f805d3894cee4a65e09f5bcb7b37",   /* NBTevo_S19322I, 007_005_013 */
+     "fce157829417f3732432c5513b68012e5510fc1590ee05081bea560a659e094e",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65ce0u, 0xebff81a0u, REG7},
+    {"1de648a15392fb19bf752b6284774caa1cf7bd3a86e3ffbfc81d219f15f8bcba",   /* NBTevo_U20083I, 007_007_008 */
+     "7e8e9b302528f37edb93f0706f056eb7ead87e8786e80f42292301d9bb60d6a8",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x65ce0u, 0xebff81a0u, REG7},
+    {"c277c899eab070f23b2b4448353157def7c2e5e4eaceb27d7ccd10d1a33747c9",   /* NBTevo_Y23236I, 007_049_001 */
+     "0ab04e3af6abe8fe4e80b83b9b5e69876e9a428ee2da934afba67829d7dbe051",
+     "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66434u, 0xebff8086u, REG7},
+    /* the 006 versions: emulator 2026-12-22 (Diagnostics/2026-12-22_emulator_M_theme_versions_results.zip) */
+    {"4e00308960a8dfc4f22d6d978ec97ac8761a8eb39d2da3390379e1aed089e8ce",   /* NBTevo_M17345I, 006_006_006 */
+     "709af418db8824d9be5603eb140a213bdf33b23387e9af5d75b9bbf16bcaeafe",
+     "c6bc4d94b79ab3c635793841befa24cbae472d406ee1242a434221a5f3106f65", 0x64ba0u, 0xebff83cbu,
+     "e01bc2c50ea7df8222daf4074e9125765cf67ee18f9c1ce5f71831ff9b902bec", 4778, 4},
+    {"c96642dbb95dc974f62a154c821fd3152ac037cfed437f35600634e171ff2544",   /* NBTevo_O18184I, 006_025_001 */
+     "93ae2f35360a0245fedc46ba4f3359d609968aef9ce7aac5f87819e40aa666ab",
+     "3becc4231c24a33279a03233194aa57b0bd727bc869254711550e84523269666", 0x65298u, 0xebff82edu,
+     "15468a66818d93ff315cf054615b4f40d41101ba366f2afe7f0d3261d423b9bb", 4778, 4},
+    {"290a87736622e64593e61da98722b6d8eb8ebb3b5b26c69eab03123f3a51a417",   /* NBTevo_P18362I, 006_027_001 */
+     "c2c1c1c81f6766ff85045691394052a9ddd61b8e4a432c170a180bba22854da5",
+     "ad103cf46568daa79b92ce19fca488a71179e5830d2a28b94230f62e32f40a37", 0x65754u, 0xebff8273u,
+     "15468a66818d93ff315cf054615b4f40d41101ba366f2afe7f0d3261d423b9bb", 4778, 4}};
 static const version* V = kVersions;   /* the live library's, set once in main; an unknown library matches none of it */
 /* CDsiBinaryStream::readCodingBlock, block 0x3000: after the read, byte 133 bits 2-5 = 4 (BMW M). The added code sits
  * where CFileBinaryStream::readCodingBlock was (coding from a file: not the reader the car uses). {from V->at, stock, M} */
@@ -87,7 +114,10 @@ static blob swap_words(blob from, int to_m) {
     if (!b.p) return b;
     memcpy(b.p, from.p, (size_t)from.n);
     for (i = 0; i < 9; ++i) {
-        const unsigned at = V->at + kWords[i][0], word = to_m ? kWords[i][2] : kWords[i][1] ? kWords[i][1] : V->was;
+        /* near: the two jumps to the reader are shorter, the jump back from it and its place too */
+        const unsigned at = V->at + kWords[i][0] - (i == 8 ? 4 * V->near : 0);
+        const unsigned word = !to_m ? kWords[i][1] ? kWords[i][1] : V->was
+                              : kWords[i][2] + (i == 8 ? V->near : 0) - (i == 1 || i == 7 ? V->near : 0);
         if ((long)at + 4 > b.n) { free(b.p); b.p = 0; return b; }
         for (k = 0; k < 4; ++k) b.p[at + k] = (unsigned char)(word >> (8 * k));
     }
@@ -107,23 +137,23 @@ static long entry(const unsigned char* p, long left) {
     return n <= left - i ? i + n : 0;
 }
 
-/* The M theme's list (its first MREG_STOCK_N bytes: stock) + every entry only the normal theme's list has. */
+/* The M theme's list (its first V->regN bytes: stock) + every entry only the normal theme's list has. */
 static blob long_list(blob m, blob normal) {
     blob b;
     long i, j, len, mlen;
     b.n = 0;
     b.p = 0;
-    if (m.n < MREG_STOCK_N || !normal.p) return b;
-    b.p = (unsigned char*)malloc((size_t)(MREG_STOCK_N + normal.n));
+    if (m.n < V->regN || !normal.p) return b;
+    b.p = (unsigned char*)malloc((size_t)(V->regN + normal.n));
     if (!b.p) return b;
-    memcpy(b.p, m.p, MREG_STOCK_N);
-    b.n = MREG_STOCK_N;
+    memcpy(b.p, m.p, V->regN);
+    b.n = V->regN;
     for (i = 0; i < normal.n; i += len) {
         int there = 0;
         len = entry(normal.p + i, normal.n - i);
         if (len <= 0) { free(b.p); b.p = 0; return b; }
-        for (j = 0; j < MREG_STOCK_N && !there; j += mlen) {
-            mlen = entry(m.p + j, MREG_STOCK_N - j);
+        for (j = 0; j < V->regN && !there; j += mlen) {
+            mlen = entry(m.p + j, V->regN - j);
             if (mlen <= 0) { free(b.p); b.p = 0; return b; }
             there = mlen == len && memcmp(m.p + j, normal.p + i, (size_t)len) == 0;
         }
@@ -153,9 +183,9 @@ static blob original(blob live, const char* saved, const char* sha, int library)
     b.p = 0;
     if (!live.p) return b;
     if (library) return swap_words(live, 0);
-    if (live.n < MREG_STOCK_N) return b;
+    if (live.n < V->regN) return b;
     b.p = live.p;
-    b.n = MREG_STOCK_N;
+    b.n = V->regN;
     return b;
 }
 
@@ -172,12 +202,12 @@ static int is_other(blob lib) {
 
 static int theme_on(blob lib, blob reg) {
     const blob normal = load(kNormalReg);
-    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
+    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, V->reg, 0);
     blob libm, regm;
     guard_state guard;
     int result, was_ro;
-    if (!(known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) || !(known(reg, kRegStock) || known(reg, V->regM)) ||
-        !known(lib0, V->lib) || !known(reg0, kRegStock)) return 30;
+    if (!(known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) || !(known(reg, V->reg) || known(reg, V->regM)) ||
+        !known(lib0, V->lib) || !known(reg0, V->reg)) return 30;
     if (known(lib, V->libM) && known(reg, V->regM)) return 4;
     libm = swap_words(lib0, 1);
     regm = long_list(reg0, normal);
@@ -201,7 +231,7 @@ static int theme_on(blob lib, blob reg) {
 }
 
 static int theme_off(blob lib, blob reg) {
-    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, kRegStock, 0);
+    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, V->reg, 0);
     const int was_ro = partition_read_only();
     int result;
     if (known(lib, V->lib) && !known(reg, V->regM)) { remove(kProbation); return 4; }
@@ -214,7 +244,7 @@ static int theme_off(blob lib, blob reg) {
     } else {
         remove(kProbation);
         /* the long list does no harm under the normal theme: a failure here is only logged */
-        if (known(reg, V->regM) && known(reg0, kRegStock) && put(kReg, reg0) != 0 && !file_is(kReg, reg.p, reg.n) &&
+        if (known(reg, V->regM) && known(reg0, V->reg) && put(kReg, reg0) != 0 && !file_is(kReg, reg.p, reg.n) &&
             put(kReg, reg) != 0) result = 19;
     }
     if (was_ro && run_mount("-ur") != 0 && result == 0) result = 17;

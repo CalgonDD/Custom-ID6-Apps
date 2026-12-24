@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<plugin>
+  <name>MxDrive</name>
+  <type>App</type>
+  <file>{pluginDir}/MxDrive</file>
+  <config>
+    <autoStart>yes</autoStart>
+    <dependencies>
+      <pluginAppConnector>
+        <type>Etch</type>
+        <id>208</id>
+        <asyncCallbacks>yes</asyncCallbacks>
+      </pluginAppConnector>
+    </dependencies>
+    <parameters>
+      <DescFile>{pluginDir}/MxDrive.xml</DescFile>
+      <ImageDBFile>{pluginDir}/MxDrive_ALL_Images.zip</ImageDBFile>
+      <TextDBFile>{pluginDir}/MxDrive_ALL_Texts.zip</TextDBFile>
+    </parameters>
+  </config>
+</plugin>

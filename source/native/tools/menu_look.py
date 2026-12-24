@@ -7,6 +7,7 @@ pages of MTools, MHybrid and SaveDiag have a layout of their own in every look: 
   python tools/menu_look.py <Look> <App>   one look of one app (run from native/), into plugin/looks/<App>/
       <Look>/<App>_screen.pak         the screen
       <Look>-noM/<App>_patch.pak      without the M: only the title, the name alone; the installer puts it in the screen
+                                      (and the main page of a design that draws M colours on it: export it with &nom=1 too)
   python tools/menu_look.py <Look> cars    MStrobe's other cars: looks/mstrobe-cars/<car>/<Look>_patch.pak, only the
                                            car and lamp pictures
   python tools/menu_look.py <Look> stills  for every app's <Look> (run last): <Look>[-noM]/<App>_stills.zip, what
@@ -37,14 +38,16 @@ import pack_index  # noqa: E402
 NATIVE = Path(__file__).resolve().parents[1]
 W, H, SS = 1280, 480, 3
 NAMES = {"MCodes": "Codes", "MTools": "Tools", "MService": "Service", "MHybrid": "Hybrid", "MStrobe": "Strobe",
-         "SaveDiag": "Save Diagnostics"}
+         "SaveDiag": "Save Diagnostics", "MDrive": "Drive", "MxDrive": "xDrive", "MDPF": "DPF"}
 MAKERS = {"MCodes": "make_mcodes_fullscreen", "MTools": "make_mtools_fullscreen", "MService": "make_mservice",
-          "MHybrid": "make_mhybrid", "MStrobe": "make_mstrobe_fullscreen", "SaveDiag": "make_savediag"}
+          "MHybrid": "make_mhybrid", "MStrobe": "make_mstrobe_fullscreen", "SaveDiag": "make_savediag",
+          "MDrive": "make_mdrive", "MxDrive": "make_mxdrive", "MDPF": "make_mdpf"}
 BEHIND, BEHIND_IMAGE = 7000, 56880   # what stays behind every page: a model no plugin sends, and its picture
 
 # fonts: (family, weight) for normal and bold letters, and k: how big they are next to Arial.
 # btn / on / card: shape ("round", "cut", "slant"), corner (most, share of the height), fill (one or two colours), line
 # (colour, width); btn and on also the title and second line. foot: a darker strip along the bottom (colour, height).
+CHROME = ((0, "F4F6F8"), (.2, "9097A0"), (.5, "2A2E34"), (.8, "A6ACB3"), (1, "ECEFF2"))   # an edge in several colours, top to bottom
 LOOKS = {
     "Classic": dict(
         fonts=(("Sofia Sans Semi Condensed", 500), ("Sofia Sans Semi Condensed", 600)), k=1.12,
@@ -116,6 +119,178 @@ LOOKS = {
         btn=("slant", (14, 1 / 4), ("131E26",), ("4B6270", 1.5), "EAF2F7", "9FB3BF"),
         on=("slant", (14, 1 / 4), ("C6FF3D",), ("EFFFC4", 1.5), "0F1A00", "2C4200"),
         card=("round", (0, 1), ("101A21D1",), None)),
+    # Studio and Chrome (owner 2026-12-22, Previews/Looks_Studio_Chrome_2026-12-22/source/looks3.js)
+    "Studio": dict(
+        fonts=(("Jost", 400), ("Jost", 500)), k=1.02,
+        c=dict(bg="101317", line="1F2328", line2="2C3138", off="22262C", text="F2F4F6", label="A3AAB3", dim="80878F",
+               green="7FD6A0", amber="F0B35A", cyan="DDE2E7", ring="FFFFFF", art="C9CED4"),
+        btn=("round", (22, 1 / 2), ("15181C",), ("343A42", 1.5), "DDE2E7", "80878F"),
+        on=("round", (22, 1 / 2), ("E9ECEF",), None, "0B0D10", "3A4048"),
+        card=("round", (14, 1 / 3), ("14171B",), ("2C3138", 1))),
+    "Chrome": dict(   # the edge is polished metal: light, dark in the middle, light again
+        fonts=(("Exo 2", 400), ("Exo 2", 600)), k=1.0,
+        c=dict(bg="0A0D11", line="1C2026", line2="2E343C", off="22272E", text="FFFFFF", label="B7BEC7", dim="8C949E",
+               green="6EE39A", amber="FFB54A", cyan="A9D0FF", ring="A9D0FF", art="C9CED4"),
+        btn=("round", (20, 1 / 2), ("14171C",), (CHROME, 2), "E4E8EC", "8C949E"),
+        on=("round", (20, 1 / 2), ("F2F4F6", "B4BAC1"), (CHROME, 2), "0A0C0F", "2E343C"),
+        card=("round", (14, 1 / 3), ("12151A",), (CHROME, 2))),
+    # The looks of 2026-12-22 (design kit looks5.js, looks7.js: owner "Approve all ten")
+    "Carbon": dict(
+        fonts=(("Titillium Web", 600), ("Titillium Web", 700)), k=1.0,
+        c=dict(bg="0E0F11", line="26282D", line2="3A3D44", off="24262B", text="FFFFFF", label="B8BCC4", dim="8C919B",
+               green="36E07A", amber="FFB020", cyan="FF6A00", ring="FF6A00", art="B8BCC4"),
+        btn=("round", (8, 1), ("1D1F23",), ("3A3D44", 1), "FFFFFF", "8C919B"),
+        on=("round", (8, 1), ("FF6A00",), None, "0E0F11", "4A2000"),
+        card=("round", (8, 1), ("16171A",), ("3A3D44", 1))),
+    "Comic": dict(
+        fonts=(("Bangers", 400), ("Bangers", 400)), k=1.05,
+        c=dict(bg="E9E1CF", line="111111", line2="111111", off="D9D0BC", text="111111", label="262626", dim="4A4A4A",
+               green="1B7F35", amber="B65400", cyan="1C57B5", ring="111111", art="111111"),
+        btn=("round", (0, 1), ("FBF6EA",), ("111111", 3), "111111", "4A4A4A"),
+        on=("round", (0, 1), ("111111",), ("111111", 3), "FFFFFF", "DDDDDD"),
+        card=("round", (0, 1), ("FBF6EA",), ("111111", 4))),
+    "Arcade": dict(
+        fonts=(("VT323", 400), ("VT323", 400)), k=1.2,
+        c=dict(bg="14103A", line="2E2870", line2="4A42A8", off="241E5C", text="FFFFFF", label="C4BEFF", dim="9C96E6",
+               green="3CF06E", amber="FFD23C", cyan="3CD8FF", ring="FFE14A", art="3CD8FF"),
+        btn=("round", (0, 1), ("1C1750",), ("4A42A8", 3), "FFFFFF", "9C96E6"),
+        on=("round", (0, 1), ("FFD23C",), ("FFF3B0", 3), "14103A", "3A2F00"),
+        card=("round", (0, 1), ("1C1750",), ("4A42A8", 3))),
+    "Avionics": dict(
+        fonts=(("B612 Mono", 400), ("B612 Mono", 700)), k=.8,
+        c=dict(bg="050806", line="123A22", line2="1F5C38", off="0E2A1A", text="D8FFE4", label="7CE6A4", dim="5CB884",
+               green="3CFF8F", amber="FFC23C", cyan="3CFF8F", ring="3CFF8F", art="7CE6A4"),
+        btn=("round", (0, 1), ("08110B",), ("1F5C38", 1.5), "C8F8D6", "5CB884"),
+        on=("round", (0, 1), ("3CFF8F",), None, "050806", "0E3A20"),
+        card=("round", (0, 1), ("08110B",), ("2E8A55", 1.5))),
+    "Broadcast": dict(
+        fonts=(("Barlow Condensed", 500), ("Barlow Condensed", 700)), k=1.14,
+        c=dict(bg="0B0D12", line="1E2330", line2="2E3546", off="1E2330", text="FFFFFF", label="C9CED8", dim="9AA1AE",
+               green="2BD46A", amber="FFC21A", cyan="FFFFFF", ring="FFFFFF", art="C9CED8"),
+        btn=("round", (0, 1), ("151922",), ("2E3546", 1), "FFFFFF", "9AA1AE"),
+        on=("round", (0, 1), ("FFFFFF",), ("E10600", 2), "0B0D12", "333A48"),
+        card=("round", (0, 1), ("151922",), None)),
+    "Chronograph": dict(
+        fonts=(("Josefin Sans", 400), ("Josefin Sans", 600)), k=1.02,
+        c=dict(bg="0D1A2C", line="22344F", line2="3A4E6C", off="22344F", text="F6EEDC", label="D8C9A2", dim="A99C7C",
+               green="9FD0A0", amber="E8C77E", cyan="E8D29C", ring="E8D29C", art="D8C9A2"),
+        btn=("round", (10, 1 / 3), ("12223A",), ("8C7C58", 1), "F0E6CC", "A99C7C"),
+        on=("round", (10, 1 / 3), ("E8D29C",), ("F6EEDC", 1), "0D1A2C", "3A2F14"),
+        card=("round", (10, 1 / 3), ("12223A",), ("8C7C58", 1))),
+    "Blueprint": dict(
+        fonts=(("IBM Plex Mono", 400), ("IBM Plex Mono", 600)), k=.9,
+        c=dict(bg="0A2444", line="1B3E6A", line2="3E6FA6", off="163A63", text="EEF6FF", label="B4D0F0", dim="8CAFD6",
+               green="7CF0B0", amber="FFD27A", cyan="EEF6FF", ring="EEF6FF", art="B4D0F0"),
+        btn=("round", (0, 1), ("0C2A4E",), ("6E9ACB", 1.5), "EEF6FF", "8CAFD6"),
+        on=("round", (0, 1), ("EEF6FF",), None, "0A2444", "244A78"),
+        card=("round", (0, 1), ("0C2A4E",), ("9CC0E8", 1.5))),
+    "Industrial": dict(
+        fonts=(("Oswald", 500), ("Oswald", 700)), k=1.0,
+        c=dict(bg="1B1C1E", line="34373B", line2="4A4E54", off="34373B", text="FFFFFF", label="D0D3D8", dim="A2A7AE",
+               green="3DDC84", amber="FFC400", cyan="FFC400", ring="FFC400", art="FFC400"),
+        btn=("round", (0, 1), ("2A2C2F",), ("55595F", 2), "FFFFFF", "A2A7AE"),
+        on=("round", (0, 1), ("FFC400",), None, "141414", "3A2E00"),
+        card=("round", (0, 1), ("2A2C2F",), None)),
+    "Synthwave": dict(
+        fonts=(("Audiowide", 400), ("Audiowide", 400)), k=.84,
+        c=dict(bg="1A0B2E", line="3A1C5E", line2="5A2E86", off="3A1C5E", text="FFF4F8", label="F7C2DB", dim="C99AC0",
+               green="3DE8D8", amber="FFA06A", cyan="3DE8D8", ring="3DE8D8", art="F7C2DB"),
+        btn=("cut", (10, 1 / 4), ("24103F",), ("5A2E86", 2), "FFF4F8", "C99AC0"),
+        on=("cut", (10, 1 / 4), ("3DE8D8",), ("B8FFF8", 2), "1A0B2E", "0B4440"),
+        card=("round", (6, 1), ("24103F",), None)),
+    "Thermal": dict(
+        fonts=(("Rajdhani", 500), ("Rajdhani", 700)), k=1.08,
+        c=dict(bg="000000", line="1E1E1E", line2="2E2E2E", off="1A1A1A", text="FFFFFF", label="C4C4C4", dim="929292",
+               green="E8E8E8", amber="FFB000", cyan="FFFFFF", ring="FFFFFF", art="C4C4C4"),
+        btn=("round", (0, 1), ("0B0B0B",), ("3A3A3A", 1.5), "FFFFFF", "929292"),
+        on=("round", (0, 1), ("FFFFFF",), None, "000000", "333333"),
+        card=("round", (0, 1), ("0B0B0B",), ("262626", 1))),
+    # The owner's five reference looks and Telemetry (design kit looks10.js, looks4.js)
+    "Pop": dict(
+        fonts=(("Bangers", 400), ("Bangers", 400)), k=1.05,
+        c=dict(bg="161A20", line="000000", line2="3A4048", off="2A2F37", text="FFFFFF", label="FFFFFF", dim="B4BAC4",
+               green="3DCB6A", amber="F0B43A", cyan="2ED0F5", ring="2ED0F5", art="FFFFFF"),
+        btn=("round", (0, 1), ("2A2F37",), ("000000", 3), "FFFFFF", "B4BAC4"),
+        on=("round", (0, 1), ("2ED0F5",), ("000000", 3), "000000", "103040"),
+        card=("round", (0, 1), ("262B33",), ("000000", 4))),
+    "Tactical": dict(
+        fonts=(("IBM Plex Mono", 400), ("IBM Plex Mono", 600)), k=.88,
+        c=dict(bg="080C0A", line="1C3A2A", line2="2A5A40", off="13201A", text="F2FFF6", label="CFE8D8", dim="7FA090",
+               green="3CE07A", amber="F0B43A", cyan="3CE07A", ring="3CE07A", art="CFE8D8"),
+        btn=("round", (0, 1), ("0B120E",), ("2A4A3A", 1.5), "E8FFF0", "7FA090"),
+        on=("round", (0, 1), ("123A22",), ("3CE07A", 1.5), "3CE07A", "7FA090"),
+        card=("round", (0, 1), ("0B120E",), ("2A5A40", 1.5))),
+    "Brass": dict(
+        fonts=(("Manrope", 500), ("Manrope", 700)), k=.94,
+        c=dict(bg="0B1512", line="22382F", line2="3A4A40", off="1A2C26", text="F3EAD2", label="E6DCC0", dim="A99E82",
+               green="6FCF8A", amber="E8B65A", cyan="D8B46A", ring="D8C08A", art="E6DCC0"),
+        btn=("round", (8, 1), ("1A2E28", "101C18"), ("5A6A5C", 1.5), "F3EAD2", "A99E82"),
+        on=("round", (8, 1), ("F1DCA0", "B8924A"), ("F1DCA0", 1.5), "1A1208", "3A2A10"),
+        card=("round", (10, 1), ("13241F",), ("5A6A5C", 1))),
+    "Stripe": dict(
+        fonts=(("Titillium Web", 600), ("Titillium Web", 700)), k=.98,
+        c=dict(bg="121519", line="262B33", line2="343A44", off="262B33", text="FFFFFF", label="C8CDD6", dim="8E959F",
+               green="3FD07A", amber="F0B43A", cyan="2D8CF0", ring="2D8CF0", art="C8CDD6"),
+        btn=("round", (5, 1), ("20252C",), None, "FFFFFF", "8E959F"),
+        on=("round", (5, 1), ("2D8CF0",), None, "FFFFFF", "D8EAFF"),
+        card=("round", (6, 1), ("1A1E24",), None)),
+    "Cyber": dict(
+        fonts=(("Rajdhani", 500), ("Rajdhani", 700)), k=1.08,
+        c=dict(bg="0C0A18", line="2A1F4A", line2="3A2E66", off="1E1838", text="FFFFFF", label="E4DEFF", dim="9C94C8",
+               green="3CF0A0", amber="FFC23C", cyan="3CE0FF", ring="FF5FD2", art="E4DEFF"),
+        btn=("cut", (10, 1 / 4), ("14102A",), ("3A2E66", 1.5), "FFFFFF", "9C94C8"),
+        on=("cut", (10, 1 / 4), ("FF5FD2",), ("FFB0EC", 1.5), "0C0A18", "4A1040"),
+        card=("cut", (12, 1 / 4), ("14102A",), ("3A2E66", 1.5))),
+    "Telemetry": dict(
+        fonts=(("Saira Condensed", 500), ("Saira Condensed", 700)), k=1.1,
+        c=dict(bg="050A12", line="13233A", line2="1F3A5E", off="14243A", text="F2F7FF", label="B4C6DE", dim="8197B3",
+               green="4FD36B", amber="FFB23E", cyan="3FA9FF", ring="FFFFFF", art="7FB4F0"),
+        btn=("round", (6, 1), ("0A1322",), ("2E5C92", 1.5), "DCE8F7", "8197B3"),
+        on=("round", (6, 1), ("123A6B",), ("7FC8FF", 2), "FFFFFF", "B4D8FF"),
+        card=("round", (8, 1), ("0A1322",), ("1F3A5E", 1))),
+    # Amber and Segment in five colours (design kit looks11.js, looks12.js; 2026-12-22)
+    "Amber": dict(
+        fonts=(("Barlow Condensed", 500), ("Barlow Condensed", 700)), k=.95,
+        c=dict(bg="030201", line="3A1A08", line2="5C2A0A", off="1E0C03", text="FFB05A", label="FF7A1A", dim="B0602A",
+               green="FFB05A", amber="FF7A1A", cyan="FFC880", ring="FF7A1A", art="FF7A1A"),
+        btn=("round", (6, 1), ("140803",), ("5C2A0A", 1), "FFB05A", "B0602A"),
+        on=("round", (6, 1), ("FF7A1A",), ("FFB05A", 1), "120804", "4A1E04"),
+        card=("round", (8, 1), ("0C0603",), ("5C2A0A", 1))),
+    "Segment_Amber": dict(
+        fonts=(("Barlow", 500), ("Barlow", 600)), k=.95,
+        c=dict(bg="020203", line="1A1C1F", line2="3A3D42", off="1A1C1F", text="FF7A1A", label="FFA96A", dim="8A8F96",
+               green="FF7A1A", amber="FF7A1A", cyan="FFA96A", ring="FF7A1A", art="FFA96A"),
+        btn=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1), "E6ECF2", "8A8F96"),
+        on=("round", (4, 1), ("FF7A1A",), ("FFA96A", 1), "020203", "020203"),
+        card=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1))),
+    "Segment_Blue": dict(
+        fonts=(("Barlow", 500), ("Barlow", 600)), k=.95,
+        c=dict(bg="020203", line="1A1C1F", line2="3A3D42", off="1A1C1F", text="2F9BFF", label="78BEFF", dim="8A8F96",
+               green="2F9BFF", amber="2F9BFF", cyan="78BEFF", ring="2F9BFF", art="78BEFF"),
+        btn=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1), "E6ECF2", "8A8F96"),
+        on=("round", (4, 1), ("2F9BFF",), ("78BEFF", 1), "020203", "020203"),
+        card=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1))),
+    "Segment_Red": dict(
+        fonts=(("Barlow", 500), ("Barlow", 600)), k=.95,
+        c=dict(bg="020203", line="1A1C1F", line2="3A3D42", off="1A1C1F", text="FF3B30", label="FF8078", dim="8A8F96",
+               green="FF3B30", amber="FF3B30", cyan="FF8078", ring="FF3B30", art="FF8078"),
+        btn=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1), "E6ECF2", "8A8F96"),
+        on=("round", (4, 1), ("FF3B30",), ("FF8078", 1), "020203", "020203"),
+        card=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1))),
+    "Segment_Green": dict(
+        fonts=(("Barlow", 500), ("Barlow", 600)), k=.95,
+        c=dict(bg="020203", line="1A1C1F", line2="3A3D42", off="1A1C1F", text="2FE08A", label="78EBB3", dim="8A8F96",
+               green="2FE08A", amber="2FE08A", cyan="78EBB3", ring="2FE08A", art="78EBB3"),
+        btn=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1), "E6ECF2", "8A8F96"),
+        on=("round", (4, 1), ("2FE08A",), ("78EBB3", 1), "020203", "020203"),
+        card=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1))),
+    "Segment_White": dict(
+        fonts=(("Barlow", 500), ("Barlow", 600)), k=.95,
+        c=dict(bg="020203", line="1A1C1F", line2="3A3D42", off="1A1C1F", text="E6ECF2", label="EFF3F7", dim="8A8F96",
+               green="E6ECF2", amber="E6ECF2", cyan="EFF3F7", ring="E6ECF2", art="EFF3F7"),
+        btn=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1), "E6ECF2", "8A8F96"),
+        on=("round", (4, 1), ("E6ECF2",), ("EFF3F7", 1), "020203", "020203"),
+        card=("round", (4, 1), ("0A0B0C",), ("3A3D42", 1))),
 }
 LOOK = LOOK_NAME = None
 
@@ -304,7 +479,17 @@ def shape(w, h, style, foot=None):
     else:
         paint(rgba(fill[0]), outer)
     if line:
-        paint(rgba(line[0]), ImageChops.subtract(outer, shrink(outer, line[1] * s)))
+        edge = ImageChops.subtract(outer, shrink(outer, line[1] * s))
+        if isinstance(line[0], str):
+            paint(rgba(line[0]), edge)
+        else:   # stops (place 0-1, colour) down the height
+            ramp = Image.new("RGBA", (1, im.height))
+            for y in range(im.height):
+                f = y / (im.height - 1)
+                (f0, c0), (f1, c1) = next(pair for pair in zip(line[0], line[0][1:]) if f <= pair[1][0])
+                k = (f - f0) / (f1 - f0)
+                ramp.putpixel((0, y), tuple(round(a + (b - a) * k) for a, b in zip(rgba(c0), rgba(c1))))
+            im.paste(ramp.resize(im.size), (0, 0), edge)
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -481,12 +666,21 @@ def cards():
 
 def hint(_pic):
     im = Image.new("RGBA", (320, 24), (0, 0, 0, 0))
-    ImageDraw.Draw(im).text((160, 12), "Select a light pattern", font=font(19), fill=rgba("label"), anchor="mm")
+    d, size = ImageDraw.Draw(im), 19  # accented letters of a translation are taller: smaller, never cut off
+    while size > 12:
+        box = d.textbbox((160, 12), "Select a light pattern", font=font(size), anchor="mm")
+        if box[0] >= 0 and box[1] >= 0 and box[2] <= 320 and box[3] <= 24:
+            break
+        size -= 1
+    d.text((160, 12), "Select a light pattern", font=font(size), fill=rgba("label"), anchor="mm")
     return im
 
 
 def tune_tile(_kind, w, h, title, sub=None, on=False, grey=False, size=22):
-    return tile(w, h, title, sub, None, size, on)
+    t = tile(w, h, title, sub, None, size, on)
+    if grey:   # not usable now: the same button, faint (every look; it was drawn like a plain one)
+        t.putalpha(t.getchannel("A").point(lambda a: a * 2 // 5))
+    return t
 
 
 def tune_card(d, _kind, box, name):
@@ -541,7 +735,7 @@ def make(app, pack, car_zip=None):
     Path.write_text = same_numbers
     Path.write_bytes = lambda path, b: data(pack if path.name == f"{app}_screen.pak" else path, b)
     try:
-        if app in ("MHybrid", "SaveDiag"):
+        if app in ("MHybrid", "SaveDiag", "MDrive", "MxDrive", "MDPF"):   # built the MHybrid way (tools/tune_app.py)
             import tune_app
             tune_app.pack(maker)
         elif app == "MStrobe":
@@ -565,14 +759,13 @@ def stills(app, folder):
     """<App>_stills.zip in that folder of plugin/looks/<App>/."""
     import page_stills
     import plain_page
-    from make_nom_current import swap_picture
     home = NATIVE / "plugin" / "looks" / app
     nom, look = folder.endswith("-noM"), folder.removesuffix("-noM")
     pack = home / folder / f"{app}_screen.pak"
     if app in NAMES:
         pack = home / look / f"{app}_screen.pak"
         if nom:
-            data = swap_picture(pack.read_bytes(), fs_header.IMAGE_ID, header(NAMES[app], True))
+            data, _ = without_m(app, look, pack.read_bytes())
             pack = NATIVE / "build" / f"{look}-noM-{app}_screen.pak"
             pack.write_bytes(data)
     if app == "MTools":   # its pages all show the plain picture
@@ -596,23 +789,30 @@ def stills(app, folder):
             z.writestr(zipfile.ZipInfo(f"{i}.png"), data, zipfile.ZIP_DEFLATED)
 
 
-def patch(data, wanted):
-    """The pack with nothing but these pictures (source/look_pictures.go swaps them in)."""
-    w = pack_index.plain(data)
-    keep = [w[a:b] for a, b in pack_index._records(w)[1] if w[a] in wanted]
-    flat = w[:3] + [0, 0, len(keep)] + [v for r in keep for v in r] + [0, 0, 0]   # no places, models, texts or letters
-    return pack_index.with_index(struct.pack(f"<{len(flat)}I", *flat))
+patch = pack_index.patch
+
+
+def without_m(app, look, data):
+    """(the screen without the M, the numbers of its pictures that differ): the title, and the main page when the design
+    was exported without the M too (Telemetry draws M stripes on MHybrid's and SaveDiag's)."""
+    from make_nom_current import swap_picture
+    data, changed = swap_picture(data, fs_header.IMAGE_ID, header(NAMES[app], True)), {fs_header.IMAGE_ID}
+    file = NATIVE / "build" / "redesign" / f"{app}_{look}_noM.json"
+    if app in REDESIGNED and file.is_file():
+        page = {"MTools": 55960}.get(app, 56900)
+        name = json.loads(file.read_text(encoding="utf-8"))["images"][str(page)]
+        data, changed = swap_picture(data, page, Image.open(file.parent / name).convert("RGBA")), changed | {page}
+    return data, changed
 
 
 def build(look, app):
-    from make_nom_current import swap_picture
     use(look)
     home = NATIVE / "plugin" / "looks" / app
     pack, nom = home / look / f"{app}_screen.pak", home / f"{look}-noM" / f"{app}_patch.pak"
     pack.parent.mkdir(parents=True, exist_ok=True)
     nom.parent.mkdir(parents=True, exist_ok=True)
     make(app, pack)
-    nom.write_bytes(patch(swap_picture(pack.read_bytes(), fs_header.IMAGE_ID, header(NAMES[app], True)), {fs_header.IMAGE_ID}))
+    nom.write_bytes(patch(*without_m(app, look, pack.read_bytes())))
     print(look, app, pack.stat().st_size // 1024, "KB")
 
 

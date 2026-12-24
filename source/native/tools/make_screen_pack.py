@@ -12,6 +12,7 @@ are only in the pack, never in the iDrive image zip.
 
 Usage: python tools/make_screen_pack.py <App> <background RRGGBB>     e.g.  MShift 08090B"""
 import io
+import re
 import struct
 import sys
 import zipfile
@@ -25,6 +26,7 @@ import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12
 
 NATIVE = Path(__file__).resolve().parents[1]
 MAGIC = 0x3150534D   # "MSP1"
+SEEN = re.compile(b"[^\\0]+")   # a run of pixels that are not fully transparent, in the alpha bytes
 
 
 def page_components(app):
@@ -48,30 +50,22 @@ def runs(img):
         return 0, 0, 0, 0, []
     c = img.crop(box)
     w, h = c.size
-    px = c.load()
+    alpha = c.getchannel("A").tobytes()
+    px = struct.unpack(f"<{w * h}I", c.convert("RGBa").tobytes("raw", "BGRa"))   # premultiplied, 0xAARRGGBB
     words = []
     for y in range(h):
-        spans, x = [], 0
-        while x < w:
-            skip = 0
-            while x < w and px[x, y][3] == 0:
-                x += 1
-                skip += 1
-            if x >= w:
-                break
-            run = []
-            while x < w and px[x, y][3] != 0:
-                r, g, b, a = px[x, y]
-                run.append((a << 24) | ((r * a + 127) // 255) << 16 | ((g * a + 127) // 255) << 8 | ((b * a + 127) // 255))
-                x += 1
-            spans.append((skip, run))
-        words.append(len(spans))
-        for skip, run in spans:
-            words += [skip, len(run)] + run
+        found = list(SEEN.finditer(alpha, y * w, (y + 1) * w))
+        spans, x = [len(found)], y * w
+        for m in found:
+            spans += [m.start() - x, m.end() - m.start(), *px[m.start():m.end()]]
+            x = m.end()
+        words += spans
     return box[0], box[1], w, h, words
 
 
-def build(app, background, extras=(), pictures=None, dx=0):
+def build(app, background, extras=(), pictures=None, dx=0, replace=None, suffix=""):
+    """replace: pictures drawn afresh in place of the zip's (same sizes); suffix: the pack's name ending, for a
+    variant of the same page (MShift's rev ranges, tools/make_mshift_art.py)."""
     comps, defaults = page_components(app)
     comps = [(model, x + dx, y, w, h) for model, x, y, w, h in comps]   # the page moved sideways, extras stay
     for model, x, y, w, h, image_id, picture in extras:   # full-screen only: drawn last, always its own picture
@@ -87,6 +81,9 @@ def build(app, background, extras=(), pictures=None, dx=0):
     for name in archive.namelist():
         image_id = int(name.split(".")[0])
         images[image_id] = Image.open(io.BytesIO(archive.read(name)))
+    for image_id, picture in (replace or {}).items():
+        assert images[image_id].size == picture.size, (app, image_id)
+        images[image_id] = picture
     for _, _, _, _, _, image_id, picture in extras:
         assert image_id not in images, (app, image_id)
         images[image_id] = picture
@@ -121,7 +118,7 @@ def build(app, background, extras=(), pictures=None, dx=0):
         out += [image_id, ox & 0xFFFFFFFF, oy & 0xFFFFFFFF, cw, ch] + words
         kept += 1
     out[5] = kept
-    path = NATIVE / "plugin" / f"{app}_screen.pak"
+    path = NATIVE / "plugin" / f"{app}_screen{suffix}.pak"
     path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return path, kept, len(comps)
 

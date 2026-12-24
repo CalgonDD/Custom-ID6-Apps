@@ -31,9 +31,9 @@ const DESIGN_LOOK = {
     const beam = c => shape([[500, 336], [560, 92], [720, 92], [780, 336]], grad(0, 92, 0, 336, [[0, c, 0], [1, c, .20]])) + K.ell(640, 336, 150, 24, c, 3) + K.ell(640, 336, 108, 16, c, 1.5, 'stroke-opacity=".6"');
     await shiftParts(X, {
       fixed() { head("Shift", ""); bg(K.ell(640, 336, 190, 33, "#8FB0C2", 1.5, 'stroke-dasharray="26 10"') + K.ell(640, 92, 96, 12, "#8FB0C2", 1.5, 'stroke-dasharray="14 8"')); for (let i = 0; i < 64; i++) bg(shape(piece(i), i >= 52 ? "#4A1D16" : "#1C2932"));
-        for (let i = 1; i < 8; i++) { const a = at_(i / 8); t(a[0], a[1] - a[2] - 10, i, 22, i > 6 ? C.red : C.dim, 600, "m"); } t(230, 116, "Speed", 28, C.label, 500, "m"); t(1050, 116, "Engine", 28, C.label, 500, "m"); t(1050, 294, "rpm", 30, C.dim, 500, "m"); },
+        for (let i = 1; i < NK; i++) { const a = at_(i / NK); t(a[0], a[1] - a[2] - 10, i, 22, i * 1000 >= RED ? C.red : C.dim, 600, "m"); } t(230, 116, "Speed", 28, C.label, 500, "m"); t(1050, 116, "Engine", 28, C.label, 500, "m"); t(1050, 294, "rpm", 30, C.dim, 500, "m"); },
       half: { box: h => [30 + 610 * h, 304, 610, 150], draw(h, n) { for (let i = 32 * h; i < 32 * h + 2 * n; i++) st(shape(piece(i), i >= 52 ? C.red : ramp(i / 42))); } },
-      mark: { box: [820, 340, 330, 136], draw(v) { const m = at_(v / 8000); st(R(m[0] - 2, m[1] - m[2] - 8, 4, 2 * m[2] + 16, "#FFFFFF")); L(m[0] + 14, m[1] + m[2] + 32, "Shift " + v, { w: 500, z: 22, c: C.label, a: "l" }); } },
+      mark: { box: [750, 340, 530, 136], draw(v) { const m = at_(v / TOP); st(R(m[0] - 2, m[1] - m[2] - 8, 4, 2 * m[2] + 16, "#FFFFFF")); L(m[0] + (m[0] > 1100 ? -14 : 14), m[1] + m[2] + 32, "Shift " + v, { w: 500, z: 22, c: C.label, a: m[0] > 1100 ? "r" : "l" }); } },
       gear: { box: [480, 90, 320, 274], draw(g, bad) { st(beam(bad ? C.red : LIME)); L(640, 302, g, { w: 600, z: 190, c: bad ? C.red : C.text, a: "m" }); } },
       word: { box: [560, 104, 160, 42], draw: k => t(640, 134, { gear: "Gear", nodata: "No data", shift: "Shift" }[k], 26, k === "shift" ? C.red : C.label, 600, "m") },
       number: { speed: 230, rpm: 1050, y: 246, z: 128, w: 500, c: C.text }, legend: wordAt(230, 294, 30, 120, "m", C.dim),

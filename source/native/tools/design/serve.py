@@ -39,8 +39,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.path.startswith("/out/") or not name or size > 50_000_000:
             self.send_error(400, f"bad save: {self.path} ({size} bytes)")
             return
-        OUT.mkdir(parents=True, exist_ok=True)
-        (OUT / name).write_bytes(self.rfile.read(size))
+        top = re.search(r"[?&]top=(\d{4})\b", self.headers.get("Referer", ""))   # MShift rev range: its own folder
+        out = OUT / f"top{top.group(1)}" if top else OUT
+        out.mkdir(parents=True, exist_ok=True)
+        (out / name).write_bytes(self.rfile.read(size))
         self.send_response(200)
         self.end_headers()
 

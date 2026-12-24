@@ -47,6 +47,15 @@ enum {
     MHYB_SCREEN_CONTROL_PORT = 42909, MHYB_SCREEN_STATUS_PORT = 42915, MHYB_SCREEN_SURFACE = 1315,
     /* 2026-12-12 Save Diagnostics (docs/superpowers/specs/2026-12-12-save-diagnostics-design.md). */
     SAVEDIAG_SCREEN_CONTROL_PORT = 42927, SAVEDIAG_SCREEN_STATUS_PORT = 42928, SAVEDIAG_SCREEN_SURFACE = 1317,
+    /* 2026-12-15 MTyres (docs/superpowers/plans/2026-12-15-mtyres-app.md). Its tyre frames use 42931
+     * (src/tyre_frame.h), its own copy of MBoost's collector sends to 42932. */
+    MTYRES_SCREEN_CONTROL_PORT = 42929, MTYRES_SCREEN_STATUS_PORT = 42930, MTYRES_SCREEN_SURFACE = 1318,
+    // MDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mdrive-design.md); 42935 is its collector's frames.
+    MDRIVE_SCREEN_CONTROL_PORT = 42933, MDRIVE_SCREEN_STATUS_PORT = 42934, MDRIVE_SCREEN_SURFACE = 1319,
+    /* MxDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mxdrive-design.md). */
+    MXDRIVE_SCREEN_CONTROL_PORT = 42936, MXDRIVE_SCREEN_STATUS_PORT = 42937, MXDRIVE_SCREEN_SURFACE = 1320,
+    /* MDPF (2026-12-16, docs/superpowers/specs/2026-12-16-mdpf-design.md). */
+    MDPF_SCREEN_CONTROL_PORT = 42940, MDPF_SCREEN_STATUS_PORT = 42941, MDPF_SCREEN_SURFACE = 1322,
     /* M Apps v2 (2026-12-07, src/mapps_screen.c): one window for its five apps, on their own ports above; the plugin
      * names the app in front ("active K") and ends the program ("quit") here. */
     MAPPS_SCREEN_HOST_PORT = 42903

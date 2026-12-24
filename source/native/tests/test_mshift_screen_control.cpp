@@ -199,6 +199,25 @@ int main(){
     drive(app,600);
     commands("");
     assert(!strncmp(last_command,"show 15 1 ",10));
+    // Speed: real (default) or like the dial (owner 2026-12-22). The last number of "show" is the dial's speed in
+    // km/h, -1 for the real one. The car's value is used in km/h or mph, and not at all when it cannot be this speed.
+    #define LAST_IS(tail) (commands(""),strlen(last_command)>=strlen(tail) && !strcmp(last_command+strlen(last_command)-strlen(tail),tail))
+    assert(app->cds("driving.speedDisplayed","{\"speedDisplayed\":86}"));
+    drive(app,300);assert(LAST_IS(" -1"));                           // real speed until the button is pressed
+    app->event(0,99,false);drive(app,600);assert(LAST_IS(" 86"));     // like the dial: 86 on the dial at a real 80
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":53}");
+    drive(app,300);assert(LAST_IS(" 85"));                           // a dial in mph: 53 mph is 85 km/h
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":200}");
+    drive(app,300);assert(LAST_IS(" -1"));                           // not this car's speed: the real one
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":54}");
+    drive(app,300);assert(LAST_IS(" 87"));
+    // Above 400 is the car's "no value" (65535), not a speed: the real one. 2720 is a number whose mph sum overflowed to 82.
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":2720}");
+    drive(app,300);assert(LAST_IS(" -1"));
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":65535}");
+    drive(app,300);assert(LAST_IS(" -1"));
+    app->event(0,98,false);drive(app,600);assert(LAST_IS(" -1"));     // back to real
+    #undef LAST_IS
 
     // Leaving and reopening fast, three times (owner 2026-11-26 car run: each fast reopen took longer, ~2.9 s, as
     // the next start waited out the 5 s crash pause): a stop we asked for is no crash - no "--restore", and every

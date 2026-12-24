@@ -33,6 +33,8 @@
 #include "diagnostic_lease.h"
 #include "diag_link.h"
 #include "cbs.h"
+#include "lang.h"
+#include "hmi_trace_sink.h"
 #include "most/dsi_abi.h"
 #include "most/dsi_client.h"
 
@@ -88,6 +90,19 @@ static void out(const char *fmt, ...)
     va_list ap;
     va_start(ap, fmt);
     vprintf(fmt, ap);
+    va_end(ap);
+    putchar('\n');
+    fflush(stdout);
+}
+
+/* A line the driver reads (E, S, K error): kind, then fmt in the chosen language (src/lang.h). */
+static void say(const char *kind, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void say(const char *kind, const char *fmt, ...)
+{
+    va_list ap;
+    fputs(kind, stdout);
+    va_start(ap, fmt);
+    vprintf(tr(fmt), ap);
     va_end(ap);
     putchar('\n');
     fflush(stdout);
@@ -465,20 +480,20 @@ static int step(const unsigned char *rec, size_t n, const blob *want, const char
     if (rec) memcpy(req + 4, rec, n); else n = 0;
     if (g_hu < 0 && (g_hu = connect_hu()) < 0) {
         logf_("%s: cannot connect to %s:%u, not sent", what, g_host, g_port);
-        out("E cannot reach the head unit's diagnostic server");
+        say("E ", N_("cannot reach the head unit's diagnostic server"));
         return 0;
     }
     log_hex(what, req, 4 + n);
     got = exchange(req, 4 + n, reply, sizeof reply, &nrc);
-    if (got == -2) { logf_("%s: refused, NRC %02X", what, nrc); out("E %s refused (%02X)", what, nrc); return 0; }
-    if (got < 0) { logf_("%s: no answer", what); out("E no answer to %s", what); return 0; }
+    if (got == -2) { logf_("%s: refused, NRC %02X", what, nrc); say("E ", N_("%s refused (%02X)"), what, nrc); return 0; }
+    if (got < 0) { logf_("%s: no answer", what); say("E ", N_("no answer to %s"), what); return 0; }
     log_hex("reply", reply, (size_t)got);
     if (got < 4 || reply[0] != 0x71 || reply[1] != 0x01 || reply[2] != 0xA0 || reply[3] != req[3]) {
-        out("E unexpected answer to %s", what);
+        say("E ", N_("unexpected answer to %s"), what);
         return 0;
     }
     if (got >= 5 && reply[4] != 0x00) logf_("%s: status byte %02X", what, reply[4]);
-    if (!wait_file(want)) { out("E the history did not change as expected after %s", what); return 0; }
+    if (!wait_file(want)) { say("E ", N_("the history did not change as expected after %s"), what); return 0; }
     return 1;
 }
 
@@ -490,16 +505,16 @@ static int rewrite(const blob *target, const entries *te, const char *label)
     char what[48];
     memset(&want, 0, sizeof want);
     want.ok = 1;
-    if (!now.ok) { out("E cannot read the history file"); return 0; }
+    if (!now.ok) { say("E ", N_("cannot read the history file")); return 0; }
     if (now.n) {
-        out("S %s: erasing the history", label);
+        say("S ", N_("%s: erasing the history"), tr(label));
         if (!step(NULL, 0, &want, "ERASE")) return 0;
     }
     for (i = 0; i < te->n; ++i) {
         memcpy(want.b + want.n, target->b + te->at[i], te->len[i]);
         want.n += te->len[i];
         snprintf(what, sizeof what, "ADD entry %u of %u", i + 1, te->n);
-        out("S %s: writing entry %u of %u", label, i + 1, te->n);
+        say("S ", N_("%s: writing entry %u of %u"), tr(label), i + 1, te->n);
         if (!step(target->b + te->at[i], te->len[i], &want, what)) return 0;
     }
     return 1;
@@ -586,22 +601,22 @@ static int change(const blob *old, const blob *target, char why, const char *lab
     char copy[40];
     blob after;
     int ok;
-    if (!save_copy(old, eo.bad ? 0 : eo.n, why, copy, sizeof copy)) { out("E could not save a copy; nothing changed"); return 1; }
-    out("S %s: copy saved", label);
-    if (!write_marker(copy, target, add, add_n)) { out("E could not save the job marker; nothing changed"); return 1; }
+    if (!save_copy(old, eo.bad ? 0 : eo.n, why, copy, sizeof copy)) { say("E ", N_("could not save a copy; nothing changed")); return 1; }
+    say("S ", N_("%s: copy saved"), tr(label));
+    if (!write_marker(copy, target, add, add_n)) { say("E ", N_("could not save the job marker; nothing changed")); return 1; }
     g_lease = take_lease();
     if (g_lease < 0) {
         remove(MARKER);
-        out("E diagnostics busy (another app is using them); nothing changed");
+        say("E ", N_("diagnostics busy (another app is using them); nothing changed"));
         out("X unchanged");
         return 1;
     }
     ok = rewrite(target, &te, label);
     if (ok) {
-        out("S %s: checking the history", label);
+        say("S ", N_("%s: checking the history"), tr(label));
         after = read_blob(MS_HISTORY_FILE);
         ok = same_blob(&after, target);
-        if (!ok) out("E the history is not what was written");
+        if (!ok) say("E ", N_("the history is not what was written"));
     }
     if (ok) {
         release_gateway(&g_hu, &g_lease);
@@ -618,9 +633,9 @@ static int change(const blob *old, const blob *target, char why, const char *lab
         out("X unchanged");
         return 1;
     }
-    out("S putting the old history back");
+    say("S ", N_("putting the old history back"));
     logf_("putting the old history back");
-    if (eo.bad == 0 && rewrite(old, &eo, "putting back")) {
+    if (eo.bad == 0 && rewrite(old, &eo, N_("putting back"))) {
         after = read_blob(MS_HISTORY_FILE);
         if (same_blob(&after, old)) {
             release_gateway(&g_hu, &g_lease);
@@ -647,9 +662,9 @@ static void block_stop_signals(void)
 static int read_current(blob *h, entries *e)
 {
     *h = read_blob(MS_HISTORY_FILE);
-    if (!h->ok) { out("E cannot read the history file; nothing changed"); return 0; }
+    if (!h->ok) { say("E ", N_("cannot read the history file; nothing changed")); return 0; }
     *e = split(h);
-    if (e->bad) { out("E entry %d of the history is unreadable; nothing changed (use Restore)", e->bad); return 0; }
+    if (e->bad) { say("E ", N_("entry %d of the history is unreadable; nothing changed (use Restore)"), e->bad); return 0; }
     return 1;
 }
 
@@ -663,16 +678,16 @@ static int do_write(const char *hex)
     memset(&r, 0, sizeof r);
     if (n) { memcpy(r.b, rec, n); r.n = n; r.ok = 1; }
     one = split(&r);
-    if (!n || one.bad || one.n != 1) { out("E the new entry is not a valid record; nothing changed"); return 1; }
+    if (!n || one.bad || one.n != 1) { say("E ", N_("the new entry is not a valid record; nothing changed")); return 1; }
     if (!read_current(&h, &e)) return 1;
-    if (h.n + n >= sizeof h.b) { out("E the history is full; nothing changed"); return 1; }
+    if (h.n + n >= sizeof h.b) { say("E ", N_("the history is full; nothing changed")); return 1; }
     memset(&target, 0, sizeof target);
     target.ok = 1;
     memcpy(target.b, rec, n);                 /* newest first: the new entry, then the old ones in order */
     memcpy(target.b + n, h.b, h.n);
     target.n = n + h.n;
     log_hex("new entry", rec, n);
-    return change(&h, &target, 'w', "write", rec, n);
+    return change(&h, &target, 'w', N_("write"), rec, n);
 }
 
 static int do_delete(const char *index, const char *hex)
@@ -686,20 +701,20 @@ static int do_delete(const char *index, const char *hex)
     unsigned long k = strtoul(index, &end, 10), i;
     if (!read_current(&h, &e)) return 1;
     if (*end || k >= e.n || n != e.len[k] || memcmp(h.b + e.at[k], rec, n)) {
-        out("E the history changed since it was shown; nothing changed");
+        say("E ", N_("the history changed since it was shown; nothing changed"));
         return 1;
     }
     w = read_blob(MS_DATA_DIR "/written.bin");
     ew = split(&w);
     if (ew.bad) ew.n = ew.bad - 1;
     mine_flags(&h, &e, &w, &ew, mine);
-    if (!mine[k]) { out("E that entry was not added in this app; nothing changed"); return 1; }
+    if (!mine[k]) { say("E ", N_("that entry was not added in this app; nothing changed")); return 1; }
     memset(&target, 0, sizeof target);
     target.ok = 1;
     for (i = 0; i < e.n; ++i)
         if (i != k) { memcpy(target.b + target.n, h.b + e.at[i], e.len[i]); target.n += e.len[i]; }
     log_hex("deleting entry", rec, n);
-    return change(&h, &target, 'd', "delete", NULL, 0);
+    return change(&h, &target, 'd', N_("delete"), NULL, 0);
 }
 
 static int do_restore(const char *name)
@@ -710,14 +725,14 @@ static int do_restore(const char *name)
     int mine[MAX_ENTRIES], used[MAX_ENTRIES];
     char path[256];
     unsigned i, j;
-    if (!copy_name_ok(name, &info)) { out("E no such copy"); return 1; }
+    if (!copy_name_ok(name, &info)) { say("E ", N_("no such copy")); return 1; }
     snprintf(path, sizeof path, "%s/%s", MS_DATA_DIR, name);
     c = read_blob(path);
-    if (!c.ok || c.missing) { out("E the copy cannot be read; nothing changed"); return 1; }
+    if (!c.ok || c.missing) { say("E ", N_("the copy cannot be read; nothing changed")); return 1; }
     ec = split(&c);
-    if (ec.bad) { out("E the copy is damaged (entry %d); nothing changed", ec.bad); return 1; }
+    if (ec.bad) { say("E ", N_("the copy is damaged (entry %d); nothing changed"), ec.bad); return 1; }
     h = read_blob(MS_HISTORY_FILE);
-    if (!h.ok) { out("E cannot read the history file; nothing changed"); return 1; }
+    if (!h.ok) { say("E ", N_("cannot read the history file; nothing changed")); return 1; }
     e = split(&h);
     if (e.bad) e.n = e.bad - 1;   /* restore is the way out of a damaged history: keep what still reads */
     w = read_blob(MS_DATA_DIR "/written.bin");
@@ -732,15 +747,15 @@ static int do_restore(const char *name)
         for (j = 0; j < ec.n && !found; ++j)
             if (!used[j] && same_record(&h, &e, i, &c, &ec, j)) { used[j] = 1; found = 1; }
         if (!found) {
-            if (target.n + e.len[i] >= sizeof target.b) { out("E the history would be too big; nothing changed"); return 1; }
+            if (target.n + e.len[i] >= sizeof target.b) { say("E ", N_("the history would be too big; nothing changed")); return 1; }
             memcpy(target.b + target.n, h.b + e.at[i], e.len[i]);
             target.n += e.len[i];
             logf_("keeping entry %u (not added in MService, not in the copy)", i + 1);
         }
     }
     logf_("restoring %s", name);
-    if (same_blob(&h, &target)) { remove(MARKER); out("S the history already matches the copy"); out("OK"); return 0; }
-    return change(&h, &target, 'r', "restore", NULL, 0);
+    if (same_blob(&h, &target)) { remove(MARKER); say("S ", N_("the history already matches the copy")); out("OK"); return 0; }
+    return change(&h, &target, 'r', N_("restore"), NULL, 0);
 }
 
 /* ---- km over MOST (probe_km of mservice_probe.c, car-proven 2026-12-08: 00 02 04 06 = 132,102 km) ------------ */
@@ -819,17 +834,17 @@ static int do_km(void)
     int exited = 0;
     unsigned waited;
     pthread_mutex_init(&km.mu, NULL);
-    if (most_dsi_bind() != 0) { logf_("km: no DSI library: %s", most_dsi_error()); out("K error MOST not available"); out("DONE"); return 0; }
+    if (most_dsi_bind() != 0) { logf_("km: no DSI library: %s", most_dsi_error()); say("K error ", N_("MOST not available")); out("DONE"); return 0; }
     dsi_client_set_name("mservice");
-    if (pthread_create(&thr, NULL, k_thread, NULL) != 0) { out("K error could not start"); out("DONE"); return 0; }
+    if (pthread_create(&thr, NULL, k_thread, NULL) != 0) { say("K error ", N_("could not start")); out("DONE"); return 0; }
     if (!k_wait(&km.have_client, 5000)) {
         logf_("km: no MOST client id within 5 s");
-        out("K error no answer from MOST");
+        say("K error ", N_("no answer from MOST"));
     } else {
         k_wait(&km.have_registry, 2000);
-        if (!km.found) { logf_("km: Vehicle 05.00 not listed"); out("K error the car's km is not on MOST"); }
-        else if (dsi_send_to(km.vehicle, 0x05, 0x00, FKT_KM, 0x1, NULL, 0) != 0) out("K error not sent");
-        else if (!k_wait(&km.got, 3000)) { logf_("km: no reply within 3 s"); out("K error no reply"); }
+        if (!km.found) { logf_("km: Vehicle 05.00 not listed"); say("K error ", N_("the car's km is not on MOST")); }
+        else if (dsi_send_to(km.vehicle, 0x05, 0x00, FKT_KM, 0x1, NULL, 0) != 0) say("K error ", N_("not sent"));
+        else if (!k_wait(&km.got, 3000)) { logf_("km: no reply within 3 s"); say("K error ", N_("no reply")); }
         else {
             pthread_mutex_lock(&km.mu);
             log_hex("km reply", km.data, km.len < sizeof km.data ? km.len : sizeof km.data);
@@ -838,7 +853,7 @@ static int do_km(void)
                 if (v == 0xFFFFFFUL) out("K none");
                 else out("K %lu", v);
             } else {
-                out("K error unexpected reply");
+                say("K error ", N_("unexpected reply"));
             }
             pthread_mutex_unlock(&km.mu);
         }
@@ -886,7 +901,7 @@ struct cbs_module {
 };
 static struct diag_link g_cbs;
 /* designated: QNX's gcc 4.4 -Wextra calls a partial positional initializer an error; the rest is zero (static) */
-static struct cbs_module g_mod[CBS_MODULES] = {{.ecu = 0x60, .name = "cluster"}, {.ecu = 0x12, .name = "engine"},
+static struct cbs_module g_mod[CBS_MODULES] = {{.ecu = 0x60, .name = N_("cluster")}, {.ecu = 0x12, .name = N_("engine")},
                                                 {.ecu = 0x29, .name = "DSC"}};
 
 static struct cbs_module *cbs_module_of(unsigned ecu)
@@ -929,12 +944,12 @@ static int cbs_link_open(void)
     config.dsi_name = "mservice";
     diag_link_signals();
     diag_link_init(&g_cbs, &config);
-    if (!diag_link_reserve_oneshot(&g_cbs)) { out("E Diagnostics are busy (another app is using them); try again"); return 0; }
+    if (!diag_link_reserve_oneshot(&g_cbs)) { say("E ", N_("Diagnostics are busy (another app is using them); try again")); return 0; }
     for (attempt = 0; attempt < 4 && diag_running; ++attempt) {
         if (attempt) nap(500);
         if (diag_link_up(&g_cbs)) { logf_("cbs link up, %s", diag_link_on_most(&g_cbs) ? "MOST" : "HSFZ"); return 1; }
     }
-    out("E Could not reach the car's modules (no OBD connection and no MOST answer)");
+    say("E ", N_("Could not reach the car's modules (no OBD connection and no MOST answer)"));
     return 0;
 }
 
@@ -954,7 +969,7 @@ static int cbs_read_list(struct cbs_module *m)
 static void cbs_read_modules(void)
 {
     static const unsigned char f150[] = {0x22, 0xF1, 0x50};
-    const char *via = diag_link_on_most(&g_cbs) ? " (via MOST)" : "";
+    const char *no_answer = diag_link_on_most(&g_cbs) ? N_("No answer from the %s (via MOST)") : N_("No answer from the %s");
     int i;
     for (i = 0; i < CBS_MODULES; ++i) {
         struct cbs_module *m = &g_mod[i];
@@ -968,7 +983,7 @@ static void cbs_read_modules(void)
         if (n >= 6) snprintf(m->index, sizeof m->index, "%02X%02X%02X", reply[3], reply[4], reply[5]);
         if (n >= 6) m->listed = cbs_read_list(m);
         out("V %02X %s %c", m->ecu, m->index[0] ? m->index : "none", m->version ? (char)('0' + m->version) : '?');
-        if (!m->listed) out("E No answer from the %s%s", m->name, via);
+        if (!m->listed) say("E ", no_answer, tr(m->name));
         if (m->index[0] && !f) logf_("cbs %02X: index %s is not in the version table: read-only", m->ecu, m->index);
     }
 }
@@ -1060,18 +1075,18 @@ static int do_cbs_reset(const char *arg)
     unsigned nrc;
     int n, tries, rc = 1;
     if (!*arg || *end || strlen(arg) > 2 || id > 0xFF || !cbs_offered((unsigned)id)) {
-        out("E Reset not offered for this item");
+        say("E ", N_("Reset not offered for this item"));
         return 1;
     }
     if (!cbs_link_open()) { diag_link_close(&g_cbs); return 1; }
     cbs_read_modules();
     cbs_print_items();
-    if (!cbs_resettable((unsigned)id, req)) { out("E Reset not offered for this item"); goto done; }
-    if (!cbs_stopped()) { out("E Could not confirm the car is stopped"); goto done; }
+    if (!cbs_resettable((unsigned)id, req)) { say("E ", N_("Reset not offered for this item")); goto done; }
+    if (!cbs_stopped()) { say("E ", N_("Could not confirm the car is stopped")); goto done; }
     poll_m = cbs_module_of(cbs_owner((unsigned)id));
     if (!cbs_find(poll_m, (unsigned)id)) poll_m = cbs_module_of(0x60);   /* the owner does not list it itself */
     seen = cbs_find(poll_m, (unsigned)id);
-    if (!seen) { out("E Reset not offered for this item"); goto done; }
+    if (!seen) { say("E ", N_("Reset not offered for this item")); goto done; }
     before = *seen;
     cbs_save_before();
     if (cbs_owner((unsigned)id) == 0x29 && cbs_module_of(0x29)->version == 5) {   /* DSC_25: BMW's job reads this first */
@@ -1088,7 +1103,7 @@ static int do_cbs_reset(const char *arg)
             snprintf(reason, sizeof reason, "%u", reply[3]);
         out("Q refused %02lX %02X %s", id, nrc, reason);
     } else if (n <= 0) {
-        out("E No answer to the reset; read the list again to see whether it took");
+        say("E ", N_("No answer to the reset; read the list again to see whether it took"));
     } else {
         int took = 0;
         for (tries = 0; tries < CBS_POLL_TRIES && !took && diag_running; ++tries) {
@@ -1109,6 +1124,7 @@ done:
 int main(int argc, char **argv)
 {
     int i, rc = 2;
+    if (argc == 2 && !strcmp(argv[1], "--hmi-trace")) return hmi_trace_sink();   /* shared trace writer */
     signal(SIGPIPE, SIG_IGN);
     for (i = 1; i + 1 < argc; ++i) {
         if (!strcmp(argv[i], "--host")) g_host = argv[i + 1];
@@ -1123,7 +1139,7 @@ int main(int argc, char **argv)
             int rc2;
             block_stop_signals();
             log_open("cbs-reset");
-            if (!take_job_lock()) { out("E another service job is running; nothing changed"); out("DONE"); return 1; }
+            if (!take_job_lock()) { say("E ", N_("another service job is running; nothing changed")); out("DONE"); return 1; }
             rc2 = do_cbs_reset(i + 1 < argc ? argv[i + 1] : "");
             out("DONE");
             return rc2;
@@ -1134,7 +1150,7 @@ int main(int argc, char **argv)
             if (i + need >= argc) break;
             block_stop_signals();
             log_open(a + 2);
-            if (!take_job_lock()) { out("E another service job is running; nothing changed"); out("DONE"); return 1; }
+            if (!take_job_lock()) { say("E ", N_("another service job is running; nothing changed")); out("DONE"); return 1; }
             if (!strcmp(a, "--write")) rc = do_write(argv[i + 1]);
             else if (!strcmp(a, "--delete")) rc = do_delete(argv[i + 1], argv[i + 2]);
             else rc = do_restore(argv[i + 1]);

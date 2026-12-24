@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="235" text="M Apps">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="237" text="M Apps">
     <entryButton id="1" action="5500" previewModel="6120">
       <properties>
         <property id="23" value="2" />
@@ -39,6 +39,8 @@
       <raAction id="6095" />
       <raAction id="6096" />
       <raAction id="6097" />
+      <raAction id="6098" />
+      <raAction id="6099" />
       <hmiAction id="10" target="5450" />
       <hmiAction id="520" target="520" />
       <hmiAction id="521" target="521" />
@@ -1512,6 +1514,8 @@
           <label id="6320" model="6075" />
           <button id="6321" action="6096" text="mph" />
           <button id="6322" action="6097" text="km/h" />
+          <button id="6323" action="6098" text="Real speed" />
+          <button id="6324" action="6099" text="Speed like the dial" />
         </components>
       </hmiState>
       <hmiState id="6106" text="M Apps">

@@ -76,11 +76,14 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 #define BM3_DASH_PROGRAM "build/no-such-program"
 #define BM3_DASH_PACK "plugin/BM3_screen.pak"
 #define BM3_DATA_DIR "build/test-bm3-data"
+#define BM3_NAMES_FILE "build/test-bm3-data/BM3-map-names"
 #include "plugin_factory.h"
 #include "hmi_deadline.h"
 #define class struct
+#define private public
 #include "../src/bm3.cpp"
 #undef class
+#undef private
 
 static void open_page(BM3* app,unsigned page){app->event(page,11,true);app->event(page,1,true);app->advance(hmi_test_now+300);}
 static void leave_page(BM3* app,unsigned page){app->event(page,1,false);app->event(page,11,false);}
@@ -109,8 +112,14 @@ int main(){
     unlink("build/test-bm3-data/BM3-confirmed");unlink("build/test-bm3-data/BM3-last");
     unlink("build/test-bm3-data/MCodes-flap-mode");
     replies("OK rom=R4C9H5V02 map=2 burbles=0\n");
+    // The owner's own names for the map buttons (2026-12-23): line i names Map i; an empty line keeps "Map i".
+    put_file(BM3_NAMES_FILE,"Street\n\nRace\tGas 123456789\n");
     BM3* app=make();
     assert(!app->dash_.available());
+    app->fillTexts(100u);   // not answered: every map button greyed, its name in the grey letters
+    assert(!strcmp(app->text_[kTNameGrey0-kFirstText],"Street") && !strcmp(app->text_[kTNameGrey0+1u-kFirstText],"Map 2"));
+    assert(!strcmp(app->text_[kTNameGrey0+2u-kFirstText],"RaceGas 12") && !strcmp(app->text_[kTNameGrey0+3u-kFirstText],"Map 4"));
+    assert(!app->text_[kTName0-kFirstText][0] && !app->text_[kTNameOn0-kFirstText][0]);
 
     // Not answered: no worker at all, whatever is pushed; every control tile greyed.
     open_page(app,100u);settle(app);
@@ -134,6 +143,19 @@ int main(){
     assert(n_identify>=before+1u && n_identify<=before+2u);   // the Yes and the page open: at most one each
     assert(app->marker_==kRow && app->map_==2 && app->burbles_==0);
     assert(app->tilePicture(1)==kFsOnImage0+1u && app->tilePicture(4)==kFsOnImage0+4u);
+    app->fillTexts(100u);   // Map 2 is lit: its name in the lit letters, the others in the plain ones
+    assert(!strcmp(app->text_[kTNameOn0+1u-kFirstText],"Map 2") && !strcmp(app->text_[kTName0-kFirstText],"Street"));
+    assert(!app->text_[kTName0+1u-kFirstText][0] && !app->text_[kTNameGrey0-kFirstText][0]);
+    assert(!strcmp(app->text_[kTMap-kFirstText],"Map 2"));
+    app->map_=1;app->fillTexts(100u);assert(!strcmp(app->text_[kTMap-kFirstText],"Street"));
+    // A name is the owner's word, never looked up in the language: "Street" stays although the language has it.
+    {static lang_pair pairs[]={{"Street","Strasse"}};lang_pair* was=lang_pairs_;const unsigned n=lang_count_;
+     tr("x");lang_pairs_=pairs;lang_count_=1;
+     app->dashValues();   // Map 1 is the lit one here
+
+     assert(!strcmp(app->dash_.text_[DashCtl::index(kTNameOn0)],"Street") && !strcmp(app->dash_.text_[DashCtl::index(kTMap)],"Street"));
+     lang_pairs_=was;lang_count_=n;}
+    app->map_=2;
     {char t[64];read_file("build/test-bm3-data/BM3-last",t,sizeof t);assert(!strcmp(t,"R4C9H5V02 2 0\n"));}
 
     // 20 presses of Map 3 in one tick: one worker. Presses while it runs: ignored ("Busy"); leaving never kills it.
@@ -208,6 +230,22 @@ int main(){
     assert(!strstr(all_args,"--flap"));
     assert(!strncmp(app->bar_,"The codes app is holding the flap",33));
     unlink("build/test-bm3-data/MCodes-flap-mode");
+
+    // A parked car is left alone (issue 99): with the page left open the forced flap goes back to Auto 10 minutes after
+    // the engine (iDrive's engine speed) and the last press, and is not sent again.
+    open_page(app,100u);settle(app);
+    press(app,kFlap0+1u);tick(app);assert(app->forcedFlap_==1);
+    for(unsigned i=0;i<70;++i){app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}");tick(app,10000);}
+    assert(app->forcedFlap_==1);
+    app->cds("engine.RPMSpeed","{\"RPMSpeed\":0}");
+    strcpy(reply_for[3],"OK flap=0 sent\n");
+    for(unsigned i=0;i<62;++i)tick(app,10000);
+    assert(app->forcedFlap_==0 && !app->releaseWanted_ && app->flap_==0);
+    strcpy(reply_for[3],"OK flap=1 sent\n");
+    all_args[0]=0;for(unsigned i=0;i<10;++i)tick(app,10000);
+    assert(!strstr(all_args,"--flap"));
+    leave_page(app,100u);tick(app);
+    puts("BM3: a forced flap goes back to Auto 10 minutes after the engine stops.");
 
     // Review 1: a listed ROM whose map read failed ("map=? burbles=?") is still a ROM row: flap and sound live.
     open_page(app,100u);settle(app);

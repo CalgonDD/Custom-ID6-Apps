@@ -41,23 +41,26 @@ static inline void reap_worker(pid_t& child){if(child!=5151 || worker_stopped)ch
 static inline int test_kill(pid_t,int){worker_stopped=true;return 0;}
 #define kill test_kill
 #else
-static inline bool installed_gateway(const char*,char (&host)[16]){host[0]=0;return false;}
+static bool worker_running=false;
+static unsigned worker_starts=0;
+static inline bool installed_gateway(const char*,char (&host)[16]){strcpy(host,"127.0.0.1");return true;}
 #endif
 #ifdef TEST_LAUNCH
 // MLaunch is full-screen only (Split Stealth, 2026-11-30): the drawing program "starts" (a stand-in pid that stays
-// alive), the speed worker does not (frames are sent straight to the plugin's port).
+// alive), and so does the speed worker until it is stopped (frames are sent straight to the plugin's port; it only counts as running).
 static inline pid_t launch(const char* const* args,int,bool=false){
     for(unsigned i=0;args[i];++i)if(!strcmp(args[i],"--pack"))return 4242;
-    errno=ENOENT;return -1;
+    worker_running=true;++worker_starts;return 5151;
 }
-static inline void reap_worker(pid_t& child){if(child!=4242)child=-1;}
-static inline int test_kill(pid_t,int){return 0;}
+static inline void reap_worker(pid_t& child){if(child!=4242 && !(child==5151 && worker_running))child=-1;}
+static inline int test_kill(pid_t pid,int){if(pid==5151)worker_running=false;return 0;}
 #define kill test_kill
 #define MLAUNCH_DASH_PROGRAM "build/dash-screen"
 #define MLAUNCH_DASH_PACK "plugin/MLaunch_screen.pak"
 #endif
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static unsigned rpm_subscribes=0;   // the lazy engine.RPMSpeed subscription (src/cds_subscribe.h traces each one)
+static inline void trace_event(const char*,const char* event){if(strstr(event,"cds_subscribe engine.RPMSpeed"))++rpm_subscribes;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -112,12 +115,13 @@ static void send_to(unsigned port,const void* data,size_t size){
 }
 
 #if defined(TEST_WARM)
+static int engine_running=1;
 static void warm(bmw::PluginApp* app,uint64_t until,double oil,double coolant,double trans,bool with_trans=true,int differential=0){
     while(hmi_test_now<until){
         warm_frame f;memset(&f,0,sizeof f);
         f.sample[WARM_OIL]=f.sample[WARM_COOLANT]=hmi_test_now;f.sample[WARM_TRANS]=with_trans ? hmi_test_now : 0;
         f.celsius[WARM_OIL]=oil;f.celsius[WARM_COOLANT]=coolant;f.celsius[WARM_TRANS]=trans;
-        f.differential=differential;
+        f.differential=differential;f.running=engine_running;
         send_to(WARM_PORT,&f,sizeof f);usleep(200);
         app->advance(hmi_test_now+1000<until ? hmi_test_now+1000 : until);
     }
@@ -216,6 +220,20 @@ int main(){
     assert(cell(0,70)==58701 && cell(0,71)==58700 && cell(0,72)==58702 && cell(0,79)==58712);
     assert(cell(0,73)==58711 && cell(0,74)==58708 && cell(0,75)==58712 && cell(0,82)==58711);
     assert(cell(0,76)==58730 && cell(0,77)==58725 && cell(0,78)==58732 && cell(0,85)==58731);
+    // The car's own oil temperature (issue 68, a 125d: cluster 100, engine computer 87): shown instead of the engine
+    // computer's when the two are within 40 degrees; a far-off value (another unit) and a text with no oil are ignored.
+    {
+        assert(app->cds("engine.temperature","{\"temperature\":{\"engine\":90,\"oil\":100}}"));
+        warm(app,hmi_test_now+12000,87,8,-5);
+        assert(cell(0,70)==58701 && cell(0,71)==58700 && cell(0,72)==58700 && cell(0,79)==58712);   // 100 C
+        app->cds("engine.temperature","{\"temperature\":{\"engine\":90,\"oil\":149}}");
+        warm(app,hmi_test_now+12000,87,8,-5);
+        assert(cell(0,70)==58728 && cell(0,71)==58727 && cell(0,72)==58732 && cell(0,79)==58731);   // 87 C
+        app->cds("engine.temperature","{\"temperature\":{\"engine\":90}}");
+        warm(app,hmi_test_now+12000,87,8,-5);
+        assert(cell(0,70)==58728 && cell(0,71)==58727);
+        puts("MTemps: the car's own oil temperature is used when near the engine computer's.");
+    }
     // Target temperatures (2026-12-07): oil 100 C (action 200 + 8), coolant 50 C (220), gearbox 105 C (240 + 15).
     // The mark labels next to the dials (models 88-90, 58740 + (t-30)/5) follow; the page label (56) is text.
     app->event(102,11,true);app->event(102,1,true);
@@ -263,6 +281,47 @@ int main(){
     assert(cell(0,70)==58729 && cell(0,71)==58720 && cell(0,73)==58727 && cell(0,76)==58724);
     warm_empty(app,hmi_test_now+5000);
     assert(cell(0,70)==58730 && cell(0,71)==58730 && cell(0,73)==58730 && cell(0,76)==58730);   // "--"
+    // Parked (GitHub battery issue): with the engine running the worker runs for as long as the page is up. Readings
+    // alone are no use of the car (an engine computer answers with the engine off too): it is stopped, as below.
+    // No running engine for kIdleGraceMs: the worker is stopped and not started again; a press, or the page shown again,
+    // starts it again.
+    warm(app,hmi_test_now+kIdleGraceMs+60000,90,70,40);
+    assert(!worker_stopped);
+    engine_running=0;
+    warm(app,hmi_test_now+kIdleGraceMs+5000,90,70,40);
+    assert(worker_stopped);
+    engine_running=1;rpm_subscribes=0;
+    app->event(0,41,false);
+    warm(app,hmi_test_now+10000,90,70,40);
+    assert(!worker_stopped);
+    warm_empty(app,hmi_test_now+kIdleGraceMs-30000);
+    assert(!worker_stopped);                             // still inside the grace time
+    warm_empty(app,hmi_test_now+35000);
+    printf("MTemps: worker %s after 10 minutes without a reading\n",worker_stopped ? "stopped" : "still running");
+    assert(worker_stopped);
+    starts=worker_starts;
+    warm_empty(app,hmi_test_now+60000);
+    assert(worker_starts==starts);
+    app->event(0,41,false);
+    warm_empty(app,hmi_test_now+10000);
+    assert(worker_starts==starts+1 && !worker_stopped);
+    warm_empty(app,hmi_test_now+kIdleGraceMs+5000);
+    assert(worker_stopped);
+    starts=worker_starts;
+    assert(app->cds("engine.RPMSpeed","{\"RPMSpeed\":0}"));   // iDrive's own engine speed: 0 changes nothing, 780 resumes
+    warm_empty(app,hmi_test_now+10000);
+    assert(worker_starts==starts);
+    app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}");
+    warm_empty(app,hmi_test_now+10000);
+    assert(worker_starts==starts+1 && !worker_stopped);
+    warm_empty(app,hmi_test_now+kIdleGraceMs+5000);
+    assert(worker_stopped);
+    starts=worker_starts;
+    app->event(100,11,false);app->event(100,11,true);
+    warm_empty(app,hmi_test_now+10000);
+    assert(worker_starts==starts+1 && !worker_stopped);
+    assert(rpm_subscribes==0);                           // once: at the first stop above
+    puts("MTemps: parked = worker stopped after the grace time without a reading; press / engine speed from iDrive / page shown resumes.");
     // Hidden: nothing.
     app->event(100,11,false);before=hmi_test_write_count;
     warm(app,hmi_test_now+3000,70,60,30);
@@ -319,7 +378,7 @@ static void drive(bmw::PluginApp* app,uint64_t until,speed_fn kph,uint64_t t0){
 static int standstill(uint64_t){ return 0; }
 static int launch_run(uint64_t t){ return t<1000 ? 0 : static_cast<int>((t-1000)/20 > 150 ? 150 : (t-1000)/20); }  // +1 km/h per 20 ms
 static int slow_run(uint64_t t){ return t<1000 ? 0 : static_cast<int>((t-1000)/25 > 150 ? 150 : (t-1000)/25); }  // +1 km/h per 25 ms
-int main(){
+int main(int argc,char** argv){
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     control=socket(AF_INET,SOCK_DGRAM,0);assert(control>=0);
     struct sockaddr_in a;memset(&a,0,sizeof a);
@@ -356,6 +415,9 @@ int main(){
     snprintf(got,sizeof got,"%s s",want);
     assert(!strcmp(shown_text(kTBest),got) && !strcmp(shown_text(kTLast),got));
     assert(shown_image(kMWord)==kPWord0+4 && shown_image(kMBar)==kPBar0+32u*2u+kBarSteps);   // NEW BEST, gold bar
+    if(argc>1){   // a file name as argument (tools/design): this "show" as sent, for pictures of a look
+        FILE* file=fopen(argv[1],"wb");assert(file);fwrite(show,4,show_words,file);fclose(file);
+    }
     assert(shown_image(kMMode)==kPMode0+LT_0_60);                         // the tile push was ignored
     assert(!strncmp(shown_text(kTSplit),"0-30 ",5) && !strncmp(shown_text(kTPeak),"PEAK ",5));
     // The 0-100 km/h mode's split is 0-50 km/h (owner 2026-12-09); 0-60 mph keeps 0-30 mph. A steady 10 km/h per
@@ -400,6 +462,27 @@ int main(){
     drive(app,t2+1500,launch_run,t2);
     app->advance(hmi_test_now+2000);read_shows();
     assert(shown_image(kMWord)==kPWord0+6 && shown_image(kMTree)==kPTree0);
+
+    // Parked (issue 99): speed 0 and nothing touched for 10 minutes: the car is asked no more. The engine's speed from
+    // iDrive (waiting at the start line), the car moving or a press: asked again.
+    for(unsigned i=0;i<70;++i){drive(app,hmi_test_now+40,launch_run,hmi_test_now-5000);app->advance(hmi_test_now+10000);}
+    assert(worker_running);                                              // driving: for as long as the page is up
+    assert(rpm_subscribes==0);
+    for(unsigned i=0;i<62;++i){drive(app,hmi_test_now+40,standstill,hmi_test_now);app->advance(hmi_test_now+10000);}
+    assert(!worker_running && rpm_subscribes==1);
+    unsigned starts=worker_starts;
+    app->cds("engine.RPMSpeed","{\"RPMSpeed\":0}");app->cds("driving.speedActual","{\"speedActual\":0.0}");
+    app->advance(hmi_test_now+20000);
+    assert(!worker_running && worker_starts==starts);
+    app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}");app->advance(hmi_test_now+1000);
+    assert(worker_running && worker_starts==starts+1);
+    app->advance(hmi_test_now+kCarIdleMs+1000);assert(!worker_running);
+    app->cds("driving.speedActual","{\"speedActual\":12.4}");app->advance(hmi_test_now+1000);
+    assert(worker_running);
+    app->advance(hmi_test_now+kCarIdleMs+1000);assert(!worker_running);
+    app->event(0,kTileAction0,true);app->advance(hmi_test_now+1000);
+    assert(worker_running && rpm_subscribes==1);
+    puts("MLaunch: parked = the speed reading stops after 10 minutes; engine, movement or a press starts it again.");
 
     assert(hmi_test_write_count==0);
     assert(app->onFinalize());pluginAppInfo.destroy(app);close(sender);close(control);

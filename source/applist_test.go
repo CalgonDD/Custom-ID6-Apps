@@ -15,11 +15,11 @@ func TestTheAppListFileGivesTodaysApps(t *testing.T) {
 		names = append(names, a.name)
 	}
 	want := []string{"MBoost", "MShift", "MHDLive", "MCodes", "MStrobe", "MTemps", "MLaunch", "MTools", "MService",
-		"Airplay", "BM3", "MGFlasher", "MHybrid", "SaveDiag", "MApps"}
+		"Airplay", "BM3", "MGFlasher", "MHybrid", "SaveDiag", "MDrive", "MxDrive", "MDPF", "MApps"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("apps = %v", names)
 	}
-	if accent := slices.Sorted(slices.Values(accentApps)); !slices.Equal(accent, []string{"BM3", "MApps", "MCodes", "MGFlasher", "MHDLive", "MHybrid", "MLaunch", "MService", "MStrobe", "MTools", "SaveDiag"}) {
+	if accent := slices.Sorted(slices.Values(accentApps)); !slices.Equal(accent, []string{"BM3", "MApps", "MCodes", "MDPF", "MDrive", "MGFlasher", "MHDLive", "MHybrid", "MLaunch", "MService", "MStrobe", "MTools", "MxDrive", "SaveDiag"}) {
 		t.Fatalf("accent apps = %v", accentApps)
 	}
 	if displayName("MTemps") != "MTemps (oil, coolant, gearbox warm-up)" || displayName("Nope") != "Nope" {
@@ -30,7 +30,7 @@ func TestTheAppListFileGivesTodaysApps(t *testing.T) {
 		[]string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
 		t.Fatalf("MTools = %+v", mtools)
 	}
-	if !slices.Equal(appExtraFiles["MShift"], []string{"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit"}) {
+	if !slices.Equal(appExtraFiles["MShift"], []string{"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit", "MShift-speed-source"}) {
 		t.Fatalf("MShift settings = %v", appExtraFiles["MShift"])
 	}
 	for _, m := range mAppsMembers {

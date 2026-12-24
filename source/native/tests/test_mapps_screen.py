@@ -64,7 +64,7 @@ INPUT = {
 class Window:
     """One mapps-screen run with status listeners on every app's status port."""
 
-    def __init__(self, env=None):
+    def __init__(self, env=None, folder=None):
         self.dir = tempfile.mkdtemp(prefix="mapps_screen_")
         self.log = open(Path(self.dir) / "trace.txt", "wb")
         self.status = {}
@@ -76,7 +76,7 @@ class Window:
         self.send = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         e = dict(os.environ, SCREEN_FAKE_DIR=self.dir, MAPPS_SCREEN_STDERR="1")
         e.update(env or {})
-        self.proc = subprocess.Popen([str(BINARY), "--dir", str(NATIVE / "plugin") + "/"], env=e, stderr=self.log)
+        self.proc = subprocess.Popen([str(BINARY), "--dir", str(folder or NATIVE / "plugin") + "/"], env=e, stderr=self.log)
         time.sleep(0.8)
 
     def close(self):
@@ -169,6 +169,36 @@ class MAppsScreenTest(unittest.TestCase):
     def tearDown(self):
         if getattr(self, "w", None):
             self.w.close()
+
+    def test_history_graphs_are_drawn_with_the_page(self):
+        """2026-12-22: a look's "last 8 seconds" graph (src/dash_view.h), fitted beside the strip with its page
+        (tools/make_mapps.py), is drawn while its page is in front: the newest sample at the box's right edge."""
+        import shutil
+        import sys
+        sys.path.insert(0, str(NATIVE / "tools"))
+        import fs_pack
+        import make_mapps
+        from PIL import Image
+        d = Path(tempfile.mkdtemp(prefix="mapps_graph_"))
+        for p in (NATIVE / "plugin").glob("MApps_*_screen.pak"):
+            shutil.copy(p, d)
+        fs_pack._HEADER.clear()
+        fs_pack.write_pack(d / "own.pak", 0x05070B, [(60, 0, 0, 1280, 480)], {60: 58100}, {58100: None}, [60, 53], [], {},
+                           graphs=[(53, 1, 0, 0, 0, 700, 300, 400, 100, 0xFF40E080, 0)])
+        t, _ = make_mapps.mapps_pack("MTemps", d / "own.pak", d / "MApps_MTemps_screen.pak", box=(0, 0, 1280, 480))
+        self.w = w = Window(folder=d)
+        w.host("active 2")
+        end = time.monotonic() + 1.8
+        while time.monotonic() < end:
+            w.to("MTemps", packet(1, 1, ring(2), {53: "-12.5"}))
+            time.sleep(0.05)
+        time.sleep(0.15)
+        px = Image.open(Path(w.dir) / "frame.ppm").convert("RGB").load()
+        line = [(x, y) for y in range(480) for x in range(1280) if px[x, y] == (0x40, 0xE0, 0x80)]
+        x0, y0, bw, bh = t.x(700), t.y(300), t.size(400), t.size(100)
+        self.assertTrue(line and all(x0 <= x < x0 + bw and y0 <= y < y0 + bh for x, y in line), (line[:3], x0, y0, bw, bh))
+        self.assertGreaterEqual(max(x for x, _ in line), x0 + bw - 5)
+        self.assertGreater(min(x for x, _ in line), x0 + bw // 2)
 
     def test_switch_keeps_the_window_up(self):
         self.w = w = Window()

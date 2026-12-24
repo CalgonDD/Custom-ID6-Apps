@@ -39,17 +39,18 @@ Run your SSH unlock tool with the same cable connected and follow its steps. Wit
 
 ## 4. Install the apps
 
-Open **ID6 App Installer.exe**.
+Open **ID6 App Installer.exe**. The first time you open each new version, read the **Terms of Use** and choose **I agree**.
 
 1. Choose **Find car**. The installer looks for the car on the cable or Wi-Fi, reads its iDrive version and screen size
    and checks its files before changing anything. The Bavarian app's password is filled in already. If another tool
    unlocked your car, open **For experts** first and type its password there.
-2. Add the apps you want, then choose **Install**. Every file is read back to check it.
+2. Add the apps you want, then choose **Install**. For apps in your own language, pick it under
+   **Language for the apps** first; it is downloaded, so you need internet. Every file is read back to check it.
 3. When it says **All done**, choose **Restart iDrive now**. iDrive is back after about a minute. Navigation, phone
    and music stop until then.
 4. Open the apps from **My Vehicle**.
 
-To update later, install the new version over the old one the same way. You do not need to uninstall first.
+To update later, choose **Update all**, then **Install**. You do not need to uninstall first.
 
 ## Using an Android phone instead of a laptop
 

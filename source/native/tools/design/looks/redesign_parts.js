@@ -14,7 +14,7 @@ async function redesigned(X, look, app) {
   const see = s => {
     const { page, parts, places } = REDESIGN.draw(look, app, s);
     const whole = v => v.replace(/url\(#(\w+)\)/g, (_, id) => page.defs.match(new RegExp(`id="${id}"(.*?)</(linear|radial)Gradient>`))[1]);
-    const items = [...parts.map(v => ({ key: whole(v), svg: v })), ...page.tx.map(v => ({ key: JSON.stringify(v), svg: textsSvg([v]) }))];
+    const items = [...parts.map(v => ({ key: whole(v), svg: v })), ...page.tx.map(v => ({ key: JSON.stringify(v), tx: v, get svg() { return textsSvg([v]); } }))];
     return { page, places, items, keys: new Set(items.map(i => i.key)) };
   };
   const base = see({}), at = base.places, always = new Set(base.keys);
@@ -22,7 +22,18 @@ async function redesigned(X, look, app) {
   const pictures = async (list, rings) => {
     const seen = list.map(([id, s]) => [id, see(s)]), same = key => base.keys.has(key) && seen.every(([, v]) => v.keys.has(key));
     if (!rings) base.keys.forEach(k => same(k) || always.delete(k));
-    const cut = [];
+    if (LANG?.measuring) { seen.forEach(([, v]) => LANG.see(v.page, FULL, "page")); return FULL; }
+    const cut = [], fixed = LANG?.box(list[0][0]);   // another language: the English pictures' place
+    if (fixed) {
+      for (const [id, v] of seen) {
+        const own = v.items.filter(i => !same(i.key));
+        if (!own.some(i => i.tx && LANG.words({ tx: [i.tx] }))) continue;
+        await LANG.plan(v.page, FULL, true);
+        const canvas = await raster(own.map(i => i.svg).join(""), v.page.defs), [x, y, w, h] = inked(canvas);
+        await LANG.canvas(id, crop(canvas, [x, y, w, h]), x - fixed[0], y - fixed[1]);   // a word may be longer than the English: the car draws the whole page each time
+      }
+      return fixed;
+    }
     for (const [id, v] of seen) {
       const body = rings ? v.page.rings : v.items.filter(i => !same(i.key)).map(i => i.svg).join("");
       const canvas = body && await raster(body, v.page.defs), box = canvas && inked(canvas);
@@ -32,11 +43,13 @@ async function redesigned(X, look, app) {
     if (!boxes.length) { list.forEach(([id]) => X.blank(id)); return null; }   // this look does not show it
     const x = Math.min(...boxes.map(b => b[0])), y = Math.min(...boxes.map(b => b[1]));
     const all = [x, y, Math.max(...boxes.map(b => b[0] + b[2])) - x, Math.max(...boxes.map(b => b[1] + b[3])) - y];
+    LANG?.box(list[0][0], all);
     for (const [id, box, canvas] of cut) box ? await X.canvas(id, crop(canvas, [x - box[0], y - box[1], all[2], all[3]])) : X.blank(id);
     return all;
   };
   const moved = ([x, y, w, h], from, to) => [Math.round(x + to.x - from.x), Math.round(y + to.y - from.y), w, h];
   const page = async (id, hole) => {   // last: `always` is known by then
+    if (LANG) await LANG.plan(base.page, FULL, true);
     const canvas = await raster(`<g>${base.page.bg}</g>` + base.items.filter(i => always.has(i.key)).map(i => i.svg).join(""), base.page.defs);
     if (hole) {
       const x = canvas.getContext("2d");
@@ -65,6 +78,7 @@ async function redesigned(X, look, app) {
     const ringBox = await pictures([[58780, { focus: 0 }]], true);
     for (let k = 0; k < 4; k++) X.comp(780 + k, moved(ringBox, from(at.keys[0]), from(at.keys[k])), 58701);
     text(790, "time", { chars: DIGITS }); text(791, "time", { chars: DIGITS, c: C.amber }); text(792, "speed", { chars: DIGITS });
+    if (at.graph && at.speed) X.graph(792, 1, 0, 0, 0, ...at.graph);
     for (let i = 0; i < 4; i++) text(793 + i, "run" + i);
     text(797, "split"); text(798, "peak"); text(799, "gap", { c: at.gap?.c === C.text ? C.green : at.gap?.c }); text(800, "gap", { c: at.gap?.bad || C.red });
     return page(58700);
@@ -76,7 +90,7 @@ async function redesigned(X, look, app) {
     const box = await pictures([[55931, { focus: 1 }]], true);
     [673, 674, 681, 823].forEach((m, k) => X.comp(m, moved(box, at.item1, at["item" + (k + 1)])));
     // the colour in use: the app's 26 x 20 pieces, behind the page and seen through the drop
-    const drop = inked(await raster(at.drop[0], ""));
+    const drop = inked(await raster(at.drop[0], "")) || [0, 0, 0, 0];   // nothing is drawn while a language run reads the texts
     for (let y = 0; y < drop[3]; y += 20) for (let x = 0; x < drop[2]; x += 26) X.comp(683, [drop[0] + x, drop[1] + y, 26, 20]);
     X.spec.gone.push(682); X.spec.first.push(683);
     text(878, "effect"); text(771, "accent"); text(830, "theme");

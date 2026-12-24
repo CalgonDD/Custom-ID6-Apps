@@ -108,7 +108,7 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
                        const unsigned char *prefix, unsigned prefix_size,
                        unsigned char *reply, unsigned reply_size, unsigned timeout_ms,
                        unsigned *negative) {
-    unsigned char request[48] = {0,0,0,0,0,1,0xf4,0};
+    unsigned char request[8+128] = {0,0,0,0,0,1,0xf4,0};   /* MDPF writes a 100-byte block (2026-12-16) */
     unsigned char header[6], body[4096];
     uint64_t deadline = bd_mono_ms() + timeout_ms;
     if (uds_size > sizeof request - 8) return -1;
@@ -299,11 +299,12 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
     size_t len = 0;
     enum most_rc rc;
     int lock = -1;
+    l->busy = 0;
     if (l->lost) return -1;
-    if (!diag_running || (ecu != MOST_ECU_DME && !l->cfg.any_ecu) || n == 0 || n > 32) return -3;
+    if (!diag_running || (ecu != MOST_ECU_DME && !l->cfg.any_ecu) || n == 0 || n > 128) return -3;
     if (l->cfg.kind == DIAG_LOOP && l->held < 0) {
         pause_until(l->most_yield_until);
-        if ((lock = take_lease(LOOP_LEASE_WAIT_MS)) < 0) return -3;
+        if ((lock = take_lease(LOOP_LEASE_WAIT_MS)) < 0) { l->busy = 1; return -3; }
     }
     rc = most_request_wait((uint8_t)ecu, uds, n, reply, cap, &len,
                            timeout_ms > MOST_WAIT_MIN_MS ? timeout_ms : MOST_WAIT_MIN_MS);
@@ -326,7 +327,7 @@ static void log_answer(const struct diag_link *l, unsigned ecu, const unsigned c
     enum { SEEN = 64, LINES = 100 };   /* shortcut: per worker run, enough for every gauge; then it stops logging */
     static struct { uint32_t key; int outcome; } seen[SEEN];
     static unsigned used, lines;
-    const int outcome = rc >= 0 ? 1 : rc == -2 ? (int)(0x100 | negative) : rc;
+    const int outcome = rc >= 0 ? 1 : rc == -2 ? (int)(0x100 | negative) : rc == -3 && l->busy ? -4 : rc;
     uint32_t key = 2166136261u ^ ecu;
     char ask[40] = "", text[40] = "";
     unsigned i, k;
@@ -338,7 +339,7 @@ static void log_answer(const struct diag_link *l, unsigned ecu, const unsigned c
     seen[k].key = key; seen[k].outcome = outcome; ++lines;
     for (i = 0; i < n && i < 8; ++i) snprintf(ask + 3 * i, 4, " %02X", uds[i]);
     if (rc == -2) snprintf(text, sizeof text, " refused %02X", negative);
-    else if (rc < 0) snprintf(text, sizeof text, "%s", rc == -1 ? " link lost" : " no answer");
+    else if (rc < 0) snprintf(text, sizeof text, "%s", rc == -1 ? " link lost" : l->busy ? " link busy" : " no answer");
     else for (i = pn; i < (unsigned)rc && i < pn + 8; ++i) snprintf(text + 3 * (i - pn), 4, " %02X", reply[i]);
     diag_link_event(l, "%02X <%s:%s", ecu, ask, text);
 }
@@ -396,6 +397,8 @@ int diag_link_wait(struct diag_link *l, unsigned ms) {
     return 0;
 }
 
+int diag_link_hsfz_unreachable(void) { return access(HSFZ_MARKER, F_OK) == 0; }
+int diag_link_busy(const struct diag_link *l) { return l->busy; }
 int diag_link_on_most(const struct diag_link *l) { return l->on_most; }
 int diag_link_lost(const struct diag_link *l) { return l->lost; }
 
