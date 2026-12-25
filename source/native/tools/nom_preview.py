@@ -28,6 +28,7 @@ APPS = {
     "BM3": ("BM3", "ENGINE TUNING", "chip_curve", 0.47), "MGFlasher": ("MG FLASHER", "ENGINE TUNING", "chip_bolt", 0.08),
     "MApps": ("APPS", "FIVE APPS, ONE PAGE", "apps", 0.52), "MDrive": ("DRIVE", "G-FORCE  DYNO  TYRES", "drive", 0.03),
     "MxDrive": ("XDRIVE", "REAR-WHEEL DRIVE MODE", "xdrive", 0.50), "MDPF": ("DPF", "PARTICULATE FILTER", "dpf", 0.09),
+    "MTyres": ("TYRES", "PRESSURE  TEMPERATURE", "tyres", 0.33),
 }
 
 
@@ -227,6 +228,14 @@ def i_dpf(g):
         g.line([(x, -0.26), (x, 0.26)], w=0.05)
     for x, y in ((-0.34, -0.2), (-0.25, 0.02), (-0.36, 0.2), (-0.2, -0.14), (-0.22, 0.2)):   # soot
         g.circle(x, y, 0.055, col=g.b, fill=True)
+
+
+def i_tyres(g):
+    g.circle(0, 0, 0.84)
+    g.circle(0, 0, 0.4, w=0.045)
+    for a in range(0, 360, 45):
+        g.line([polar(0.6, a), polar(0.82, a)], w=0.05)
+    g.circle(0, 0, 0.13, col=g.b, fill=True)
 
 
 def icon(app, n, a, b, lw=0.075):

@@ -45,7 +45,7 @@
 <!-- New look (owner 2026-12-20): four steps on top, the car on the left (a card on top on a phone). Every field and
      button id the script uses is kept; the install and uninstall tick lists still hold the choices, hidden, and
      the app rows set them. -->
-<main class="shell">
+<main class="shell" id="main">
 
   <aside class="car-panel" id="car-panel">
     <div class="car-head"><h2 data-i18n="carTitle"></h2></div>
@@ -124,6 +124,7 @@
       </div>
       <div class="rows-head"><h3 id="oncar-title" data-i18n="onCarTitle"></h3><button class="btn" id="update-all" hidden></button></div>
       <div class="app-rows" id="oncar-rows"></div>
+      <p class="hint" id="newer-apps" hidden></p>
       <h3 id="add-title" data-i18n="addTitle"></h3>
       <div class="app-rows" id="add-rows"></div>
       <h3 id="some-title" data-i18n="someTitle"></h3>
@@ -361,6 +362,16 @@
     <div class="btn-row">
       <button class="btn btn-primary btn-big" id="action-risk-agree" data-i18n="riskAgree"></button>
       <button class="btn btn-big" id="action-risk-disagree" data-i18n="riskDisagree"></button>
+    </div>
+  </div>
+</div>
+<!-- What's new (owner 2026-12-25): the release text from GitHub, once, the first time a new version is opened. -->
+<div class="risk-backdrop" id="news-box" hidden>
+  <div class="risk" role="dialog" aria-modal="true" aria-labelledby="news-title">
+    <h2 id="news-title" data-i18n="newsTitle"></h2>
+    <div class="news-text" id="news-text"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary btn-big" id="action-news-close" data-i18n="closeBtn"></button>
     </div>
   </div>
 </div>

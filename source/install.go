@@ -433,19 +433,22 @@ done
 pidin 2>&1 | grep -i mhybrid-qnx
 echo
 `},
-	// MDrive Tyres (2026-12-15 MTyres, a page of MDrive since 2026-12-21): one period of its tyre reader (plain MOST Gets of 05.00.C01/C02/C09, never a
+	// MDrive Tyres (2026-12-15 MTyres, a page of MDrive since 2026-12-21, and the MTyres app again since 2026-12-25: the reader of whichever is installed): one period of its tyre reader (plain MOST Gets of 05.00.C01/C02/C09, never a
 	// Notification Set) and its saved settings.
-	{"mtyres", "MDrive Tyres: tyre reader (read-only)", `echo '=== MDrive Tyres: one tyre read (05.00.C01/C02/C09 Gets, read-only) ==='
+	{"mtyres", "MDrive / MTyres: tyre reader (read-only)", `echo '=== MDrive / MTyres: one tyre read (05.00.C01/C02/C09 Gets, read-only) ==='
 dir="` + root + `/Plugins/MDrive"
+test -x "$dir/mtyres-qnx" || dir="` + root + `/Plugins/MTyres"
 worker="$dir/mtyres-qnx"
 if ! test -x "$worker"; then
-    echo "(MDrive is not installed, or its tyre reader is missing - install MDrive, then pull this section again)"
+    echo "(neither MDrive nor MTyres is installed, or the tyre reader is missing - install one, then pull this section again)"
 else
     LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --once 2>&1
     echo "(tyre read exit status $?)"
 fi
 f="` + root + `/MDrive-tyre-units"
 if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-tyre-units: $v"; else echo "MDrive-tyre-units: (not present)"; fi
+f="` + root + `/MTyres-units"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MTyres-units: $v"; else echo "MTyres-units: (not present)"; fi
 pidin 2>&1 | grep -i -e mtyres-qnx
 echo
 `},
@@ -769,7 +772,7 @@ func fetchCrashDump(r longRunner) (name string, data []byte, err error) {
 		if strings.TrimSpace(string(present)) != "present" {
 			continue
 		}
-		out, runErr := r.runLong("cat "+path, nil, 32<<20)
+		out, runErr := runDownload(r, "cat "+path, 32<<20)
 		if runErr != nil {
 			return "", nil, fmt.Errorf("could not download %s: %w", path, runErr)
 		}
@@ -802,7 +805,7 @@ func fetchWatchdogLogs(r remoteRunner) (logs map[string][]byte, failed []string,
 			failed = append(failed, name+" (unexpected name, skipped)")
 			continue
 		}
-		out, runErr := runMutation(r, "cat "+p, nil, 16<<20)
+		out, runErr := runDownload(r, "cat "+p, 16<<20)
 		if runErr != nil {
 			failed = append(failed, name)
 			continue
@@ -902,7 +905,7 @@ func fetchCarLibraries(r longRunner, progress func(done, total int, name string)
 		if progress != nil {
 			progress(i, len(carLibraries), lib.name)
 		}
-		out, err := r.runLong("test -r "+lib.path+" && cat "+lib.path, nil, 24<<20)
+		out, err := runDownload(r, "test -r "+lib.path+" && cat "+lib.path, 24<<20)
 		if err != nil || len(out) == 0 {
 			missing = append(missing, lib.name)
 			continue
@@ -978,6 +981,9 @@ type inspection struct {
 	// Installed: which apps are on the car (installedApps), for the page's "On your car" list and swap pop-ups.
 	// nil when unknown; the installer enforces the M Apps rule itself either way.
 	Installed []string
+	// NewerApps: apps this installer put on the car that the app list in use does not have (recordedApps): the page
+	// names them, as it has no row for them.
+	NewerApps []string
 	// CarLanguage is the language of the apps on the car (carLanguage); "" = not known.
 	CarLanguage string
 	// FreeMB, TotalMB: free and total space where the apps go, for the bar under My car; 0 = unknown.
@@ -1193,6 +1199,47 @@ func commandTimeout(input, limit int) time.Duration {
 // exit signal" error that has nothing to do with the actual problem.
 func (r remote) runLong(cmd string, input []byte, limit int) ([]byte, error) {
 	return r.runDeadline(cmd, input, limit, 45*time.Second)
+}
+
+// downloadTimeout is for reading a whole file back from the car: runLong's 45 s, or what run gives a file that size
+// when that is more (a 32 MB crash dump cannot come back in a flat 45 s).
+func downloadTimeout(limit int) time.Duration { return max(45*time.Second, commandTimeout(0, limit)) }
+
+func (r remote) runDownload(cmd string, limit int) ([]byte, error) {
+	return r.runDeadline(cmd, nil, limit, downloadTimeout(limit))
+}
+
+// runDownload reads a file of up to limit bytes back from the car (downloadTimeout); a runner without it uses runLong.
+func runDownload(r remoteRunner, cmd string, limit int) ([]byte, error) {
+	if d, ok := r.(interface {
+		runDownload(string, int) ([]byte, error)
+	}); ok {
+		return d.runDownload(cmd, limit)
+	}
+	return runMutation(r, cmd, nil, limit)
+}
+
+// installedRecord is a file on the car with the name of every app this installer published, one a line. "Remove all
+// apps" also removes the ones the app list in use does not have (installed from a newer list, then gone back to an
+// older one); an app is never taken for ours by its folder name alone, as other installers share Plugins/.
+const installedRecord = root + "/AppInstaller-apps"
+
+const recordedAppsCheck = "cat " + installedRecord + " 2>/dev/null; true"
+
+// recordedApps is installedRecord's apps that the app list in use does not have; none if it cannot be read.
+func recordedApps(r remoteRunner) []string {
+	out, err := r.run(recordedAppsCheck, nil, 4096)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, name := range strings.Split(string(out), "\n") { // a whole line, or it is no name
+		listed := slices.ContainsFunc(apps, func(p plugin) bool { return p.name == name })
+		if appNamePattern.MatchString(name) && !listed && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func (r remote) runDeadline(cmd string, input []byte, limit int, timeout time.Duration) ([]byte, error) {
@@ -1411,6 +1458,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		return result
 	}
 	result.Installed = installedApps(r)
+	result.NewerApps = recordedApps(r)
 	result.CarLanguage = carLanguage(r)
 	result.FreeMB, result.TotalMB = carSpace(r)
 	// Full review M3a: a leftover lock is shown at Check, not only after Install is pressed.
@@ -1673,8 +1721,8 @@ done
 }
 
 // clearHalfUploadsScript removes other transactions that never reached publication: they hold nothing but new-*
-// folders and the helper (full review S2: every failed upload used to stay for ever). Run only while this install
-// holds the lock, so no other install can be staging into one of them.
+// folders, the staged language file and the helper (full review S2: every failed upload used to stay for ever). Run
+// only while this install holds the lock, so no other install can be staging into one of them.
 func clearHalfUploadsScript(tx string) []byte {
 	return []byte(`tx=` + tx + `
 for d in ` + root + `/AppInstaller-Backup-????????????????; do
@@ -1683,7 +1731,7 @@ for d in ` + root + `/AppInstaller-Backup-????????????????; do
     only=1
     for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do
         test -e "$p" || test -L "$p" || continue
-        case "${p##*/}" in new-*|` + fileOpsName + `) ;; *) only=0;; esac
+        case "${p##*/}" in new-*|ID6-lang.bin|` + fileOpsName + `) ;; *) only=0;; esac
     done
     if test "$only" = 1; then rm -rf "$d"; fi
 done
@@ -1871,7 +1919,7 @@ func payloadPath(app, name, look string, noM bool) string {
 
 // mBrandedName matches our apps' names with the M (MBoost...) as whole words; noMBrandingXML drops the M from them in
 // every text of an app's iDrive pages (the My Vehicle entry, titles, buttons). BMW's own names (M Drive, M1) stay.
-var mBrandedName = regexp.MustCompile(`\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF)\b`)
+var mBrandedName = regexp.MustCompile(`\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF|Tyres)\b`)
 var xmlText = regexp.MustCompile(`text="[^"]*"`)
 
 func noMBrandingXML(data []byte) []byte {
@@ -2490,6 +2538,8 @@ cleanup() {
                 if test ! -e "$stage" && test -d "$live"; then
                     "$ops" move "$live" "$stage" || rollback_failed=1
                 fi
+                # A first-time app that is off the car again is no longer published: without its marker the folder is a half upload.
+                if test -f "$fresh" && test ! -e "$live" && test ! -L "$live"; then rm -f "$fresh"; fi
                 if test -d "$old"; then
                     if test -e "$live" || test -L "$live"; then
                         rollback_failed=1
@@ -2529,6 +2579,7 @@ lang_old=0
 lang_new=0
 trap cleanup 0
 trap 'fail "Publication received a stop signal."' HUP INT TERM
+trap '' PIPE   # a lost SSH link must not stop it half way: it finishes, rolls back or keeps the lock (as the uninstall script)
 if test "$prelocked" != 1 && ! mkdir "$lock"; then
     if test -e "$lock" || test -L "$lock"; then
         fail 'The install lock already exists. Check for an active or interrupted install before retrying.'
@@ -2572,7 +2623,23 @@ for entry in $apps; do
     test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
 done
 `)
-	script.WriteString(forget + "done_ok=1\n")
+	// Every app just published goes into installedRecord, once. Best effort: a name that could not be written only
+	// means "Remove all apps" under an older app list does not know that app, as before.
+	script.WriteString(forget + `installed="` + installedRecord + `"
+if test ! -L "$installed"; then
+    for entry in $apps; do
+        app=${entry%%:*}
+        known=0
+        if test -f "$installed"; then
+            while read -r name; do
+                if test "$name" = "$app"; then known=1; fi
+            done < "$installed"
+        fi
+        if test "$known" = 0; then echo "$app" >> "$installed"; fi
+    done
+fi
+done_ok=1
+`)
 	return script.Bytes()
 }
 
@@ -2639,8 +2706,12 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 		}
 		releaseOwned = true
 	}
+	var recorded []string
+	if len(selected) == 0 {
+		recorded = recordedApps(r) // read under the lock: no install can be adding to it
+	}
 	releaseOwned = false // A failed or interrupted script owns rollback and lock retention.
-	out, err := runLonger(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)
+	out, err := runLonger(r, "/bin/sh -s", uninstallAllScript(tx, selected, recorded, true), 4096)
 	if err != nil {
 		return tx, strings.Fields(string(out)), because(whenLost("removelost", err), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err))
 	}
@@ -2650,14 +2721,15 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 }
 
 // uninstallNames is every plugin folder Uninstall removes for this
-// selection: the selected apps alone, or, if selected is empty, every app.
-func uninstallNames(selected []plugin) []string {
+// selection: the selected apps alone, or, if selected is empty, every app
+// and recorded (recordedApps: this installer's apps the app list lacks).
+func uninstallNames(selected []plugin, recorded []string) []string {
 	if len(selected) == 0 {
-		names := make([]string, 0, len(apps))
+		names := make([]string, 0, len(apps)+len(recorded))
 		for _, app := range apps {
 			names = append(names, app.name)
 		}
-		return names
+		return append(names, recorded...)
 	}
 	names := make([]string, len(selected))
 	for i, app := range selected {
@@ -2667,6 +2739,11 @@ func uninstallNames(selected []plugin) []string {
 }
 
 func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
+	return uninstallAllScript(tx, selected, nil, held...)
+}
+
+// uninstallAllScript is uninstallScript; "Remove all apps" (no selected) also removes recorded.
+func uninstallAllScript(tx string, selected []plugin, recorded []string, held ...bool) []byte {
 	clean := selected
 	if len(clean) == 0 {
 		clean = apps
@@ -2676,7 +2753,7 @@ func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
 	if len(held) > 0 && held[0] {
 		prelocked = 1
 	}
-	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nprelocked=%d\n", root, tx, fileOpsName, strings.Join(uninstallNames(selected), " "), prelocked)
+	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nprelocked=%d\n", root, tx, fileOpsName, strings.Join(uninstallNames(selected, recorded), " "), prelocked)
 	script.WriteString(`lock="` + installLock + `"
 fail() { echo "$1" >&2; exit 1; }
 cleanup() {
@@ -2799,6 +2876,16 @@ fi
     fi
 done
 done_ok=1
+# The removed apps leave installedRecord, so a folder of that name another installer makes later is never taken for ours.
+installed="` + installedRecord + `"
+if test -f "$installed" && test ! -L "$installed"; then
+    : > "$tx/installed"
+    while read -r name; do
+        case " $apps " in *" $name "*) ;; *) echo "$name" >> "$tx/installed";; esac
+    done < "$installed"
+    cat "$tx/installed" > "$installed"
+    rm -f "$tx/installed"
+fi
 (
 `)
 	script.Write(backupRetentionScript(tx, selected))

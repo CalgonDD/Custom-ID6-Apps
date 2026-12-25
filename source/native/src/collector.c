@@ -1097,7 +1097,11 @@ static int read_mhd_byte_link(struct diag_link *link, unsigned address, unsigned
 
 static void print_state_link(struct diag_link *link) {
     int map=read_mhd_byte_link(link,0x4004ED48u,3), exhaust=read_mhd_byte_link(link,0x4004EDB6u,2), cooling;
-    if (exhaust>=0) save_state(mhd_exhaust_file,(unsigned)exhaust+1);
+    /* Issue 28 (G30): where the page found this read stale (MHDLive-untrusted, bit 2) it must not replace the choice. */
+    FILE *stale=fopen(ID6_DATA_ROOT "/MHDLive-untrusted","r");
+    int c=stale ? fgetc(stale) : '0';
+    if (stale) fclose(stale);
+    if (exhaust>=0 && !(c>='0' && c<='7' && ((c-'0')&2))) save_state(mhd_exhaust_file,(unsigned)exhaust+1);
     cooling=read_mhd_byte_link(link,0x4004ED92u,1);
     printf("STATE %d %d %d\n",map<0 ? 0 : map+1,exhaust<0 ? 0 : exhaust+1,cooling<0 ? 0 : cooling+1);
 }
@@ -1465,7 +1469,8 @@ int main(int argc, char **argv) {
     uint64_t obd_due[OBD_PIDS] = {0}, obd_failed_until[OBD_PIDS] = {0};
     int check_fuel_support = 1;
     uint32_t upper_pids=0xffffffffu;
-    int demo = 0, sock, no_trans = 0, session = 0, most_lost = 0;
+    int demo = 0, sock, no_trans = 0, session = 0, most_lost = 0, car_noted = 0;
+    unsigned unread = 0;
     struct diag_link link;
     struct diag_link_cfg cfg;
     pid_t parent = getppid();
@@ -1649,6 +1654,7 @@ int main(int argc, char **argv) {
                 }
                 if (!rc && dids[i] == 0x56d7) { dids[i]=0x58f0; continue; }   /* all but the newest petrol DME: its older number */
                 if (!rc) {   /* refused or unavailable: on MOST or in a session, ask again in 2 s, not every cycle */
+                    unread |= 1u << i;
                     if (session || on_most) failed_until[i]=bd_mono_ms()+2000;
                     if (did_values & bit) f.valid &= ~bit;
                     continue;
@@ -1663,6 +1669,27 @@ int main(int argc, char **argv) {
                 /* A tunnel read is slow, and the first round reads everything: each new value goes out at once. */
                 if ((full_scan || diag_link_on_most(&link)) && !send_frame(sock,&dest,&f,observed)) { perror("send frame"); running=0; }
             }
+            /* One set of apps for every car (2026-12-25): once per run, after the first round, which reads this car
+               left empty and which gearbox it has, into the file Get diagnostics collects. The gearbox's index is
+               asked only when none of the known temperature reads answered, so cars that work get no new request. */
+            if (!car_noted && full_scan && !stopped && up && family != ENG_UNKNOWN && running) {
+                static const unsigned char ask[] = {0x22, 0xf1, 0x50}, ok[] = {0x62, 0xf1, 0x50};
+                unsigned char r[16];
+                char list[64] = "";
+                unsigned nrc = 0, k;
+                unsigned long gearbox = 0;
+                int n = 0;
+                car_noted = 1;
+                for (k = 0; k < sizeof dids / sizeof dids[0]; ++k)
+                    if (unread & 1u << k) snprintf(list + strlen(list), sizeof list - strlen(list), " %04X", dids[k]);
+                if (!no_trans && gearbox_kind >= GB_8HP_TU) {
+                    n = diag_link_request(&link, 0x18, ask, 3, ok, 3, r, sizeof r, 500, &nrc);
+                    if (n >= 6) gearbox = (unsigned long)r[3] << 16 | (unsigned long)r[4] << 8 | r[5];
+                    if (n == -1) diag_link_drop(&link);
+                }
+                diag_link_event(&link, "car: engine family %d, gearbox %06lX (answer %d, read %d), on %s, not read:%s",
+                                family, gearbox, n, gearbox_kind, diag_link_on_most(&link) ? "MOST" : "cable", list[0] ? list : " none");
+            }
             /* Published MHD+ MG1 monitor layout: the tune's active ethanol
                percentage, distinct from the raw ECA sensor. Its own timer, not
                the dids[] staggering above, since it is a different UDS
@@ -1674,6 +1701,9 @@ int main(int argc, char **argv) {
                 unsigned char reply[38];
                 unsigned negative;
                 int n=diag_link_request(&link,0x12,query,sizeof query,prefix,sizeof prefix,reply,sizeof reply,180,&negative);
+                const int monitor=n;
+                const unsigned monitor_nrc=n==-2 ? negative : 0;
+                static int ethanol_noted;
                 double ethanol=n==38 ? reply[17] : 101;
                 /* Only MHD+ has that monitor; a bootmod3 or stock car (issue 41) may know it as the OBD ethanol %. */
                 if (n==-2) {
@@ -1688,6 +1718,14 @@ int main(int argc, char **argv) {
                     next_ethanol=observed[BD_ETHANOL]+5000;
                 } else {
                     next_ethanol=bd_mono_ms()+30000;
+                    /* Issues 41/57: once per run, why it stays empty, into the file the diagnostics pull collects. */
+                    if (!ethanol_noted && n!=-1 && n!=-3) {
+                        ethanol_noted=1;
+                        diag_link_event(&link,"ethanol not read: 2C 88 01 %s %d (NRC %02X), OBD 52 %s (PIDs 41-60 %08lX)",
+                                        monitor==-2 ? "refused" : "answered", monitor, monitor_nrc,
+                                        monitor!=-2 ? "not asked" : n==0 ? "not offered" : "no value",
+                                        (unsigned long)upper_pids);
+                    }
                     if (n==-1) diag_link_drop(&link);
                 }
             }

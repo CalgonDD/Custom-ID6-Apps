@@ -116,11 +116,11 @@ Scroll down to see all the looks. Click the one you like, then click the blue bu
 
 <img src="screenshots/windows/win-look-picked.png" alt="Click a look, then the blue button" width="760">
 
-Don't want M logos? Switch **M branding** off. MTemps is then called Temps, and so on.
+The **M look for apps** switch is off to start with: on the car the apps have no M logo and plain names, like Temps. Want M logos? Switch it on. The apps then get the M logo, and Temps is called MTemps.
 
-<img src="screenshots/windows/win-m-branding-off.png" alt="The M branding switch, off" width="760">
+<img src="screenshots/windows/win-m-branding-off.png" alt="The M switch, off to start with" width="760">
 
-Want the apps on the car's screen in your language? Pick it under **Language for the apps**. The installer downloads it, so you need internet for this. You can choose English, Bulgarian, Czech, Danish, Estonian, French, German, Greek, Italian, Polish and Spanish. More will follow.
+Want the apps on the car's screen in your language? Pick it under **Language for the apps**. The installer downloads it, so you need internet for this. You can choose English, Bulgarian, Chinese (Simplified), Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Japanese, Latvian, Lithuanian, Norwegian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swedish, Turkish and Ukrainian.
 
 <img src="screenshots/windows/win-language.png" alt="The language list for the apps" width="760">
 
@@ -130,7 +130,7 @@ Click **Add** next to every app you want.
 
 <img src="screenshots/windows/win-add.png" alt="Click Add next to the apps you want" width="760">
 
-**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't add them. **MxDrive** is only for F-series cars with xDrive, and **MDPF** only for diesels.
+**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't add them. **xDrive** is only for F-series cars with xDrive, and **DPF** only for diesels.
 
 <img src="screenshots/windows/win-some-cars.png" alt="The apps under Only for some cars" width="760">
 
@@ -144,13 +144,13 @@ Check that your apps say **Added**, then click **Install**.
 
 <img src="screenshots/windows/win-added.png" alt="Click Install" width="760">
 
-**MShift** asks how far its rev dial should go. Pick the one nearest your engine's red line, then click the blue button.
+**Shift** asks how far its rev dial should go. Pick the one nearest your engine's red line, then click the blue button.
 
-<img src="screenshots/windows/win-mshift.png" alt="MShift asks for its rev range" width="760">
+<img src="screenshots/windows/win-mshift.png" alt="Shift asks for its rev range" width="760">
 
-**MStrobe** asks which car picture you want. Choose one, then click the blue button.
+**Strobe** asks which car picture you want. Choose one, then click the blue button.
 
-<img src="screenshots/windows/win-mstrobe.png" alt="MStrobe asks for a car picture" width="760">
+<img src="screenshots/windows/win-mstrobe.png" alt="Strobe asks for a car picture" width="760">
 
 **BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick the box only if it does. For **BM3** you can also type your own names for your four maps.
 

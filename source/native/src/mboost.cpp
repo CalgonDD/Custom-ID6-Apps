@@ -102,7 +102,9 @@ const unsigned kGauges = 9u, kVerticalSlot = 8u;
 // A caption in capitals. One with an accented or non-Latin letter stays as translated: capitals for the plain
 // letters only gave "KüHLMITTEL" (emulator 2026-12-23).
 // shortcut: such captions are not in capitals; needs a letter table here and those capitals in the screen file's font.
+// With a language loaded no caption is: German showed "GETRIEBETEMP." beside "Öltemp." (tester, 2026-12-25).
 void captionCaps(char* s) {
+    if (lang_count_) return;
     for (const char* c = s; *c; ++c) if (static_cast<unsigned char>(*c) >= 0x80u) return;
     for (char* c = s; *c; ++c) if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
 }

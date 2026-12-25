@@ -29,6 +29,7 @@
 #include "dme_descriptions.h"
 #include "dash_models_MCodes.h"
 #include "dash_ctl.h"
+#include "small_file.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,7 +97,12 @@ const char kWheelFile[] = "/var/opt/hmi/data/ID5/MCodes-wheel";
 const unsigned kWheelStartMs = 5000u, kWheelRestartMs = 10000u;
 // "Opens with revs" (docs/superpowers/specs/2026-12-16-flap-with-revs-design.md, issue 62): "1" = chosen.
 const char kRevsFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-revs";
-const int kRevsOpen = 2800, kRevsClose = 2300;
+// The file's line is "<on> <opens at> <closes below>" (issues 40, 62, 99); "1" alone (v2.1.1) means 2,800 and 2,300.
+// OPTION on the flap page steps each one through its list; the flap always closes at least kRevsGap under where it opens.
+const int kRevsOpen = 2800, kRevsClose = 2300, kRevsGap = 300;
+const int kRevsOpenChoices[] = {1800, 2000, 2500, 2800, 3000, 3500};
+const int kRevsCloseChoices[] = {1300, 1500, 1800, 2000, 2300, 2500};
+const unsigned kRevsChoices = 6u;
 const unsigned kRevsCloseMs = 3000u;   // this long under kRevsClose before closing
 const unsigned kRevsStaleMs = 5000u;   // no believable engine speed for this long: back to the car
 const unsigned kRevsRetryMs = 2000u;   // a job that could not run; a refusal waits kFlapResendMs
@@ -196,8 +202,10 @@ class MCodes : public bmw::PluginApp {
     size_t wheelUsed_;
     char wheelKey_[40];
     uint64_t wheelStartAt_;    // when to (re)start the listener (0 = not due)
+    bool revsSavePending_, wheelSavePending_;   // the two settings files: marked anywhere, written by the next tick (savePending)
     // "Opens with revs": flapMode_ stays what the flap was last told; revsTick() changes it with the engine speed.
     bool revs_, revsListening_;
+    int revsOpen_, revsClose_;   // "Opens with revs": opens at, closes below (kRevsOpenChoices, kRevsCloseChoices)
     int rpm_;                  // last believable engine speed (0 = none since it was chosen)
     uint64_t rpmAt_, rpmLowAt_, revsRetryAt_;   // last speed; under kRevsClose since (0 = not); next job not before
     uint64_t awakeUntil_;      // flap requests without a running engine until then (kFlapGraceMs)
@@ -574,9 +582,12 @@ class MCodes : public bmw::PluginApp {
     }
     void showFlap(const char* status) {
         static const char* const resting[]={N_("Car controls the flap"),N_("Flap forced open"),N_("Flap forced closed")};
-        static const char* const withRevs[]={N_("The car controls the flap. Opens at 2,800 rpm."),
-                                             N_("Flap open. Closes below 2,300 rpm."),N_("Flap closed. Opens at 2,800 rpm.")};
-        text(77u,status ? status : (revs_ ? withRevs : resting)[flapMode_]);
+        static const char* const withRevs[]={N_("The car controls the flap. Opens at %d,%03d rpm."),
+                                             N_("Flap open. Closes below %d,%03d rpm."),N_("Flap closed. Opens at %d,%03d rpm.")};
+        char line[kTextSize];
+        const int at=flapMode_==1u ? revsClose_ : revsOpen_;
+        if (!status && revs_) snprintf(line,sizeof line,tr(withRevs[flapMode_]),at/1000,at%1000);
+        text(77u,status ? status : revs_ ? line : resting[flapMode_]);
     }
 
     void finish() {
@@ -827,17 +838,67 @@ class MCodes : public bmw::PluginApp {
     }
 
     // ---- "Opens with revs" ----
+    void saveRevs() { revsSavePending_=true; ensureTick(); }
+    // From the tick (and when iDrive closes the app) only, never in a button's handler: what the values are now,
+    // a temporary file then rename (src/small_file.h).
+    void savePending() {
+        char line[48];
+        if (revsSavePending_) {
+            revsSavePending_=false;
+            const int n=snprintf(line,sizeof line,"%d %d %d\n",revs_ ? 1 : 0,revsOpen_,revsClose_);
+            if (!saveSmallFile(kRevsFile,reinterpret_cast<const unsigned char*>(line),static_cast<size_t>(n)))
+                trace_event("MCodes","revs_not_saved");
+        }
+        if (wheelSavePending_) {   // the taught button, or an empty file for none
+            wheelSavePending_=false;
+            const int n=wheelKey_[0] ? snprintf(line,sizeof line,"%s\n",wheelKey_) : 0;
+            if (!saveSmallFile(kWheelFile,reinterpret_cast<const unsigned char*>(line),static_cast<size_t>(n)))
+                trace_event("MCodes","wheel_not_saved");
+        }
+    }
+    // The saved line; anything not in the lists, or closer together than kRevsGap, is the standard pair.
+    void loadRevs() {
+        char line[32]={0};
+        int on=0,opens=0,closes=0;
+        const int fd=open(kRevsFile,O_RDONLY);
+        if (fd>=0) { if (read(fd,line,sizeof line-1)<0) line[0]=0; close(fd); }
+        const int n=sscanf(line,"%d %d %d",&on,&opens,&closes);
+        revs_=n>=1 && on==1;
+        revsOpen_=kRevsOpen;
+        revsClose_=kRevsClose;
+        bool known=false,knownClose=false;
+        for (unsigned i=0;i<kRevsChoices;++i) { known|=kRevsOpenChoices[i]==opens; knownClose|=kRevsCloseChoices[i]==closes; }
+        if (n==3 && known && knownClose && closes<=opens-kRevsGap) { revsOpen_=opens; revsClose_=closes; }
+    }
+    // OPTION > "Change opening revs" / "Change closing revs": the next one in the list, round again after the last.
+    template<int Closing> bool stepRevs(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MCodes","stepRevs",this,0);
+        quiet();
+        unsigned i=0;
+        if (Closing) {
+            while (i<kRevsChoices && kRevsCloseChoices[i]!=revsClose_) ++i;
+            revsClose_=kRevsCloseChoices[(i+1u)%kRevsChoices];
+            if (revsClose_>revsOpen_-kRevsGap) revsClose_=kRevsCloseChoices[0];
+        } else {
+            while (i<kRevsChoices && kRevsOpenChoices[i]!=revsOpen_) ++i;
+            revsOpen_=kRevsOpenChoices[(i+1u)%kRevsChoices];
+            for (i=kRevsChoices;revsClose_>revsOpen_-kRevsGap && i--;) if (kRevsCloseChoices[i]<=revsOpen_-kRevsGap) revsClose_=kRevsCloseChoices[i];
+        }
+        rpmLowAt_=0;
+        saveRevs();
+        char line[kTextSize];
+        snprintf(line,sizeof line,tr("Opens at %d,%03d rpm, closes below %d,%03d rpm"),
+                 revsOpen_/1000,revsOpen_%1000,revsClose_/1000,revsClose_%1000);
+        if (!busy()) text(77u,line);
+        return true;
+    }
     void setRevs(bool on) {
         revs_=on;
         rpm_=0;
         rpmLowAt_=0;
         revsRetryAt_=0;
         rpmAt_=nowMs();   // kRevsStaleMs for the first engine speed to arrive
-        const int fd=open(kRevsFile,O_WRONLY|O_CREAT|O_TRUNC,0644);
-        if (fd>=0) {
-            if (on && ::write(fd,"1\n",2)<0) {}
-            close(fd);
-        }
+        saveRevs();
         if (page_==104u) text(78u,kMhdNote);
     }
     bool selectRevs(const bmw::Parcel&) {
@@ -862,8 +923,8 @@ class MCodes : public bmw::PluginApp {
         const uint64_t now=nowMs();
         if (!rpm_) { char event[200]; snprintf(event,sizeof event,"cds engine.RPMSpeed='%s'",t); trace_event("MCodes",event); }
         if (rpm<400 || rpm>10000) return true;
-        if (now-rpmAt_>=kRevsStaleMs || rpm>=kRevsClose) rpmLowAt_=0;
-        if (rpm<kRevsClose && !rpmLowAt_) rpmLowAt_=now;
+        if (now-rpmAt_>=kRevsStaleMs || rpm>=revsClose_) rpmLowAt_=0;
+        if (rpm<revsClose_ && !rpmLowAt_) rpmLowAt_=now;
         rpm_=rpm;
         rpmAt_=now;
         return true;
@@ -891,7 +952,7 @@ class MCodes : public bmw::PluginApp {
         static const char* const values[]={"0","1","2"};
         unsigned want=flapMode_;
         if (!live) want=0u;
-        else if (rpm_>=kRevsOpen) want=1u;
+        else if (rpm_>=revsOpen_) want=1u;
         else if (rpmLowAt_ && now-rpmLowAt_>=kRevsCloseMs) want=2u;
         if (want==flapMode_ || busy() || releaseFlapPending_ || now<revsRetryAt_) return;
         // The hand-back at engine off is tried for kFlapGraceMs, then the parked car is left alone.
@@ -912,14 +973,7 @@ class MCodes : public bmw::PluginApp {
                                       N_("On. Hold the button 1.5 s to open or close the flap.")};
         text(79u,t[wheelState_<3u ? wheelState_ : 0u]);
     }
-    void saveWheel(const char* key) {
-        const int fd=open(kWheelFile,O_WRONLY|O_CREAT|O_TRUNC,0644);
-        if (fd<0) return;
-        char line[48];
-        const int n=*key ? snprintf(line,sizeof line,"%s\n",key) : 0;
-        if (n>0 && ::write(fd,line,static_cast<size_t>(n))<0) {}
-        close(fd);
-    }
+    void saveWheel() { wheelSavePending_=true; ensureTick(); }   // wheelKey_, by savePending()
     bool loadWheel() {
         wheelKey_[0]=0;
         const int fd=open(kWheelFile,O_RDONLY);
@@ -954,7 +1008,7 @@ class MCodes : public bmw::PluginApp {
     void wheelLine(const char* line) {
         if (wheelState_==1u && !strncmp(line,"LEARNED ",8)) {
             snprintf(wheelKey_,sizeof wheelKey_,"%s",line+8);
-            saveWheel(wheelKey_);
+            saveWheel();
             wheelState_=2u;
             wheelStartAt_=nowMs();
             wheelText();
@@ -1008,7 +1062,7 @@ class MCodes : public bmw::PluginApp {
         wheelText();
         if (wasOn) {
             wheelKey_[0]=0;
-            saveWheel("");
+            saveWheel();
             if (flapMode_ && !revs_) chooseFlap(0u);   // "Opens with revs" was chosen on the page: it stays
         }
         return true;
@@ -1081,6 +1135,7 @@ class MCodes : public bmw::PluginApp {
         reap();
         const uint64_t now=nowMs();
         readWheel();
+        savePending();
         if (wheelState_==2u && wheelPipe_<0 && wheelStartAt_ && now>=wheelStartAt_) {
             reap_worker(wheelChild_);
             if (wheelChild_<=0) {   // an old listener still exiting: next tick
@@ -1114,7 +1169,7 @@ class MCodes : public bmw::PluginApp {
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
         if (dash_.available()) {   // full-screen: the pages are plain pictures, nothing is written to iDrive
-            dashValues();
+            if (dashVisible_) dashValues();   // no page open: nothing is sent, so nothing is built
             dash_.tick();
         } else if (page_ && focused_ && now>=quietUntil_) {
             unsigned writes=0;
@@ -1136,6 +1191,7 @@ class MCodes : public bmw::PluginApp {
         tickRunning_=false;
         if (dashVisible_ || dash_.wantsFastTick()) ensureTick(kDashTickMs);
         else if (busy() || batteryReadAt_ || releaseFlapPending_ || resendAt_ || revs_ || wheelPipe_>=0 || wheelStartAt_ ||
+                 revsSavePending_ || wheelSavePending_ ||
                  (page_ && screenPending())) ensureTick();
     }
 
@@ -1145,8 +1201,8 @@ public:
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),
           job_(kNone),jobArg_(0),moduleCount_(0),codeCount_(0),noteCount_(0),allModules_(false),codePage_(0),codesEverRead_(false),scanComplete_(false),resultsOverflow_(false),viaMost_(false),expectedModules_(0),millivolts_(-2),
           flapMode_(0),flapShown_(0),releaseFlapPending_(false),releaseRetryAt_(0),resendAt_(0),
-          wheelState_(0),wheelChild_(-1),wheelPipe_(-1),wheelUsed_(0),wheelStartAt_(0),
-          revs_(false),revsListening_(false),rpm_(0),rpmAt_(0),rpmLowAt_(0),revsRetryAt_(0),awakeUntil_(0),
+          wheelState_(0),wheelChild_(-1),wheelPipe_(-1),wheelUsed_(0),wheelStartAt_(0),revsSavePending_(false),wheelSavePending_(false),
+          revs_(false),revsListening_(false),revsOpen_(kRevsOpen),revsClose_(kRevsClose),rpm_(0),rpmAt_(0),rpmLowAt_(0),revsRetryAt_(0),awakeUntil_(0),
           page_(0),focused_(true),tickRunning_(false),quietUntil_(0),
           batteryReadAt_(0),cdsRegistered_(false),dashVisible_(false),dashFocused_(true),visibleMask_(0),
           focusMask_(0),openedMask_(0),lastPage_(100u),noPageSince_(0),noFocusSince_(0),knob_(0) {
@@ -1164,6 +1220,7 @@ public:
         rescue_stop();
 #endif
         dash_.shutdown();
+        savePending();
         stopWorker(); stopWheel(); trace_stop();
     }
     virtual bool onFinalize() {
@@ -1173,6 +1230,7 @@ public:
         page_=0;
         dash_.shutdown();
         // A forced flap stays forced when the app closes (issue 40): nothing is released here.
+        savePending();   // a choice made just before: its tick will not come
         stopWorker();
         child_=-1;
         stopWheel();
@@ -1217,6 +1275,10 @@ public:
         addHandler(34u,action);
         action.m_exec=&Action::execImpl<MCodes,&MCodes::selectRevs>;
         addHandler(35u,action);
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::stepRevs<0> >;
+        addHandler(38u,action);
+        action.m_exec=&Action::execImpl<MCodes,&MCodes::stepRevs<1> >;
+        addHandler(39u,action);
         // Event 11 = page shown/hidden, event 1 = focus (lost while OPTION is open).
 #define FC_PAGE(id) \
         action.m_exec=&Action::execImpl<MCodes,&MCodes::pageVisibility<id> >; addHandler(id,11u,action); \
@@ -1240,7 +1302,7 @@ public:
         if (mhdForces()) flapMode_=0;
         awakeUntil_=nowMs()+kFlapGraceMs;
         if (flapMode_) { resendAt_=nowMs(); ensureTick(); }
-        revs_=loadDigit(kRevsFile,1u)!=0u;
+        loadRevs();
         rpm_=0;
         rpmLowAt_=0;
         revsRetryAt_=0;

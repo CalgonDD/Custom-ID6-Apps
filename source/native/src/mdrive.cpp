@@ -15,11 +15,21 @@
 //   101 Dyno, 102 Record, 103 Health, 104 Tyres) without a page change; the top-right button's job follows the view.
 // Tyres (2026-12-21, owner: "merge MTyres into MDrive"; docs/superpowers/specs/2026-12-15-mtyres-design.md): the head
 // unit's own tyre values, read by mtyres-qnx (src/mtyres_worker.c, plain MOST Gets, never a Notification Set) only
-// while the Tyres view is shown; the button changes the units.
+// while the Tyres view is shown. Three engine readings stand down each side of the car (2026-12-24, owner: MTyres'
+// six slots), from the collector while Tyres is shown. The button opens Options (view 105, not on the strip): twelve
+// buttons, each press is that setting's next step.
 // Rules (MHybrid's): handlers only note presses or store values; tick() acts and is the only place files are
 // written; a value not received for kStaleMs shows "--". Nothing is written to iDrive or the car.
+// MTyres (2026-12-25, owner: "As well as it being in MDrive I want a individual MTyres app"): src/mtyres.cpp is this
+// file with MTYRES_APP set. Then it is the Tyres view and its Options alone, under its own name, folder, ports and
+// settings file: no strip, and nothing of G-Force, Dyno, Record or Health is listened for, run or drawn.
+#ifdef MTYRES_APP
+#define MDRIVE_NAME "MTyres"
+#else
+#define MDRIVE_NAME "MDrive"
+#endif
 #ifndef HMI_RESCUE_APP
-#define HMI_RESCUE_APP "MDrive"
+#define HMI_RESCUE_APP MDRIVE_NAME
 #endif
 #include "plugin_factory.h"
 #include "diagnostic_worker.h"
@@ -31,7 +41,11 @@
 #include "gauge_core.h"
 #include "mdrive_core.h"
 #include "tyre_frame.h"
+#ifdef MTYRES_APP
+#include "dash_models_MTyres.h"
+#else
 #include "dash_models_MDrive.h"
+#endif
 #include "dash_ctl.h"
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -57,24 +71,49 @@ const uint64_t kWorkerRetryMs = 2000u, kStaleMs = 5000u, kTraceEveryMs = 1000u;
 // kGraphMs (kCols of them: 12 s). Tyres: colder than kTyreColdC or hotter than kTyreHotC changes the line's colour.
 const uint64_t kPairMs = 1000u, kShowMs = 250u, kGraphMs = 200u;
 const double kGraphMinHp = 50.0;
-// The user's own tyre limits (owner 2026-12-23): OPTION steps each through these; index 3 / 2 is the default (25 / 80 C).
-const int kTyreColdSteps[] = {10, 15, 20, 25, 30, 35}, kTyreHotSteps[] = {60, 70, 80, 90, 100, 110};
-const unsigned kTyreColdDefault = 3u, kTyreHotDefault = 2u, kTyreSteps = 6u;
-const unsigned kSidePort = 42935u;       // our collector's frames
+// The user's own tyre limits (owner 2026-12-23; these ranges 2026-12-25, for very different cars): lowest, highest,
+// step and default. Temperatures in C; pressures in tenths of a bar (below the low one the line under the pressure
+// is amber, above the high one red). Cold stays below hot and low below high: stepLimit passes over the rest.
+struct Limit { int lo, hi, by, def; };
+const Limit kColdLimit = {0, 50, 5, 25}, kHotLimit = {40, 130, 5, 80}, kLowLimit = {10, 40, 1, 18}, kHighLimit = {15, 50, 1, 32};
+inline bool limitOk(const Limit& l, int v) { return v >= l.lo && v <= l.hi && (v - l.lo) % l.by == 0; }
+// One step of `v`, round again past either end, until it is on the right side of its pair (`under`: v is the lower
+// one). It cannot hang: the ranges always leave a value that fits, and the walk passes every value.
+inline void stepLimit(int& v, const Limit& l, bool up, bool under, int pair) {
+    do {
+        v += up ? l.by : -l.by;
+        if (v > l.hi) v = l.lo;
+        if (v < l.lo) v = l.hi;
+    } while (under ? v >= pair : v <= pair);
+}
+// The six side readings (MTyres' slots; numbers in src/boost_signals.def's order): left 1-3, right 1-3.
+const unsigned kDefaultSlots[kSlots] = {BD_IAT, BD_OIL, BD_RAIL, BD_OIL_TEMP, BD_COOLANT, BD_TRANS};
+// Each app its own ports and settings file, so both can be installed: our collector's frames, the tyre reader's
+// frames, the screen program (src/screen_control.h).
+#ifdef MTYRES_APP
+const unsigned kSidePort = 42932u, kTyrePort = MTYRES_FRAME_PORT, kHomeView = 104u;
+enum { kScreenControl = MTYRES_SCREEN_CONTROL_PORT, kScreenStatus = MTYRES_SCREEN_STATUS_PORT, kScreenSurface = MTYRES_SCREEN_SURFACE };
+#define MDRIVE_UNITS_FILE "/MTyres-units"   // the first MTyres' own file (two values) loads too
+#else
+const unsigned kSidePort = 42935u, kTyrePort = TYRE_FRAME_PORT, kHomeView = 100u;
+enum { kScreenControl = MDRIVE_SCREEN_CONTROL_PORT, kScreenStatus = MDRIVE_SCREEN_STATUS_PORT, kScreenSurface = MDRIVE_SCREEN_SURFACE };
+#define MDRIVE_UNITS_FILE "/MDrive-tyre-units"
+#endif
 #ifndef MDRIVE_DIR
-#define MDRIVE_DIR "/var/opt/hmi/data/ID5/Plugins/MDrive/"
+#define MDRIVE_DIR "/var/opt/hmi/data/ID5/Plugins/" MDRIVE_NAME "/"
 #endif
 #ifndef MDRIVE_DATA_DIR
 #define MDRIVE_DATA_DIR "/var/opt/hmi/data/ID5"
 #endif
-const DashConfig kDash = {"MDrive", MDRIVE_DIR "dash-screen-qnx", MDRIVE_DIR "MDrive_screen.pak",
-                          MDRIVE_SCREEN_CONTROL_PORT, MDRIVE_SCREEN_STATUS_PORT, MDRIVE_SCREEN_SURFACE};
+const DashConfig kDash = {MDRIVE_NAME, MDRIVE_DIR "dash-screen-qnx", MDRIVE_DIR MDRIVE_NAME "_screen.pak",
+                          kScreenControl, kScreenStatus, kScreenSurface};
 const char kCollector[] = MDRIVE_DIR "mboost-collector-qnx";
 const char kHealthWorker[] = MDRIVE_DIR "mdrive-health-qnx";
 const char kTyreWorker[] = MDRIVE_DIR "mtyres-qnx";
-const char kTyreUnitsFile[] = MDRIVE_DATA_DIR "/MDrive-tyre-units";   // "<fahrenheit 0/1> <psi 0/1>\n"
+// "<fahrenheit 0/1> <psi 0/1> <cold C> <hot C> <low bar x 10> <high bar x 10> <six readings>\n"; an older file ends sooner
+const char kTyreUnitsFile[] = MDRIVE_DATA_DIR MDRIVE_UNITS_FILE;
 const uint64_t kHealthLimitMs = 60000u;   // 20 reads over MOST take seconds; a minute means the helper is stuck
-const unsigned kTextSize = 120u;
+const unsigned kTextSize = 384u;   // 3x DashCtl's limit: a translated text is cut there, between letters (as src/mservice.cpp)
 // The Dyno's small line: three sentences side by side. When they do not all fit (Greek, Bulgarian) the last one is
 // left out whole, and a cut is never inside a letter (review 2026-12-23).
 void detailLine(char* out, size_t size, const char* a, const char* b, const char* c) {
@@ -94,7 +133,7 @@ const uint64_t kRowMs = 200u;
 const long kLogMaxBytes = 2L * 1024 * 1024;   // about 1.5 h at 5 rows a second; 5 files = 10 MB of flash at most
 const unsigned kLogsKept = 5u;
 // raAction ids and text models (tools/make_mdrive.py)
-enum { kStrip0 = 41u, kDefaults = 47u, kButton = 50u, kTyreTemp = 52u, kRaw = 53u, kTyreCold = 54u, kTyreHot = 55u, kPressIds = 56u };
+enum { kStrip0 = 41u, kDefaults = 47u, kButton = 50u, kTyreTemp = 52u, kRaw = 53u, kTyreCold = 54u, kTyreHot = 55u, kPressIds = 69u };   // 56-67: kOpt0, Options' buttons; 68: kOptDir
 enum { kTStatus = 60u, kTButton = 61u, kTRaw = 62u, kTGLat = 64u, kTGLon = 65u, kTGPeak0 = 66u, kTKw = 71u,
        kTNm = 72u, kTRpm = 73u, kTPeakKw = 74u, kTPeakNm = 75u, kTRuns = 76u, kTRecState = 77u, kTRecFiles = 78u };
 // The car-data values MDrive listens to (UNCONFIRMED keys: the raw view shows the real text).
@@ -115,6 +154,8 @@ class MDrive : public bmw::PluginApp {
     uint64_t sideRetryAt_;
     bd_frame side_;
     uint64_t sideSent_;
+    uint64_t sideMask_;          // the readings the running collector was asked for
+    bool sideRestart_;           // stopped on purpose (other readings wanted): start again at once, no back-off
 
     char cdsRaw_[kCdsCount][160];
     uint64_t cdsAt_[kCdsCount], cdsTracedAt_[kCdsCount];
@@ -130,7 +171,7 @@ class MDrive : public bmw::PluginApp {
     uint64_t graphAt_;
     bool raw_;
     FILE* log_;
-    CarUse use_;                // while recording
+    CarUse use_;                // a recording and the tyre reader stop in a parked car
     char logName_[32], logNote_[128];
     long logBytes_;
     long recBytes_[kRecSlots];
@@ -144,7 +185,10 @@ class MDrive : public bmw::PluginApp {
     tyre_frame tyre_;
     uint64_t tyreAt_;            // when the last tyre frame came, 0 none
     bool fahrenheit_, psi_, unitsDirty_;
-    unsigned tyreCold_, tyreHot_;   // places in kTyreColdSteps / kTyreHotSteps
+    int tyreCold_, tyreHot_;    // C, within kColdLimit / kHotLimit
+    int tyreLow_, tyreHigh_;    // tenths of a bar, within kLowLimit / kHighLimit
+    bool optDown_;              // Options' "Change: down": its buttons step backwards; up again at every visit, not saved
+    unsigned slots_[kSlots];        // the side readings
 
     pid_t healthChild_;
     int healthPipe_;
@@ -177,7 +221,7 @@ class MDrive : public bmw::PluginApp {
         va_start(ap, fmt);
         vsnprintf(event, sizeof event, fmt, ap);
         va_end(ap);
-        trace_event("MDrive", event);
+        trace_event(MDRIVE_NAME, event);
     }
     __attribute__((format(printf, 3, 4))) void put(unsigned model, const char* fmt, ...) {
         va_list ap;
@@ -217,14 +261,20 @@ class MDrive : public bmw::PluginApp {
     // Standing still (Park, a red light): the engine's few Nm at idle are not power at the wheels, so the Dyno shows 0.
     bool standing(uint64_t now) const { return fresh(kSpeed, now) && cdsValue_[kSpeed] < 0.5; }
 
-    // ---- the collector (while recording only) ----
-    bool sideWanted() const { return log_ != 0; }
+    // ---- the collector (while recording, and for the side readings while Tyres is shown) ----
+    bool sideWanted() const { return log_ != 0 || tyresWanted(); }
+    uint64_t sideMaskWanted() const {
+        uint64_t m = log_ ? kRecordMask : 0u;
+        for (unsigned s = 0; s < kSlots && tyresWanted(); ++s) m |= BD_BIT(slots_[s]);
+        return m;
+    }
     void reap() {
         const bool was = sideChild_ > 0;
         reap_worker(sideChild_);
         if (!was || sideChild_ > 0) return;
-        const uint64_t next = sideBackoff_.ended(nowMs(), kWorkerRetryMs, sideWanted());
+        const uint64_t next = sideBackoff_.ended(nowMs(), kWorkerRetryMs, sideWanted() && !sideRestart_);
         if (next > sideRetryAt_) sideRetryAt_ = next;
+        if (sideRestart_) { sideRestart_ = false; sideBackoff_.reset(); sideRetryAt_ = 0; }
     }
     void stopCollector() {
         reap();
@@ -232,19 +282,28 @@ class MDrive : public bmw::PluginApp {
     }
     void runCollector(uint64_t now) {
         if (!sideWanted()) { stopCollector(); return; }
+        // Other readings wanted (Tyres shown or left, a recording started or ended): one stop, then a fresh start.
+        // Not while Options is up: each press there may change a reading, the collector follows once on Back.
+        if (sideChild_ > 0 && view_ != kOptionsView && sideMask_ != sideMaskWanted() && !sideRestart_) {
+            stopCollector();
+            sideRestart_ = true;
+        }
         if (sideChild_ > 0 || now < sideRetryAt_) return;
-        char host[16], mask[16], port[8];
+        char host[16], mask[24], port[8];
         if (installed_gateway(kCollector, host)) {   // as MBoost: no saved gateway -> empty host -> MOST
-            snprintf(mask, sizeof mask, "%u", kRecordMask);
+            sideMask_ = sideMaskWanted();
+            snprintf(mask, sizeof mask, "%llu", static_cast<unsigned long long>(sideMask_));
             snprintf(port, sizeof port, "%u", kSidePort);
             const char* args[] = {kCollector, "--host", host, "--session", "--udp-port", port, "--signals", mask, 0};
-            sideChild_ = trace_launch("MDrive", this, args, -1);
+            sideChild_ = trace_launch(MDRIVE_NAME, this, args, -1);
             if (sideChild_ > 0) { sideBackoff_.launched(now); trace("collector_start pid=%d", sideChild_); }
         }
         sideRetryAt_ = now + sideBackoff_.pause(kWorkerRetryMs);
     }
     // ---- the tyre reader (Tyres view only; src/mtyres.cpp's before the merge) ----
-    bool tyresWanted() const { return view_ == 104u && (visibleMask_ & 1u); }
+    // Not in a parked car: the reader asks the car again and again (src/car_use.h).
+    // Options is Tyres' own: the reader keeps running under it, so Back shows the values at once.
+    bool tyresWanted() const { return (view_ == 104u || view_ == kOptionsView) && (visibleMask_ & 1u) && use_.inUse(nowMs()); }
     void reapTyres() {
         const bool was = tyreChild_ > 0;
         reap_worker(tyreChild_);
@@ -260,9 +319,9 @@ class MDrive : public bmw::PluginApp {
         if (!tyresWanted()) { stopTyres(); return; }
         if (tyreChild_ > 0 || now < tyreRetryAt_) return;
         char port[8];
-        snprintf(port, sizeof port, "%u", static_cast<unsigned>(TYRE_FRAME_PORT));
+        snprintf(port, sizeof port, "%u", kTyrePort);
         const char* args[] = {kTyreWorker, "--udp-port", port, 0};
-        tyreChild_ = trace_launch("MDrive", this, args, -1);
+        tyreChild_ = trace_launch(MDRIVE_NAME, this, args, -1);
         if (tyreChild_ > 0) { tyreBackoff_.launched(now); trace("tyres_start pid=%d", tyreChild_); }
         tyreRetryAt_ = now + tyreBackoff_.pause(kWorkerRetryMs);
     }
@@ -286,34 +345,53 @@ class MDrive : public bmw::PluginApp {
     unsigned cornerImage(unsigned w, uint64_t now) const {
         return view_ == 104u && tyresFresh(now) && tyre_.have_status == 1 && tyre_wheel_low(tyre_.status, w) ? kCornerRed : kFsBlank;
     }
-    void loadUnits() {
+    // Everything Options sets, as new; true when that changed something.
+    bool defaultUnits() {
+        bool changed = fahrenheit_ || psi_ || tyreCold_ != kColdLimit.def || tyreHot_ != kHotLimit.def ||
+                       tyreLow_ != kLowLimit.def || tyreHigh_ != kHighLimit.def;
         fahrenheit_ = psi_ = false;
-        tyreCold_ = kTyreColdDefault;
-        tyreHot_ = kTyreHotDefault;
-        char line[32] = "";
+        tyreCold_ = kColdLimit.def;
+        tyreHot_ = kHotLimit.def;
+        tyreLow_ = kLowLimit.def;
+        tyreHigh_ = kHighLimit.def;
+        for (unsigned s = 0; s < kSlots; ++s) {
+            if (slots_[s] != kDefaultSlots[s]) changed = true;
+            slots_[s] = kDefaultSlots[s];
+        }
+        return changed;
+    }
+    void loadUnits() {
+        defaultUnits();
+        char line[96] = "";
         FILE* f = fopen(kTyreUnitsFile, "r");
         if (!f) return;
         if (fgets(line, sizeof line, f) && (line[0] == '0' || line[0] == '1') && line[1] == ' ' && (line[2] == '0' || line[2] == '1')) {
             fahrenheit_ = line[0] == '1';
             psi_ = line[2] == '1';
-            int cold = 0, hot = 0;   // an older file has no limits: the defaults stay
-            if (sscanf(line + 3, "%d %d", &cold, &hot) == 2)
-                for (unsigned i = 0; i < kTyreSteps; ++i) {
-                    if (kTyreColdSteps[i] == cold) tyreCold_ = i;
-                    if (kTyreHotSteps[i] == hot) tyreHot_ = i;
-                }
+            int cold = 0, hot = 0, low = 0, high = 0;   // an older file ends sooner: the defaults stay for the rest
+            unsigned slot[kSlots];
+            const int n = sscanf(line + 3, "%d %d %d %d %u %u %u %u %u %u", &cold, &hot, &low, &high, &slot[0], &slot[1],
+                                 &slot[2], &slot[3], &slot[4], &slot[5]);
+            // A pair is taken only whole and in order (every older version's values are within today's ranges).
+            if (n >= 2 && limitOk(kColdLimit, cold) && limitOk(kHotLimit, hot) && cold < hot) { tyreCold_ = cold; tyreHot_ = hot; }
+            if (n >= 4 && limitOk(kLowLimit, low) && limitOk(kHighLimit, high) && low < high) { tyreLow_ = low; tyreHigh_ = high; }
+            bool known = n == 10;   // six readings the collector knows, or the defaults
+            for (unsigned s = 0; s < kSlots && known; ++s) known = slot[s] < BD_COUNT;
+            for (unsigned s = 0; s < kSlots && known; ++s) slots_[s] = slot[s];
         }
         fclose(f);
     }
     void saveUnits() {   // from the tick only; written to a .tmp first so a power cut never leaves half a file
         if (!unitsDirty_) return;
+        unitsDirty_ = false;   // one attempt: a write that fails is not tried again at every tick
         char tmp[160];
         snprintf(tmp, sizeof tmp, "%s.tmp", kTyreUnitsFile);
         FILE* f = fopen(tmp, "w");
-        if (!f) return;
-        const bool ok = fprintf(f, "%d %d %d %d\n", fahrenheit_ ? 1 : 0, psi_ ? 1 : 0, kTyreColdSteps[tyreCold_], kTyreHotSteps[tyreHot_]) > 0;
-        if (fclose(f) != 0 || !ok) { remove(tmp); return; }
-        if (rename(tmp, kTyreUnitsFile) == 0) unitsDirty_ = false;
+        if (!f) { trace("units_not_saved"); return; }
+        const bool ok = fprintf(f, "%d %d %d %d %d %d %u %u %u %u %u %u\n", fahrenheit_ ? 1 : 0, psi_ ? 1 : 0, tyreCold_,
+                                tyreHot_, tyreLow_, tyreHigh_, slots_[0], slots_[1],
+                                slots_[2], slots_[3], slots_[4], slots_[5]) > 0;
+        if (fclose(f) != 0 || !ok || rename(tmp, kTyreUnitsFile) != 0) { remove(tmp); trace("units_not_saved"); }
     }
     // A wheel whose pressure and temperature words are both 0 has no sensor value: 0.0 bar at -40 C is not a reading.
     bool tyreEmpty(unsigned w) const {
@@ -326,23 +404,74 @@ class MDrive : public bmw::PluginApp {
     unsigned tyreBandImage(unsigned w, uint64_t now) const {
         if (!tyreTempOk(w, now)) return kTyreBand0;
         const double c = tyre_.temp[w] - kTyreTempOffsetC;
-        return kTyreBand0 + (c < kTyreColdSteps[tyreCold_] ? 1u : c > kTyreHotSteps[tyreHot_] ? 3u : 2u);
+        return kTyreBand0 + (c < tyreCold_ ? 1u : c > tyreHot_ ? 3u : 2u);
+    }
+    // The line under a tyre's pressure: nothing without a pressure, then good, low (amber), high (red).
+    unsigned tyrePressImage(unsigned w, uint64_t now) const {
+        if (!tyresFresh(now) || tyre_.have_press != 1 || !tyre_word_ok(tyre_.press[w], 1) || tyreEmpty(w)) return kFsBlank;
+        const int tenths = tyre_press_tenths(tyre_.press[w]);
+        return kTyrePressBand0 + (tenths < tyreLow_ ? 1u : tenths > tyreHigh_ ? 2u : 0u);
+    }
+    // A limit as the user reads it: "25\xb0C" / "77\xb0F", "1.8 bar" / "26 psi".
+    void tempLimit(char* out, size_t room, int c) const {
+        snprintf(out, room, "%d%s", fahrenheit_ ? c * 9 / 5 + 32 : c, fahrenheit_ ? "\xb0" "F" : "\xb0" "C");
+    }
+    void pressLimit(char* out, size_t room, int tenths) const {
+        if (psi_) snprintf(out, room, "%.0f psi", tenths / 10.0 * 14.5037738);
+        else snprintf(out, room, "%.1f bar", tenths / 10.0);
+    }
+    // One side reading (src/mtyres.cpp's before the merge): its value and unit in the chosen units, "--" when the
+    // car does not give it.
+    void sideText(unsigned signal, char* value, size_t room, const char*& unit) const {
+        const unsigned selection = bd_is_pressure(signal) ? (psi_ ? 0u : 1u) : (fahrenheit_ ? 0u : 1u);
+        unit = bd_unit_selected(signal, selection);
+        double v;
+        if (!sideFresh(signal, v)) { snprintf(value, room, "--"); return; }
+        v = bd_display_selected(signal, v, selection);
+        const bool tenths = !strcmp(unit, "bar") || !strcmp(unit, "V") || !unit[0];
+        snprintf(value, room, tenths && v < 100 && v > -100 ? "%.1f" : "%.0f", v);
+    }
+    // Options: each button's value now (its name is drawn on it, tools/make_mdrive.py OPTION_NAMES).
+    void optionTexts() {
+        char a[24];
+        put(kTButton, "%s", N_("Back"));
+        put(kTOptDir, "%s", optDown_ ? N_("Change: down") : N_("Change: up"));
+        put(kTOpt0, "%s", fahrenheit_ ? "\xb0" "F" : "\xb0" "C");
+        put(kTOpt0 + 1u, "%s", psi_ ? "psi" : "bar");
+        tempLimit(a, sizeof a, tyreCold_); put(kTOpt0 + 2u, "%s", a);
+        tempLimit(a, sizeof a, tyreHot_); put(kTOpt0 + 3u, "%s", a);
+        pressLimit(a, sizeof a, tyreLow_); put(kTOpt0 + 4u, "%s", a);
+        pressLimit(a, sizeof a, tyreHigh_); put(kTOpt0 + 5u, "%s", a);
+        for (unsigned s = 0; s < kSlots; ++s) put(kTOpt0 + 6u + s, "%s", bd_name(slots_[s]));
     }
     void tyreTexts() {
         const uint64_t now = nowMs();
-        put(kTButton, tr("Units: %s, %s"), fahrenheit_ ? "\xb0" "F" : "\xb0" "C", psi_ ? "psi" : "bar");
+        put(kTButton, "%s", N_("Options"));
         if (!raw_) {
-            const int cold = kTyreColdSteps[tyreCold_], hot = kTyreHotSteps[tyreHot_];
+            const int cold = tyreCold_, hot = tyreHot_;
             const char* unit = fahrenheit_ ? "\xb0" "F" : "\xb0" "C";
-            put(kTRaw, tr("Cold below %d%s, hot above %d%s"), fahrenheit_ ? cold * 9 / 5 + 32 : cold, unit, fahrenheit_ ? hot * 9 / 5 + 32 : hot, unit);
+            char a[24], b[24], temps[160], presses[160];
+            snprintf(temps, sizeof temps, tr("Cold below %d%s, hot above %d%s"), fahrenheit_ ? cold * 9 / 5 + 32 : cold, unit, fahrenheit_ ? hot * 9 / 5 + 32 : hot, unit);
+            pressLimit(a, sizeof a, tyreLow_);
+            pressLimit(b, sizeof b, tyreHigh_);
+            snprintf(presses, sizeof presses, tr("Low below %s, high above %s"), a, b);
+            put(kTRaw, "%s   %s", temps, presses);
+        }
+        for (unsigned s = 0; s < kSlots; ++s) {   // also on a car without tyre sensors
+            char value[32];
+            const char* unit;
+            sideText(slots_[s], value, sizeof value, unit);
+            put(kTSideName0 + s, "%s", bd_name(slots_[s]));
+            put(kTSideValue0 + s, "%s", value);
+            put(kTSideUnit0 + s, "%s", unit);
         }
         const bool f = tyresFresh(now);
         for (unsigned w = 0; w < 4u; ++w) {
             if (f && tyreEmpty(w)) { put(kTPress0 + w, "%s", "--"); put(kTTemp0 + w, "%s", "--"); continue; }
             if (!f || tyre_.have_press != 1 || !tyre_word_ok(tyre_.press[w], 1)) put(kTPress0 + w, "%s", "--");
             else if (raw_) put(kTPress0 + w, "%u", tyre_.press[w]);
-            else if (psi_) put(kTPress0 + w, "%.0f", tyre_.press[w] * kTyrePressBarPerRaw * 14.5037738);
-            else put(kTPress0 + w, "%.1f", tyre_.press[w] * kTyrePressBarPerRaw);
+            else if (psi_) put(kTPress0 + w, "%.0f", tyre_press_tenths(tyre_.press[w]) * kTyrePressBarPerRaw * 14.5037738);
+            else put(kTPress0 + w, "%.1f", tyre_press_tenths(tyre_.press[w]) * kTyrePressBarPerRaw);
             if (!f || tyre_.have_temp != 1 || !tyre_word_ok(tyre_.temp[w], 0)) put(kTTemp0 + w, "%s", "--");
             else if (raw_) put(kTTemp0 + w, "%u", tyre_.temp[w]);
             else {
@@ -372,7 +501,7 @@ class MDrive : public bmw::PluginApp {
         if (pipe(channel) < 0) return;
         if (fcntl(channel[0], F_SETFL, O_NONBLOCK) >= 0 && fcntl(channel[0], F_SETFD, FD_CLOEXEC) >= 0 &&
             fcntl(channel[1], F_SETFD, FD_CLOEXEC) >= 0)
-            healthChild_ = trace_launch("MDrive", this, args, channel[1]);
+            healthChild_ = trace_launch(MDRIVE_NAME, this, args, channel[1]);
         close(channel[1]);
         md_health_clear(&health_);
         healthRead_ = false;
@@ -497,36 +626,39 @@ class MDrive : public bmw::PluginApp {
 
     // ---- events: only note the press ----
     template <unsigned Id> bool onPress(const bmw::Parcel&) {
-        HmiTraceCall callback_scope("MDrive", "press", this, Id);
+        HmiTraceCall callback_scope(MDRIVE_NAME, "press", this, Id);
         if (presses_[Id] < 1000u) ++presses_[Id];
         if (!firstPress_) firstPress_ = Id;
+        use_.used(nowMs());
         ensureTick();
         return true;
     }
     template <unsigned K> bool onKnob(const bmw::Parcel&) {
         if (kFsPlacePage[K] != lastPage_) return true;
         knob_ = K;
+        use_.used(nowMs());
         pageKnob_[kFsPlacePageIndex[K]] = K;
         if (dash_.available()) { dashValues(); dash_.refresh(); }
         return true;
     }
     template <unsigned Page> bool pageVisibility(const bmw::Parcel& event) {
-        HmiTraceCall callback_scope("MDrive", "pageVisibility", this, Page);
+        HmiTraceCall callback_scope(MDRIVE_NAME, "pageVisibility", this, Page);
         bool visible;
         if (!event.readBool(visible)) return true;
         trace("page%u_%s", Page, visible ? "shown" : "hidden");
-        if (visible) visibleMask_ |= 1u << (Page - 100u);
+        if (visible) { visibleMask_ |= 1u << (Page - 100u); use_.used(nowMs()); }
         else visibleMask_ &= ~(1u << (Page - 100u));
         ensureTick(visible ? 0u : kTickMs);
         dashPages(nowMs(), visible);
         return true;
     }
     template <unsigned Page> bool pageFocus(const bmw::Parcel& event) {
-        HmiTraceCall callback_scope("MDrive", "pageFocus", this, Page);
+        HmiTraceCall callback_scope(MDRIVE_NAME, "pageFocus", this, Page);
         bool focused;
         if (!event.readBool(focused)) return true;
         if (focused) focusMask_ |= 1u << (Page - 100u); else focusMask_ &= ~(1u << (Page - 100u));
         if (focused) {
+            use_.used(nowMs());
             lastPage_ = Page;
             dash_.pageSwitched();
             knob_ = pageKnob_[Page - 100u];
@@ -668,13 +800,29 @@ class MDrive : public bmw::PluginApp {
             if (view_ == 102u) scanLogs();
             trace("view %u", view_);
             if (view_ == 103u && was != 103u) startHealth(nowMs());
-            if (view_ == 104u && was != 104u) { tyreBackoff_.reset(); tyreRetryAt_ = 0; }
+            if (view_ == 104u && was != 104u && was != kOptionsView) { tyreBackoff_.reset(); tyreRetryAt_ = 0; sideBackoff_.reset(); sideRetryAt_ = 0; }   // the side readings at once too
         } else if (id == kButton && view_ == 103u) {   // Health's Read again
             if (!(focusMask_ & 1u)) return;
             startHealth(nowMs());
-        } else if (id == kButton && view_ == 104u) {   // Tyres: bar / psi; the temperature's unit is OPTION's (owner 2026-12-23)
+        } else if (id == kButton && (view_ == 104u || view_ == kOptionsView)) {   // Tyres: Options; there: Back (owner 2026-12-24)
             if (!(focusMask_ & 1u)) return;
-            psi_ = !psi_;
+            view_ = view_ == 104u ? kOptionsView : 104u;
+            optDown_ = false;
+            trace("view %u", view_);
+        } else if (id == kOptDir) {   // Options' "Change: up / down" (owner 2026-12-25): which way its twelve buttons step
+            if (view_ != kOptionsView || !(focusMask_ & 1u)) return;
+            optDown_ = !optDown_;
+        } else if (id >= kOpt0 && id < kOpt0 + kOptCount) {   // an Options button: its setting's next step, round again after the last
+            // Its iDrive button is on the page under every view (nothing is ever written to iDrive): only Options has it.
+            if (view_ != kOptionsView || !(focusMask_ & 1u)) return;
+            const unsigned n = id - kOpt0;
+            if (n == 0u) fahrenheit_ = !fahrenheit_;
+            else if (n == 1u) psi_ = !psi_;
+            else if (n == 2u) stepLimit(tyreCold_, kColdLimit, !optDown_, true, tyreHot_);
+            else if (n == 3u) stepLimit(tyreHot_, kHotLimit, !optDown_, false, tyreCold_);
+            else if (n == 4u) stepLimit(tyreLow_, kLowLimit, !optDown_, true, tyreHigh_);
+            else if (n == 5u) stepLimit(tyreHigh_, kHighLimit, !optDown_, false, tyreLow_);
+            else slots_[n - 6u] = (slots_[n - 6u] + (optDown_ ? BD_COUNT - 1u : 1u)) % BD_COUNT;
             unitsDirty_ = true;
         } else if (id == kTyreTemp) {
             fahrenheit_ = !fahrenheit_;
@@ -685,8 +833,8 @@ class MDrive : public bmw::PluginApp {
             else md_dyno_reset(&dyno_);
             trace("reset view=%u", view_);
         } else if (id == kTyreCold || id == kTyreHot) {   // OPTION: the next step, round again after the last
-            unsigned& step = id == kTyreCold ? tyreCold_ : tyreHot_;
-            step = (step + 1u) % kTyreSteps;
+            if (id == kTyreCold) stepLimit(tyreCold_, kColdLimit, true, true, tyreHot_);
+            else stepLimit(tyreHot_, kHotLimit, true, false, tyreCold_);
             unitsDirty_ = true;
         } else if (id == kRaw) {
             raw_ = !raw_;
@@ -701,12 +849,7 @@ class MDrive : public bmw::PluginApp {
             md_g_reset(&g_);
             clearTrail();
             md_dyno_reset(&dyno_);
-            if (fahrenheit_ || psi_ || tyreCold_ != kTyreColdDefault || tyreHot_ != kTyreHotDefault) {
-                fahrenheit_ = psi_ = false;
-                tyreCold_ = kTyreColdDefault;
-                tyreHot_ = kTyreHotDefault;
-                unitsDirty_ = true;
-            }
+            if (defaultUnits()) unitsDirty_ = true;
         }
     }
 
@@ -728,6 +871,7 @@ class MDrive : public bmw::PluginApp {
         }
         if (page == 103u) { healthTexts(); return; }
         if (page == 104u) { tyreTexts(); return; }
+        if (page == kOptionsView) { optionTexts(); return; }
         if (page == 102u) {
             put(kTButton, "%s", log_ ? N_("Stop recording") : N_("Start recording"));
             for (unsigned s = 0; s < kRecSlots; ++s) {
@@ -842,12 +986,20 @@ class MDrive : public bmw::PluginApp {
     }
     // A column's picture slopes from the height before it to its own, so the graph is one smooth outline.
     unsigned columnImage(unsigned k) const { return kCol0 + columnStep(k ? k - 1u : 0u) * (kColSteps + 1u) + columnStep(k); }
-    // The strip's button for the shown view is lit (places 0-2 are the strip, tools/make_mdrive.py).
-    unsigned tileImage(unsigned k) const { return k < kStripPlaces && k == view_ - 100u ? kFsOnImage0 + k : kFsTileImage0 + k; }
+    // The strip's button for the shown view is lit (places 0-4 are the strip, tools/make_mdrive.py); Options keeps
+    // Tyres lit. Options' own buttons (places kOptPlace0 on) are drawn on Options only, and so is the knob's ring on them.
+    bool placeShown(unsigned k) const { return k < kOptPlace0 || view_ == kOptionsView; }   // the last place is "Change: up / down"
+    // The car's compiler (GCC 4.4, -Werror) rejects "k < kStripPlaces" where an app has no strip (MTyres: 0).
+    static bool below(unsigned a, unsigned b) { return a < b; }
+    unsigned tileImage(unsigned k) const {
+        if (!placeShown(k)) return kFsBlank;
+        return below(k, kStripPlaces) && k == (view_ == kOptionsView ? 104u : view_) - 100u ? kFsOnImage0 + k : kFsTileImage0 + k;
+    }
     unsigned dotImageShown() const { return view_ == 100u ? dotImage(nowMs()) : kFsBlank; }
     void dashValues() {
         dash_.image(kFsBgModel0, kFsBgImage0);
         dash_.image(kViewModel, kView0 + view_ - 100u);
+#ifndef MTYRES_APP   // MTyres' screen file has none of these
         dash_.image(kDotModel, dotImageShown());
         for (unsigned k = 0; k < kGhosts; ++k) dash_.image(kGhostModel0 + k, ghostImage(k));
         for (unsigned side = 0; side < 4u; ++side) dash_.image(kMarkModel0 + side, markImage(side));
@@ -855,12 +1007,14 @@ class MDrive : public bmw::PluginApp {
         for (unsigned n = 0; n < kHealthBands; ++n) dash_.image(kHealthBarModel0 + n, view_ == 103u ? healthBarImage(n) : kFsBlank);
         for (unsigned c = 0; c < kMisWide; ++c) dash_.image(kMisModel0 + c, view_ == 103u && !misNarrow() ? misImage(c) : kFsBlank);
         for (unsigned c = 0; c < MD_CYL; ++c) dash_.image(kMisNModel0 + c, view_ == 103u && misNarrow() ? misImage(c) : kFsBlank);
+#endif
         for (unsigned w = 0; w < 4u; ++w) dash_.image(kCornerModel0 + w, cornerImage(w, nowMs()));
-        for (unsigned w = 0; w < 4u; ++w) dash_.image(kTyreUnitModel0 + w, view_ == 104u ? tyreUnitImage() : kFsBlank);
+        dash_.image(kTyreUnitModel, view_ == 104u ? tyreUnitImage() : kFsBlank);   // all four tyres' unit: one picture
         for (unsigned w = 0; w < 4u; ++w) dash_.image(kTyreBandModel0 + w, view_ == 104u ? tyreBandImage(w, nowMs()) : kFsBlank);
+        for (unsigned w = 0; w < 4u; ++w) dash_.image(kTyrePressBandModel0 + w, view_ == 104u ? tyrePressImage(w, nowMs()) : kFsBlank);
         for (unsigned k = 0; k < kFsPlaces; ++k) {
             dash_.image(kFsTileModel0 + k, tileImage(k));
-            dash_.image(kFsRingModel0 + k, k == knob_ ? kFsRingImage[k] : kFsBlank);
+            dash_.image(kFsRingModel0 + k, k == knob_ && placeShown(k) ? kFsRingImage[k] : kFsBlank);
         }
         fillTexts(view_, true);
         for (unsigned i = 0; i < kTextModelCount; ++i) dash_.text(kTextModels[i], text_[kTextModels[i] - kFirstText]);
@@ -890,23 +1044,25 @@ class MDrive : public bmw::PluginApp {
     template <unsigned I> void listen(Cds& d) {
         bmw::BasicString<char> name(kCdsName[I]);
         d.m_exec = &Cds::execImpl<MDrive, &MDrive::onCds<I> >;
-        cds_subscribe(this, "MDrive", name, d);
+        cds_subscribe(this, MDRIVE_NAME, name, d);
     }
     void registerCarData() {
         Cds d;
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MDrive, &MDrive::onGear>;
-        cds_subscribe(this, "MDrive", gear, d);
+        cds_subscribe(this, MDRIVE_NAME, gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MDrive, &MDrive::onPdc>;
-        cds_subscribe(this, "MDrive", pdc, d);
+        cds_subscribe(this, MDRIVE_NAME, pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MDrive, &MDrive::onContext>;
-        cds_subscribe(this, "MDrive", context, d);
+        cds_subscribe(this, MDRIVE_NAME, context, d);
+#ifndef MTYRES_APP
         listen<kAccel>(d);
         listen<kTorque>(d);
-        listen<kRpm>(d);
+#endif
+        listen<kRpm>(d);     // MTyres too: an engine that runs or a car that moves is in use (driving())
         listen<kSpeed>(d);
         cdsRegistered_ = true;
     }
@@ -914,10 +1070,10 @@ class MDrive : public bmw::PluginApp {
     // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
     // on the app, so opening it only has to show the picture (2026-12-15, src/dash_ctl.h preview()).
     bool previewVisibility(const bmw::Parcel& event) {
-        HmiTraceCall scope("MDrive","preview",this,0);
+        HmiTraceCall scope(MDRIVE_NAME,"preview",this,0);
         bool shown;
         if (!event.readBool(shown)) return true;
-        trace_event("MDrive",shown ? "preview_shown" : "preview_hidden");
+        trace_event(MDRIVE_NAME,shown ? "preview_shown" : "preview_hidden");
         dash_.preview(shown);
         if (dash_.available()) ensureTick(kDashTickMs);
         return true;
@@ -934,13 +1090,14 @@ class MDrive : public bmw::PluginApp {
         post(bmw::Message(0x40000003u, data), delay);
     }
     void tick() {
-        HmiTraceCall scope("MDrive", "tick", this, generation_, !dash_.available());
+        HmiTraceCall scope(MDRIVE_NAME, "tick", this, generation_, !dash_.available());
         tickRunning_ = true;
         reap();
         reapTyres();
         const uint64_t now = nowMs();
         applyPresses();
         saveUnits();
+        if (driving(now)) use_.used(now);
         runTyres(now);
         readTyres(now);
         readHealth(now);
@@ -949,11 +1106,14 @@ class MDrive : public bmw::PluginApp {
         writeRow(now);
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
+#ifndef MTYRES_APP
         if (visibleMask_) { followDot(now); followPower(now); }
+#endif
         if (dash_.available()) { if (builds()) dashValues(); dash_.tick(); }
         tickRunning_ = false;
         if (dashVisible_ || dash_.wantsFastTick() || log_) ensureTick(kDashTickMs);
-        else if (sideChild_ > 0 || tyreChild_ > 0 || healthBusy() || visibleMask_ || firstPress_ || unitsDirty_ || !cdsRegistered_)
+        else if (sideChild_ > 0 || tyreChild_ > 0 || healthBusy() || visibleMask_ || firstPress_ || unitsDirty_ ||
+                 (!cdsRegistered_ && dash_.available()))   // without the screen program nothing ever subscribes
             ensureTick();
     }
     void shutdown() {
@@ -982,18 +1142,25 @@ class MDrive : public bmw::PluginApp {
         action.m_exec = &Action::execImpl<MDrive, &MDrive::onPress<Id> >;
         addHandler(Id, action);
     }
+    template <unsigned N> void addOptions(Action& action, Place<N>) {
+        addPress<kOpt0 + N>(action);
+        addOptions(action, Place<N + 1u>());
+    }
+    void addOptions(Action&, Place<kOptCount>) {}
 
 public:
     MDrive(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned min,
            bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : PluginApp(d, name, maj, min, version, cfg, res), sideSocket_(-1), sideChild_(-1), generation_(0),
-          sideRetryAt_(0), sideSent_(0), shownAt_(0), graphAt_(0), raw_(false), log_(0), logBytes_(0), logStart_(0), logNextRow_(0), tyreSocket_(-1), tyreChild_(-1), tyreRetryAt_(0), tyreAt_(0),
-          fahrenheit_(false), psi_(false), unitsDirty_(false),
+          sideRetryAt_(0), sideSent_(0), sideMask_(0), sideRestart_(false), shownAt_(0), graphAt_(0), raw_(false), log_(0), logBytes_(0), logStart_(0), logNextRow_(0), tyreSocket_(-1), tyreChild_(-1), tyreRetryAt_(0), tyreAt_(0),
+          fahrenheit_(false), psi_(false), unitsDirty_(false), tyreCold_(kColdLimit.def), tyreHot_(kHotLimit.def),
+          tyreLow_(kLowLimit.def), tyreHigh_(kHighLimit.def), optDown_(false),
           healthChild_(-1), healthPipe_(-1), healthUsed_(0), healthStart_(0), healthRead_(false), firstPress_(0),
           tickRunning_(false), cdsRegistered_(false), dashVisible_(false), dashFocused_(true), visibleMask_(0),
-          focusMask_(0), lastPage_(0), view_(100u), noPageSince_(0), noFocusSince_(0), knob_(0) {
+          focusMask_(0), lastPage_(0), view_(kHomeView), noPageSince_(0), noFocusSince_(0), knob_(0) {
         memset(&side_, 0, sizeof side_);
         memset(&tyre_, 0, sizeof tyre_);
+        for (unsigned s = 0; s < kSlots; ++s) slots_[s] = kDefaultSlots[s];
         memset(cdsRaw_, 0, sizeof cdsRaw_);
         memset(cdsAt_, 0, sizeof cdsAt_);
         memset(cdsTracedAt_, 0, sizeof cdsTracedAt_);
@@ -1032,21 +1199,25 @@ public:
         rescue_start();
 #endif
         sideSocket_ = bindLoopback(kSidePort);
-        tyreSocket_ = bindLoopback(TYRE_FRAME_PORT);
+        tyreSocket_ = bindLoopback(kTyrePort);
         loadUnits();
         Action action;
         action.m_obj = this;
         addPress<kDefaults>(action);
+        addPress<kButton>(action);
+        addPress<kRaw>(action);
+#ifndef MTYRES_APP   // MTyres has no strip, and its OPTION menu leaves the units and limits to Options
         addPress<kStrip0>(action);
         addPress<kStrip0 + 1u>(action);
         addPress<kStrip0 + 2u>(action);
         addPress<kStrip0 + 3u>(action);
         addPress<kStrip0 + 4u>(action);
-        addPress<kButton>(action);
-        addPress<kRaw>(action);
         addPress<kTyreTemp>(action);
         addPress<kTyreCold>(action);
         addPress<kTyreHot>(action);
+#endif
+        addOptions(action, Place<0u>());
+        addPress<kOptDir>(action);
 #define MDRIVE_PAGE(id) \
         action.m_exec = &Action::execImpl<MDrive, &MDrive::pageVisibility<id> >; addHandler(id, 11u, action); \
         action.m_exec = &Action::execImpl<MDrive, &MDrive::pageFocus<id> >; addHandler(id, 1u, action);
@@ -1055,7 +1226,7 @@ public:
         action.m_exec=&Action::execImpl<MDrive,&MDrive::previewVisibility>; addHandler(196u,11u,action);
         addKnobs(action, Place<0u>());
         const bool fullscreen = dash_.init(this, kDash);
-        trace_event("MDrive", fullscreen ? "build fullscreen=1" : "build fullscreen=0 (nothing is drawn)");
+        trace_event(MDRIVE_NAME, fullscreen ? "build fullscreen=1" : "build fullscreen=0 (nothing is drawn)");
         ensureTick();
         return true;
     }
@@ -1071,5 +1242,5 @@ public:
 }
 
 extern "C" {
-PluginAppInfo pluginAppInfo = {1, "MDrive", "owner-development", 1, create_app<MDrive>, destroy_app};
+PluginAppInfo pluginAppInfo = {1, MDRIVE_NAME, "owner-development", 1, create_app<MDrive>, destroy_app};
 }

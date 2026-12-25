@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 type app struct {
@@ -60,8 +61,13 @@ func (a *app) showDiagnostics() (bool, error) {
 // clear "busy" result instead of blocking or silently queueing behind
 // whatever is already using the car's one SSH session.
 func (a *app) withCar(action func()) (ok bool) {
-	if !a.carBusy.TryLock() {
-		return false
+	// The page starts its next step the moment a result arrives, which is just before the action that sent it lets
+	// go of the car: wait that moment out instead of answering "busy".
+	for i := 0; !a.carBusy.TryLock(); i++ {
+		if i == 20 {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	a.w.carState(true)
 	go func() {
@@ -273,6 +279,9 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 	}
 	if action == "agree" { // the use-at-your-own-risk box shown first (owner 2026-12-22)
 		return "", saveAgreed()
+	}
+	if action == "releasenotes" { // "What's new", once per version after the box above; no text: no box
+		return myReleaseNotes(), nil
 	}
 	if action == "disagree" { // not agreed: the installer closes (the phone app closes on "quit")
 		a.w.send("quit", []byte("null"))

@@ -47,8 +47,9 @@ enum {
     MHYB_SCREEN_CONTROL_PORT = 42909, MHYB_SCREEN_STATUS_PORT = 42915, MHYB_SCREEN_SURFACE = 1315,
     /* 2026-12-12 Save Diagnostics (docs/superpowers/specs/2026-12-12-save-diagnostics-design.md). */
     SAVEDIAG_SCREEN_CONTROL_PORT = 42927, SAVEDIAG_SCREEN_STATUS_PORT = 42928, SAVEDIAG_SCREEN_SURFACE = 1317,
-    /* 2026-12-15 MTyres (docs/superpowers/plans/2026-12-15-mtyres-app.md). Its tyre frames use 42931
-     * (src/tyre_frame.h), its own copy of MBoost's collector sends to 42932. */
+    /* 2026-12-15 MTyres (docs/superpowers/plans/2026-12-15-mtyres-app.md); an app again since 2026-12-25
+     * (src/mtyres.cpp). Its tyre frames use 42938 (src/tyre_frame.h; 42931 is MDrive's Tyres view), its own copy of
+     * MBoost's collector sends to 42932. */
     MTYRES_SCREEN_CONTROL_PORT = 42929, MTYRES_SCREEN_STATUS_PORT = 42930, MTYRES_SCREEN_SURFACE = 1318,
     // MDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mdrive-design.md); 42935 is its collector's frames.
     MDRIVE_SCREEN_CONTROL_PORT = 42933, MDRIVE_SCREEN_STATUS_PORT = 42934, MDRIVE_SCREEN_SURFACE = 1319,

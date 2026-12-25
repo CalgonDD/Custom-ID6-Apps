@@ -38,6 +38,8 @@ build/mstrobe: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE
 
 # The MStrobe worker against the fake DSI + DME (tests/fake_most_mstrobe.c), every wait / 20 like mstrobe-fast.
 FAKE_MOST_STROBE = tests/fake_most_mstrobe.c tests/fake_dsi.c tests/fake_dme.c tests/fake_dsi.h tests/fake_dme.h
+build/mstrobe-most-watchdog: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE) $(TRANSPORT) $(FAKE_MOST_STROBE) $(HEADERS) | build
+	$(CC) $(CFLAGS) -pthread -DMOST_HOST -DMSTROBE_TIME_DIV=20 -DDIAG_LOOP_WATCHDOG_S=2 -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 build/mstrobe-most: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE) $(TRANSPORT) $(FAKE_MOST_STROBE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -DMSTROBE_TIME_DIV=20 -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
@@ -372,6 +374,9 @@ build/test-mdrive-core: tests/test_mdrive_core.c src/mdrive_core.c src/mdrive_co
 
 build/test-mdrive-page: tests/test_mdrive_page.cpp tests/stubs/bmw_list.h src/mdrive.cpp src/tyre_frame.h src/mdrive_core.c src/mdrive_core.h src/dash_models_MDrive.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o build/mdrive-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mdrive_page.cpp -x none build/hmi-test-core.o build/mdrive-core.o -lm -o $@
+# MTyres (2026-12-25): MDrive's Tyres view and its Options as an app of their own, the same source (src/mtyres.cpp).
+build/test-mtyres-page: tests/test_mdrive_page.cpp tests/stubs/bmw_list.h src/mdrive.cpp src/mtyres.cpp src/tyre_frame.h src/mdrive_core.c src/mdrive_core.h src/dash_models_MTyres.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o build/mdrive-core.o | build
+	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DTEST_MTYRES tests/test_mdrive_page.cpp -x none build/hmi-test-core.o build/mdrive-core.o -lm -o $@
 
 build/mdrive-health-host: src/mdrive_health_worker.c $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
@@ -398,7 +403,7 @@ build/mdpf-most: src/mdpf_worker.c $(CORE) $(TRANSPORT) $(FAKE_MOST_MDPF) $(HEAD
 build/test-mdpf-page: tests/test_mdpf_page.cpp tests/stubs/bmw_list.h src/mdpf.cpp src/dash_models_MDPF.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mdpf_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
-NEWAPPS = build/mtyres-host build/test-mtyres-worker build/test-mdrive-core build/test-mdrive-page build/mdrive-health-host build/mxdrive-host build/mxdrive-most build/test-mxdrive-page build/mdpf-host build/mdpf-most build/test-mdpf-page
+NEWAPPS = build/mtyres-host build/test-mtyres-worker build/test-mdrive-core build/test-mdrive-page build/test-mtyres-page build/mdrive-health-host build/mxdrive-host build/mxdrive-most build/test-mxdrive-page build/mdpf-host build/mdpf-most build/test-mdpf-page
 
 test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mshift-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-shift-range build/test-cds-oil build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-screen-layer build/test-dash-view-fit build/test-dash-graph build/test-lang build/test-mhd-letters build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
 	./build/test-core
@@ -458,6 +463,7 @@ test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-p
 	./build/test-mtyres-worker
 	./build/test-mdrive-core
 	./build/test-mdrive-page
+	./build/test-mtyres-page
 	$(PYTHON) -B tests/test_mdrive_health_worker.py
 	$(PYTHON) -B tests/test_mxdrive_worker.py
 	./build/test-mxdrive-page

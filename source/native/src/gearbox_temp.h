@@ -8,7 +8,9 @@
 #include "diag_link.h"
 #include "gauge_core.h"
 
-enum { GB_8HP, GB_MDCT, GB_7DCT, GB_MDCT_OLD, GB_NONE };
+/* GB_8HP_TU: the 2018 8HP (G05, G20, G29, Supra) has no DA12 but 22 6000; GB_AISIN: 22 403D. Both one byte - 40,
+   from BMW's tables (2026-12-25), not seen on a car yet; asked only after every earlier read was refused. */
+enum { GB_8HP, GB_MDCT, GB_7DCT, GB_MDCT_OLD, GB_8HP_TU, GB_AISIN, GB_NONE };
 
 static int gearbox_kind = -1;   /* -1 not known yet */
 /* Set by the worker on a DDE7/DDE8 diesel: that engine computer has its own copy of the gearbox oil temperature, 22 4F7B
@@ -30,8 +32,10 @@ static inline int gearbox_dde_read(struct diag_link *link, double *out) {
 }
 
 static inline int gearbox_read(struct diag_link *link, int kind, double *out) {
-    static const unsigned char req[4][3] = {{0x22, 0xda, 0x12}, {0x22, 0xde, 0x31}, {0x22, 0x40, 0xa0}, {0x21, 0x0a}};
-    static const unsigned char ok[4][3] = {{0x62, 0xda, 0x12}, {0x62, 0xde, 0x31}, {0x62, 0x40, 0xa0}, {0x61, 0x0a}};
+    static const unsigned char req[6][3] = {{0x22, 0xda, 0x12}, {0x22, 0xde, 0x31}, {0x22, 0x40, 0xa0}, {0x21, 0x0a},
+                                            {0x22, 0x60, 0x00}, {0x22, 0x40, 0x3d}};
+    static const unsigned char ok[6][3] = {{0x62, 0xda, 0x12}, {0x62, 0xde, 0x31}, {0x62, 0x40, 0xa0}, {0x61, 0x0a},
+                                           {0x62, 0x60, 0x00}, {0x62, 0x40, 0x3d}};
     const unsigned n = kind == GB_MDCT_OLD ? 2 : 3;
     unsigned char reply[64];
     unsigned negative;
@@ -44,7 +48,9 @@ static inline int gearbox_read(struct diag_link *link, int kind, double *out) {
     case GB_8HP: return bd_decode_did(0xda12, d, (size_t)size, out);
     case GB_MDCT: if (size < 22) return 0; raw = (int16_t)(d[20] << 8 | d[21]); *out = raw; break;
     case GB_7DCT: if (size != 2) return 0; raw = (int16_t)(d[0] << 8 | d[1]); *out = raw / 4.0; break;
-    default: if (size != 1 || d[0] < 7 || d[0] > 235) return 0; *out = d[0] - 55; break;
+    case GB_MDCT_OLD: if (size != 1 || d[0] < 7 || d[0] > 235) return 0; *out = d[0] - 55; break;
+    /* 0, 40 and 255 are what an unused value holds */
+    default: if (size != 1 || !d[0] || d[0] == 40 || d[0] == 255) return 0; *out = d[0] - 40; break;
     }
     return *out >= -48 && *out <= 180;
 }

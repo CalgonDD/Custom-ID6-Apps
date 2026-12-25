@@ -91,6 +91,9 @@ c -Isrc -O2 -fPIC -c src/mdrive_core.c -o out/mdrive_core.o
 worker src/mdrive_health_worker.c out/core.o -o out/mdrive-health-qnx   # Engine Health reads (2026-12-19)
 c -Isrc -O2 -fPIC -c src/launch_timer.c -o out/launch_timer.o
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mdrive.cpp out/mdrive_core.o out/core.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket     -Wl,--allow-shlib-undefined -Wl,-soname,libMDrive.so -o out/libMDrive.so
+# MTyres (2026-12-25): MDrive's Tyres view and its Options as an app of their own; src/mtyres.cpp is src/mdrive.cpp with
+# MTYRES_APP set. It ships its own copies of mtyres-qnx and the collector (tools/stage_payload.py).
+cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mtyres.cpp out/mdrive_core.o out/core.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket     -Wl,--allow-shlib-undefined -Wl,-soname,libMTyres.so -o out/libMTyres.so
 # MxDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mxdrive-design.md): full-screen only; mxdrive-qnx makes every
 # request and every safety check.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mxdrive.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMxDrive.so -o out/libMxDrive.so

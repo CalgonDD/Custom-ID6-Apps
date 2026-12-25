@@ -8,7 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { TYRE_FRAME_PORT = 42931, TYRE_PERIOD_MS = 3000, TYRE_NO_FRAME_MS = 10000 };
+/* MDrive's Tyres view listens on TYRE_FRAME_PORT; the MTyres app (2026-12-25) on its own port, so both can be installed. */
+enum { TYRE_FRAME_PORT = 42931, MTYRES_FRAME_PORT = 42938, TYRE_PERIOD_MS = 3000, TYRE_NO_FRAME_MS = 10000 };
 #define TYRE_FRAME_MAGIC 0x54595231u   /* "TYR1" */
 
 struct tyre_frame {
@@ -22,6 +23,9 @@ struct tyre_frame {
 /* iDrive's own rules (owner's emulator test with the real HmiMain3D, 2026-12-16; not yet checked on a car):
    pressure raw / 10 = bar, temperature raw - 40 = deg C, words in the order FL FR RL RR. */
 static const double kTyrePressBarPerRaw = 0.1;    /* raw * 0.1 = bar */
+/* Some cars are reported to hand the pressure over in kPa (240) instead of tenths of a bar (24). No tyre is at
+   10 bar, so a word of 100 or more is kPa (owner's Supra reports, 2026-12-25; not seen on a car by us). */
+static inline int tyre_press_tenths(uint16_t raw) { return raw >= 100 ? (raw + 5) / 10 : raw; }
 static const double kTyreTempOffsetC = 40.0;      /* raw - 40 = deg C */
 enum { TYRE_FL = 0, TYRE_FR = 1, TYRE_RL = 2, TYRE_RR = 3 };   /* word order in C02/C09 */
 
@@ -35,7 +39,7 @@ static inline int tyre_word_ok(uint16_t v, int pressure)
 static inline const char *tyre_word_text(char *buf, size_t n, uint16_t v, int pressure)
 {
     if (!tyre_word_ok(v, pressure)) snprintf(buf, n, "--");
-    else if (pressure) snprintf(buf, n, "%.1f", v * kTyrePressBarPerRaw);
+    else if (pressure) snprintf(buf, n, "%.1f", tyre_press_tenths(v) * kTyrePressBarPerRaw);
     else snprintf(buf, n, "%.0f", v - kTyreTempOffsetC);
     return buf;
 }

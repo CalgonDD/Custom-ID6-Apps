@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // releasesURL is where the releases' files are: <releasesURL>latest/download/<file> for the latest full release
@@ -203,7 +204,10 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 	old, _ := os.ReadFile(filepath.Join(dir, "current"))
 	final := filepath.Join(dir, info.Version)
 	if string(old) == info.Version {
-		return info.Version, nil // already the current pack
+		if _, _, err := loadStoredPack(dir); err == nil {
+			return info.Version, nil // already the current pack
+		}
+		old = nil // the stored copy is damaged: the fresh one replaces it, and is not deleted below as "the old version"
 	}
 	os.RemoveAll(final) // a leftover from an interrupted earlier try of this version
 	if err := os.Rename(tmp, final); err != nil {
@@ -319,24 +323,10 @@ func writeFileAtomic(name string, data []byte) error {
 // loadStoredPack is the current downloaded pack, checked again (signature, then every file's hash) so a file
 // changed on disk since the download is never sent to a car.
 func loadStoredPack(dir string) (fs.FS, string, error) {
-	version, err := os.ReadFile(filepath.Join(dir, "current"))
-	if err != nil || !packVersionName.Match(version) {
-		return nil, "", errPackOff
-	}
-	folder := filepath.Join(dir, string(version))
-	js, err1 := os.ReadFile(filepath.Join(folder, packJSONName))
-	sig, err2 := os.ReadFile(filepath.Join(folder, packSigName))
-	if err1 != nil || err2 != nil {
-		return nil, "", errPackDamaged
-	}
-	info, err := verifyPackInfo(js, sig)
+	fsys, info, err := openStoredPack(dir)
 	if err != nil {
 		return nil, "", err
 	}
-	if info.Version != string(version) {
-		return nil, "", errPackDamaged
-	}
-	fsys := os.DirFS(folder)
 	for name, want := range info.Files {
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil || sum256(data) != want {
@@ -346,6 +336,30 @@ func loadStoredPack(dir string) (fs.FS, string, error) {
 	return fsys, info.Version, nil
 }
 
+// openStoredPack is the check at start: the signed list and its version, not the files. v2.1.1 read all 3098 of
+// them (1.3 GB) before the window drew anything: blank and "not responding" for a minute on a slow disk. The files
+// are read by the check before an install (recheckApps, loadStoredPack).
+func openStoredPack(dir string) (fs.FS, appPack, error) {
+	version, err := os.ReadFile(filepath.Join(dir, "current"))
+	if err != nil || !packVersionName.Match(version) {
+		return nil, appPack{}, errPackOff
+	}
+	folder := filepath.Join(dir, string(version))
+	js, err1 := os.ReadFile(filepath.Join(folder, packJSONName))
+	sig, err2 := os.ReadFile(filepath.Join(folder, packSigName))
+	if err1 != nil || err2 != nil {
+		return nil, appPack{}, errPackDamaged
+	}
+	info, err := verifyPackInfo(js, sig)
+	if err != nil {
+		return nil, appPack{}, err
+	}
+	if info.Version != string(version) {
+		return nil, appPack{}, errPackDamaged
+	}
+	return os.DirFS(folder), info, nil
+}
+
 func sum256(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 // pickApps (Windows): the downloaded pack if it is newer than the apps built into this installer, or if the user
@@ -353,8 +367,8 @@ func sum256(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(
 // installer always uses its own.
 func pickApps(builtIn fs.FS, installer, dir string) (fs.FS, string) {
 	if !carriesApps { // Android: the downloaded apps, whatever their version, or none yet ("")
-		if fsys, v, err := loadStoredPack(dir); err == nil && downloadsAllowed(installer) {
-			return fsys, v
+		if fsys, info, err := openStoredPack(dir); err == nil && downloadsAllowed(installer) {
+			return fsys, info.Version
 		}
 		return builtIn, ""
 	}
@@ -362,8 +376,8 @@ func pickApps(builtIn fs.FS, installer, dir string) (fs.FS, string) {
 		return builtIn, installer
 	}
 	pinned, _ := os.ReadFile(filepath.Join(dir, "pinned"))
-	if fsys, v, err := loadStoredPack(dir); err == nil && (newerVersion(v, installer) || string(pinned) == installer) {
-		return fsys, v
+	if fsys, info, err := openStoredPack(dir); err == nil && (newerVersion(info.Version, installer) || string(pinned) == installer) {
+		return fsys, info.Version
 	}
 	return builtIn, installer
 }
@@ -402,6 +416,33 @@ func listAppVersions(c *http.Client, api string) ([]string, error) {
 	}
 	sort.Slice(tags, func(i, j int) bool { return newerVersion(tags[i], tags[j]) })
 	return tags, nil
+}
+
+// releaseNotes is what GitHub shows for release tag: the text of the "What's new" box. Empty when the release is not
+// published, has no text, or GitHub cannot be reached: then there is no box.
+func releaseNotes(c *http.Client, api, tag string) string {
+	data, err := get(c, api, 8<<20)
+	if err != nil || tag == "" {
+		return ""
+	}
+	var releases []struct {
+		Tag   string `json:"tag_name"`
+		Draft bool   `json:"draft"`
+		Body  string `json:"body"`
+	}
+	if json.Unmarshal(data, &releases) != nil {
+		return ""
+	}
+	for _, r := range releases {
+		if r.Tag == tag && !r.Draft {
+			return r.Body
+		}
+	}
+	return ""
+}
+
+func myReleaseNotes() string {
+	return releaseNotes(&http.Client{Timeout: 15 * time.Second}, releasesAPI, installerVersion)
 }
 
 // carriesApps is false in the Android app, which carries no apps and installs only downloaded ones.

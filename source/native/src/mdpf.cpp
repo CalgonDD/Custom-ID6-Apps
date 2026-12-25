@@ -49,7 +49,7 @@ const long kUnknown = -1000000L;
 const DashConfig kDash = {"MDPF", MDPF_DASH_PROGRAM, MDPF_DASH_PACK, MDPF_SCREEN_CONTROL_PORT,
                           MDPF_SCREEN_STATUS_PORT, MDPF_SCREEN_SURFACE};
 const char kWorker[] = MDPF_WORKER;
-const unsigned kTextSize = 128u;
+const unsigned kTextSize = 384u;   // 3x DashCtl's limit: a translated text is cut there, between letters (as src/mservice.cpp)
 // raAction ids, places and text models (tools/make_mdpf.py)
 enum { kStart = 20u, kRead = 21u, kConfirm = 22u, kReset = 23u, kCancel = 24u };
 enum { kPlaceStart = 0u, kPlaceCancel = 1u, kPlaceConfirm = 4u, kPlaceReset = 5u };

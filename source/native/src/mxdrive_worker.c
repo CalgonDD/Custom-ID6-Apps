@@ -3,7 +3,7 @@
  *
  *   mxdrive-qnx [--host H] [--port P] [--most] [--accepted FILE] (--status | --rear | --xdrive)
  *
- * --status only reads. --rear / --xdrive ask the brake module (DSC, 0x29) to stop / resume driving the transfer case
+ * --status only reads (it also logs the brake module's stored faults). --rear / --xdrive ask the brake module (DSC, 0x29) to stop / resume driving the transfer case
  * until the ignition is cycled: 2E DB E1 00 / 01, sent once and never retried. It is sent only to the one known pair
  * (DSC 0F1860 with transfer case 0F1480), right after reading Park, engine running and speed 0; a missing, different or
  * slow reply means nothing is sent. Only the transfer case's own reading (22 4002) is reported as success.
@@ -57,7 +57,7 @@ static void sleep_ms(unsigned ms) {
 /* The reply's length (its first bytes are SID + 0x40 and the echoed id), -2 refused (last_nrc), -1 no reply. */
 static int ask(unsigned ecu, const unsigned char *req, unsigned n, unsigned char *reply, unsigned cap, unsigned ms) {
     unsigned char ack[3];
-    const unsigned pn = req[0] == 0x01 ? 2 : 3;
+    const unsigned pn = req[0] == 0x01 || req[0] == 0x19 ? 2 : 3;   /* 19 02: the third byte back is not the one sent */
     int got;
     memcpy(ack, req, pn);
     ack[0] = (unsigned char)(ack[0] + 0x40);
@@ -82,11 +82,16 @@ static long module_index(unsigned ecu) {
     return n == 6 ? (long)r[3] << 16 | (long)r[4] << 8 | r[5] : 0;
 }
 
-/* 1 xDrive, 0 rear-wheel drive, -1 unknown (no reply, engine off, standby...). */
+/* 1 xDrive, 0 rear-wheel drive, -1 unknown (no reply, engine off, standby...).
+ * 28 is "open the clutch fast" and 70 "no target": the car also orders them for a moment by itself while xDrive is
+ * set (tester 2026-12-25: the page flipped to rear-wheel drive while driving), so they only mean rear-wheel drive
+ * when the brake module's own setting (22 DBE1) is not on. */
 static int drive_mode(void) {
-    unsigned char r[64];
+    unsigned char r[64], set[8];
     if (read_did(LMV, 0x4002, r, sizeof r) < 6) return -1;
-    return r[5] == 0x20 ? 1 : r[5] == 0x28 || r[5] == 0x70 ? 0 : -1;
+    if (r[5] == 0x20) return 1;
+    if (r[5] != 0x28 && r[5] != 0x70) return -1;
+    return read_did(DSC, 0xDBE1, set, sizeof set) == 4 && set[3] == 1;
 }
 
 /* The engine turns. */
@@ -129,6 +134,15 @@ static void print_index(const char *name, long index) {
     else printf("I %s -\n", name);
 }
 
+/* The brake module's stored faults go into the log (stderr), for the stability warning a tester's car shows in
+   rear-wheel drive. Read only, after the result is printed: nothing depends on the answer. */
+static void log_faults(void) {
+    static const unsigned char req[] = {0x19, 0x02, 0x0C};
+    unsigned char r[512];
+    fflush(stdout);
+    ask(DSC, req, sizeof req, r, sizeof r, READ_MS);
+}
+
 static void run(enum job job) {
     const unsigned char value = job == XDRIVE;
     const unsigned char req[] = {0x2E, 0xDB, 0xE1, value};
@@ -149,6 +163,7 @@ static void run(enum job job) {
         printf("V mode %s\n", mode < 0 ? "-" : mode ? "1" : "0");
         printf("V engine %d\n", engine());
         printf("V ready %d\nOK\n", parked_running());
+        log_faults();
         return;
     }
     if (mode < 0) { said("REFUSED", N_("Start the engine first: the transfer case gives no drive mode. Nothing sent."), 0); return; }
@@ -159,11 +174,12 @@ static void run(enum job job) {
     if (got == -2) { said("REFUSED", N_("The brake module refused (NRC %02X). Not changed."), last_nrc); return; }
     /* DSC_25 can take over 2 s to acknowledge, so the transfer case is asked even without an acknowledgement. */
     for (t = bd_mono_ms(); diag_running;) {
-        if (drive_mode() == value) { printf("OK %s\n", value ? "xdrive" : "rear"); return; }
+        if (drive_mode() == value) { printf("OK %s\n", value ? "xdrive" : "rear"); log_faults(); return; }
         if (bd_mono_ms() - t >= CONFIRM_MS) break;
         sleep_ms(POLL_MS);
     }
     said("WARN", N_("Not confirmed. Switch the ignition off and on to be sure xDrive is back."), 0);
+    log_faults();
 }
 
 static int usage(void) {

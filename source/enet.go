@@ -612,9 +612,23 @@ func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
 			}
 			rankSSH(local, hosts, carHere, wait, rank)
 		}
+		// Two with the same rank: the J5's port 6801 did not come through the adapter (issue 81, a Wi-Fi adapter chose
+		// .100 over .101). On every car seen the main processor has the higher address (.119 over .99, .101 over
+		// .100, .116 over .20), and j5Refusal still stops a wrong guess before anything changes.
 		for want := 2; want > 0; want-- {
-			if i := slices.Index(rank, want); i >= 0 {
-				return hosts[i]
+			best := ""
+			for i, host := range hosts {
+				if rank[i] != want {
+					continue
+				}
+				a, errA := netip.ParseAddr(host)
+				b, errB := netip.ParseAddr(best)
+				if best == "" || (errA == nil && errB == nil && a.Compare(b) > 0) {
+					best = host
+				}
+			}
+			if best != "" {
+				return best
 			}
 		}
 		return ""

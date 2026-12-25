@@ -42,6 +42,15 @@ static void wheel_hook(void *app)
     }
 }
 
+/* "silent": the server connects and refuses the client id request, as nothing else was ever seen from it. */
+static void silent_hook(void *app)
+{
+    (void)app;
+    fake_dsi_connect();
+    fake_dsi_deliver(0x204, 0x80000000u, "", 0);
+    while (!__atomic_load_n(&fake_stop_calls, __ATOMIC_ACQUIRE)) poll(0, 0, 50);
+}
+
 int most_fake_bind(void)
 {
     static const uint8_t codes[] = {0x59,0x02,0xFF,0x12,0x34,0x56,0x2F};   /* one confirmed code */
@@ -54,6 +63,11 @@ int most_fake_bind(void)
     static const uint8_t refused_obd[] = {0x7F,0x04,0x22}, cleared_obd[] = {0x44};
     const int only14 = mode && !strcmp(mode, "refuse-14");
     const int refuse = only14 || (mode && !strcmp(mode, "refuse"));   /* issue 9: the DME refuses every clear */
+    if (mode && !strcmp(mode, "silent")) {
+        fake_dsi_reset();
+        fake_dsi_set_run_hook(silent_hook);
+        return 0;
+    }
     if (mode && !strcmp(mode, "wheel")) {
         fake_dsi_reset();
         fake_dsi_set_run_hook(wheel_hook);

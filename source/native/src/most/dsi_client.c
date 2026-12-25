@@ -264,6 +264,9 @@ int dsi_send_to(uint16_t dst, uint8_t fblock, uint8_t inst, uint16_t fkt, uint8_
 
 /* Callbacks, on the DSI thread. */
 
+static unsigned g_counts[5];   /* dsi_client_counts(); plain counters, read after the fact for a log line */
+void dsi_client_counts(unsigned out[5]) { memcpy(out, g_counts, sizeof g_counts); }
+
 static void on_connected(void *app)
 {
     static const uint32_t ids[12] = { 0x80000000u, 0x80000001u, 0x80000002u, 0x80000003u, 0x80000004u,
@@ -274,6 +277,7 @@ static void on_connected(void *app)
     uint32_t session = most_dsi.CreateId();
     int i, r;
     (void)app;
+    g_counts[0]++;
     most_log(MOST_LOG_I, "dsi", "connected");
     pthread_mutex_lock(&g_send_mu);
     r = most_dsi.ClientSendRegister(g_app, ids, 12, session);
@@ -294,6 +298,7 @@ static void on_connected(void *app)
 static void on_disconnected(void *app)
 {
     (void)app;
+    g_counts[1]++;
     most_log(MOST_LOG_W, "dsi", "disconnected");
     pthread_mutex_lock(&g_mu);
     g_have_client = 0;
@@ -442,9 +447,12 @@ static void on_response(void *app, void *stream, const void *event)
     memcpy(&type, (const char *)event + DSI_EVENT_TYPE, 4);
     memcpy(&id, (const char *)event + DSI_EVENT_ID, 4);
     if (type == 0x201 || type == 0x204 || type == 0x205) {
+        g_counts[3]++;
+        g_counts[4] = id;
         most_log(MOST_LOG_W, "dsi", "%s id=0x%08x", type == 0x201 ? "response invalid" : "request rejected", (unsigned)id);
         return;
     }
+    g_counts[2]++;
     switch (id) {
     case 0x80000000u: {
         uint32_t client;
@@ -479,6 +487,7 @@ int dsi_client_run(const char *role, const dsi_handlers_t *h, void *u)
     g_h = *h;
     g_u = u;
     g_have_client = g_term_up = 0;
+    memset(g_counts, 0, sizeof g_counts);
     pthread_mutex_unlock(&g_mu);
 
     most_dsi.Init();

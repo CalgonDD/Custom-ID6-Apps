@@ -306,7 +306,7 @@ class MStrobe : public bmw::PluginApp {
         MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
         view_ = 0u;
         pick_ = -1;
-        if (!visible_) dash_.pageHidden();
+        if (!visible_) { dash_.pageHidden(); stopWorker(); }   // page 100 went first: leaving the app ends any pattern
     }
     bool pickVisibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MStrobe", "pickVisibility", this, 0);

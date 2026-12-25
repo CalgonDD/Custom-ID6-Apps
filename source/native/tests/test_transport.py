@@ -75,7 +75,9 @@ OIL_ZERO = {"oil_off_warm": {0x0C: bytes(2), 0x05: bytes([120])}, "oil_off_frost
 # mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
 DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
        "7dct": {0x40A0: bytes.fromhex("0168")},                           # s16 / 4
-       "mdct_old": {0x210A: bytes([90 + 55])}}                           # 21 0A: raw - 55
+       "mdct_old": {0x210A: bytes([90 + 55])},                           # 21 0A: raw - 55
+       "8hp_tu": {0x6000: bytes([90 + 40])},                             # 2018 8HP (GSZFBCE): no DA12; raw - 40
+       "aisin": {0x403D: bytes([90 + 40])}}                              # Aisin GSAW01: raw - 40
 
 
 class TransportTest(unittest.TestCase):
@@ -176,7 +178,8 @@ class TransportTest(unittest.TestCase):
                             continue
                         self.assertEqual(req[2], 0x22)  # read only
                         ecu, did = req[1], int.from_bytes(req[3:], "big")
-                        self.assertEqual(ecu, 0x18 if did in (0xDA12, 0xDE31, 0x40A0) else 0x12)
+                        if (ecu, did) != (0x18, 0xF150):   # the gearbox's own index, asked once for the log on an unknown gearbox
+                            self.assertEqual(ecu, 0x18 if did in (0xDA12, 0xDE31, 0x40A0, 0x6000, 0x403D) else 0x12)
                         if mode == "timeout":
                             time.sleep(.8)
                             return
@@ -388,9 +391,12 @@ class TransportTest(unittest.TestCase):
         packet, requests, _ = self.run_collector("obd_ethanol", ("--signals", str(1 << ethanol)), cycles=3)
         self.assertTrue(int(packet[3]) & (1 << ethanol))
         self.assertAlmostEqual(float(packet[5 + 2 * ethanol]), 50.2, places=1)
-        packet, requests, _ = self.run_collector("no_ethanol", ("--signals", str(1 << ethanol)), cycles=3)
+        packet, requests, events = self.run_collector("no_ethanol", ("--signals", str(1 << ethanol)), cycles=3)
         self.assertFalse(int(packet[3]) & (1 << ethanol))
         self.assertNotIn(bytes.fromhex("0152"), {bytes(r[2:]) for r in requests})
+        # Issues 41/57: why it stays empty is noted once per run (the event line also goes to the diagnostics file).
+        self.assertEqual(events.count("ethanol not read: 2C 88 01 refused"), 1, events)
+        self.assertIn("OBD 52 not offered (PIDs 41-60 ", events)
 
     def diesel(self, mode):
         """GitHub issue 26 (G30 530d): the diesel engine computer answers its own DIDs; the petrol ones are never sent
@@ -478,11 +484,12 @@ class TransportTest(unittest.TestCase):
         return [r[2:] for r in requests if r[1] == 0x18]
 
     def test_dct_gearbox_temperatures(self):
-        for mode, last in (("mdct", b"\x22\xde\x31"), ("7dct", b"\x22\x40\xa0"), ("mdct_old", b"\x21\x0a")):
+        for mode, last in (("mdct", b"\x22\xde\x31"), ("7dct", b"\x22\x40\xa0"), ("mdct_old", b"\x21\x0a"),
+                           ("8hp_tu", b"\x22\x60\x00"), ("aisin", b"\x22\x40\x3d")):
             p, requests, _ = self.run_collector(mode, cycles=2)
             self.assertEqual(int(p[3]), 511, mode)                      # the gearbox tile has a value
             self.assertAlmostEqual(float(p[5 + 2 * 4]), 90.0, msg=mode)  # BD_TRANS
-            reads = self.gearbox_reads(requests)
+            reads = [r for r in self.gearbox_reads(requests) if r != b"\x22\xf1\x50"]   # not the index asked for the log
             self.assertEqual(reads[0], b"\x22\xda\x12", mode)         # 8HP first
             self.assertEqual(reads.count(b"\x22\xda\x12"), 1, mode)   # then remembered: never asked again
             self.assertEqual(reads[-1], last, mode)
@@ -492,10 +499,13 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(set(self.gearbox_reads(requests)), {b"\x22\xda\x12"})
 
     def test_no_gearbox_answer_is_asked_once(self):
-        p, requests, _ = self.run_collector("no_trans", cycles=2)
+        p, requests, log = self.run_collector("no_trans", cycles=2)
         self.assertEqual(int(p[3]), 495)
         self.assertEqual(self.gearbox_reads(requests),
-                         [b"\x22\xda\x12", b"\x22\xde\x31", b"\x22\x40\xa0", b"\x21\x0a"])
+                         [b"\x22\xda\x12", b"\x22\xde\x31", b"\x22\x40\xa0", b"\x21\x0a", b"\x22\x60\x00", b"\x22\x40\x3d",
+                          b"\x22\xf1\x50"])   # then its index, once, for the log
+        # one line for Get diagnostics: what this car is and which reads it left empty
+        self.assertRegex(log, r"car: engine family \d+, gearbox 000000 \(answer -2, read 6\), on cable, not read: DA12")
 
     def test_heartbeat_reply_uses_full_ediabaslib_shape(self):
         p, requests, _ = self.run_collector("heartbeat")

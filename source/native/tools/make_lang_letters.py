@@ -48,7 +48,8 @@ APP_OF = [("mboost", "MBoost"), ("boost_signals", "MBoost"), ("dial_scales", "MB
           ("cbs", "MService"), ("sh_request", "MService"), ("mtools", "MTools"), ("dash_models_MTools", "MTools"),
           ("savediag", "SaveDiag"), ("bm3", "BM3"), ("mgf", "MGFlasher"), ("mdrive", "MDrive"), ("mxdrive", "MxDrive"),
           ("mdpf", "MDPF"), ("airplay", "Airplay")]
-SHARED = {"collector": ("MCodes", "MBoost", "MHDLive", "MShift")}   # one worker, several apps
+SHARED = {"collector": ("MCodes", "MBoost", "MHDLive", "MShift"),   # one worker, several apps
+          "mdrive.": ("MDrive", "MTyres"), "boost_signals": ("MBoost", "MDrive", "MTyres")}   # one source, two apps (src/mtyres.cpp); their side readings' names
 IN_MAPPS = {"MBoost", "MTemps", "MShift", "MLaunch", "MStrobe"}
 
 

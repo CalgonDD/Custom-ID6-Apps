@@ -34,6 +34,7 @@ static int hmi_trace_installed(void) {
         ID6_DATA_ROOT "/Plugins/MDrive/mboost-collector-qnx",
         ID6_DATA_ROOT "/Plugins/MxDrive/mxdrive-qnx",
         ID6_DATA_ROOT "/Plugins/MDPF/mdpf-qnx",
+        ID6_DATA_ROOT "/Plugins/MTyres/mboost-collector-qnx",
         ID6_DATA_ROOT "/Plugins/BM3/bm3-qnx",
         ID6_DATA_ROOT "/Plugins/MGFlasher/mgflasher-qnx",
         ID6_DATA_ROOT "/Plugins/MHybrid/mhybrid-qnx",

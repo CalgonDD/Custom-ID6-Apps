@@ -1,6 +1,17 @@
 // MDrive's plugin (src/mdrive.cpp) on the host: the real class, car-data values fed to its handlers, a stand-in
 // collector and real frames on its UDP port. Checks G values and the dot, dyno peaks, Reset per page, the raw view,
 // defaults, recording (the collector runs only then), and that nothing is ever written to iDrive.
+// Built a second time with -DTEST_MTYRES (build/test-mtyres-page): the MTyres app, the same source as the Tyres view
+// and its Options alone (src/mtyres.cpp); its own short main() is at the end.
+#ifdef TEST_MTYRES
+#define TEST_APP "MTyres"
+#define TEST_TYRE_PORT "42938"
+#define TEST_UNITS "build/test-mdrive-data/MTyres-units"
+#else
+#define TEST_APP "MDrive"
+#define TEST_TYRE_PORT "42931"
+#define TEST_UNITS "build/test-mdrive-data/MDrive-tyre-units"
+#endif
 #include "bmw_list.h"
 #include <arpa/inet.h>
 #include <errno.h>
@@ -51,18 +62,18 @@ static int test_kill(pid_t pid,int){
 #define DIAGNOSTIC_WORKER_H
 static inline bool installed_gateway(const char*,char (&host)[16]){host[0]=0;return true;}   // no OBD: MOST
 static inline pid_t launch(const char* const* args,int output,bool=false){
-    if(strstr(args[0],"Plugins/MDrive/mtyres-qnx")){
-        assert(!tyre_running&&!strcmp(args[1],"--udp-port")&&!strcmp(args[2],"42931")&&!args[3]);
+    if(strstr(args[0],"Plugins/" TEST_APP "/mtyres-qnx")){
+        assert(!tyre_running&&!strcmp(args[1],"--udp-port")&&!strcmp(args[2],TEST_TYRE_PORT)&&!args[3]);
         tyre_running=true;++tyre_starts;return kTyrePid;
     }
-    if(strstr(args[0],"Plugins/MDrive/mdrive-health-qnx")){
+    if(strstr(args[0],"Plugins/" TEST_APP "/mdrive-health-qnx")){
         assert(!health_running&&output>=0&&!strcmp(args[1],"--host"));
         ++health_starts;
         if(health_reply)assert(write(output,health_reply,strlen(health_reply))==(ssize_t)strlen(health_reply));
         else{health_running=true;health_hold=dup(output);}
         return kHealthPid;
     }
-    assert(strstr(args[0],"Plugins/MDrive/mboost-collector-qnx")&&!side_running);
+    assert(strstr(args[0],"Plugins/" TEST_APP "/mboost-collector-qnx")&&!side_running);
     side_args[0]=0;
     for(unsigned i=1;args[i];++i){strcat(side_args,args[i]);strcat(side_args," ");}
     side_running=true;++side_starts;return kSidePid;
@@ -82,7 +93,11 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 #include "plugin_factory.h"
 #include "hmi_deadline.h"
 #define class struct
+#ifdef TEST_MTYRES
+#include "../src/mtyres.cpp"
+#else
 #include "../src/mdrive.cpp"
+#endif
 #undef class
 
 static int sender=-1;
@@ -104,7 +119,27 @@ static void press(MDrive* app,unsigned id,unsigned times=1){for(unsigned i=0;i<t
 static void tick(MDrive* app,unsigned ms=300){app->advance(hmi_test_now+ms);}
 static const char* text(MDrive* app,unsigned model){app->fillTexts(app->view_);return app->text_[model-kFirstText];}
 // The strip (2026-12-18): one iDrive page; strip button k shows view 100 + k.
-static void show(MDrive* app,unsigned view){press(app,kStrip0+view-100u);tick(app);assert(app->view_==view);}
+__attribute__((unused)) static void show(MDrive* app,unsigned view){press(app,kStrip0+view-100u);tick(app);assert(app->view_==view);}
+// Options (2026-12-24): the Tyres button opens it, button n steps setting n, its button goes back.
+static void option(MDrive* app,unsigned n,unsigned times=1){
+    press(app,kButton);tick(app);assert(app->view_==kOptionsView);
+    for(unsigned i=0;i<times;++i){press(app,kOpt0+n);tick(app);}
+    press(app,kButton);tick(app);assert(app->view_==104u);
+}
+static const char* saved(){
+    static char line[96];line[0]=0;
+    FILE* f=fopen(TEST_UNITS,"r");assert(f&&fgets(line,sizeof line,f));fclose(f);
+    return line;
+}
+static void save_line(const char* line){FILE* f=fopen(TEST_UNITS,"w");assert(f);fputs(line,f);fclose(f);}
+static void send_tyres(unsigned seq,const uint16_t* pr,const uint16_t* te){
+    tyre_frame f;memset(&f,0,sizeof f);f.magic=TYRE_FRAME_MAGIC;f.seq=seq;f.have_status=f.have_press=f.have_temp=1;f.status[2]=0x20;
+    memcpy(f.press,pr,sizeof f.press);memcpy(f.temp,te,sizeof f.temp);
+    struct sockaddr_in to;memset(&to,0,sizeof to);
+    to.sin_family=AF_INET;to.sin_port=htons(kTyrePort);to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    assert(sendto(sender,&f,sizeof f,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==(ssize_t)sizeof f);usleep(500);
+}
+static bool asked_for(uint64_t mask){char want[48];snprintf(want,sizeof want,"--signals %llu ",(unsigned long long)mask);return strstr(side_args,want)!=0;}
 static void cds(MDrive* app,unsigned i,const char* t){app->cdsValue(i,t,app->nowMs());}
 static MDrive* make(){
     static bmw::IDispatcher dispatcher;static bmw::Bundle bundle;
@@ -113,9 +148,66 @@ static MDrive* make(){
     return app;
 }
 
+#ifdef MTYRES_APP
+// MTyres (owner 2026-12-25): the same source as an app of its own. It opens straight on Tyres with its reader and the
+// collector for the six side readings, under its own name, ports and settings file; the button is Options / Back;
+// there is no strip, and nothing of MDrive's other views runs. The shared logic itself is checked in the MDrive build.
+int main(){
+    signal(SIGPIPE,SIG_IGN);
+    sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
+    mkdir("build/test-mdrive-data",0755);
+    rmdir(TEST_UNITS ".tmp");
+    save_line("1 1\n");   // the first MTyres' own settings file (two values) still loads
+    assert(!strcmp(kDash.app,"MTyres")&&strstr(kDash.pack,"Plugins/MTyres/MTyres_screen.pak")&&!strcmp(pluginAppInfo.name,"MTyres")&&kFsPlaces==2u+kOptCount&&kStripPlaces==0u);
+    assert(kSidePort==42932u&&kTyrePort==42938u&&kTyrePort!=TYRE_FRAME_PORT);   // not MDrive's: both apps can be installed
+    MDrive* app=make();
+    const unsigned writes=hmi_test_write_count;
+    assert(app->fahrenheit_&&app->psi_&&app->tyreCold_==kColdLimit.def&&app->tyreLow_==kLowLimit.def&&app->slots_[5]==BD_TRANS);
+    assert(!tyre_running&&!side_running);   // nothing runs before the page is shown
+    const uint64_t kSix=BD_BIT(BD_IAT)|BD_BIT(BD_OIL)|BD_BIT(BD_RAIL)|BD_BIT(BD_OIL_TEMP)|BD_BIT(BD_COOLANT)|BD_BIT(BD_TRANS);
+    open_page(app,100u);tick(app);
+    assert(app->view_==104u&&tyre_running&&tyre_starts==1&&side_running&&asked_for(kSix));
+    assert(!strcmp(text(app,kTButton),"Options")&&!strcmp(text(app,kTStatus),"Waiting for the car"));
+    assert(app->tileImage(0)==kFsTileImage0&&app->tileImage(kOptPlace0)==kFsBlank&&kOptPlace0==1u);   // place 0 is the button
+    {const uint16_t pr[4]={24,24,17,35},te[4]={100,101,78,79};send_tyres(1,pr,te);}
+    send_side(13.9,100);tick(app);
+    assert(!strcmp(text(app,kTPress0),"35")&&!strcmp(text(app,kTTemp0),"140\xb0" "F")&&app->tyreUnitImage()==kTyreUnitPsi);
+    assert(app->tyrePressImage(2,app->nowMs())==kTyrePressBand0+1u&&app->tyrePressImage(3,app->nowMs())==kTyrePressBand0+2u);
+    assert(!strcmp(text(app,kTSideName0+3u),"Oil temp")&&!strcmp(text(app,kTSideValue0+3u),"212")&&!strcmp(text(app,kTSideValue0),"--"));
+    press(app,kButton);tick(app);
+    assert(app->view_==kOptionsView&&!strcmp(text(app,kTButton),"Back")&&app->tileImage(kOptPlace0+11u)==kFsTileImage0+kOptPlace0+11u);
+    assert(!strcmp(text(app,kTOpt0+1u),"psi"));
+    press(app,kOpt0+1u);tick(app);
+    assert(!strcmp(text(app,kTOpt0+1u),"bar")&&!strcmp(saved(),"1 0 25 80 18 32 3 6 5 9 7 4\n"));
+    press(app,kOpt0+6u);tick(app);assert(app->slots_[0]==BD_TRANS);
+    press(app,kButton);tick(app);tick(app);tick(app);
+    assert(app->view_==104u&&tyre_starts==1&&side_running&&asked_for((kSix&~BD_BIT(BD_IAT))|BD_BIT(BD_TRANS)));
+    option(app,0u);assert(!app->fahrenheit_&&tyre_starts==1);   // a visit to Options leaves the reader running
+    press(app,kDefaults);tick(app);
+    assert(!strcmp(saved(),"0 0 25 80 18 32 3 6 5 9 7 4\n"));
+    // Nothing of G-Force, Dyno, Record or Health: no value kept, no recording, no helper, nothing drawn for them.
+    assert(!app->log_&&health_starts==0&&app->dotImageShown()==kFsBlank&&app->dyno_.peak_kw==0&&app->graphAt_==0);
+    assert(hmi_test_write_count==writes);   // and nothing ever went to iDrive
+    // Left open: while the engine runs the car is in use; parked, reader and collector stop after ten minutes; and with the page.
+    cds(app,kRpm,"{\"RPMSpeed\":780}");tick(app,300000);cds(app,kRpm,"{\"RPMSpeed\":780}");tick(app,300001);
+    assert(tyre_running&&side_running&&app->dyno_.peak_kw==0);
+    tick(app,300000);tick(app,300001);
+    assert(!tyre_running&&!side_running);
+    press(app,kRaw);tick(app,5000);assert(tyre_running&&side_running);press(app,kRaw);tick(app);
+    leave_page(app,100u);tick(app);
+    assert(!tyre_running&&!side_running);
+    tick(app,1000);assert(!app->tickRunning_);
+    app->shutdown();
+    puts("mtyres page: ok");
+    return 0;
+}
+#else
 int main(){
     signal(SIGPIPE,SIG_IGN);
     assert(kDotModel<kFsTileModel0||kDotModel>=kFsRingModel0+kFsPlaces);
+    // A look adds a model of its own (tools/menu_look.py BEHIND) and a screen file holds fewer than 255
+    // (tools/fs_pack.py): at 254 no MDrive look could be built (2026-12-25). The four tyres' unit is one picture now.
+    assert(kDashModelCount<=251u&&kTyreUnitModel);
     assert(kColModel0>=kFsRingModel0+kFsPlaces);
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     mkdir("build/test-mdrive-data",0755);
@@ -340,12 +432,13 @@ int main(){
     // shown; iDrive's own scaling (raw / 10 bar, raw - 40 C, FL FR RL RR); a red frame where the car flags a wheel;
     // the button changes the units; raw words with "Show car's raw values"; no frame for 10 s: "--".
     unlink("build/test-mdrive-data/MDrive-tyre-units");
+    rmdir("build/test-mdrive-data/MDrive-tyre-units.tmp");   // left by a run that stopped in the "cannot be written" part below
     open_page(app,100u);show(app,100u);tick(app);
     assert(!tyre_running);
     show(app,104u);tick(app);
     assert(tyre_running&&tyre_starts==1&&app->tileImage(4)==kFsOnImage0+4);
     assert(!strcmp(text(app,kTPress0),"--")&&!strcmp(text(app,kTStatus),"Waiting for the car"));
-    assert(!strcmp(text(app,kTButton),"Units: \xb0" "C, bar"));
+    assert(!strcmp(text(app,kTButton),"Options"));
     {tyre_frame f;memset(&f,0,sizeof f);f.magic=TYRE_FRAME_MAGIC;f.seq=1;f.have_status=f.have_press=f.have_temp=1;
      f.status[2]=0xA0;f.status[3]=0x22;   // warning, FL flagged
      const uint16_t pr[4]={24,24,25,25},te[4]={100,101,78,79};memcpy(f.press,pr,sizeof pr);memcpy(f.temp,te,sizeof te);
@@ -367,15 +460,14 @@ int main(){
      tick(app);
      assert(app->tyreBandImage(0,app->nowMs())==kTyreBand0+1u&&app->tyreBandImage(1,app->nowMs())==kTyreBand0+3u);   // 10 C cold, 85 C hot
      // the user's own limits (owner 2026-12-23): OPTION steps each one, the line under the car says them, they are kept
-     assert(!strcmp(text(app,kTRaw),"Cold below 25\xb0" "C, hot above 80\xb0" "C"));
+     assert(!strcmp(text(app,kTRaw),"Cold below 25\xb0" "C, hot above 80\xb0" "C   Low below 1.8 bar, high above 3.2 bar"));
      press(app,kTyreCold);tick(app);press(app,kTyreHot);tick(app);   // one press is acted on per tick
-     assert(!strcmp(text(app,kTRaw),"Cold below 30\xb0" "C, hot above 90\xb0" "C"));
-     assert(app->tyreBandImage(1,app->nowMs())==kTyreBand0+2u);   // 85 C is good now
-     {char line[32]="";FILE* u=fopen("build/test-mdrive-data/MDrive-tyre-units","r");assert(u&&fgets(line,sizeof line,u));fclose(u);
-      assert(!strcmp(line,"0 0 30 90\n"));}
-     press(app,kTyreCold);tick(app);press(app,kTyreCold);tick(app);assert(!strncmp(text(app,kTRaw),"Cold below 10",13));   // 35, then round to 10
+     assert(!strcmp(text(app,kTRaw),"Cold below 30\xb0" "C, hot above 85\xb0" "C   Low below 1.8 bar, high above 3.2 bar"));
+     assert(app->tyreBandImage(1,app->nowMs())==kTyreBand0+2u);   // 85 C is not above 85: good now
+     assert(!strcmp(saved(),"0 0 30 85 18 32 3 6 5 9 7 4\n"));
+     press(app,kTyreCold);tick(app);press(app,kTyreCold);tick(app);assert(!strncmp(text(app,kTRaw),"Cold below 40",13));   // 35, then 40: OPTION steps up
      press(app,kDefaults);tick(app);
-     assert(!strcmp(text(app,kTRaw),"Cold below 25\xb0" "C, hot above 80\xb0" "C")&&app->tyreBandImage(1,app->nowMs())==kTyreBand0+3u);
+     assert(!strcmp(text(app,kTRaw),"Cold below 25\xb0" "C, hot above 80\xb0" "C   Low below 1.8 bar, high above 3.2 bar")&&app->tyreBandImage(1,app->nowMs())==kTyreBand0+3u);
      // both words 0: no sensor value, not "0.0 bar, -40 C"
      assert(!strcmp(text(app,kTPress0+2u),"--")&&!strcmp(text(app,kTTemp0+2u),"--")&&app->tyreBandImage(2,app->nowMs())==kTyreBand0);
      assert(!strcmp(text(app,kTPress0+3u),"2.5")&&!strcmp(text(app,kTTemp0+3u),"39\xb0" "C"));   // FFFF: the value before stays
@@ -387,14 +479,13 @@ int main(){
      const uint16_t pr2[4]={24,24,25,25},te2[4]={100,101,78,79};memcpy(f.press,pr2,sizeof pr2);memcpy(f.temp,te2,sizeof te2);f.seq=4;
      assert(sendto(sender,&f,sizeof f,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==(ssize_t)sizeof f);usleep(500);
      tick(app);}
-    press(app,kButton);tick(app);   // psi
+    option(app,1u);   // Options' Pressure: psi (the button itself opens Options since 2026-12-24)
     assert(app->tyreUnitImage()==kTyreUnitPsi);
-    assert(!strcmp(text(app,kTPress0),"35")&&!strcmp(text(app,kTButton),"Units: \xb0" "C, psi"));
-    press(app,kButton);tick(app);assert(!app->psi_);press(app,kButton);tick(app);   // the button is the pressure alone: bar, psi again
+    assert(!strcmp(text(app,kTPress0),"35")&&!strcmp(text(app,kTButton),"Options"));
+    option(app,1u);assert(!app->psi_);option(app,1u);   // bar, psi again
     press(app,kTyreTemp);tick(app);   // OPTION: F (owner 2026-12-23: the two units are set apart)
     assert(!strcmp(text(app,kTTemp0),"140\xb0" "F"));
-    {char line[16]="";FILE* o=fopen("build/test-mdrive-data/MDrive-tyre-units","r");assert(o&&fgets(line,sizeof line,o));fclose(o);
-     assert(!strcmp(line,"1 1 25 80\n"));}
+    assert(!strcmp(saved(),"1 1 25 80 18 32 3 6 5 9 7 4\n"));
     press(app,kRaw);tick(app);
     assert(!strcmp(text(app,kTPress0),"24")&&!strcmp(text(app,kTTemp0),"100")&&app->tyreUnitImage()==kFsBlank);   // raw words: no unit
     press(app,kRaw);tick(app);
@@ -403,10 +494,139 @@ int main(){
     show(app,104u);tick(app,10001);
     assert(tyre_running&&tyre_starts==2&&!strcmp(text(app,kTPress0),"--"));
     press(app,kDefaults);tick(app);
-    {char line[16]="";FILE* o=fopen("build/test-mdrive-data/MDrive-tyre-units","r");assert(o&&fgets(line,sizeof line,o));fclose(o);
-     assert(!strcmp(line,"0 0 25 80\n"));}
+    assert(!strcmp(saved(),"0 0 25 80 18 32 3 6 5 9 7 4\n"));
+
+    // Side readings (owner 2026-12-24): three down each side of the car, from the collector, which runs with those
+    // six while Tyres is shown. A reading the car does not give shows "--"; no tyre sensors (as here) changes nothing.
+    const uint64_t kSix=BD_BIT(BD_IAT)|BD_BIT(BD_OIL)|BD_BIT(BD_RAIL)|BD_BIT(BD_OIL_TEMP)|BD_BIT(BD_COOLANT)|BD_BIT(BD_TRANS);
+    assert(side_running&&asked_for(kSix));
+    assert(!strcmp(text(app,kTSideName0),"Intake air")&&!strcmp(text(app,kTSideName0+5u),"Trans temp"));
+    assert(!strcmp(text(app,kTSideValue0+3u),"--")&&!strcmp(text(app,kTSideUnit0+3u),"\xb0" "C")&&!strcmp(text(app,kTSideUnit0+1u),"bar"));
+    send_side(13.9,100);tick(app);
+    assert(!strcmp(text(app,kTSideValue0+3u),"100")&&!strcmp(text(app,kTSideValue0+4u),"95")&&!strcmp(text(app,kTSideValue0),"--"));
+    assert(!strcmp(text(app,kTPress0),"--"));
+    // Options: the Tyres button opens it (view 105; Tyres stays lit, the reader and the collector keep running), there
+    // the button is Back. Each of its twelve buttons steps one setting, round again after the last; all are kept.
+    press(app,kOpt0+1u);tick(app);assert(!app->psi_&&app->tileImage(kOptPlace0)==kFsBlank);   // not on Options: not drawn, does nothing
+    press(app,kOptDir);tick(app);assert(!app->optDown_&&app->tileImage(kOptPlace0+kOptCount)==kFsBlank);
+    assert(app->placeShown(5u)&&!app->placeShown(kOptPlace0+11u)&&!app->placeShown(kOptPlace0+kOptCount));   // nor is the knob's ring
+    {const unsigned starts=side_starts;
+     press(app,kButton);tick(app);
+     assert(app->view_==kOptionsView&&!strcmp(text(app,kTButton),"Back")&&!text(app,kTPress0)[0]);
+     assert(app->tileImage(4)==kFsOnImage0+4&&app->tileImage(kOptPlace0+11u)==kFsTileImage0+kOptPlace0+11u&&app->placeShown(kOptPlace0));
+     assert(app->cornerImage(0,app->nowMs())==kFsBlank&&tyre_running&&tyre_starts==2&&side_running);
+     static const char* const before[12]={"\xb0" "C","bar","77\xb0" "F","176\xb0" "F","26 psi","46 psi","Intake air","Oil pressure",
+                                          "Rail pressure","Oil temp","Coolant","Trans temp"};
+     static const char* const after[12]={"\xb0" "F","psi","86\xb0" "F","185\xb0" "F","28 psi","48 psi","Trans temp","Coolant",
+                                         "Oil pressure","Voltage","Active ethanol","Rail pressure"};
+     assert(!strcmp(text(app,kTOpt0+2u),"25\xb0" "C")&&!strcmp(text(app,kTOpt0+4u),"1.8 bar")&&!strcmp(text(app,kTOpt0+5u),"3.2 bar"));
+     for(unsigned n=0;n<kOptCount;++n){
+         assert(!strcmp(text(app,kTOpt0+n),before[n]));
+         press(app,kOpt0+n);tick(app);
+         assert(!strcmp(text(app,kTOpt0+n),after[n]));
+     }
+     assert(!strcmp(saved(),"1 1 30 85 19 33 4 7 6 10 8 5\n"));   // limits step by 5 C and by 0.1 bar (owner 2026-12-25)
+     app->event(100u,1,false);press(app,kOpt0);tick(app);assert(app->fahrenheit_);app->event(100u,1,true);   // OPTION open: ignored
+     // "Change: up / down" beside Back (owner 2026-12-25) turns the way all twelve step; it is not saved.
+     assert(!strcmp(text(app,kTOptDir),"Change: up")&&app->tileImage(kOptPlace0+kOptCount)==kFsTileImage0+kOptPlace0+kOptCount);
+     app->event(100u,1,false);press(app,kOptDir);tick(app);assert(!app->optDown_);app->event(100u,1,true);   // OPTION open: ignored
+     press(app,kOptDir);tick(app);assert(!strcmp(text(app,kTOptDir),"Change: down")&&!strcmp(saved(),"1 1 30 85 19 33 4 7 6 10 8 5\n"));
+     press(app,kOpt0+4u);tick(app);assert(!strcmp(text(app,kTOpt0+4u),"26 psi")&&app->tyreLow_==18);
+     press(app,kOpt0+6u);tick(app);assert(!strcmp(text(app,kTOpt0+6u),"Intake air"));
+     press(app,kOpt0);tick(app);press(app,kOpt0);tick(app);assert(app->fahrenheit_);                     // the two-way ones just change over
+     app->slots_[0]=0u;press(app,kOpt0+6u);tick(app);assert(app->slots_[0]==BD_COUNT-1u);                 // before the first reading: the last
+     // A step that would put low at or above high (cold at or above hot) is passed over: on to the next value that fits.
+     app->tyreLow_=39;app->tyreHigh_=40;
+     press(app,kOpt0+5u);tick(app);assert(app->tyreHigh_==50);                                            // down: 39...15 do not fit, round to 5.0
+     app->tyreHigh_=40;press(app,kOpt0+4u);tick(app);assert(app->tyreLow_==38);
+     app->tyreCold_=35;app->tyreHot_=40;press(app,kOpt0+3u);tick(app);assert(app->tyreHot_==130);
+     press(app,kOptDir);tick(app);assert(!app->optDown_);
+     app->tyreLow_=39;press(app,kOpt0+4u);tick(app);assert(app->tyreLow_==10);                            // up: 4.0 does not fit under 4.0, round to 1.0
+     app->tyreHot_=40;press(app,kOpt0+2u);tick(app);assert(app->tyreCold_==0);                            // 40, 45, 50 do not fit under 40
+     app->tyreLow_=40;app->tyreHigh_=50;press(app,kOpt0+5u);tick(app);assert(app->tyreHigh_==41);         // 5.0 is the last: round to the first above low
+     for(unsigned i=0;i<31u;++i){press(app,kOpt0+4u);tick(app);}assert(app->tyreLow_==40);                // 1.0 ... 4.0: every tenth, round again
+     app->tyreCold_=30;app->tyreHot_=85;app->tyreLow_=18;app->tyreHigh_=33;
+     press(app,kOpt0+3u);tick(app);press(app,kOpt0+5u);tick(app);assert(app->tyreHot_==90&&app->tyreHigh_==34);
+     app->slots_[0]=BD_COUNT-1u;press(app,kOpt0+6u);tick(app);assert(!strcmp(text(app,kTOpt0+6u),"Boost"));   // the last reading: the first again
+     app->slots_[0]=BD_TRANS;
+     press(app,kOptDir);tick(app);assert(app->optDown_);   // left on "down": the next visit starts on "up" again (below)
+     assert(side_starts==starts&&asked_for(kSix));   // the collector is left alone while the readings are being chosen
+     press(app,kButton);tick(app);tick(app);tick(app);
+     assert(app->view_==104u&&side_running&&side_starts==starts+1u);   // back on Tyres: one restart with the new six
+     assert(asked_for(BD_BIT(BD_TRANS)|BD_BIT(BD_COOLANT)|BD_BIT(BD_OIL)|BD_BIT(BD_BATTERY)|BD_BIT(BD_ETHANOL)|BD_BIT(BD_RAIL)));
+     press(app,kButton);tick(app);assert(!app->optDown_&&!strcmp(text(app,kTOptDir),"Change: up"));
+     press(app,kButton);tick(app);assert(app->view_==104u&&!text(app,kTOptDir)[0]&&side_starts==starts+1u);}
+    send_side(13.9,100);tick(app);
+    assert(!strcmp(text(app,kTSideName0+3u),"Voltage")&&!strcmp(text(app,kTSideValue0+3u),"13.9")&&!strcmp(text(app,kTSideUnit0+3u),"V"));
+    assert(!strcmp(text(app,kTSideValue0+1u),"203")&&!strcmp(text(app,kTSideUnit0+1u),"\xb0" "F")&&!strcmp(text(app,kTSideUnit0+2u),"psi"));
+    assert(!strcmp(text(app,kTRaw),"Cold below 86\xb0" "F, hot above 194\xb0" "F   Low below 26 psi, high above 49 psi"));
+    // The line under each pressure (limits 1.8 and 3.4 bar now): nothing without a value, amber below the low
+    // limit, green from it to the high one, red above.
+    assert(app->tyrePressImage(0,app->nowMs())==kFsBlank);
+    {const uint16_t pr[4]={17,18,34,35},te[4]={100,101,78,79};send_tyres(10,pr,te);tick(app);}
+    assert(app->tyrePressImage(0,app->nowMs())==kTyrePressBand0+1u&&app->tyrePressImage(1,app->nowMs())==kTyrePressBand0);
+    assert(app->tyrePressImage(2,app->nowMs())==kTyrePressBand0&&app->tyrePressImage(3,app->nowMs())==kTyrePressBand0+2u);
+    {const uint16_t pr[4]={0,18,34,35},te[4]={0,101,78,79};send_tyres(11,pr,te);tick(app);}
+    assert(app->tyrePressImage(0,app->nowMs())==kFsBlank);   // no sensor value
+    // "All back to default" resets every one of them.
+    press(app,kDefaults);tick(app);
+    assert(!strcmp(saved(),"0 0 25 80 18 32 3 6 5 9 7 4\n")&&!strcmp(text(app,kTSideName0),"Intake air"));
+    assert(app->tyrePressImage(3,app->nowMs())==kTyrePressBand0+2u);   // 3.5 bar is above 3.2 too
+    tick(app);tick(app);assert(side_running&&asked_for(kSix));
+    // Settings files of the versions before load, with the defaults for what they lack; readings the collector does not know: the defaults.
+    save_line("1 0\n");app->loadUnits();
+    assert(app->fahrenheit_&&!app->psi_&&app->tyreCold_==kColdLimit.def&&app->tyreLow_==kLowLimit.def&&app->slots_[5]==BD_TRANS);
+    save_line("0 1 30 90\n");app->loadUnits();
+    assert(!app->fahrenheit_&&app->psi_&&app->tyreCold_==30&&app->tyreHot_==90);
+    assert(app->tyreLow_==kLowLimit.def&&app->tyreHigh_==kHighLimit.def&&app->slots_[0]==BD_IAT);
+    save_line("1 1 30 90 20 34 4 7 6 10 8 5\n");app->loadUnits();
+    assert(app->tyreLow_==20&&app->tyreHigh_==34&&app->slots_[0]==BD_TRANS&&app->slots_[5]==BD_RAIL);
+    save_line("0 0 0 130 10 50 3 6 5 9 7 4\n");app->loadUnits();   // the widest limits (2026-12-25)
+    assert(app->tyreCold_==0&&app->tyreHot_==130&&app->tyreLow_==10&&app->tyreHigh_==50);
+    save_line("0 0 45 40 33 33 3 6 5 9 7 4\n");app->loadUnits();   // cold not below hot, low not below high: the defaults
+    assert(app->tyreCold_==25&&app->tyreHot_==80&&app->tyreLow_==18&&app->tyreHigh_==32);
+    save_line("0 0 23 80 9 51 3 6 5 9 7 4\n");app->loadUnits();    // not a step, outside the range: the defaults
+    assert(app->tyreCold_==25&&app->tyreHot_==80&&app->tyreLow_==18&&app->tyreHigh_==32);
+    save_line("0 0 25 80 18 32 3 6 5 99 7 4\n");app->loadUnits();
+    assert(app->slots_[3]==BD_OIL_TEMP&&app->slots_[0]==BD_IAT&&!app->psi_);
+    save_line("0 0 25 80 18 32 3 6 5 9 7 4\n");app->loadUnits();
+    // The readings are asked for on Tyres only: another view stops the collector, and a recording gets its own set
+    // back when Tyres is left (and both sets while Tyres is shown).
+    show(app,100u);tick(app);tick(app);
+    assert(!side_running);
+    show(app,102u);press(app,kButton);tick(app);tick(app);
+    assert(app->log_&&side_running&&asked_for(kRecordMask));
+    show(app,104u);tick(app);tick(app);
+    assert(side_running&&asked_for(kRecordMask|kSix));
+    show(app,102u);tick(app);tick(app);
+    assert(side_running&&asked_for(kRecordMask));
+    press(app,kButton);tick(app);tick(app);
+    assert(!app->log_&&!side_running);
+    show(app,104u);tick(app);
+    assert(side_running&&asked_for(kSix));
+    // Review 2026-12-24. A long translated text is kept whole here: the screen's own limit cuts it between letters.
+    {char longText[220]="";for(unsigned i=0;i<100u;++i)strcat(longText,"\xc3\xa9");
+     app->put(kTStatus,"%s",longText);assert(!strcmp(app->text_[kTStatus-kFirstText],longText));}
+    // A units file that cannot be written is tried once, not again at every tick.
+    mkdir("build/test-mdrive-data/MDrive-tyre-units.tmp",0755);
+    press(app,kButton);tick(app);press(app,kOpt0+1u);tick(app);
+    assert(app->psi_&&!app->unitsDirty_&&strstr(last_trace,"units_not_saved"));
+    rmdir("build/test-mdrive-data/MDrive-tyre-units.tmp");
+    press(app,kOpt0+1u);tick(app);press(app,kButton);tick(app);
+    assert(!strcmp(saved(),"0 0 25 80 18 32 3 6 5 9 7 4\n"));
+    // The Tyres view left open in a parked car: the reader stops ten minutes after the last sign of use (src/car_use.h)
+    // and comes back with the next one.
+    {const unsigned starts=tyre_starts;
+     tick(app,300000);tick(app,300001);
+     assert(!tyre_running&&!side_running);
+     press(app,kRaw);tick(app,5000);
+     assert(tyre_running&&tyre_starts==starts+1u&&side_running);}
+    press(app,kRaw);tick(app);
     leave_page(app,100u);tick(app);
-    assert(!tyre_running);
+    assert(!tyre_running&&!side_running);
+    // Closed, nothing waiting and no full-screen program to listen for: no tick is left running.
+    tick(app,1000);assert(!app->tickRunning_);
+    open_page(app,100u);leave_page(app,100u);tick(app,1000);assert(!app->tickRunning_);
 
     // Engine Health (2026-12-19, docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md): switching to
     // Health reads the engine once; Read again reads again; one helper at a time; 60 s without an answer stops it.
@@ -457,3 +677,4 @@ int main(){
     puts("mdrive page: ok");
     return 0;
 }
+#endif

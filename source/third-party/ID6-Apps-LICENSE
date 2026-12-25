@@ -4,9 +4,11 @@ Required Notice: Copyright (c) 2026 CalgonDD (https://github.com/CalgonDD/Custom
 
 In short (the full terms below are what counts):
 - You may use these apps for free on your own car, and read the source code.
+- You may change them for your own private use on your own car, as long as you keep the changed version to yourself.
 - You may not sell them, install them for payment, or use them in a business.
 - You may not pass on copies, changed or not. Send people to the project page above instead.
-- You may not release changed versions, or versions under another name or logo.
+- You may not release or share changed versions, or versions under another name or logo.
+- You may suggest a change to this project on GitHub, with a pull request or an issue.
 - For anything else, ask CalgonDD for permission first.
 
 What this covers:
@@ -17,8 +19,25 @@ What this covers:
 - Parts made by others stay under their own licences, which this licence does not limit. They are listed in the
   "third-party" folder, and include iDriveDeck, idrive7-apps, NBT-AAD, the Chinese translation by JackieZ123430 and
   Airplay's receiver (airplay-receiver-qnx, a separate GPL-3 program with its source).
+- BMW, M, iDrive and other product names and logos belong to their owners. This licence gives no rights to them.
 
-The licence for CalgonDD's work is the PolyForm Strict License 1.0.0:
+Extra permission for private changes:
+
+In addition to the PolyForm Strict License 1.0.0 below, the licensor gives you permission to change the software, and to
+make new works based on it, for your own private and noncommercial use on your own car and your own devices. This
+includes building your changed version and installing it on them. You may not sell, publish, share or otherwise
+distribute a changed version or any part of it, or install it for anyone else. This permission also covers the earlier
+versions that were published under the PolyForm Strict License. Apart from allowing these private changes, all the terms
+below apply, including "Violations" and "No Liability".
+
+Sending changes to this project:
+
+You may also share a changed version on GitHub for the sole purpose of suggesting that change to this project, as a pull
+request or an issue. You may not offer it to others as a download or a separate version. By sending a change, you
+confirm that it is yours to give, and you allow CalgonDD to use, change and release it as part of this project, under
+this project's licence. You keep the copyright in your own work.
+
+The licence for CalgonDD's work is the PolyForm Strict License 1.0.0, together with the two permissions above:
 
 ----------------------------------------------------------------------
 

@@ -140,6 +140,25 @@ class S55Dme(Dme):
         return super().__call__(ecu, req)
 
 
+class N55M2Dme(S55Dme):
+    """The F87 M2 N55 of 2026-12-24 (bootmod3 shows ROM 011000): its own replies to 22 F101 and to the routine."""
+
+    LIST = bytes.fromhex("62F101010100051711308F04D20100001000000001000019DE0113010600001B913C0001080000C0001E0001080000D0011E00010500000B0A007302")
+    FIRST = bytes.fromhex("7101020525010600001B913C0001234D45564431372E322E4723433123505354232337355A3947304542")
+    CAL = bytes.fromhex("080000D0011E0001")
+    MARKER = bytes.fromhex("71010205FF01080000C0001E0001234D45564431372E322E475F5F5F5F5F5F5F5F2343312344535423424D335FD3A752F783B8C43CCC197ED0B166923B2B6EDC63E28FB0527F60AAD32D9157D88C3EE0DFB267C39AC3FE02E6C949E0ADEA760A0AC785290DF48D2BB0C2C7B7557E7C7E5F5F5F5F5F5F5F5F2337355A3947304542233439305F4E35355F463038375F4555365F444B475F30333800000000000000000000000000005F0000000000000000000000000000000000000000000000000000000000000000000000000000005F0000000000000000000000000000000000000000000000000000000000000000000000000000005F000000C3C3C3C3C3C3C3C3")
+
+    def __init__(self):
+        super().__init__(engine="0F1910")
+
+    def __call__(self, ecu, req):
+        if ecu == 0x12 and req == bytes.fromhex("22f101"):
+            return self.LIST
+        if ecu == 0x12 and req[:4] == bytes.fromhex("31010205"):
+            return self.MARKER if req[4:] == self.CAL else self.FIRST
+        return super().__call__(ecu, req)
+
+
 class Bm3WorkerTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -313,6 +332,30 @@ class Bm3WorkerTest(unittest.TestCase):
         self.assertEqual(line, "NOMARKER")
         self.assertIn(bytes.fromhex("31010205") + S55_KNOWN, reqs)
         self.no_writes(reqs)
+
+    def test_n55_m2_marker_is_found_and_its_rom_is_011000(self):
+        line, reqs = self.run_worker(N55M2Dme(), "--identify")
+        self.assertTrue(line.startswith("OK rom=011000 "), line)
+        self.no_writes(reqs)
+        line, reqs = self.run_worker(N55M2Dme(), "--flap", "1")
+        self.assertEqual(line, "OK flap=1 sent")
+
+    def test_an_n55_on_other_software_has_its_map_places_read_for_the_log(self):
+        """Its ROM is not known: nothing is written, but the map byte at the N55 rows' two places is read once at
+        identify so a diagnostics zip shows which row it is."""
+        class Other(N55M2Dme):
+            CAL = bytes.fromhex("080000D0021E0001")
+            LIST = N55M2Dme.LIST.replace(N55M2Dme.CAL, CAL)
+        line, reqs = self.run_worker(Other(), "--identify")
+        self.assertEqual(line, "UNSUPPORTED rom=?")
+        self.assertIn(bytes.fromhex("2314D001D00601"), reqs)
+        self.assertIn(bytes.fromhex("2314D001A00601"), reqs)
+        self.no_writes(reqs)
+        line, reqs = self.run_worker(Other(), "--flap", "1")
+        self.assertEqual(line, "OK flap=1 sent")
+        self.assertNotIn(bytes.fromhex("2314D001D00601"), reqs)
+        line, reqs = self.run_worker(N55M2Dme(), "--identify")   # the known car: no extra reads of the other place
+        self.assertNotIn(bytes.fromhex("2314D001A00601"), reqs)
 
     def test_other_engines_are_not_asked_the_s55_routine(self):
         line, reqs = self.run_worker(S55Dme(engine="0F2428"), "--identify")

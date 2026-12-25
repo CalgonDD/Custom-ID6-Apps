@@ -95,7 +95,7 @@ for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
     PICS.append(("MApps", member, 60002, "r", None))
 # The apps in MHybrid's style (tools/tune_app.py RING_IMAGE0): one knob ring per tile size.
 # (MHybrid and SaveDiag are in the loop above.)
-for app, sizes in (("MDrive", 2), ("MxDrive", 3), ("MDPF", 2)):
+for app, sizes in (("MDrive", 3), ("MTyres", 2), ("MxDrive", 3), ("MDPF", 2)):   # MDrive: strip, button, Options' buttons (2026-12-24)
     for k in range(sizes):
         PICS.append((app, "pak", 57210 + k, "r", None))
 # MDrive's lit strip button (tools/make_mdrive.py on_tile, ON_IMAGE0 + k) against its plain tile (TILE_IMAGE0 + k).

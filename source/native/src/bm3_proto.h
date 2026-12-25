@@ -27,6 +27,9 @@ enum { BM3_SOFTWARE_SIZE = 8 };
 int bm3_s55_software(const unsigned char *reply, size_t n, unsigned char out[][BM3_SOFTWARE_SIZE], int max);
 size_t bm3_req_s55_marker(const unsigned char software[BM3_SOFTWARE_SIZE], unsigned char *out);
 int bm3_s55_has_marker(const unsigned char *marker);
+/* An N55 marker whose ROM is not known: the read of the map byte at place i (0, 1: the N55 rows' two map places),
+ * for the log only; 0 when the marker is no N55's or i is past the last. */
+size_t bm3_req_n55_probe(const unsigned char *marker, int i, unsigned char *out);
 /* The ROM row, -1 for a ROM whose addresses are not known. */
 int bm3_s55_match(const unsigned char *marker, const unsigned char software[BM3_SOFTWARE_SIZE]);
 unsigned bm3_profile_count(void);

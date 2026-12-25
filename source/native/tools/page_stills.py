@@ -102,6 +102,16 @@ def _mdrive():
     import tune_app
     looks = _tune("make_mdrive")
     looks[100].update({m.M_VIEW: m.I_VIEW0, TILE_MODEL0: tune_app.ON_IMAGE0})
+    for k in range(len(m.VIEWS) + 1, len(m.PLACES)):   # Options' buttons are drawn on Options only
+        del looks[100][TILE_MODEL0 + k]
+    return looks
+
+
+def _mtyres():
+    """MTyres opens on Tyres (MDrive's view 104); Options' buttons are drawn on Options only."""
+    import make_mdrive as m
+    looks = _tune("make_mtyres")
+    looks[100] = {BG_MODEL0: BG_IMAGE0, m.M_VIEW: m.I_VIEW0 + 4, TILE_MODEL0: TILE_IMAGE0}
     return looks
 
 
@@ -113,7 +123,7 @@ APPS = {
     "MCodes": _mcodes, "MService": _mservice,
     "BM3": lambda: _tune("make_bm3"), "MGFlasher": lambda: _tune("make_mgflasher"),
     "MHybrid": lambda: _tune("make_mhybrid"), "SaveDiag": lambda: _tune("make_savediag"),
-    "MxDrive": lambda: _tune("make_mxdrive"), "MDPF": lambda: _tune("make_mdpf"), "MDrive": _mdrive,
+    "MxDrive": lambda: _tune("make_mxdrive"), "MDPF": lambda: _tune("make_mdpf"), "MDrive": _mdrive, "MTyres": _mtyres,
 }
 
 

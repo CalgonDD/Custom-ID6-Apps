@@ -1144,7 +1144,7 @@ public:
         // The pages are plain pictures (package/MTools.xml): nothing is written to iDrive, with or without the
         // full-screen program (MTools_list_pages.xml is the old list version, kept for reference).
         if (dash_.available()) {
-            dashValues();
+            if (dashVisible_) dashValues();   // no page open: nothing is sent, so nothing is built
             dash_.tick();
         }
         scheduleTick();

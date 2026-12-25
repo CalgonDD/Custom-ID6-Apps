@@ -192,6 +192,25 @@ int main(){
     run(app,800);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
+    // Review 2026-12-24: a worker that prints more than the plugin keeps is not taken as ended while it still runs.
+    slow=true;held=-1;
+    run(app,10500);assert(held>=0);
+    {char big[400];memset(big,'x',sizeof big);memcpy(big,"STATE 4 2 1\nLIVE 14300 90 95\n",29);
+     ssize_t w=write(held,big,sizeof big);(void)w;}
+    run(app,600);
+    count("");assert(!strstr(last_command,"14.3 V"));
+    close(held);held=-1;slow=false;
+    run(app,600);
+    count("");assert(strstr(last_command,"14.3 V"));
+
+    // Review 2026-12-24: page 100 left open in a locked, parked car. Ten minutes with no press, engine or road speed:
+    // the DME is left alone (src/car_use.h), and read again with the next sign of use.
+    app->advance(hmi_test_now+300000);app->advance(hmi_test_now+300000);   // no worker answer to wait for: straight through
+    const unsigned parked=status_runs;
+    app->advance(hmi_test_now+60000);assert(status_runs==parked);
+    assert(app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}"));
+    run(app,1000);assert(status_runs==parked+1);
+
     app->event(100,11,false);
     assert(app->onFinalize());pluginAppInfo.destroy(app);
 

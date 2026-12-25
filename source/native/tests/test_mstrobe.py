@@ -1613,6 +1613,19 @@ class MostPatternTest(unittest.TestCase):
         self.check("fem", "A", range(40))
         self.check("bdc", "B", range(40))
 
+    def test_a_pattern_longer_than_the_safety_timer_still_finishes(self):
+        """The 60 s SIGALRM that bounds a hung MOST send was restarted only by the gauge loops, so a long pattern
+        (or a slow service reset) over MOST was killed mid-run. Here the timer is 2 s and the pattern takes over 4 s."""
+        import os
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        started = time.monotonic()
+        result = subprocess.run([str(BUILD / "mstrobe-most-watchdog"), "--host", "127.0.0.1", "--port", str(port), "12"],
+                                capture_output=True, timeout=120, env=dict(os.environ, ID6_FAKE_MOST="fem", MSTROBE_SEED="7"))
+        self.assertGreater(time.monotonic() - started, 2.5)
+        self.assertEqual((result.returncode, result.stdout[-1:]), (0, b"D"), result.stderr[-400:])
+
     def test_frm3_and_led_over_most(self):
         self.check("frm3", "D", (4, 18, 24))
         self.check("led", "B", (4, 18, 24))

@@ -57,6 +57,14 @@ class MCodesMostTest(unittest.TestCase):
                 timer.cancel()
                 watch.kill()
 
+    def test_a_wheel_listener_that_gets_no_client_id_says_how_far_it_got(self):
+        """Issues 61/95: on testers' cars the listener never gets its MOST client id; the line must show whether the
+        server connected, answered anything, or refused the registration."""
+        env = dict(os.environ, ID6_FAKE_MOST="silent")
+        out = subprocess.run([BUILD / "mcodes-most", "--wheel-learn"], capture_output=True, text=True, timeout=30, env=env)
+        self.assertIn("WHEEL no answer from DSYSMOSTServer (no MOST client id within 5 s; connected 1, "
+                      "disconnected 0, answers 0, refused 1, last refused 0x80000000)", out.stdout.splitlines())
+
     def test_battery_voltage_over_most(self):
         out, err = self.run_job(["--battery"])
         self.assertEqual(out[0], "N MOST")   # the app shows "via MOST" from this line

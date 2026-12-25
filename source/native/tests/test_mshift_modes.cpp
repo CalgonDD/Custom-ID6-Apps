@@ -35,7 +35,8 @@ static unsigned rpm_subscribes=0;   // the lazy engine.RPMSpeed subscription (sr
 static inline void trace_event(const char*,const char* event){if(strstr(event,"cds_subscribe engine.RPMSpeed"))++rpm_subscribes;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
-class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
+static unsigned ticks=0;   // the plugin's own polls
+class HmiTraceCall{public:HmiTraceCall(const char*,const char* kind,const void*,unsigned,bool=true){if(!strcmp(kind,"tick"))++ticks;}};
 // Same hook as the real debug_trace.h: every write is timed by the freeze rescue in HMI_RESCUE builds.
 #ifdef HMI_RESCUE
 #include "../src/hmi_rescue.h"
@@ -206,6 +207,22 @@ int main(){
     printf("MShift old draw (baseline): %u writes opening the page with no data.\n",no_data_writes);
 #endif
 #endif
+    // Review 2026-12-24: every page closed and nothing waiting: no poll is left running. A setting pressed then is
+    // still saved, and a settings page or the main page brings the poll back.
+    app->event(100,1,false);app->event(100,11,false);app->event(101,11,false);app->event(102,11,false);
+    app->advance(hmi_test_now+5000);
+    {unsigned before=ticks;
+     app->advance(hmi_test_now+60000);assert(ticks==before);
+     const unsigned saved=opens;
+     app->event(0,82,false);app->advance(hmi_test_now+2000);
+     assert(opens>saved);
+     before=ticks;app->advance(hmi_test_now+60000);assert(ticks==before);
+     app->event(101,11,true);app->event(101,1,true);app->advance(hmi_test_now+3000);
+     assert(ticks>before);
+     app->event(101,1,false);app->event(101,11,false);app->advance(hmi_test_now+5000);
+     before=ticks;app->advance(hmi_test_now+60000);assert(ticks==before);
+     app->event(100,11,true);app->event(100,1,true);app->advance(hmi_test_now+3000);
+     assert(ticks>before);}
     assert(app->onFinalize());pluginAppInfo.destroy(app);
     close(sender);
     return 0;

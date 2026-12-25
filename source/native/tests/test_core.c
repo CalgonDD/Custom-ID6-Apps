@@ -80,6 +80,8 @@ int main(void) {
       check(0x4a49,near_zero,2,-.2);
       assert(!bd_decode_did(0x4a49,invalid,2,&x));
       assert(!bd_decode_did(0x4a49,signed_min,2,&x)); }
+    { const unsigned char cool1[]={184}, none[]={255};   /* older petrol engines answer coolant in one byte: raw x 0.75 - 48 */
+      double x; check(0x4300,cool1,1,90.0); assert(!bd_decode_did(0x4300,none,1,&x)); }
     check(0x580f,iat,1,49.5); check(0x5889,lambda,2,4174*16.0/65535);
     check(0xda12,trans,2,94);
     assert(!bd_decode_did(0x4205,baro,1,&x)); assert(!bd_decode_did(0xda12,invalid,2,&x));

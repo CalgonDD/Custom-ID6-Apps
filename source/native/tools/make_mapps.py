@@ -352,7 +352,7 @@ def build_xml():
     # (tools/set_list_order.py).
     weight = ET.parse(PLUGIN / "MBoost.xml").getroot().find("pluginApp").get("applicationWeight")
     host = ET.SubElement(root, "pluginApp", applicationType="VehicleInformation", applicationWeight=weight,
-                         text="M Apps")
+                         text="MApps")
     shift = ET.parse(PLUGIN / "MShift.xml").getroot().find("pluginApp")
     entry = ET.SubElement(host, "entryButton", id="1", action=str(ENTRY_ACTION),
                           previewModel=str(int(shift.find("entryButton").get("previewModel")) + OFFSET["MShift"]))
@@ -374,7 +374,7 @@ def build_xml():
     ET.SubElement(models, "imageIdModel", id=str(STRIP_IMAGE_MODEL),
                   imageId=str(image_id(png(Image.new("RGBA", (1, 1), (0, 0, 0, 0))))))
     plain_model = ET.SubElement(models, "imageIdModel", id=str(PLAIN_MODEL))
-    page = ET.Element("hmiState", id=str(MAPPS_STATE), text="M Apps")
+    page = ET.Element("hmiState", id=str(MAPPS_STATE), text="MApps")
     comps = ET.Element("components")
     content = []      # the apps' own main-page buttons, after the strip (MLaunch's tiles, MStrobe's buttons)
     tables = {}
@@ -478,7 +478,7 @@ def build_xml():
                 for c in s.iter("image"):
                     c.set("model", str(PLAIN_MODEL))
             if s.get("id") == str(int(preview_state) + off):
-                s.set("text", "M Apps")   # the title over the picture in the iDrive list
+                s.set("text", "MApps")   # the title over the picture in the iDrive list
             if s.get("parentId") == main_id:
                 s.set("parentId", str(MAPPS_STATE))
             states.append(s)

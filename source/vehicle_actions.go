@@ -49,11 +49,15 @@ func (r remote) close() {
 }
 
 func (l *carLink) run(cmd string, input []byte, limit int) ([]byte, error) {
-	return l.do(cmd, input, limit, false)
+	return l.do(func(c linkConn) ([]byte, error) { return c.run(cmd, input, limit) })
 }
 
 func (l *carLink) runLong(cmd string, input []byte, limit int) ([]byte, error) {
-	return l.do(cmd, input, limit, true)
+	return l.do(func(c linkConn) ([]byte, error) { return c.runLong(cmd, input, limit) })
+}
+
+func (l *carLink) runDownload(cmd string, limit int) ([]byte, error) {
+	return l.do(func(c linkConn) ([]byte, error) { return runDownload(c, cmd, limit) })
 }
 
 // errLostCar: the link dropped mid-action and one reconnect failed. The action log has the failing command and its timing.
@@ -61,7 +65,7 @@ var errLostCar = errors.New("lost the SSH connection to the head unit and could 
 	"ignition or iDrive went off, iDrive restarted, or the ENET cable / Wi-Fi adapter dropped. Check those, press Find " +
 	"car, then run the same action again: an interrupted install is rolled back or offered for recovery")
 
-func (l *carLink) do(cmd string, input []byte, limit int, long bool) ([]byte, error) {
+func (l *carLink) do(step func(linkConn) ([]byte, error)) ([]byte, error) {
 	if l.dead {
 		return nil, errLostCar
 	}
@@ -77,13 +81,7 @@ func (l *carLink) do(cmd string, input []byte, limit int, long bool) ([]byte, er
 		}
 		l.current, l.broken = next, false
 	}
-	var out []byte
-	var err error
-	if long {
-		out, err = l.current.runLong(cmd, input, limit)
-	} else {
-		out, err = l.current.run(cmd, input, limit)
-	}
+	out, err := step(l.current)
 	var exit *ssh.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		l.broken = true

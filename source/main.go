@@ -55,6 +55,24 @@ func listenPage() (net.Listener, error) {
 	return net.Listen("tcp", "127.0.0.1:0")
 }
 
+// pageHandler serves the page. A look picture the installer does not have comes from the app files in use
+// (payload/look-previews, put there by tools/packkey): newer apps bring looks an older installer has no picture of.
+func pageHandler(page fs.FS) http.Handler {
+	files := http.FileServer(http.FS(page))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if name, ok := strings.CutPrefix(r.URL.Path, "/looks/"); ok && !strings.Contains(name, "/") {
+			if _, err := fs.Stat(page, "looks/"+name); err != nil {
+				if data, err := fs.ReadFile(bundled, "payload/look-previews/"+name); err == nil {
+					w.Header().Set("Content-Type", "image/jpeg")
+					w.Write(data)
+					return
+				}
+			}
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
 func startAssetServer() (string, error) {
 	sub, err := fs.Sub(webAssets, "web")
 	if err != nil {
@@ -64,7 +82,7 @@ func startAssetServer() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	go http.Serve(listener, http.FileServer(http.FS(sub)))
+	go http.Serve(listener, pageHandler(sub))
 	return "http://" + listener.Addr().String(), nil
 }
 

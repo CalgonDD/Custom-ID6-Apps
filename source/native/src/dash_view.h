@@ -28,7 +28,7 @@
 
 enum { DV_MAX_GRAPHS = 16, DV_GRAPH_N = 25, DV_GRAPH_MS = 333 };
 #define DV_NONE INT32_MIN   /* no sample: a gap in the line */
-enum { DV_MAX_MAP = 256, DV_MAX_TEXTS = 64, DV_MAX_FONTS = 16, DV_MAX_GLYPHS = 1024, DV_TEXT_MAX = 127 }   /* fonts 16: MHybrid has 10 (issue 13, 2026-12-11; was 8). 127: MTools' picture messages (2026-11-27; was 47). Glyphs 1024: app languages, Japanese/Chinese (2026-12-21; was 128;
+enum { DV_MAX_MAP = 256, DV_MAX_TEXTS = 96, DV_MAX_FONTS = 16, DV_MAX_GLYPHS = 1024, DV_TEXT_MAX = 127 }   /* texts 96: MDrive has 94 (Tyres' side readings and Options, 2026-12-24; was 64). fonts 16: MHybrid has 10 (issue 13, 2026-12-11; was 8). 127: MTools' picture messages (2026-11-27; was 47). Glyphs 1024: app languages, Japanese/Chinese (2026-12-21; was 128;
  * shortcut: a fixed array per font, about 48 KB per font slot - allocate per font if the car runs short of memory) */;
 
 typedef struct { uint32_t code; int advance; sp_image pic; } dv_glyph;

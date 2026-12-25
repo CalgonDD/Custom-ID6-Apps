@@ -269,6 +269,20 @@ int main() {
         end_run();
         tick(app);
     }
+    // review 2026-12-24: the app left from page 101 with a pattern playing, and iDrive reports page 100 hidden first.
+    // The lights must not keep flashing with the app closed.
+    {
+        patterns(app);
+        press(app, kPvAction[kPvGrid0 + 0]);
+        const unsigned stops = kills;
+        assert(running && app->pickPage_);
+        app->event(100, 11, false); app->event(101, 1, false); app->event(101, 11, false); tick(app);
+        assert(!app->pickPage_ && !app->visible_);
+        assert(kills == stops + 1);
+        end_run();
+        tick(app);
+        open(app);
+    }
 
     // the owner's buttons: OPTION > "Button 2" opens the pattern page (101, issue 58: a page of its own closes the OPTION
     // menu). Nothing plays; the choice is saved for next time. iDrive keeps page 100 "shown" under it.

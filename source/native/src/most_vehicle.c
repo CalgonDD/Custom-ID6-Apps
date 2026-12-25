@@ -353,7 +353,10 @@ static int tyre_start(int tyres, const char *name, const char *tag, pthread_t *t
         return 0;
     }
     if (!wait_flag(&vp.have_client, 5000, stop)) {
-        printf("%s no answer from DSYSMOSTServer (no MOST client id within 5 s)\n", tag);
+        unsigned c[5];
+        dsi_client_counts(c);   /* issues 61/95: which step of the start-up the server did not answer */
+        printf("%s no answer from DSYSMOSTServer (no MOST client id within 5 s; connected %u, disconnected %u, "
+               "answers %u, refused %u, last refused 0x%08x)\n", tag, c[0], c[1], c[2], c[3], c[4]);
         return 1;
     }
     wait_flag(&vp.have_registry, 2000, stop);

@@ -759,7 +759,7 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck || cmd == installedCheck() || cmd == carLanguageCheck || cmd == installLockCheck || cmd == freeSpaceScript {
+	if cmd == writableCheck || cmd == installedCheck() || cmd == carLanguageCheck || cmd == installLockCheck || cmd == freeSpaceScript || cmd == recordedAppsCheck {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)

@@ -36,7 +36,7 @@ NATIVE = Path(__file__).resolve().parents[1]
 PAYLOAD = NATIVE.parent / "payload"
 NAMES = {"MTemps": "Temps", "MBoost": "Boost", "MLaunch": "Launch", "MCodes": "Codes", "MService": "Service",
          "MStrobe": "Strobe", "MTools": "Tools", "MShift": "Shift", "MHybrid": "Hybrid", "SaveDiag": "Save Diagnostics",
-         "MDrive": "Drive", "MxDrive": "xDrive", "MDPF": "DPF"}
+         "MDrive": "Drive", "MxDrive": "xDrive", "MDPF": "DPF", "MTyres": "Tyres"}
 
 PREVIEW_APPS = nom_preview.APPS   # the apps whose hover picture is redrawn (MApps' own, not MShift's)
 
@@ -154,7 +154,7 @@ def build_zip(app, old_path, hover, out):
     return True
 
 
-M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF)\b")   # install.go mBrandedName
+M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF|Tyres)\b")   # install.go mBrandedName
 
 
 def build_texts(old_path, out):

@@ -36,6 +36,7 @@ APPS = (
     ("MDrive", "mboost-collector-qnx", "207"),   # docs/superpowers/specs/2026-12-15-mdrive-design.md: its own copy of MBoost's collector
     ("MxDrive", "mxdrive-qnx", "208"),   # docs/superpowers/specs/2026-12-15-mxdrive-design.md
     ("MDPF", "mdpf-qnx", "209"),   # docs/superpowers/specs/2026-12-16-mdpf-design.md
+    ("MTyres", "mboost-collector-qnx", "211"),   # 2026-12-25: MDrive's Tyres view as an app of its own; its own copy of the collector (210 is Android Auto's)
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -64,6 +65,7 @@ RUNTIME_IMAGES = {
     "MDrive": set(),     # everything is in MDrive_screen.pak
     "MxDrive": set(),    # everything is in MxDrive_screen.pak
     "MDPF": set(),       # everything is in MDPF_screen.pak
+    "MTyres": set(),     # everything is in MTyres_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -100,6 +102,7 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MDrive": (("out", "dash-screen-qnx"), ("plugin", "MDrive_screen.pak"), ("out", "mdrive-health-qnx"), ("out", "mtyres-qnx")),   # 2026-12-15
           "MxDrive": (("out", "dash-screen-qnx"), ("plugin", "MxDrive_screen.pak")),   # 2026-12-15
           "MDPF": (("out", "dash-screen-qnx"), ("plugin", "MDPF_screen.pak")),         # 2026-12-16
+          "MTyres": (("out", "dash-screen-qnx"), ("plugin", "MTyres_screen.pak"), ("out", "mtyres-qnx")),   # 2026-12-25
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
           # the car-picture tool (owner's app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)

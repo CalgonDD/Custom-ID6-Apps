@@ -38,8 +38,10 @@ file MGFlasher MGFlasher_screen.pak be96b13671c08072b384d421ac386031e4d39de5732e
 file MApps MApps_MShift_screen.pak 2b999457fa1af073717c7a25d843bce3ebf032243f3f11d98f145b8c55791124
 file MApps MApps_MBoost_screen.pak 38a1a728470c8cdd08d3649bb7051e64d7e175ace9bcf32ea665586c7037a626
 file MApps MApps_MTemps_screen.pak c1c92a651d7e8f0a0191b4769514caf42871de6ca0c9a13fcad6ef0ced126a95
-file MDrive MDrive_screen.pak 103f38f3b8e483c04c868886fec13581035db22411176200983e01c552a7057c
-file MDrive MDrive_screen.pak 2e65904953ed3eb7accca99c82809a805c3b3c13363e274370587cddacb70e3e
+file MDrive MDrive_screen.pak e11306f8c2348c1b467493f43d6a89d90d1cde891d930dd3b904fa15293b8631
+file MDrive MDrive_screen.pak 3288ddd0f6c4a95b76b6f38381de5a213fd30a8890bd56fc697957325b0e7c07
+file MTyres MTyres_screen.pak 7a73eedb6afaef274554cb1b61323894c0faf8586a06cd1abd6d18b835c1bb3a
+file MTyres MTyres_screen.pak 9f54f8afed70330540a76d5572240152e034f89eac0e71bbf3604de43c865882
 file MxDrive MxDrive_screen.pak 5dfbcd8811b51dfe43973451539acdb1ff2d65e5545d8fee07ad0388b1b64624
 file MxDrive MxDrive_screen.pak 880b7786ffc41b943e71c7ff9a4773b70af3de44a92c01b0dfc37df1d6a5f731
 file MDPF MDPF_screen.pak 10f9ecfd66c9a1863178a061f34f07a124695222502879b66ceaf4e4bf642f51
@@ -13866,6 +13868,9 @@ pic MApps MApps_MStrobe_screen.pak 60001 r 0
 pic MApps MApps_MStrobe_screen.pak 60002 r 0
 pic MDrive MDrive_screen.pak 57210 r 0
 pic MDrive MDrive_screen.pak 57211 r 0
+pic MDrive MDrive_screen.pak 57212 r 0
+pic MTyres MTyres_screen.pak 57210 r 0
+pic MTyres MTyres_screen.pak 57211 r 0
 pic MxDrive MxDrive_screen.pak 57210 r 0
 pic MxDrive MxDrive_screen.pak 57211 r 0
 pic MxDrive MxDrive_screen.pak 57212 r 0

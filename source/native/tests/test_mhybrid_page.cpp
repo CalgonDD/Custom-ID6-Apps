@@ -42,7 +42,8 @@ static inline pid_t launch(const char* const* args,int,bool=false){
 }
 static inline void reap_worker(pid_t& child){if(child==kWorkerPid&&!worker_running)child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static unsigned not_saved=0;
+static inline void trace_event(const char*,const char* e){if(strstr(e,"not_saved"))++not_saved;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -101,6 +102,7 @@ int main(){
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
     mkdir("build/test-mhybrid-data",0755);
     unlink(kTilesPath);unlink(kPoll);unlink(kUnits);
+    rmdir("build/test-mhybrid-data/MHybrid-units.tmp");rmdir("build/test-mhybrid-data/MHybrid-tiles.tmp");rmdir("build/test-mhybrid-data/MHybrid-poll.tmp");
     MHybrid* app=make();
     assert(!app->dash_.available());
 
@@ -206,6 +208,23 @@ int main(){
     {char t[64];read_file(kPoll,t,sizeof t);assert(!t[0]);}
     open_page(app,100u);tick(app,3000);
     assert(worker_running&&n_starts==2);
+
+    // Review 2026-12-24. A long translated text is kept whole here: the screen's own limit cuts it between letters.
+    {char longText[220]="";for(unsigned i=0;i<100u;++i)strcat(longText,"\xc3\xa9");
+     app->put(kTStatus,"%s",longText);assert(!strcmp(app->text_[kTStatus-kFirstText],longText));}
+    // Files that cannot be written are tried once and said in the trace, not again at every tick; with the app closed
+    // no tick is left running for them.
+    mkdir("build/test-mhybrid-data/MHybrid-units.tmp",0755);mkdir("build/test-mhybrid-data/MHybrid-tiles.tmp",0755);mkdir("build/test-mhybrid-data/MHybrid-poll.tmp",0755);
+    press(app,kFahrenheit);tick(app);
+    assert(app->fahrenheit_&&!app->unitsDirty_&&not_saved==1);
+    press(app,kDefaults);tick(app);
+    assert(!app->tilesDirty_&&!app->unitsDirty_&&not_saved==3);
+    open_detail(app);tick(app);assert(not_saved==4);   // the worker's list: once for each change
+    tick(app,3000);assert(not_saved==4);
+    rmdir("build/test-mhybrid-data/MHybrid-units.tmp");rmdir("build/test-mhybrid-data/MHybrid-tiles.tmp");rmdir("build/test-mhybrid-data/MHybrid-poll.tmp");
+    leave_page(app,103u);tick(app,2000);assert(!app->tickRunning_);
+    open_page(app,100u);tick(app,3000);
+    {char t[64];read_file(kPoll,t,sizeof t);assert(!strcmp(t,"0 2 3 4 5 6 7 9\n"));}
 
     // tiles_file_damaged_gives_defaults (a fresh app reads the file at start)
     const char* bad[]={"1 2\n","0 2 3 4 5 6 7 16\n","abc\n","","0 2 3 4 5 6 7 9 1\n"};

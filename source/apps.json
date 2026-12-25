@@ -344,6 +344,24 @@
     "accent": true
   },
   {
+    "name": "MTyres",
+    "worker": "mboost-collector-qnx",
+    "slot": "211",
+    "extras": [
+      "dash-screen-qnx",
+      "MTyres_screen.pak",
+      "mtyres-qnx"
+    ],
+    "display": {
+      "en": "MTyres (tyre pressures and temperatures, engine readings beside them)"
+    },
+    "settings": [
+      "MTyres-units",
+      "MTyres-units.tmp"
+    ],
+    "accent": true
+  },
+  {
     "name": "MApps",
     "worker": "mshift-qnx",
     "slot": "206",

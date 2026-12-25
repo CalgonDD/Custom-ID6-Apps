@@ -25,6 +25,8 @@ void most_log_level(int level);      /* 0, the default, is silent */
 
 int  dsi_client_run(const char *role, const dsi_handlers_t *h, void *u); /* blocks until stopped */
 void dsi_client_stop(void);
+/* How far this run's start-up got, for "no client id" reports: connected, disconnected, answers, refused, last refused id. */
+void dsi_client_counts(unsigned out[5]);
 void dsi_client_set_name(const char *name);  /* request 0x0F; at most 31 bytes; default "id6apps" */
 void dsi_client_set_target(uint16_t key, uint8_t fblock, uint8_t inst);   /* key = fblock<<8 | inst */
 int  dsi_register_target(void);      /* request 0x01 */

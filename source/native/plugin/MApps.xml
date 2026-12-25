@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="237" text="M Apps">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="237" text="MApps">
     <entryButton id="1" action="5500" previewModel="6120">
       <properties>
         <property id="23" value="2" />
@@ -1143,7 +1143,7 @@
       <imageIdModel id="9065" imageId="50010" />
     </models>
     <hmiStates>
-      <hmiState id="5450" text="M Apps">
+      <hmiState id="5450" text="MApps">
         <optionComponents>
           <button id="6030" action="5560" text="MShift: Shift light setting" />
           <button id="6031" action="5561" text="MShift: Speed units (mph / km/h)" />
@@ -1518,7 +1518,7 @@
           <button id="6324" action="6099" text="Speed like the dial" />
         </components>
       </hmiState>
-      <hmiState id="6106" text="M Apps">
+      <hmiState id="6106" text="MApps">
         <components>
           <image id="6260" model="6121">
             <properties>

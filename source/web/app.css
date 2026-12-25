@@ -325,6 +325,7 @@ body { display: flex; flex-direction: column; }
 .look-inline { background: var(--card); border: 1px solid var(--accent); border-top: none; border-radius: 0 0 var(--radius) var(--radius); padding: 12px; display: flex; gap: 16px; align-items: center; margin-bottom: 6px; }
 .look-cards { display: flex; gap: 12px; flex-wrap: wrap; }
 .look-card { width: 170px; background: var(--bg-elevated); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 8px; cursor: pointer; color: var(--text-muted); font: inherit; text-align: center; }
+.look-nopic { grid-column: 1 / -1; flex-basis: 100%; margin: 0; }
 .look-card.on { border: 2px solid var(--accent); color: var(--text); font-weight: 600; }
 .look-preview { height: 64px; border-radius: 6px; background: #0b0c0f; margin-bottom: 6px; display: grid; gap: 4px; padding: 6px; }
 .look-preview i { background: #2a2e38; border-radius: 3px; }
@@ -478,6 +479,7 @@ body { display: flex; flex-direction: column; }
 .diag-sheet h2 { font-size: 20px; }
 .diag-lead { margin: 0 0 4px; font-size: 14px; line-height: 1.5; }
 .diag-sheet .advanced { margin: 10px 0 0; min-height: 0; }
+.diag-sheet:has(#diag-details[open]) #diag-lead { display: none; }   /* the open list takes its room: on a small phone both do not fit */
 .diag-scroll { max-height: 34vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .diag-scroll .check { font-size: 13.5px; }
 .diag-status { margin-top: 12px; padding: 10px 12px; max-height: 20vh; background: var(--bg); border: 1px solid var(--card-border); border-radius: var(--radius-sm); font-family: var(--font); font-size: 13px; color: var(--text); flex: none; }
@@ -488,6 +490,10 @@ a.btn { text-decoration: none; text-align: center; display: block; }   /* Send M
 .risk p { margin: 10px 0; line-height: 1.45; }
 .risk .risk-by { margin: 2px 0 12px; font-weight: 700; color: var(--accent); }
 .risk .btn-row { margin-top: 16px; }
+.news-text h3 { margin: 16px 0 4px; font-size: 1.05em; }
+.news-text ul { margin: 4px 0; padding-left: 22px; }
+.news-text li { margin: 4px 0; line-height: 1.4; }
+.news-text li.sub { margin-left: 20px; }
 body.unagreed .menubar { position: relative; z-index: 85; }   /* the language menu stays usable above the box */
 body.unagreed #action-apps-check, body.unagreed #apps-bar { display: none; }
 .copyright { position: fixed; right: 10px; bottom: 3px; font-size: 10.5px; color: var(--text-faint); pointer-events: none; }

@@ -38,10 +38,10 @@ import pack_index  # noqa: E402
 NATIVE = Path(__file__).resolve().parents[1]
 W, H, SS = 1280, 480, 3
 NAMES = {"MCodes": "Codes", "MTools": "Tools", "MService": "Service", "MHybrid": "Hybrid", "MStrobe": "Strobe",
-         "SaveDiag": "Save Diagnostics", "MDrive": "Drive", "MxDrive": "xDrive", "MDPF": "DPF"}
+         "SaveDiag": "Save Diagnostics", "MDrive": "Drive", "MxDrive": "xDrive", "MDPF": "DPF", "MTyres": "Tyres"}
 MAKERS = {"MCodes": "make_mcodes_fullscreen", "MTools": "make_mtools_fullscreen", "MService": "make_mservice",
           "MHybrid": "make_mhybrid", "MStrobe": "make_mstrobe_fullscreen", "SaveDiag": "make_savediag",
-          "MDrive": "make_mdrive", "MxDrive": "make_mxdrive", "MDPF": "make_mdpf"}
+          "MDrive": "make_mdrive", "MxDrive": "make_mxdrive", "MDPF": "make_mdpf", "MTyres": "make_mtyres"}
 BEHIND, BEHIND_IMAGE = 7000, 56880   # what stays behind every page: a model no plugin sends, and its picture
 
 # fonts: (family, weight) for normal and bold letters, and k: how big they are next to Arial.
@@ -735,7 +735,7 @@ def make(app, pack, car_zip=None):
     Path.write_text = same_numbers
     Path.write_bytes = lambda path, b: data(pack if path.name == f"{app}_screen.pak" else path, b)
     try:
-        if app in ("MHybrid", "SaveDiag", "MDrive", "MxDrive", "MDPF"):   # built the MHybrid way (tools/tune_app.py)
+        if app in ("MHybrid", "SaveDiag", "MDrive", "MxDrive", "MDPF", "MTyres"):   # built the MHybrid way (tools/tune_app.py)
             import tune_app
             tune_app.pack(maker)
         elif app == "MStrobe":

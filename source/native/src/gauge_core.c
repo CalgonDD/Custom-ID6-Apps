@@ -21,6 +21,9 @@ uint64_t bd_mono_ms(void) {
 int bd_decode_did(unsigned did, const unsigned char *p, size_t n, double *out) {
     unsigned r;
     double x, lo, hi;
+    /* Coolant 4300 comes in two bytes (Kelvin tenths) or, on older petrol engines, one byte scaled like 580F
+       (BMW's tables, 2026-12-25; not seen on a car yet). */
+    if (p && out && did == 0x4300 && n == 1) did = 0x580f;
     if (!p || !out || n != (did == 0x580f ? 1u : 2u)) return 0;
     r = did == 0x580f ? p[0] : ((unsigned)p[0] << 8) | p[1];
     switch (did) {

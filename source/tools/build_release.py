@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,6 +45,14 @@ def main():
     # App downloads (appfiles.go): the release tag this installer's built-in apps are, and, for test builds
     # only, where to fetch app files from instead of GitHub. No tag: downloads stay off.
     tag = os.environ.get("ID6_RELEASE_TAG", "")
+    if tag and not label:   # a real release (special builds carry a label): what the phone builder also refuses
+        if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+            sys.exit("ID6_RELEASE_TAG must be a full release like v1.9.0")
+        for test_only in ("ID6_RELEASES_URL", "ID6_RELEASES_API"):
+            if os.environ.get(test_only):
+                sys.exit(test_only + " is for test builds only: unset it for a release")
+        if not os.environ.get("ID6_PACK_KEY"):
+            sys.exit("ID6_PACK_KEY is not set: a release without signed app files can never download apps or update")
     if tag:
         ldflags += f" -X 'main.installerVersion={tag}'"
     for env, var in (("ID6_BUILD_ID", "buildID"), ("ID6_RELEASES_URL", "releasesURL"), ("ID6_RELEASES_API", "releasesAPI")):
@@ -55,7 +64,7 @@ def main():
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(binary, binary.name)
         z.write(ROOT / "README.md", "Quick Start.md")
-        z.write(ROOT / "LICENSE", "LICENSE")
+        z.write(ROOT.parent / "LICENSE", "LICENSE")   # the one GitHub shows; source/LICENSE is a copy
         for file in sorted((ROOT / "third-party").rglob("*")):
             if file.is_file():
                 z.write(file, file.relative_to(ROOT))

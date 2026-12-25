@@ -49,6 +49,13 @@ class MakeLang(unittest.TestCase):
         data = make_lang.lang_bin("de", {"Speed": [], "Oil temp": [], "Gauge %u": []})
         self.assertEqual(data, b"ID6LANG1 de\nOil temp\0\xc3\x96ltemp.\0Speed\0Tempo\0")   # bad placeholder left out
 
+    def test_a_language_may_have_its_own_word_for_afr(self):
+        make_lang.load = lambda code: {"AFR": "Gem.-Verh.", "PSI": "x"}
+        self.assertEqual(make_lang.lang_bin("de", {}), b"ID6LANG1 de\nAFR\0Gem.-Verh.\0")
+        self.assertFalse(any("AFR" in p for p in make_lang.problems("de", {}, strict=True)))
+        make_lang.load = lambda code: {}   # the other languages keep the English and are not asked for one
+        self.assertEqual(make_lang.problems("fr", {}, strict=True), [])
+
     def test_xml(self):
         xml = '<a text="Gauge style"/>\r\n<b text="MBoost"/><c text="Tom &amp; Jerry"/>'
         out = make_lang.translate_xml(xml, {"Gauge style": "Anzeige \"Stil\"", "Tom & Jerry": "T & J"})

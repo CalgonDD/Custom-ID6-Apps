@@ -23,6 +23,7 @@ vm.runInContext(`
   setStatus = () => {};
   t = key => key;
   tell = (key, how) => told.push([key, how]);
+  afterActionReal = afterAction;
   applyInspection = afterAction = () => {};
   buildInput = () => { throw new Error('Trusting the car must not rebuild the current form'); };
   wireCoreActions(); wireUninstallAndBackups(); wireDiagnostics(); wireRestart();
@@ -122,6 +123,54 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
   assert.equal(ticked("install"), "installMBoost,installMTemps");
 }
 
+// Removals ticked with an install are the page's to start after it: remembered outside the page while that runs, so a
+// page made anew meanwhile can say they were not done (test_android_shim.js). Try again after a failed removal runs the
+// same apps again (the Done page has cleared the ticks by then) and ends on the Done page.
+{
+  const store = {};
+  let lines = 0;
+  ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = v), removeItem: (k) => delete store[k] };
+  ctx.document.createElement = () => ({ querySelector: () => ({}) });
+  node("done-list").appendChild = () => lines++;
+  const step = () => vm.runInContext("state.step", ctx);
+  const event = (kind, result) => { ctx.result = result; vm.runInContext("window.__ipcEvent('" + kind + "', result)", ctx); };
+  ctx.ticks = { install: ["MBoost"], uninstall: ["MCodes"] };
+  vm.runInContext(`
+    checkedAppsReal = checkedApps; buildInputReal = buildInput;
+    checkedApps = (prefix) => ticks[prefix];
+    buildInput = () => ({ Head: '169.254.1.2', Apps: checkedApps('install'), UninstallApps: checkedApps('uninstall'), Fingerprint: state.fingerprint });
+    afterAction = afterActionReal;
+    state.onCar = ['MCodes'];
+    startChanges();
+  `, ctx);
+  node("modal-confirm").onclick();   // "Remove Codes?": yes
+  assert.deepEqual([calls.at(-1)[0], store.flowRemoves], ["install", '["MCodes"]']);
+  event("install", { OfferRestart: true });
+  assert.deepEqual([calls.at(-1)[0], store.flowRemoves], ["uninstallselected", '["MCodes"]']);
+  event("uninstallselected", { Problem: "removelost", Result: "cut off" });
+  assert.deepEqual([told.at(-1)[0], step(), lines, store.flowRemoves], ["p_removelost", 4, 1, undefined]);
+  ctx.ticks = { install: [], uninstall: [] };
+  let before = calls.length;
+  vm.runInContext("tryAgain()", ctx);
+  assert.equal(calls.length, before + 1);
+  assert.deepEqual([calls.at(-1)[0], Array.from(calls.at(-1)[1].UninstallApps)], ["uninstallselected", ["MCodes"]]);
+  event("uninstallselected", { OfferRestart: true });
+  assert.deepEqual([step(), lines, vm.runInContext("state.onCar.join()", ctx)], [4, 3, "MBoost"]);
+  // Removals alone: a failure goes back to the apps with the ticks kept; Try again ends on the Done page too.
+  ctx.ticks = { install: [], uninstall: ["MBoost"] };
+  vm.runInContext("startChanges()", ctx);
+  node("modal-confirm").onclick();
+  event("uninstallselected", { Problem: "removelost", Result: "cut off" });
+  assert.equal(step(), 2);
+  before = calls.length;
+  vm.runInContext("tryAgain()", ctx);
+  assert.equal(calls.length, before + 1);
+  event("uninstallselected", { OfferRestart: true });
+  assert.deepEqual([step(), lines, vm.runInContext("state.onCar.join()", ctx)], [4, 4, ""]);
+  vm.runInContext("checkedApps = checkedAppsReal; buildInput = buildInputReal; afterAction = () => {};", ctx);
+  console.log("Removals are remembered while their install runs, and Try again ends on the Done page.");
+}
+
 // #50: the head unit address shows at start with nothing remembered; a remembered one wins.
 vm.runInContext("wireMenus = wireSteps = wireRestart = renderAppLanguage = applyTheme = updateButtonStates = () => {}; applyLanguage = async () => {};", ctx);
 window.goCheckApps = () => {};
@@ -132,7 +181,11 @@ window.goCheckApps = () => {};
     window.goBootstrap = async () => saved;
     await vm.runInContext("boot()", ctx);
     assert.equal(node("field-head").value, head);
+    assert.equal(node("main").inert, true);   // not agreed yet: nothing behind the box can be reached, by Tab either
   }
+  ctx.document.body.classList.remove = () => {};
+  await node("action-risk-agree").onclick();
+  assert.equal(node("main").inert, false);
   console.log("The head unit address is filled in at start.");
 
   // Issue 66: the filled-in address goes when the car is on a Wi-Fi adapter's own range, and is back on the cable.
@@ -168,4 +221,22 @@ window.goCheckApps = () => {};
     vm.runInContext("onFindCarResult(window.found)", ctx);
     assert.equal(says.at(-1), want);
   }
+
+  // Another car action is still running (err_car_busy): the page stays locked until that one ends. Any other
+  // refusal unlocks it.
+  const busy = [];
+  ctx.busy = busy;
+  vm.runInContext("setBusy = (on) => busy.push(on); showAppsBar = tickDue = () => {}; buildInput = () => ({});", ctx);
+  for (const [code, want] of [["err_car_busy", [true]], ["err_no_apps", [true, false]]]) {
+    window.goDoAction = window.goPullDiagnostics = window.goUseAppVersion = async () => code;
+    for (const start of ["pickAppLanguage('de')", "updateLauncher()", "useAppVersion('v1')", "runAction('inspect', '', {})", "ACTIONS.diagnostics()"]) {
+      busy.length = 0;
+      node("tell-go").disabled = true;   // as every button is while busy
+      vm.runInContext(start, ctx);
+      await new Promise((done) => setTimeout(done));
+      assert.deepEqual(busy, want, start + " " + code);
+      if (start.startsWith("runAction") && code === "err_car_busy") assert.equal(node("tell-go").disabled, false);   // its box can be closed
+    }
+  }
+  console.log("A busy car keeps the page locked.");
 })().catch((e) => { console.error(e); process.exit(1); });

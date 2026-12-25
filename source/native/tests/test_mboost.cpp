@@ -111,6 +111,10 @@ int main(){
         char a[]="Oil temp",b[]="K\xc3\xbchlmittel";
         captionCaps(a);captionCaps(b);
         assert(!strcmp(a,"OIL TEMP")&&!strcmp(b,"K\xc3\xbchlmittel"));
+        // German tester 2026-12-25: "GETRIEBETEMP." beside "Öltemp." - with a language loaded no caption is put in capitals
+        char c[]="Getriebetemp.";
+        lang_count_=1;captionCaps(c);lang_count_=0;
+        assert(!strcmp(c,"Getriebetemp."));
     }
     hmi_test_rescue_watching=rescue_watching;
     sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);

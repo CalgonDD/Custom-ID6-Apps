@@ -7,8 +7,8 @@ text uses the upper-case translation). The page makers centre and right-align fr
 stand where the English did. Texts not in the table are drawn as they are; with English (or no table) nothing is
 touched, so the outputs stay byte for byte the same.
 
-Fit: a translation may be at most GROW x the English width (the page makers give no box); if it is wider it is drawn
-a size smaller, step by step, never below SMALLEST of the size. Still too wide at that size, or past the picture's
+Fit: a translation may be at most GROW x the English width, or fill its button (_button), or the room its page maker
+gives (the ImageDraw's .room, in pixels, e.g. make_mdrive.Art); if it is wider it is drawn a size smaller, step by step, never below SMALLEST of the size. Still too wide at that size, or past the picture's
 edge: it is listed in REPORT (generator, English, translation, widths, size) and drawn anyway at the smallest size.
 Letters the font lacks (Cyrillic in some look fonts, Japanese and Chinese everywhere) come from make_lang_letters'
 fallbacks (Segoe UI at the matching weight; Yu Gothic for ja, Microsoft YaHei for zh-Hans at size x 1.15) on the
@@ -18,6 +18,7 @@ same baseline.
 Environment: LANG_DRAW_REPORT=<file> appends the fit report (one JSON line each), LANG_DRAW_RECORD=<file> appends
 every text drawn (JSON lines {"gen", "text"}; with "en" too, nothing changes then)."""
 import atexit
+import collections
 import functools
 import inspect
 import json
@@ -38,6 +39,14 @@ import make_lang_letters as letters  # noqa: E402
 GROW, SMALLEST = 1.15, 0.7
 # the app names without the M (the title bands with M branding off): names stay English, like make_lang.KEEP's
 NAMES = {"Boost", "Shift", "Temps", "Launch", "Strobe", "Codes", "Service", "Tools", "Hybrid", "Apps", "Diagnostics"}
+# Short all-capital texts that are words, not units: make_lang.KEEP takes up to three capitals for a unit (PSI, RPM,
+# KW), which kept MTools' heading "CAR" English in every language (owner 2026-12-25). Name each one here.
+WORDS = {"CAR"}
+
+
+def _kept(core):
+    """Stays English: an app name, a unit, a short all-capital text that is no word of ours."""
+    return core in NAMES or (bool(make_lang.KEEP.match(core)) and core not in WORDS)
 
 CODE, TABLE, UPPER, SEEN = "en", {}, {}, None
 REPORT = []
@@ -46,6 +55,7 @@ _local = threading.local()
 _fonts = {}   # id(font) -> (font, {english: plan}); the font is kept so its id is not reused
 _has = {}
 _other = {}
+_boxes = collections.deque(maxlen=400)   # (picture, box) of the rounded rectangles drawn: the buttons
 _recent = []   # the last whole texts translated: (English, translation)
 
 
@@ -70,7 +80,7 @@ def translation(text):
     core = text.strip()
     tr = _line_of(core) if core else None   # a line of a name just measured whole: before its words' own lines
     if tr is None:
-        if not core or core in NAMES or make_lang.KEEP.match(core):
+        if not core or _kept(core):
             return None
         tr = _lookup(core)
         if tr:
@@ -111,7 +121,7 @@ _TAIL = re.compile(r"^(.*[^\W\d_].*?)(\s+\d[\d.,\-–]*(?:\s*(?:KM/H|MPH|RPM|km/
 
 
 def _lookup(core):
-    if core in NAMES or make_lang.KEEP.match(core):
+    if _kept(core):
         return None
     return TABLE.get(core) or (UPPER.get(core) if core.isupper() else None)
 
@@ -145,6 +155,8 @@ def _fallback(font):
         m, _, _ = letters.mask(font, "H")
         found = ("arial.ttf", None, _weight(font), font.size, (0, 0, 0), 0, m.height if m else font.size)
         _other[key] = letters.faces_for(found, CODE)[1]
+        if CODE == "zh-Hans":   # YaHei fills its box: at x 1.15 a button's name ran into the line below it
+            _other[key] = _variant(_other[key], font.size)
     return _other[key]
 
 
@@ -169,7 +181,8 @@ class Plan:
         self.width = sum(f.getlength(s) for f, s in self.runs)
 
     def primary_text(self):
-        return "".join(s for f, s in self.runs if f is self.font).strip() or "H"
+        text = "".join(s for f, s in self.runs if f is self.font).strip()
+        return text if any(c.isalnum() for c in text) else "H"   # the dots of a Japanese date alone stand too high
 
     def baseline(self, anchor):
         """Where the baseline is below the anchor point (anchor's vertical letter)."""
@@ -194,13 +207,40 @@ class Plan:
         return (math.floor(box[0]), math.floor(box[1]), math.ceil(box[2]), math.ceil(box[3]))
 
 
-def plan(font, english, tr):
+def _button(draw, xy, anchor):
+    """The button around a centred text, (x0, y0, x1, y1): the last rounded rectangle with the same middle, else a small
+    picture of its own. None when that is not known (then only a little more than the English is allowed)."""
+    im = getattr(draw, "im", None)
+    if im is None or (anchor or "la")[0] != "m":
+        return None
+    for owner, (x0, y0, x1, y1) in reversed(_boxes):
+        if owner is im and y0 <= xy[1] <= y1 and abs((x0 + x1) / 2 - xy[0]) <= max(2, (x1 - x0) * .02):
+            return x0, y0, x1, y1
+    w, h = im.size
+    return (0, 0, w, h) if w < 6 * h and w <= 700 and abs(w / 2 - xy[0]) <= 3 else None
+
+
+def _two_lines(font, tr, xy, anchor, box):
+    """The lines of a text too long for its button, as (plan, y): when it is the button's only text (in its middle) and
+    two lines fit it; else None. On a low button smaller and closer: MTools draws a bar below the chosen effect."""
+    high = box[3] - box[1]
+    size, apart = (font.size, .6) if 2.4 * font.size <= .7 * high else (round(font.size * .9), .53)
+    if " " not in tr.strip() or anchor != "mm" or abs((box[1] + box[3]) / 2 - xy[1]) > 2 or 2.4 * size > .75 * high:
+        return None
+    small = font if size == font.size else _variant(font, size)
+    lines = [Plan(small, line) for line in _halves(tr.strip())]
+    if max(p.width for p in lines) > .9 * (box[2] - box[0]):
+        return None
+    return [(p, xy[1] + side * apart * size) for p, side in zip(lines, (-1, 1))]
+
+
+def plan(font, english, tr, room=0):
     """The plan for a translation: the font's own size when it fits, else a smaller one (never below SMALLEST)."""
     _, plans = _fonts.setdefault(id(font), (font, {}))
-    if english in plans:
-        return plans[english]
+    if (english, room) in plans:
+        return plans[english, room]
     with _Quiet():
-        limit = font.getlength(english) * GROW + 0.5
+        limit = max(font.getlength(english) * GROW + 0.5, room)
         size, smallest = font.size, math.ceil(font.size * SMALLEST)
         for s in range(int(size), smallest - 1, -1) if size == int(size) else [size]:
             p = Plan(font if s == size else _variant(font, s), tr)
@@ -209,7 +249,7 @@ def plan(font, english, tr):
         else:
             _report(english, tr, p.width, limit, p.font.size, size)
         p.limit = limit
-    plans[english] = p
+    plans[english, room] = p
     return p
 
 
@@ -224,12 +264,36 @@ def _bind(name, args, kw):
     return b, b.arguments
 
 
+def _lines(a):
+    """Draws a text of several lines line by line, where Pillow would, when a line is translated (Pillow draws every line
+    in the one font, letters it lacks as empty boxes, and knows no button). False: nothing drawn, Pillow can do it."""
+    font, lines = a.get("font"), a["text"].split("\n")
+    if not isinstance(font, ImageFont.FreeTypeFont):
+        return False
+    if not any(translation(line) for line in lines):
+        return False
+    anchor, align = a.get("anchor") or "la", a.get("align", "left")
+    widths = [font.getlength(line) for line in lines]
+    with _Quiet():
+        step = font.getbbox("A")[3] + a.get("spacing", 4)
+    x, y = a["xy"]
+    y -= {"m": .5, "d": 1}.get(anchor[1], 0) * (len(lines) - 1) * step
+    for i, line in enumerate(lines):
+        room = max(widths) - widths[i]
+        at = x + room * ({"center": .5, "right": 1}.get(align, 0) - {"m": .5, "r": 1}.get(anchor[0], 0))
+        if line:
+            a["self"].text((at, y + i * step), line, fill=a.get("fill"), font=font, anchor=anchor)
+    return True
+
+
 def _wrap_draw(name):
     def wrapper(*args, **kw):
         b, a = _bind(name, args, kw)
         text = a.get("text")
         if SEEN is not None and not _quiet() and name == "text" and isinstance(text, str):
             SEEN.add(text)
+        if name == "text" and not _quiet() and isinstance(text, str) and "\n" in text and _lines(a):
+            return None
         tr = None if _quiet() else translation(text)
         if tr is None:
             return _ORIG[name](*args, **kw)
@@ -240,8 +304,9 @@ def _wrap_draw(name):
         if not isinstance(font, ImageFont.FreeTypeFont):
             a["text"] = tr
             return _ORIG[name](*b.args, **b.kwargs)
-        p = plan(font, text, tr)
         anchor = a.get("anchor")
+        box = _button(self, a["xy"], anchor) if name == "text" else None
+        p = plan(font, text, tr, .9 * (box[2] - box[0]) if box else getattr(self, "room", 0) if name == "text" else 0)
         with _Quiet():
             if name == "textlength":
                 return p.width
@@ -249,6 +314,14 @@ def _wrap_draw(name):
                 x0, y0, x1, y1 = p.bbox(anchor)
                 return (x0 + a["xy"][0], y0 + a["xy"][1], x1 + a["xy"][0], y1 + a["xy"][1])
             # text
+            lines = _two_lines(font, tr, a["xy"], anchor, box) if box and p.font.size < .88 * font.size else None
+            if lines:
+                for line, y in lines:
+                    pen, base = a["xy"][0] + line.left(anchor), y + line.baseline(anchor)
+                    for f, s in line.runs:
+                        self.text((pen, base), s, font=f, anchor="ls", fill=a.get("fill"))
+                        pen += f.getlength(s)
+                return None
             box = p.bbox(anchor)
             x, y = a["xy"]
             size = getattr(self, "im", None) and self.im.size
@@ -286,7 +359,18 @@ def _wrap_font(name):
     return wrapper
 
 
-_TARGETS = [(ImageDraw.ImageDraw, n, _wrap_draw) for n in ("text", "textbbox", "textlength")] + \
+def _wrap_box(name):
+    def wrapper(*args, **kw):
+        b, a = _bind(name, args, kw)
+        xy = a["xy"]
+        x0, y0, x1, y1 = xy if len(xy) == 4 else (*xy[0], *xy[1])
+        _boxes.append((a["self"].im, (x0, y0, x1, y1)))
+        return _ORIG[name](*args, **kw)
+    return wrapper
+
+
+_TARGETS = [(ImageDraw.ImageDraw, "rounded_rectangle", _wrap_box)] + \
+           [(ImageDraw.ImageDraw, n, _wrap_draw) for n in ("text", "textbbox", "textlength")] + \
            [(ImageFont.FreeTypeFont, n, _wrap_font) for n in ("getbbox", "getlength", "getmask", "getmask2")]
 
 
@@ -299,6 +383,8 @@ def reset():
     CODE, TABLE, UPPER, SEEN = "en", {}, {}, None
     REPORT.clear()
     _fonts.clear()
+    _other.clear()
+    _boxes.clear()
     _recent.clear()
 
 

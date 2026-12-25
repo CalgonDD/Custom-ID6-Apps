@@ -244,6 +244,9 @@ int main(){
     }
 
     // Closing the app while a command runs: not killed.
+    // Review 2026-12-24: a long translated message is kept whole here (the screen's own limit cuts it between letters).
+    {char longText[220]="";for(unsigned i=0;i<100u;++i)strcat(longText,"\xc3\xa9");
+     app->result(longText);assert(!strcmp(shown(app,kTMsg),longText));app->bar_[0]=0;}
     hold=true;press(app,kStart);tick(app);press(app,kStart);tick(app);assert(job_running);
     assert(app->onFinalize());
     assert(kills_of_job==0);

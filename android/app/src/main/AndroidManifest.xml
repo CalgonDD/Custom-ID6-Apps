@@ -12,6 +12,7 @@
         android:name=".App"
         android:label="ID6 App Installer"
         android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
             android:name=".MainActivity"

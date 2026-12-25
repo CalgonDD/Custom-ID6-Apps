@@ -109,20 +109,24 @@ int bm3_s55_software(const unsigned char *r, size_t n, unsigned char out[][BM3_S
     return found;
 }
 
-/* +124 is "#5nn_S55_": 500 seen on a 2026-12-18 S55, 509 on an M4 Competition (issue 71). */
+/* +124 is "#5nn_S55_": 500 seen on a 2026-12-18 S55, 509 on an M4 Competition (issue 71); "#490_N55_" on an F87 M2
+ * (2026-12-24). */
+static int n55_marker(const unsigned char *m) { return !memcmp(m + 124, "#4", 2) && !memcmp(m + 128, "_N55_", 5); }
 int bm3_s55_has_marker(const unsigned char *m) {
     return !memcmp(m + 9, "#MEVD17.2.G________#C1#DST#BM3_", 31) && !memcmp(m + 104, "~|~________#", 12) &&
-           !memcmp(m + 124, "#5", 2) && m[126] >= '0' && m[126] <= '9' && m[127] >= '0' && m[127] <= '9' &&
-           !memcmp(m + 128, "_S55_", 5);
+           m[126] >= '0' && m[126] <= '9' && m[127] >= '0' && m[127] <= '9' &&
+           ((!memcmp(m + 124, "#5", 2) && !memcmp(m + 128, "_S55_", 5)) || n55_marker(m));
 }
 
 /* Any S55 marker is row 020000; 020001 (the same addresses) only when the marker names it. A car on software
  * 08000040051E0001 (2026-12-18, bootmod3 shows ROM 020000) has the stock software id at +116, not a ROM. */
 int bm3_s55_match(const unsigned char *m, const unsigned char software[BM3_SOFTWARE_SIZE]) {
     const char *rom = !memcmp(m + 116, "020001", 6) && !upper_alnum(m[122]) ? "020001" : "020000";
+    static const unsigned char n55_m2[BM3_SOFTWARE_SIZE] = {0x08, 0x00, 0x00, 0xD0, 0x01, 0x1E, 0x00, 0x01};
     int i;
-    (void)software;
     if (!bm3_s55_has_marker(m)) return -1;
+    /* An N55's marker does not name its ROM: only the module bootmod3 showed as ROM 011000 gets that row. */
+    if (n55_marker(m)) rom = memcmp(software, n55_m2, sizeof n55_m2) ? "" : "011000";
     for (i = 0; i < COUNT; ++i)
         if (!strcmp(profiles[i].rom, rom)) return i;
     return -1;
@@ -154,6 +158,10 @@ size_t bm3_req_s55_marker(const unsigned char software[BM3_SOFTWARE_SIZE], unsig
     static const unsigned char r[] = {0x31, 0x01, 0x02, 0x05};
     put(out, r, sizeof r);
     return sizeof r + put(out + sizeof r, software, BM3_SOFTWARE_SIZE);
+}
+size_t bm3_req_n55_probe(const unsigned char *m, int i, unsigned char *out) {
+    static const unsigned char place[2][4] = {{0xD0, 0x01, 0xD0, 0x06}, {0xD0, 0x01, 0xA0, 0x06}}; /* 011000/017000, 010000 */
+    return bm3_s55_has_marker(m) && n55_marker(m) && i >= 0 && i < 2 ? bm3_req_read(place[i], 1, out) : 0;
 }
 int bm3_fallthrough_nrc(unsigned nrc) {
     /* 0x72: issue 41 (2026-12-13), a FEM car's DME refused the first plain read with it; reads only, so move on */

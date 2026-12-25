@@ -173,6 +173,19 @@ python3 native/tools/audit_framework_abi.py --reference-dir /private/reference -
 
 Static similarity does not establish runtime compatibility. Do authorized captures and a parked load/lifecycle check. Keep ECU signal definitions separate and leave unverified values blank.
 
+## The two signing keys: back them up
+
+Two files cannot be replaced. Keep copies of both in two places away from the build PC (for example two USB sticks
+kept apart), and check once a year that the copies still open.
+
+- **The app-files key** (the file named in `ID6_PACK_KEY`). Every installer accepts app files, language packs and its
+  own updates only when they are signed with it. If it is lost, no installer already out there can ever be updated
+  again; everyone would have to download a new one by hand.
+- **The Android signing key** (the keystore the phone build signs with). If it is lost, a new phone app cannot install
+  over the old one; every phone user would have to remove the app first.
+
+Neither file belongs in git (the root `.gitignore` refuses them), in a diagnostics zip or in a chat.
+
 ## Windows release
 
 With the ARM outputs staged and checked, run:

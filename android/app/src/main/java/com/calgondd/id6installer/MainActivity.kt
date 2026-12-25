@@ -13,6 +13,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -41,6 +42,14 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 pageReady = true
                 EventPump.takeMissed()?.let { onInstallerEvent(it.first, it.second) }
+            }
+
+            // Android ended or updated the page's own process. Not handled, that ends the whole app, and the installer
+            // working on the car runs in it: only the screen is made anew (EventPump keeps a result for the new page).
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                pageReady = false
+                recreate()
+                return true
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -97,6 +106,13 @@ class MainActivity : Activity() {
         if (EventPump.screen === this) EventPump.screen = null
         web.destroy()
         super.onDestroy()
+    }
+
+    // Back while the car is being worked on: the app goes to the background instead of closing its page, which is
+    // what starts the removals after an install.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (EventPump.busy) moveTaskToBack(true) else super.onBackPressed()
     }
 
     /** Called on the event thread. */

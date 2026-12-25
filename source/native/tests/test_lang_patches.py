@@ -132,6 +132,79 @@ class LangDraw(unittest.TestCase):
         self.assertIsNone(lang_draw.translation("Service"))   # the app name without the M (title band)
         self.assertIsNone(lang_draw.translation("0-60 MPH"))
 
+    def test_a_short_capital_heading_is_translated_units_are_not(self):
+        # MTools' heading "CAR" stayed English: make_lang.KEEP takes up to three capitals for a unit.
+        lang_draw.use("de", table={"Car": "Auto", "Bar": "Theke", "Set": "Satz"})
+        self.assertEqual(lang_draw.translation("CAR"), "AUTO")
+        for unit in ("PSI", "RPM", "BAR", "KW", "NM", "MPH", "SET"):   # SET: not named in lang_draw.WORDS
+            self.assertIsNone(lang_draw.translation(unit), unit)
+
+    def test_a_centred_word_shrinks_only_when_its_button_is_full(self):   # 2026-12-25: small words on wide buttons
+        font = ImageFont.truetype("arial.ttf", 20)
+        def drawn(width, box=None, at=None):
+            lang_draw.use("en")   # nothing kept from the last picture
+            lang_draw.use("de", table={"Left": "Links im Wagen"})
+            im = Image.new("L", (width, 60))
+            d = ImageDraw.Draw(im)
+            if box:
+                d.rounded_rectangle(box, 5, outline=0)
+            d.text((at or width / 2, 30), "Left", font=font, fill=255, anchor="mm")
+            left, _, right, _ = im.getbbox()
+            return right - left
+        with Image.new("L", (400, 60)) as im:   # the size of the original letters
+            ImageDraw.Draw(im).text((200, 30), "Links im Wagen", font=font, fill=255, anchor="mm")
+            left, _, right, _ = im.getbbox()
+            full = right - left
+        self.assertEqual(drawn(300), full)                              # a button's own picture
+        self.assertEqual(drawn(1280, (100, 5, 400, 55), 250), full)     # a button on a page
+        self.assertLess(drawn(1280, (180, 5, 320, 55), 250), full)      # a button too narrow for it
+        self.assertLess(drawn(1280, (100, 5, 400, 55), 700), full)      # beside the button: room not known
+        self.assertLess(drawn(1280), full)
+
+    def test_a_label_grows_into_the_room_its_page_maker_gives(self):   # owner 2026-12-25: small MDrive labels
+        font = ImageFont.truetype("arial.ttf", 20)
+        def width(room=None):
+            lang_draw.use("en")
+            lang_draw.use("de", table={"Oil": "Links im Wagen"})
+            im = Image.new("L", (1280, 60))
+            d = ImageDraw.Draw(im)
+            if room:
+                d.room = room
+            d.text((20, 30), "Oil", font=font, fill=255, anchor="lm")
+            left, _, right, _ = im.getbbox()
+            return right - left
+        self.assertGreater(width(400), 1.3 * width())      # full size
+        self.assertLess(width(110), width(400))            # smaller, but no wider than the room
+        self.assertLessEqual(width(110), 110)
+
+    def test_a_name_below_an_icon_fills_its_button(self):   # the strip's "\nTyres": Pillow draws its lines by itself
+        font = ImageFont.truetype("arial.ttf", 17)
+        def width(text):
+            lang_draw.use("en")
+            lang_draw.use("de", table={"Oil": "Olivenoel"})
+            im = Image.new("L", (84, 82))
+            ImageDraw.Draw(im).text((42, 41), text, font=font, fill=255, anchor="mm")
+            left, _, right, _ = im.getbbox()
+            return right - left
+        self.assertEqual(width("\nOil"), width("Oil"))
+
+    def test_a_word_too_long_for_its_button_goes_on_two_lines(self):   # owner 2026-12-25
+        font = ImageFont.truetype("arial.ttf", 20)
+        def height(size, y=None, text="Links hinten im Wagen"):
+            lang_draw.use("en")
+            lang_draw.use("de", table={"Left": text})
+            im = Image.new("L", size)
+            ImageDraw.Draw(im).text((size[0] / 2, y or size[1] / 2), "Left", font=font, fill=255, anchor="mm")
+            box = im.getbbox()
+            self.assertGreater(box[0], 0)
+            self.assertLess(box[2], size[0])
+            return box[3] - box[1]
+        self.assertGreater(height((150, 80)), 35)         # two lines at full size
+        self.assertLess(height((400, 80)), 25)            # fits on one
+        self.assertLess(height((150, 40)), 25)            # too low for two
+        self.assertLess(height((150, 80), y=25), 25)      # not in the middle: something else is on the button
+        self.assertLess(height((110, 80), text="Donaudampfer"), 25)   # one word
+
     def test_a_name_measured_whole_then_drawn_in_two_lines_is_split_in_the_language(self):
         lang_draw.use("de", table={"Paddock Wink": "Fahrerlager Zwinkern"})   # make_mstrobe_fullscreen.fit_label
         font = ImageFont.truetype(ARIAL, 20)

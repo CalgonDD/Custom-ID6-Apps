@@ -44,7 +44,7 @@ GO = INSTALL + click(".before-sheet .btn-primary")   # MShift asks for its rev r
 DONE = FOUND + DUSK + ADD(*FIVE) + GO + ev("install", dict(CAR, OfferRestart=True))
 FIND = 'el("field-detected").append(new Option("169.254.21.3 via 169.254.10.2"));el("field-gateway").value="169.254.21.3";' \
        'el("field-version").value="NBTevo_Y24073J";el("field-password").value="";document.querySelector(\'[value="1280x480"]\').checked=true;el("advanced").open=true;'
-row = lambda name: f'.app-row[title^="{name}"]'
+row = lambda name: f'.app-row[title^="{name[1:]}"]'   # the page shows the plain name: MBoost is Boost
 
 # name: (steps, red boxes); "a|b" is one box around both. Windows (w) and phone (p) share the steps.
 SHOTS = {
@@ -54,7 +54,7 @@ SHOTS = {
     "found": (FOUND, ["#car-state"]),
     "same-look": (FOUND, ["#same-look"]),
     "look-picked": (FOUND + click("#same-look-btn") + PICK, [".look-card.on", "#look-sheet-ok"]),
-    "m-branding-off": (FOUND + DUSK + click("#m-branding"), ["label[for=m-branding]"]),
+    "m-branding-off": (FOUND + DUSK, ["label[for=m-branding]"]),
     "language": (FOUND + DUSK + "el('field-app-language').value='de';" + ev("langdone", {"Language": "de"}),
                  ["label[for=field-app-language]"]),
     "add": (FOUND + DUSK, {"w": [row("MBoost") + " button", row("MShift") + " button"], "p": [row("MBoost"), row("MShift")]}),

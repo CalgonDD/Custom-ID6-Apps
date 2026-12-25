@@ -55,6 +55,13 @@ class PageSizeTest(unittest.TestCase):
         struct.pack_into("<HH", head, 54, 56, 1)    # their size and count
         return bytes(head) + struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 0, 0, align)
 
+    def test_the_phone_update_number_comes_from_the_tag_not_the_branch(self):
+        import build_android_release
+        # It was the commit count: 222 at v2.1.0, but 49 on the public branch, so that build would not install over it.
+        self.assertEqual(build_android_release.version_code("v2.1.1"), 20101)
+        self.assertGreater(build_android_release.version_code("v2.1.1"), 258)   # above every number already released
+        self.assertGreater(build_android_release.version_code("v2.2.0"), build_android_release.version_code("v2.1.9"))
+
     def test_4k_alignment_is_refused_and_16k_accepted(self):
         import build_android_lib
         self.assertFalse(build_android_lib.fits_16k_pages(self.elf(0x1000)))

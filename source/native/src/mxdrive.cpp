@@ -47,7 +47,7 @@ const DashConfig kDash = {"MxDrive", MXD_DASH_PROGRAM, MXD_DASH_PACK, MXDRIVE_SC
 const char kWorker[] = MXD_WORKER;
 const char kAcceptedFile[] = MXD_DATA_DIR "/MxDrive-accepted";   // kAcceptedLine or "declined\n"
 const char kAcceptedLine[] = "RWD RISK ACCEPTED\n";             // src/mxdrive_worker.c accepts only this
-const unsigned kTextSize = 128u;
+const unsigned kTextSize = 384u;   // 3x DashCtl's limit: a translated text is cut there, between letters (as src/mservice.cpp)
 // raAction ids, places and text models (tools/make_mxdrive.py)
 enum { kRear = 20u, kXdrive = 21u, kRead = 22u, kAccept = 23u, kDecline = 24u, kPressIds = 25u };
 enum { kPlaceRear = 0u, kPlaceXdrive = 1u };

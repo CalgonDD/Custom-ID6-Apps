@@ -194,6 +194,9 @@ int main(){
     // Closing the app while a change runs: not killed.
     status_reply=CAR "V mode 1\nV ready 1\nOK\n";
     press(app,kRead);tick(app);tick(app);
+    // Review 2026-12-24: a long translated message is kept whole here (the screen's own limit cuts it between letters).
+    {char longText[220]="";for(unsigned i=0;i<100u;++i)strcat(longText,"\xc3\xa9");
+     app->result(longText);assert(!strcmp(shown(app,kTMsg),longText));app->bar_[0]=0;}
     hold=true;press(app,kRear);tick(app);press(app,kRear);tick(app);assert(job_running);
     assert(app->onFinalize());
     assert(kills_of_job==0);

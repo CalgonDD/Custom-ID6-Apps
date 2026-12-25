@@ -513,6 +513,15 @@
   "Left": [
    "tools/make_mdrive.py"
   ],
+  "Left 1": [
+   "tools/make_mdrive.py"
+  ],
+  "Left 2": [
+   "tools/make_mdrive.py"
+  ],
+  "Left 3": [
+   "tools/make_mdrive.py"
+  ],
   "MAIN MENU": [
    "tools/design"
   ],
@@ -625,6 +634,9 @@
    "tools/make_mcodes_fullscreen.py",
    "tools/menu_look.py"
   ],
+  "Options": [
+   "tools/make_mdrive.py"
+  ],
   "PATTERNS": [
    "tools/make_mstrobe_cars.py",
    "tools/make_mstrobe_fullscreen.py",
@@ -713,6 +725,9 @@
   "Press to change": [
    "tools/design"
   ],
+  "Pressure": [
+   "tools/make_mdrive.py"
+  ],
   "Previous": [
    "tools/design"
   ],
@@ -785,6 +800,9 @@
   "Record": [
    "tools/make_mdrive.py"
   ],
+  "Recording": [
+   "tools/make_mdrive.py"
+  ],
   "Records the live values 5 times a second while on, whatever page is shown.": [
    "tools/make_mdrive.py"
   ],
@@ -822,6 +840,15 @@
    "tools/menu_look.py"
   ],
   "Right": [
+   "tools/make_mdrive.py"
+  ],
+  "Right 1": [
+   "tools/make_mdrive.py"
+  ],
+  "Right 2": [
+   "tools/make_mdrive.py"
+  ],
+  "Right 3": [
    "tools/make_mdrive.py"
   ],
   "Running": [
@@ -973,6 +1000,9 @@
   "TURN TO CHOOSE • PUSH TO START": [
    "tools/design"
   ],
+  "Temperature": [
+   "tools/make_mdrive.py"
+  ],
   "Temperatures in": [
    "tools/make_mhybrid.py",
    "tools/menu_look.py"
@@ -1046,6 +1076,18 @@
   ],
   "Turn to look along the wall": [
    "tools/design"
+  ],
+  "Tyre cold below": [
+   "tools/make_mdrive.py"
+  ],
+  "Tyre hot above": [
+   "tools/make_mdrive.py"
+  ],
+  "Tyre pressure high above": [
+   "tools/make_mdrive.py"
+  ],
+  "Tyre pressure low below": [
+   "tools/make_mdrive.py"
   ],
   "Tyres": [
    "tools/make_mdrive.py"

@@ -1,0 +1,9 @@
+# Never in git: signing keys, built installers and testers' files.
+*.jks
+*.keystore
+*.key
+*.pem
+*.apk
+*.aab
+*.exe
+*diagnostics*.zip

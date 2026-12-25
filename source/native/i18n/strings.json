@@ -379,7 +379,8 @@
  ],
  "All back to default": [
   "plugin/MDrive.xml",
-  "plugin/MHybrid.xml"
+  "plugin/MHybrid.xml",
+  "plugin/MTyres.xml"
  ],
  "All back to default (85 / 75 / 40)": [
   "plugin/MApps.xml",
@@ -462,6 +463,7 @@
   "mtools/src/mtools_plugin.cpp"
  ],
  "Back": [
+  "src/mdrive.cpp",
   "src/mhybrid.cpp"
  ],
  "Barometric": [
@@ -685,8 +687,20 @@
   "plugin/MApps.xml",
   "plugin/MTemps.xml"
  ],
+ "Change closing revs": [
+  "plugin/MCodes.xml"
+ ],
+ "Change opening revs": [
+  "plugin/MCodes.xml"
+ ],
  "Change receiver name": [
   "plugin/Airplay.xml"
+ ],
+ "Change: down": [
+  "src/mdrive.cpp"
+ ],
+ "Change: up": [
+  "src/mdrive.cpp"
  ],
  "Charge": [
   "src/mhybrid.cpp"
@@ -1179,7 +1193,7 @@
  "First-aid kit": [
   "src/cbs.h"
  ],
- "Flap closed. Opens at 2,800 rpm.": [
+ "Flap closed. Opens at %d,%03d rpm.": [
   "src/mcodes.cpp"
  ],
  "Flap forced closed": [
@@ -1191,7 +1205,7 @@
  "Flap not supported on this engine yet - send diagnostics": [
   "src/bm3_worker.c"
  ],
- "Flap open. Closes below 2,300 rpm.": [
+ "Flap open. Closes below %d,%03d rpm.": [
   "src/mcodes.cpp"
  ],
  "Flap refused by the DME (NRC %02X)": [
@@ -1530,6 +1544,9 @@
  "Locked by the car": [
   "src/mdpf.cpp"
  ],
+ "Low below %s, high above %s": [
+  "src/mdrive.cpp"
+ ],
  "M differential (M cars, e.g. M2 DKG)": [
   "plugin/MApps.xml",
   "plugin/MTemps.xml"
@@ -1540,9 +1557,6 @@
  ],
  "MBoost: Settings and units (bar/psi, C/F, mph/km/h)": [
   "plugin/MApps.xml"
- ],
- "MDrive tyres": [
-  "src/savediag.cpp"
  ],
  "MEASURING WARM-UP TREND": [
   "src/mtemps.cpp"
@@ -2071,8 +2085,14 @@
   "src/bm3.cpp",
   "src/mgflasher.cpp"
  ],
+ "Opens at %d,%03d rpm, closes below %d,%03d rpm": [
+  "src/mcodes.cpp"
+ ],
  "Opens with revs": [
   "src/mcodes.cpp"
+ ],
+ "Options": [
+  "src/mdrive.cpp"
  ],
  "Outside": [
   "src/boost_signals.def"
@@ -2532,7 +2552,8 @@
   "src/cbs.h"
  ],
  "Show car's raw values": [
-  "plugin/MDrive.xml"
+  "plugin/MDrive.xml",
+  "plugin/MTyres.xml"
  ],
  "Side chase": [
   "src/dash_models_MStrobe.h"
@@ -2718,7 +2739,7 @@
  "The car answered too slowly to be safe. Nothing sent.": [
   "src/mxdrive_worker.c"
  ],
- "The car controls the flap. Opens at 2,800 rpm.": [
+ "The car controls the flap. Opens at %d,%03d rpm.": [
   "src/mcodes.cpp"
  ],
  "The car gave no km (no value)": [
@@ -2978,9 +2999,6 @@
  ],
  "UNDEFINED": [
   "src/mhybrid.cpp"
- ],
- "Units: %s, %s": [
-  "src/mdrive.cpp"
  ],
  "Units: km/h": [
   "plugin/MLaunch.xml"

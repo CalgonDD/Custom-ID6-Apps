@@ -1,6 +1,6 @@
 # Custom ID6 Apps: quick start
 
-Seventeen native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
+Nineteen native apps for the BMW NBT Evo ID6 head unit, plus M Apps (five of them on one page), installed with the
 **ID6 App Installer** for Windows x64 (it needs Microsoft WebView2, which Windows 10 and 11 already have).
 
 **Tested cars:** all of these apps have only been tested on an F22 M240i with iDrive version `NBTevo_V20153I` and
@@ -24,6 +24,7 @@ an F22 M235i with `NBTevo_N18092I`. If any app does not work, or the head unit g
 | MGFlasher | Live settings for MG Flasher Custom Code 7.3 to 7.3.4. Untested on a car. Not made or supported by MG Flasher. |
 | MHybrid | Plug-in hybrids only: the high-voltage battery live. Reads only. |
 | MDrive | G-force, a power and torque estimate (Dyno), drive recording, Engine Health and tyre pressures and temperatures in one app. Reads only. Partly tested on a car. |
+| MTyres | MDrive's tyre page as an app of its own: tyre pressures and temperatures with your own limits, and six engine readings beside the car. Reads only. Test version: untested on a car as its own app. |
 | MxDrive | Rear-wheel drive on request for one F-series xDrive setup (brake module 0F1860 with transfer case 0F1480), until the ignition is switched off. Only in Park, standing still, engine running, after you accept its warning. Untested on a car. |
 | MDPF | Diesels only (DDE 7 or DDE 8): the particulate filter's soot, ash, temperature and distance since the last regeneration. It can ask the engine computer for a regeneration and register a new filter (not on AdBlue cars). Untested on a car. |
 | Save Diagnostics | One button that saves a diagnostics snapshot on the car straight after a problem; the next Get diagnostics collects it. |

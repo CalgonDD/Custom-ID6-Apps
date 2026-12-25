@@ -172,6 +172,19 @@ int main(void) {
         CHECK(!bm3_s55_has_marker(m));                       /* still three digits */
         memcpy(m + 124, "#509_S58_", 9);
         CHECK(!bm3_s55_has_marker(m));                       /* and still an S55 */
+        /* 2026-12-24 F87 M2 N55 (Y21432J, bootmod3 shows ROM 011000): the same layout with "#490_N55_". Its ROM is
+           not in the marker (the stock software id is), so only this car's calibration module is given the row;
+           another N55 has a marker (flap, sound) but no row (no map or burble writes to a guessed address). */
+        memset(m, 0, sizeof m);
+        memcpy(m + 9, "#MEVD17.2.G________#C1#DST#BM3_", 31);
+        memcpy(m + 104, "~|~________#75Z9G0EB#490_N55_F087_EU6_DKG_038", 45);
+        {
+            static const unsigned char m2[8] = {0x08, 0x00, 0x00, 0xD0, 0x01, 0x1E, 0x00, 0x01};
+            CHECK(bm3_s55_has_marker(m) && bm3_s55_match(m, m2) == idx("011000"));
+            CHECK(bm3_s55_match(m, other) == -1);
+        }
+        memcpy(m + 124, "#490_N54_", 9);
+        CHECK(!bm3_s55_has_marker(m));
     }
 
     /* Maps */

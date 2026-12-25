@@ -26,7 +26,8 @@ SOURCES = [NATIVE / "src", NATIVE / "mtools" / "src"]
 XML_DIRS = [NATIVE / "plugin", NATIVE / "plugin" / "mhdlive-v2"]
 # Texts that stay English everywhere: app names, units, short car words (design: "Stays English").
 KEEP = re.compile(r"^(M ?Apps|MBoost|MTemps|MShift|MLaunch|MStrobe|MCodes|MHDLive|MHybrid|MService|MTools|BM3|MGFlasher|"
-                  r"Airplay|Save Diagnostics|MDrive|MxDrive|xDrive|MDPF|km/h|mph|rpm|bar|psi|kPa|kOhm|Nm|hp|kW|lb-ft|[A-Z0-9%°/.:+\-]{1,3}|[\d\s.,:%°/+\-]*|[\d,]+ RPM)$")
+                  r"Airplay|Save Diagnostics|MDrive|MxDrive|xDrive|MDPF|MTyres|km/h|mph|rpm|bar|psi|kPa|kOhm|Nm|hp|kW|lb-ft|[A-Z0-9%°/.:+\-]{1,3}|[\d\s.,:%°/+\-]*|[\d,]+ RPM)$")
+OWN_WORD = {"AFR"}   # a KEEP text a language may still translate (German has its own word); not asked of the others
 
 _LIT = r'"(?:[^"\\\n]|\\.)*"'
 _CALL = re.compile(r"\b(?:tr|N_)\s*\(\s*((?:" + _LIT + r"\s*)+)\)")
@@ -115,7 +116,7 @@ def problems(code, strings, strict=False):
     words = I18N / "picture_words.json"   # words drawn in pictures (tools/lang_draw.py) are used too
     pictures = json.loads(words.read_text(encoding="utf-8")).get("picture_words", {}) if words.is_file() else {}
     for en, tr in table.items():
-        if en not in strings and en not in pictures:
+        if en not in strings and en not in pictures and en not in OWN_WORD:
             out.append(f"{code}: {en!r} is no longer used by any app; remove it")
         elif specs(en) != specs(tr):
             out.append(f"{code}: {en!r}: the translation must keep {specs(en) or 'no'} placeholders in the same order, has {specs(tr)}")
@@ -130,7 +131,7 @@ def problems(code, strings, strict=False):
 
 def lang_bin(code, strings):
     """ID6-lang.bin: "ID6LANG1 <code>\\n" then (English, translation) NUL-terminated pairs sorted by English bytes."""
-    table = {en: tr for en, tr in load(code).items() if en in strings and specs(en) == specs(tr) and tr.strip()}
+    table = {en: tr for en, tr in load(code).items() if (en in strings or en in OWN_WORD) and specs(en) == specs(tr) and tr.strip()}
     out = bytearray(f"ID6LANG1 {code}\n".encode())
     for en in sorted(table, key=lambda s: s.encode("utf-8")):
         if "\0" in en or "\0" in table[en]:

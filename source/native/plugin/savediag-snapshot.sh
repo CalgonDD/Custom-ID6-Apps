@@ -590,17 +590,20 @@ echo
 }
 
 section_mtyres() {
-echo '=== MDrive Tyres: one tyre read (05.00.C01/C02/C09 Gets, read-only) ==='
+echo '=== MDrive / MTyres: one tyre read (05.00.C01/C02/C09 Gets, read-only) ==='
 dir="/var/opt/hmi/data/ID5/Plugins/MDrive"
+test -x "$dir/mtyres-qnx" || dir="/var/opt/hmi/data/ID5/Plugins/MTyres"
 worker="$dir/mtyres-qnx"
 if ! test -x "$worker"; then
-    echo "(MDrive is not installed, or its tyre reader is missing - install MDrive, then pull this section again)"
+    echo "(neither MDrive nor MTyres is installed, or the tyre reader is missing - install one, then pull this section again)"
 else
     LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --once 2>&1
     echo "(tyre read exit status $?)"
 fi
 f="/var/opt/hmi/data/ID5/MDrive-tyre-units"
 if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-tyre-units: $v"; else echo "MDrive-tyre-units: (not present)"; fi
+f="/var/opt/hmi/data/ID5/MTyres-units"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MTyres-units: $v"; else echo "MTyres-units: (not present)"; fi
 pidin 2>&1 | grep -i -e mtyres-qnx
 echo
 }

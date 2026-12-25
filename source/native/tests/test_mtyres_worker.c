@@ -136,6 +136,8 @@ int main(void)
 
     /* tyre_word_text: a word with no value prints "--", not 6553.5 bar or 65495 C (emulator 2026-12-22) */
     CHECK(!strcmp(tyre_word_text(text, sizeof text, 24, 1), "2.4") && !strcmp(tyre_word_text(text, sizeof text, 100, 0), "60"));
+    /* a car that hands the pressure over in kPa (240) shows the same 2.4 bar as one sending tenths of a bar (24) */
+    CHECK(!strcmp(tyre_word_text(text, sizeof text, 240, 1), "2.4") && tyre_press_tenths(240) == 24 && tyre_press_tenths(24) == 24 && tyre_press_tenths(99) == 99 && tyre_press_tenths(100) == 10);
     CHECK(!strcmp(tyre_word_text(text, sizeof text, 0xFFFF, 1), "--") && !strcmp(tyre_word_text(text, sizeof text, 0xFFFF, 0), "--"));
     CHECK(!strcmp(tyre_word_text(text, sizeof text, 0xFFFC, 1), "--") && !strcmp(tyre_word_text(text, sizeof text, 0xFFFE, 0), "--"));
 

@@ -33,6 +33,8 @@
       <raAction id="29" />
       <raAction id="34" />
       <raAction id="35" />
+      <raAction id="38" />
+      <raAction id="39" />
       <hmiAction id="30" target="101" />
       <hmiAction id="31" target="102" />
       <hmiAction id="32" target="103" />
@@ -208,6 +210,10 @@
         </components>
       </hmiState>
       <hmiState id="104" parentId="100" text="Exhaust flap">
+        <optionComponents>
+          <button id="322" action="38" text="Change opening revs" />
+          <button id="323" action="39" text="Change closing revs" />
+        </optionComponents>
         <components>
           <image id="295" model="1264">
             <properties>

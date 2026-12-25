@@ -117,6 +117,14 @@ func makePack(root, tag string, priv ed25519.PrivateKey, outDir string) error {
 			return err
 		}
 	}
+	// The looks' pictures for the installer's page travel with the apps, so an installer older than the apps still
+	// has a picture of every look (v2.1.0 with the v2.1.1 apps showed 24 grey cards).
+	from := map[string]string{}
+	pictures, _ := filepath.Glob(filepath.Join(root, "web", "looks", "*.jpg"))
+	for _, p := range pictures {
+		name := "payload/look-previews/" + filepath.Base(p)
+		names, from[name] = append(names, name), p
+	}
 	sort.Strings(names)
 	appList, err := checkedAppList(root, names)
 	if err != nil {
@@ -126,7 +134,11 @@ func makePack(root, tag string, priv ed25519.PrivateKey, outDir string) error {
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
 	for _, name := range names {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		src := from[name]
+		if src == "" {
+			src = filepath.Join(root, filepath.FromSlash(name))
+		}
+		data, err := os.ReadFile(src)
 		if err != nil {
 			return err
 		}

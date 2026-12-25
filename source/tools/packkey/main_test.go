@@ -58,6 +58,8 @@ func TestPackWritesASignedListOfEveryFile(t *testing.T) {
 	write(t, root, "payload/tools/appinstaller-fileops", "ops")
 	write(t, root, "third-party/Go-LICENSE", "licence")
 	write(t, root, "source.go", "not packed")
+	write(t, root, "web/looks/MBoost-Clean.jpg", "picture") // look pictures travel with the apps
+	write(t, root, "web/app.js", "not packed")
 	keyFile := filepath.Join(t.TempDir(), "pack.key")
 	if err := newKey(keyFile, io.Discard); err != nil {
 		t.Fatal(err)
@@ -90,7 +92,8 @@ func TestPackWritesASignedListOfEveryFile(t *testing.T) {
 	if len(info.Apps) != 1 || info.Apps[0]["name"] != "MBoost" || info.Apps[0]["slot"] != "224" {
 		t.Fatalf("apps = %v", info.Apps)
 	}
-	want := map[string]string{"payload/tools/appinstaller-fileops": "ops", "third-party/Go-LICENSE": "licence"}
+	want := map[string]string{"payload/tools/appinstaller-fileops": "ops", "third-party/Go-LICENSE": "licence",
+		"payload/look-previews/MBoost-Clean.jpg": "picture"}
 	for _, f := range []string{"MBoost.manifest", "MBoost.xml", "MBoost_ALL_Images.zip", "MBoost_ALL_Texts.zip",
 		"libMBoost.so", "mboost-qnx", "MBoost_screen.pak"} {
 		want["payload/MBoost/"+f] = "xml"

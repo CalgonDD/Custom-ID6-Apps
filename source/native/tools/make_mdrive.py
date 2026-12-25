@@ -3,7 +3,7 @@ and Health were dropped 2026-12-18 (owner): MLaunch and MBoost already show thos
 Engine Health (2026-12-19, owner; docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md): a fourth
 strip view, 103, filled from src/mdrive_health_worker.c's reads.
 Tyres (2026-12-21, owner: "merge MTyres into MDrive"): a fifth strip view, 104, MTyres' car and tyres
-(docs/superpowers/specs/2026-12-15-mtyres-design.md); its button changes the units, OPTION's raw view shows the raw words.
+(docs/superpowers/specs/2026-12-15-mtyres-design.md); its button opens Options (below), OPTION's raw view shows the raw words.
 Built with tools/tune_app.py the MHybrid way: every page is the plain picture plus real buttons; src/dash_screen.c
 draws it all.
 
@@ -11,6 +11,8 @@ Side strip (2026-12-18, owner; docs/superpowers/specs/2026-12-18-mdrive-side-str
 with G-Force / Dyno / Record buttons on the left, like M Apps. A strip press only switches the view (VIEWS 100-102):
 the plugin shows that view's picture (model M_VIEW), lights its strip button and fills its texts.
 OPTION has "Show car's raw values" and "All back to default".
+Tyres' side readings and Options (2026-12-24, owner): three engine readings down each side of the car (MTyres' six
+slots), and the Tyres button opens Options: view 105, not on the strip, twelve buttons that each step one setting.
 Usage (from native/): python tools/make_mdrive.py [preview dir]"""
 import sys
 from pathlib import Path
@@ -31,12 +33,18 @@ PAGES = (100,)
 PARENT = {}
 VIEWS = (100, 101, 102, 103, 104)
 TITLE = {100: "MDrive"}
-VIEW_TITLE = {100: "G-Force", 101: "Dyno", 102: "Record", 103: "Health", 104: "Tyres"}
+VIEW_TITLE = {100: "G-Force", 101: "Dyno", 102: "Record", 103: "Health", 104: "Tyres", 105: "Options"}
 GOTO = {100: 10}
 # raAction ids (src/mdrive.cpp): strip 41-45; BUTTON 50 is Reset on G-Force / Dyno, Start / Stop on Record, Read
-# again on Health and the units on Tyres.
+# again on Health, Options on Tyres and Back on Options.
 DEFAULTS, STRIP0, BUTTON_PRESS, RAW = 47, 41, 50, 53
 TYRE_TEMP, TYRE_COLD, TYRE_HOT = 52, 54, 55   # the user's own tyre limits (owner 2026-12-23): each press is the next step
+OPT0 = 56   # 56-67: Options' twelve buttons, each press is that setting's next step
+OPTIONS_VIEW = 105
+OPTION_NAMES = ["Temperature", "Pressure", "Tyre cold below", "Tyre hot above", "Tyre pressure low below",
+                "Tyre pressure high above", "Left 1", "Left 2", "Left 3", "Right 1", "Right 2", "Right 3"]
+OPT_TILE = [(116 + (i % 4) * 288, 70 + (i // 4) * 132, 274, 118) for i in range(len(OPTION_NAMES))]
+OPT_DIR = 68   # Options' "Change: up / down" beside Back: which way the twelve step (owner 2026-12-25)
 OPTIONS = [("Show car's raw values", ("ra", RAW)), ("Tyres: change C / F", ("ra", TYRE_TEMP)), ("Tyres: change cold limit", ("ra", TYRE_COLD)),
            ("Tyres: change hot limit", ("ra", TYRE_HOT)), ("All back to default", ("ra", DEFAULTS))]
 
@@ -45,8 +53,11 @@ BAND, RAIL_W, GAP = 44, 92, 4
 STRIP_H = (H - BAND - GAP * (len(VIEWS) + 1)) // len(VIEWS)
 STRIP = [(GAP, BAND + GAP + k * (STRIP_H + GAP), RAIL_W - 2 * GAP, STRIP_H) for k in range(len(VIEWS))]
 BUTTON = (1010, 6, 246, 46)   # top right (MHybrid's place)
+DIR_BUTTON = (BUTTON[0] - BUTTON[2] - 10,) + BUTTON[1:]
 PLACES = ([(STRIP[k], 100, ("ra", STRIP0 + k), VIEW_TITLE[v], None) for k, v in enumerate(VIEWS)] +   # 0-4
-          [(BUTTON, 100, ("ra", BUTTON_PRESS), "", None)])                                          # 5
+          [(BUTTON, 100, ("ra", BUTTON_PRESS), "", None)] +                                         # 5
+          [(box, 100, ("ra", OPT0 + i), "", None) for i, box in enumerate(OPT_TILE)] +              # 6-17: drawn on Options only
+          [(DIR_BUTTON, 100, ("ra", OPT_DIR), "", None)])                                           # 18: Options only too
 TILE_SIZE = {k: 17 for k in range(len(VIEWS))}
 LIT = set(range(len(VIEWS)))
 GREYABLE = set()
@@ -99,18 +110,27 @@ T_MISN0, MISN_CELL, MISN_W = 102, 95, 85
 BAND_CELLS = [(g, i) for g, (_, names) in enumerate(BAND_NAMES) for i in range(len(names))]
 # Tyres: the car in the middle, a tyre's pressure and temperature in a box beside each wheel with a line to it, a red
 # frame (M_CORNER0 + w) when the car flags that wheel. Texts 114-117 pressures, 118-121 temperatures; the pressure's
-# unit is a picture (M_TUNIT0 + w: bar or psi).
+# unit is a picture (M_TUNIT: bar or psi beside all four at once, one model; a look needs the room, tools/fs_pack.py).
 CAR_FILE = Path(__file__).resolve().parents[1] / "art" / "mdrive" / "tyres_car.png"   # the owner's picture, no badges
 CAR = (593, 62, 194, 400)
 WHEEL_AT = [(31, 121), (211, 121), (31, 373), (211, 373)]   # FL FR RL RR centres in the 242 px wide picture
 TYRE_BOX = [(372, 100, 160, 96), (848, 100, 160, 96), (372, 302, 160, 96), (848, 302, 160, 96)]
 CORNER_BOX = [(x - 6, y - 6, w + 12, h + 12) for x, y, w, h in TYRE_BOX]
-M_CORNER0, I_CORNER_RED, M_TUNIT0, I_UNIT_BAR, I_UNIT_PSI = 960, 57700, 970, 57701, 57702
+M_CORNER0, I_CORNER_RED, M_TUNIT, I_UNIT_BAR, I_UNIT_PSI = 960, 57700, 970, 57701, 57702
 # The line under a tyre's values takes the colour of its temperature (2026-12-23): no value, cold, good, hot.
 M_TBAND0, I_TBAND0 = 980, 57710
 TBAND = (14, -10, -28, 5)   # in the box: x, y from the bottom, width against the box, height
 TUNIT = (110, 28, 46, 28)   # in the box: x, y, w, h
+UNIT_AT = [(x + TUNIT[0], y + TUNIT[1]) for x, y, _w, _h in TYRE_BOX]
+UNITS = (*UNIT_AT[0], UNIT_AT[3][0] - UNIT_AT[0][0] + TUNIT[2], UNIT_AT[3][1] - UNIT_AT[0][1] + TUNIT[3])   # around all four
 T_PRESS0, T_TEMP0, T_SLOT0 = 114, 118, 122
+# A second line, under the pressure, takes its colour from the user's pressure limits: none, good, low, high.
+M_PBAND0, I_PBAND0, RED = 990, 57720, (230, 40, 40)
+PBAND = (14, 57, -28, 3)   # in the box: x, y, width against the box, height
+# Three readings down each side of the car (owner 2026-12-24): name, value and unit are texts, they follow the
+# reading chosen in Options. Options' twelve values are texts on its buttons.
+SIDE_BOX = [(118, 72 + 114 * i, 232, 96) for i in range(3)] + [(1028, 72 + 114 * i, 222, 96) for i in range(3)]
+T_SNAME0, T_SVALUE0, T_SUNIT0, T_OPT0, T_OPT_DIR = 127, 133, 139, 145, 157
 G_PEAKS = ["Left", "Right", "Accel", "Brake", "Combined"]
 RIGHT = 2
 TEXTS = ([(T_STATUS, 204, 37, 790, "note", 0), (T_RAW, 110, 468, 1150, "line", 0),
@@ -128,7 +148,12 @@ TEXTS = ([(T_STATUS, 204, 37, 790, "note", 0), (T_RAW, 110, 468, 1150, "line", 0
          [(T_BAND0 + n, BAND_X0 + i * BAND_CELL + 90, BAND_ROW_Y + g * BAND_ROW_GAP + 22, 80, "text", RIGHT)
           for n, (g, i) in enumerate(BAND_CELLS)] +
          [(T_PRESS0 + i, x + 10, y + 34, 94, "huge", RIGHT) for i, (x, y, _w, _h) in enumerate(TYRE_BOX)] +
-         [(T_TEMP0 + i, x + 34, y + 70, 112, "unit", 0) for i, (x, y, _w, _h) in enumerate(TYRE_BOX)])
+         [(T_TEMP0 + i, x + 34, y + 70, 112, "unit", 0) for i, (x, y, _w, _h) in enumerate(TYRE_BOX)] +
+         [(T_SNAME0 + i, x + 14, y + 18, w - 28, "note", 0) for i, (x, y, w, _h) in enumerate(SIDE_BOX)] +
+         [(T_SVALUE0 + i, x + 14, y + 54, 120, "value", RIGHT) for i, (x, y, _w, _h) in enumerate(SIDE_BOX)] +
+         [(T_SUNIT0 + i, x + 142, y + 60, 70, "unit", 0) for i, (x, y, _w, _h) in enumerate(SIDE_BOX)] +
+         [(T_OPT_DIR, DIR_BUTTON[0], DIR_BUTTON[1] + DIR_BUTTON[3] // 2, DIR_BUTTON[2], "button", 1)] +
+         [(T_OPT0 + i, x + 6, y + 74, w - 12, "button", 1) for i, (x, y, w, _h) in enumerate(OPT_TILE)])   # 20 px: a long translated reading name fits
 EXAMPLE = {(100, T_BUTTON): "Reset peaks", (100, T_GLAT): "0.42", (100, T_GLON): "-0.18",
            (100, T_STATUS): "G-force from the car - not confirmed yet",
            (101, T_BUTTON): "Reset", (101, T_KW): "214", (101, T_RUNS): "287", (101, T_NM): "350",
@@ -145,8 +170,14 @@ for _c, _v in enumerate([0, 0, 2, 0, 0, 0]):
     EXAMPLE[(103, T_MIS0 + _c)] = str(_v)
 for _n, (_g, _i) in enumerate(BAND_CELLS):
     EXAMPLE[(103, T_BAND0 + _n)] = f"{[[91, 8, 1, 0, 0], [18, 79, 3, 0], [25, 74, 1, 0, 0]][_g][_i]:.1f} %"
-EXAMPLE[(104, T_BUTTON)] = "Units: °C, bar"
-EXAMPLE[(104, T_RAW)] = "Cold below 25°C, hot above 80°C"
+EXAMPLE[(104, T_BUTTON)], EXAMPLE[(105, T_BUTTON)], EXAMPLE[(105, T_OPT_DIR)] = "Options", "Back", "Change: up"
+EXAMPLE[(104, T_RAW)] = "Cold below 25°C, hot above 80°C   Low below 1.8 bar, high above 3.2 bar"
+for _i, (_n, _v, _u) in enumerate([("Intake air", "31", "°C"), ("Oil pressure", "4.2", "bar"), ("Rail pressure", "--", "bar"),
+                                   ("Oil temp", "104", "°C"), ("Coolant", "92", "°C"), ("Trans temp", "78", "°C")]):
+    EXAMPLE[(104, T_SNAME0 + _i)], EXAMPLE[(104, T_SVALUE0 + _i)], EXAMPLE[(104, T_SUNIT0 + _i)] = _n, _v, _u
+for _i, _v in enumerate(["°C", "bar", "25°C", "80°C", "1.8 bar", "3.2 bar", "Intake air", "Oil pressure", "Rail pressure",
+                         "Oil temp", "Coolant", "Trans temp"]):
+    EXAMPLE[(105, T_OPT0 + _i)] = _v
 for _i, (_p, _t) in enumerate([("2.4", "40°C"), ("2.4", "41°C"), ("2.5", "38°C"), ("2.5", "39°C")]):
     EXAMPLE[(104, T_PRESS0 + _i)], EXAMPLE[(104, T_TEMP0 + _i)] = _p, _t
 for _i, _v in enumerate(["0.61", "0.58", "0.44", "0.97", "1.02"]):
@@ -176,8 +207,9 @@ class Art:
     def bar(self, x, y, w, h, colour, alpha=255, r=2):
         self.d.rounded_rectangle([x * K, y * K, (x + w) * K, (y + h) * K], r * K, fill=tuple(colour) + (alpha,))
 
-    def text(self, x, y, words, size, colour=None, bold=False, anchor="lm"):
-        self.words.append((x, y, words, size, colour or DIM, bold, anchor))
+    def text(self, x, y, words, size, colour=None, bold=False, anchor="lm", room=0):
+        """room: how wide a translation may be here (tools/lang_draw.py); the English does not use it."""
+        self.words.append((x, y, words, size, colour or DIM, bold, anchor, room))
 
     def brackets(self, x, y, w, h, c=10):
         for px, py, dx, dy in ((x, y, 1, 1), (x + w, y, -1, 1), (x, y + h, 1, -1), (x + w, y + h, -1, -1)):
@@ -188,7 +220,7 @@ class Art:
         x, y, w, h = box
         self.brackets(x, y, w, h)
         if name:
-            self.text(x + 14, y + 18, name, name_size)
+            self.text(x + 14, y + 18, name, name_size, room=w - 28)
         if unit:
             self.text(x + unit_at[0], y + unit_at[1], unit, unit_at[2])
         if track:
@@ -203,7 +235,7 @@ class Art:
     def picture(self):
         im = self.big.resize(self.size, Image.LANCZOS)
         d = ImageDraw.Draw(im)
-        for x, y, words, size, colour, bold, anchor in self.words:
+        for x, y, words, size, colour, bold, anchor, d.room in self.words:
             d.text((x, y), words, font=fs_tiles.font(size, bold), fill=tuple(colour), anchor=anchor)
         return im
 
@@ -213,12 +245,15 @@ def background(page):
     return Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
 
-def view(page):
-    """One view's picture: its name, the frames and names of its values and the strip's edge."""
+def view(page, strip=True):
+    """One view's picture: its name, the frames and names of its values and the strip's edge. strip=False: for the
+    MTyres app (tools/make_mtyres.py), which has no strip and whose header already says Tyres."""
     a = Art()
-    a.line([(RAIL_W + 2, BAND + GAP), (RAIL_W + 2, H - GAP)], LINE)
-    a.line([(190, 8), (190, 42)], LINE)
-    a.text(204, 17, VIEW_TITLE[page], 20, TEXT, True)
+    if strip:
+        a.line([(RAIL_W + 2, BAND + GAP), (RAIL_W + 2, H - GAP)], LINE)
+    if strip or page != 104:
+        a.line([(190, 8), (190, 42)], LINE)
+        a.text(204, 17, VIEW_TITLE[page], 20, TEXT, True, room=400)
     if page == 100:
         x, y, w, h = CIRCLE
         cx, cy, reach = x + w // 2, y + h // 2, w // 2 - DOT_R
@@ -229,8 +264,8 @@ def view(page):
             a.text(cx + r - 5, cy - 10, f"{g:g}", 12, anchor="rm")
         a.line([(cx - reach - 12, cy), (cx + reach + 12, cy)], DIM, 1, 100)
         a.line([(cx, cy - reach - 12), (cx, cy + reach + 12)], DIM, 1, 100)
-        a.text(cx, cy - reach - 22, "BRAKE", 12, anchor="mm")
-        a.text(cx, cy + reach + 22, "ACCEL", 12, anchor="mm")
+        a.text(cx, cy - reach - 22, "BRAKE", 12, anchor="mm", room=200)
+        a.text(cx, cy + reach + 22, "ACCEL", 12, anchor="mm", room=200)
         for box, name in zip(G_LIVE, ("Sideways", "Forward / back")):
             a.box(box, name, "g", (172, 70, 23))
         for box, name in zip(G_PEAK, G_PEAKS):
@@ -256,9 +291,9 @@ def view(page):
         a.circle(x + 66, y + 75, 15, (234, 56, 48), fill=True)
         for i, (sx, sy, sw, sh) in enumerate(REC_SLOTS):
             a.brackets(sx, sy, sw, sh, 8)
-            a.text(sx + sw // 2, sy + 19, f"Recording {i + 1}", 13, anchor="mm")
-        a.text(x + w // 2, 384, "Records the live values 5 times a second while on, whatever page is shown.", 15, anchor="mm")
-        a.text(x + w // 2, 408, "Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first.", 15, anchor="mm")
+            a.text(sx + sw // 2, sy + 19, f"Recording {i + 1}", 13, anchor="mm", room=sw - 12)
+        a.text(x + w // 2, 384, "Records the live values 5 times a second while on, whatever page is shown.", 15, anchor="mm", room=900)
+        a.text(x + w // 2, 408, "Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first.", 15, anchor="mm", room=900)
     elif page == 104:
         cx, cy = CAR[0] + CAR[2] // 2, CAR[1] + CAR[3] // 2
         a.rings(cx, cy)
@@ -273,17 +308,19 @@ def view(page):
             tx, ty = x + 20, y + 70   # a thermometer before the temperature
             a.d.rounded_rectangle([(tx - 2) * K, (ty - 10) * K, (tx + 2) * K, (ty + 4) * K], 2 * K, outline=tuple(DIM) + (255,), width=K)
             a.d.ellipse([(tx - 4) * K, (ty + 2) * K, (tx + 4) * K, (ty + 10) * K], outline=tuple(DIM) + (255,), width=K)
+        for box in SIDE_BOX:
+            a.box(box, None, line=BLUE)
         car = Image.open(CAR_FILE).convert("RGBA").resize((CAR[2] * K, CAR[3] * K), Image.LANCZOS)
         a.big.alpha_composite(car, (CAR[0] * K, CAR[1] * K))
-    else:
-        a.text(MIS_X0, 76, "Misfires per cylinder", 15)
-        a.text(MIS_X0, 186, "Time spent at each temperature (\u00b0C)", 15)
+    elif page == 103:
+        a.text(MIS_X0, 76, "Misfires per cylinder", 15, room=600)
+        a.text(MIS_X0, 186, "Time spent at each temperature (\u00b0C)", 15, room=600)
         for g, (name, names) in enumerate(BAND_NAMES):
             y = BAND_ROW_Y + g * BAND_ROW_GAP
             a.brackets(MIS_X0, y, 1130, 74, 8)
-            a.text(MIS_X0 + 16, y + 37, name, 20, TEXT, True)
+            a.text(MIS_X0 + 16, y + 37, name, 20, TEXT, True, room=BAND_X0 - MIS_X0 - 26)
             for i, band in enumerate(names):
-                a.text(BAND_X0 + i * BAND_CELL, y + 22, band, 15)
+                a.text(BAND_X0 + i * BAND_CELL, y + 22, band, 15, room=100)
     return a.picture()
 
 
@@ -294,9 +331,13 @@ def corner_red(w, h):
 
 
 def unit_word(word):
+    """The pressure unit beside all four tyres: one picture, clear between them."""
     a = Art(TUNIT[2], TUNIT[3])
     a.text(0, TUNIT[3] // 2, word, 20)
-    return a.picture()
+    im = Image.new("RGBA", UNITS[2:], (0, 0, 0, 0))
+    for x, y in UNIT_AT:
+        im.alpha_composite(a.picture(), (x - UNITS[0], y - UNITS[1]))
+    return im
 
 
 def dot(i, j):
@@ -357,9 +398,9 @@ def column(before, step):
     return im.resize((COL_W, GH), Image.LANCZOS)
 
 
-def tband(w, colour):
-    a = Art(w, TBAND[3])
-    a.bar(0, 0, w, TBAND[3], colour, r=2)
+def tband(w, colour, h=TBAND[3]):
+    a = Art(w, h)
+    a.bar(0, 0, w, h, colour, r=2)
     return a.picture()
 
 
@@ -387,23 +428,25 @@ ghosts = {I_GHOST0 + j * G_STEPS + i: ghost(i, j) for j in range(G_STEPS) for i 
 marks = [{I_MARK0 + side * (G_STEPS // 2) + n - 1: mark(side, n) for n in range(1, G_STEPS // 2 + 1)} for side in range(4)]
 columns = {I_COL0 + b * (COL_STEPS + 1) + s: column(b, s) for b in range(COL_STEPS + 1) for s in range(COL_STEPS + 1)}
 tbands = {I_TBAND0 + i: tband(TYRE_BOX[0][2] + TBAND[2], c) for i, c in enumerate((OFF, BLUE, GREEN, AMBER))}
+pbands = {I_PBAND0 + i: tband(TYRE_BOX[0][2] + PBAND[2], c, PBAND[3]) for i, c in enumerate((GREEN, AMBER, RED))}
 hbars = {**{I_HBAR0 + s: hbar(s, False) for s in range(HBAR_STEPS + 1)},
          **{I_HBARBAD0 + s: hbar(s, True) for s in range(HBAR_STEPS + 1)}}
 mis = {**{I_MIS0 + c: mis_box(c, False) for c in range(6)}, **{I_MISBAD0 + c: mis_box(c, True) for c in range(6)}}
 misn = {**{I_MISN0 + c: mis_box(c, False, MISN_W) for c in range(12)},
         **{I_MISNBAD0 + c: mis_box(c, True, MISN_W) for c in range(12)}}
 units = {I_UNIT_BAR: unit_word("bar"), I_UNIT_PSI: unit_word("psi")}
-EXTRA = ([(M_VIEW, 0, 0, W, H, {I_VIEW0 + v - 100: view(v) for v in VIEWS})] +
+EXTRA = ([(M_VIEW, 0, 0, W, H, {I_VIEW0 + v - 100: view(v) for v in VIEWS + (OPTIONS_VIEW,)})] +
          [(M_GHOST0 + k, *CIRCLE, ghosts) for k in range(GHOSTS)] +
          [(M_MARK0 + side, *mark_box(side), marks[side]) for side in range(4)] + [(M_DOT, *CIRCLE, dots)] +
          [(M_COL0 + k, GX + k * COL_W, GY, COL_W, GH, columns) for k in range(COLS)] +
          [(M_TBAND0 + i, x + TBAND[0], y + h + TBAND[1], w + TBAND[2], TBAND[3], tbands) for i, (x, y, w, h) in enumerate(TYRE_BOX)] +
+         [(M_PBAND0 + i, x + PBAND[0], y + PBAND[1], w + PBAND[2], PBAND[3], pbands) for i, (x, y, w, h) in enumerate(TYRE_BOX)] +
          [(M_HBAR0 + n, BAND_X0 + i * BAND_CELL, BAND_ROW_Y + g * BAND_ROW_GAP + 46, HBAR_W, HBAR_H, hbars)
           for n, (g, i) in enumerate(BAND_CELLS)] +
          [(M_MIS0 + c, MIS_X0 + c * MIS_CELL, MIS_Y, MIS_W, MIS_H, mis) for c in range(6)] +
          [(M_MISN0 + c, MIS_X0 + c * MISN_CELL, MIS_Y, MISN_W, MIS_H, misn) for c in range(12)] +
          [(M_CORNER0 + i, x, y, w, h, {I_CORNER_RED: corner_red(w, h)}) for i, (x, y, w, h) in enumerate(CORNER_BOX)] +
-         [(M_TUNIT0 + i, x + TUNIT[0], y + TUNIT[1], TUNIT[2], TUNIT[3], units) for i, (x, y, _w, _h) in enumerate(TYRE_BOX)])
+         [(M_TUNIT, *UNITS, units)])
 HEADER_FILE = Path(__file__).resolve().parents[1] / "src" / "dash_models_MDrive.h"
 
 
@@ -419,10 +462,15 @@ def on_tile(w, h, title, sub, size):
 
 
 def tile_art(k, picture):
-    """The strip buttons' icons, above their names, in the colour of the button's own letters."""
+    """The strip buttons' icons, above their names, in the colour of the button's own letters; an Options
+    button's name along its top (its value is a text)."""
+    w, h = picture.size
+    if len(VIEWS) < k <= len(VIEWS) + len(OPTION_NAMES):
+        a = Art(w, h)
+        a.text(w / 2, 26, OPTION_NAMES[k - len(VIEWS) - 1], 17, anchor="mm")
+        picture.alpha_composite(a.picture())
     if k >= len(VIEWS):
         return
-    w, h = picture.size
     letters = [p[:3] for p in picture.get_flattened_data() if p[3] > 200]
     ground = max(set(letters), key=letters.count)
     colour = max(letters, key=lambda p: sum(abs(u - v) for u, v in zip(p, ground)))   # what stands out most: the letters
@@ -451,10 +499,11 @@ def tile_art(k, picture):
     picture.alpha_composite(a.picture())
 
 
-def extra_header():
-    """The ids src/mdrive.cpp needs beyond tools/tune_app.py's (appended to dash_models_MDrive.h)."""
-    with open(HEADER_FILE, "a", encoding="utf-8", newline="\n") as f:
-        f.write(f"static const unsigned kViewModel = {M_VIEW}u, kView0 = {I_VIEW0}u, kStripPlaces = {len(VIEWS)}u;\n"
+def extra_header(path=HEADER_FILE, strip=len(VIEWS)):
+    """The ids src/mdrive.cpp needs beyond tools/tune_app.py's (appended to dash_models_MDrive.h; MTyres' has the
+    same ones with no strip places, so the one source builds both)."""
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
+        f.write(f"static const unsigned kViewModel = {M_VIEW}u, kView0 = {I_VIEW0}u, kStripPlaces = {strip}u;\n"
                 f"static const unsigned kDotModel = {M_DOT}u, kDot0 = {I_DOT0}u, kDotSteps = {G_STEPS}u;\n"
                 f"static const double kDotMaxG = {G_MAX};\n"
                 f"static const unsigned kGhostModel0 = {M_GHOST0}u, kGhost0 = {I_GHOST0}u, kGhosts = {GHOSTS}u;\n"
@@ -469,8 +518,13 @@ def extra_header():
                 f"static const unsigned kTMil = {T_MIL}u, kTMis0 = {T_MIS0}u, kTBand0 = {T_BAND0}u;\n"
                 f"static const unsigned kCornerModel0 = {M_CORNER0}u, kCornerRed = {I_CORNER_RED}u, "
                 f"kTPress0 = {T_PRESS0}u, kTTemp0 = {T_TEMP0}u;\n"
-                f"static const unsigned kTyreUnitModel0 = {M_TUNIT0}u, kTyreUnitBar = {I_UNIT_BAR}u, kTyreUnitPsi = {I_UNIT_PSI}u;\n"
-                f"static const unsigned kTRecSlot0 = {T_SLOT0}u, kRecSlots = {len(REC_SLOTS)}u;\n")
+                f"static const unsigned kTyreUnitModel = {M_TUNIT}u, kTyreUnitBar = {I_UNIT_BAR}u, kTyreUnitPsi = {I_UNIT_PSI}u;\n"
+                f"static const unsigned kTRecSlot0 = {T_SLOT0}u, kRecSlots = {len(REC_SLOTS)}u;\n"
+                f"static const unsigned kTyrePressBandModel0 = {M_PBAND0}u, kTyrePressBand0 = {I_PBAND0}u;\n"
+                f"static const unsigned kTSideName0 = {T_SNAME0}u, kTSideValue0 = {T_SVALUE0}u, kTSideUnit0 = {T_SUNIT0}u, "
+                f"kSlots = {len(SIDE_BOX)}u;\n"
+                f"static const unsigned kOptionsView = {OPTIONS_VIEW}u, kOpt0 = {OPT0}u, kOptPlace0 = {strip + 1}u, "
+                f"kOptCount = {len(OPTION_NAMES)}u, kTOpt0 = {T_OPT0}u, kOptDir = {OPT_DIR}u, kTOptDir = {T_OPT_DIR}u;\n")
 
 
 if __name__ == "__main__":

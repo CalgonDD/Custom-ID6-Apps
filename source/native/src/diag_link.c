@@ -143,10 +143,13 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
     return -1;
 }
 
+#ifndef DIAG_LOOP_WATCHDOG_S
+#define DIAG_LOOP_WATCHDOG_S 60   /* build/mstrobe-most-watchdog sets 2 to test that every request restarts it */
+#endif
 /* A DSI send has no timeout, so once MOST is in use SIGALRM's default action bounds every loop and the
  * shutdown. */
 enum { LOOP_FAILS_TO_MOST = 5, MOST_OPEN_MS = 2000, MOST_RETRY_MS = 30000, MOST_WAIT_MIN_MS = 2000,
-       LOOP_WATCHDOG_S = 60, STOP_WATCHDOG_S = 15, LOOP_LEASE_WAIT_MS = 300, ONESHOT_LEASE_WAIT_MS = 3000,
+       LOOP_WATCHDOG_S = DIAG_LOOP_WATCHDOG_S, STOP_WATCHDOG_S = 15, LOOP_LEASE_WAIT_MS = 300, ONESHOT_LEASE_WAIT_MS = 3000,
        LEASE_POLL_MS = 20, MOST_YIELD_MS = 100,
        HSFZ_LOST_AFTER = 10 };   /* failed reconnects in a row after HSFZ had worked (~3 s at 300 ms) */
 static volatile sig_atomic_t most_armed;
@@ -298,6 +301,7 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
                              unsigned timeout_ms, unsigned *negative) {
     size_t len = 0;
     enum most_rc rc;
+    diag_link_tick(l);   /* each request restarts the watchdog: one-shot jobs (a long pattern, a slow reset) have no loop to do it */
     int lock = -1;
     l->busy = 0;
     if (l->lost) return -1;

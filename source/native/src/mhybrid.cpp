@@ -57,7 +57,7 @@ const char kTilesFile[] = MHYB_DATA_DIR "/MHybrid-tiles";   // 8 reading numbers
 const char kUnitsFile[] = MHYB_DATA_DIR "/MHybrid-units";   // "C\n" or "F\n"
 const char kPollFile[] = MHYB_DATA_DIR "/MHybrid-poll";     // what the worker reads (src/mhybrid_worker.c)
 const char kDetailPoll[] = "1 8 9 10 11 12 13 14 15\n";
-const unsigned kTextSize = 128u;   // = DashCtl's kTextMax + 1: room for a translated format
+const unsigned kTextSize = 384u;   // 3x DashCtl's limit: a translated text is cut there, between letters (as src/mservice.cpp)
 const unsigned kTiles = 8u;
 const unsigned kDefaultTiles[kTiles] = {HYB_CHARGE, HYB_HEALTH, HYB_VOLT, HYB_CURRENT, HYB_BATT_COOL, HYB_ENG_COOL,
                                         HYB_12V, HYB_CELL_MAX};
@@ -179,9 +179,13 @@ class MHybrid : public bmw::PluginApp {
             char line[64];
             snprintf(line, sizeof line, "%u %u %u %u %u %u %u %u\n", tiles_[0], tiles_[1], tiles_[2], tiles_[3],
                      tiles_[4], tiles_[5], tiles_[6], tiles_[7]);
-            if (writeLine(kTilesFile, line)) tilesDirty_ = false;
+            if (!writeLine(kTilesFile, line)) trace("tiles_not_saved");
+            tilesDirty_ = false;   // one attempt: a write that fails is not tried again at every tick
         }
-        if (unitsDirty_ && writeLine(kUnitsFile, fahrenheit_ ? "F\n" : "C\n")) unitsDirty_ = false;
+        if (unitsDirty_) {
+            if (!writeLine(kUnitsFile, fahrenheit_ ? "F\n" : "C\n")) trace("units_not_saved");
+            unitsDirty_ = false;
+        }
     }
     // What the worker should read: the detail view's readings, or the tiles plus the dial's voltage and current.
     void writePoll() {
@@ -197,7 +201,8 @@ class MHybrid : public bmw::PluginApp {
             snprintf(line + used, sizeof line - used, "\n");
         }
         if (!strcmp(line, shownPoll_)) return;
-        if (writeLine(kPollFile, line)) snprintf(shownPoll_, sizeof shownPoll_, "%s", line);
+        if (!writeLine(kPollFile, line)) trace("poll_not_saved");
+        snprintf(shownPoll_, sizeof shownPoll_, "%s", line);   // one attempt for each change, as the settings
     }
 
     // ---- the worker ----

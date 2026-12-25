@@ -88,7 +88,7 @@ def pack(spec):
     named = styles(spec.KIND, spec)
     style_ids = {named[n]: i + 1 for i, n in enumerate(named)}
     texts = [(m, x, y, w, style_ids[named[s]], a) for m, x, y, w, s, a in spec.TEXTS]
-    assert len(texts) <= 64
+    assert len(texts) <= 96   # DV_MAX_TEXTS (src/dash_view.h)
     models = [c[0] for c in comps] + [t[0] for t in texts]
     assert len(models) < 256
     path = out_dir(spec) / f"{spec.APP}_screen.pak"

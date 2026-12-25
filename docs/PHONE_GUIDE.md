@@ -11,6 +11,7 @@ You don't need a laptop. Have one? The [Windows guide](WINDOWS_GUIDE.md) works t
 | <img src="../source/web/looks/how-plug-1.jpg" alt="An ENET cable" width="260"> | **A BMW ENET cable.** One end fits the car. The other end looks like a home internet plug. Bluetooth plugs and USB (K+DCAN) cables **don't work**. |
 
 - **An Android phone** with Android 10 or newer and a USB-C socket. iPhones don't work.
+- **The phone must be 64-bit (arm64-v8a).** The app won't install on 32-bit phones (armeabi-v7a), such as some Galaxy A13 phones.
 - **A USB-C to Ethernet adapter.** It joins the cable to your phone.
 - **A full phone battery.** The adapter usually takes the charging socket.
 - **Mobile data or Wi-Fi** while you sit in the car.
@@ -132,11 +133,11 @@ Tap **Choose look**. Scroll down to see all the looks. Tap the one you like, the
 | --- | --- |
 | <img src="screenshots/phone/app-same-look.png" alt="Tap Choose look" width="300"> | <img src="screenshots/phone/app-look-picked.png" alt="Tap a look, then the blue button" width="300"> |
 
-Don't want M logos? Switch **M branding** off. MTemps is then called Temps, and so on.
+The **M look for apps** switch is off to start with: on the car the apps have no M logo and plain names, like Temps. Want M logos? Switch it on. The apps then get the M logo, and Temps is called MTemps.
 
-<img src="screenshots/phone/app-m-branding-off.png" alt="The M branding switch, off" width="300">
+<img src="screenshots/phone/app-m-branding-off.png" alt="The M switch, off to start with" width="300">
 
-Want the apps on the car's screen in your language? Pick it under **Language for the apps**. The app downloads it, so you need internet for this. You can choose English, Bulgarian, Czech, Danish, Estonian, French, German, Greek, Italian, Polish and Spanish. More will follow.
+Want the apps on the car's screen in your language? Pick it under **Language for the apps**. The app downloads it, so you need internet for this. You can choose English, Bulgarian, Chinese (Simplified), Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Japanese, Latvian, Lithuanian, Norwegian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swedish, Turkish and Ukrainian.
 
 <img src="screenshots/phone/app-language.png" alt="The language list for the apps" width="300">
 
@@ -148,7 +149,7 @@ Tap every app you want. If you didn't choose a look in step 9, the app asks for 
 | --- | --- |
 | <img src="screenshots/phone/app-add.png" alt="Tap the apps you want" width="300"> | <img src="screenshots/phone/app-one-look.png" alt="Choose a look, then tap the blue button" width="300"> |
 
-**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't tap them. **MxDrive** is only for F-series cars with xDrive, and **MDPF** only for diesels.
+**Careful:** the apps under **Only for some cars** only work if your car has what the orange text says. Not sure? Don't tap them. **xDrive** is only for F-series cars with xDrive, and **DPF** only for diesels.
 
 <img src="screenshots/phone/app-some-cars.png" alt="The apps under Only for some cars" width="300">
 
@@ -158,15 +159,15 @@ Your apps now have a blue edge. Tap **Install**.
 
 <img src="screenshots/phone/app-added.png" alt="Tap Install" width="300">
 
-**MShift** asks how far its rev dial should go. Pick the one nearest your engine's red line, then tap the blue button.
+**Shift** asks how far its rev dial should go. Pick the one nearest your engine's red line, then tap the blue button.
 
-<img src="screenshots/phone/app-mshift.png" alt="MShift asks for its rev range" width="300">
+<img src="screenshots/phone/app-mshift.png" alt="Shift asks for its rev range" width="300">
 
-**MStrobe** asks which car picture you want. **BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick that box only if it does. For **BM3** you can also type your own names for your four maps. Then tap the blue button.
+**Strobe** asks which car picture you want. **BM3** and **MGFlasher** ask you to confirm that your car has that tune. Tick that box only if it does. For **BM3** you can also type your own names for your four maps. Then tap the blue button.
 
-| MStrobe | BM3 and MGFlasher |
+| Strobe | BM3 and MGFlasher |
 | --- | --- |
-| <img src="screenshots/phone/app-mstrobe.png" alt="MStrobe asks for a car picture" width="300"> | <img src="screenshots/phone/app-tune.png" alt="Tick the box only if your car has that tune" width="300"> |
+| <img src="screenshots/phone/app-mstrobe.png" alt="Strobe asks for a car picture" width="300"> | <img src="screenshots/phone/app-tune.png" alt="Tick the box only if your car has that tune" width="300"> |
 
 Now wait about a minute. **Don't unplug the cable and don't switch the car off.**
 

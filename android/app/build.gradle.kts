@@ -10,8 +10,8 @@ android {
         applicationId = "com.calgondd.id6installer"
         minSdk = 29
         targetSdk = 35
-        // A release takes the GitHub tag (tools/build_android_release.py); code = commits, so every build installs
-        // over the last.
+        // A release takes the GitHub tag (tools/build_android_release.py); code = the tag as a number
+        // (v2.1.1 -> 20101), so every release installs over the last whatever branch it is built from.
         versionCode = System.getenv("ID6_VERSION_CODE")?.toInt() ?: 1
         versionName = System.getenv("ID6_RELEASE_TAG")?.removePrefix("v") ?: "0.1.0"
         ndk { abiFilters += "arm64-v8a" }

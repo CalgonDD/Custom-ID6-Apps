@@ -177,6 +177,15 @@ def draw(port, app, look, codes, nom=False, top=0):
     return time.time() - start, log.group(1).strip().splitlines()[-1]
 
 
+def stem_of(app, look, nom=False, top=0):
+    return app + ("" if look == "Clean" else "_" + look) + ("_noM" if nom else "") + (f"_top{top}" if top else "")
+
+
+def drawn(out, app, look, nom=False, top=0):
+    """The mark main() leaves when a look's page finished: with it, no pictures means the look has no words."""
+    return Path(out) / "en" / (stem_of(app, look, nom, top) + ".drawn")
+
+
 def record(picture, file):
     """A drawn picture as a screen file holds it (pack_index.plain): number, place, size, runs."""
     ox, oy, cw, ch, words = make_screen_pack.runs(Image.open(file))
@@ -216,7 +225,7 @@ def english_pictures(out, stem, english, partial=False):
         if picture not in english or english[picture] != drawn and difference(english[picture], drawn) > NOISE:
             wrong.append(picture)
         found[picture] = file
-    if not found:   # a failed drawing must not count as "nothing to translate"
+    if not found and not (Path(out) / "en" / f"{stem}.drawn").is_file():   # a failed drawing must not count as "nothing to translate"
         raise RuntimeError(f"{stem}: its pictures were not drawn")
     if wrong:
         raise RuntimeError(f"{stem}: the design now draws {len(wrong)} English pictures differently from the look's screen file "
@@ -244,7 +253,7 @@ def patches(out, codes, payload, folder_of, app, look, top=0):
             continue
         english = {r[0]: r for r in make_lang_patches.final_records(payload, screen.relative_to(payload).as_posix())}
         have = {r[0]: r for r in make_lang_patches.records(copy.read_bytes())} if copy.is_file() else {}
-        stem = app + ("" if look == "Clean" else "_" + look) + nom.replace("-", "_") + (f"_top{top}" if top else "")
+        stem = stem_of(app, look, bool(nom), top)
         pieces = {}   # the pictures already there stay: a menu app's other pages are make_lang_patches.py's
         for code in codes:
             for path in ([screen, copy] if have else [screen]):
@@ -327,11 +336,15 @@ def main(argv):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     jobs = [(a, look, codes, nom, top) for a, look, top in all_looks(apps, looks) for nom in (False, True)]
     failed, at_once = 0, int(argv[5]) if len(argv) > 5 else 6
+    (out / "en").mkdir(exist_ok=True)
+    for a, look, _codes, nom, top in jobs:
+        drawn(out, a, look, nom, top).unlink(missing_ok=True)
     with concurrent.futures.ThreadPoolExecutor(at_once) as pool:
         for job, done in [(j, pool.submit(draw, server.server_port, *j)) for j in jobs]:
             name = f"{job[0]} {job[1]}{' noM' if job[3] else ''}{f' {job[4]}' if job[4] else ''}"
             try:
                 seconds, line = done.result()
+                drawn(out, job[0], job[1], job[3], job[4]).touch()
                 print(f"{name}: {seconds:.0f} s, {line}", flush=True)
             except Exception as e:   # the other looks go on; the exit code says one failed
                 failed += 1

@@ -12,6 +12,7 @@
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
 #include "cds_subscribe.h"
+#include "car_use.h"
 #include "hmi_deadline.h"
 #include "screen_control.h"
 #include "lang.h"
@@ -128,6 +129,7 @@ class MHDLive : public bmw::PluginApp {
     bool tickRunning_;
     uint64_t quietUntil_;    // no screen writes before this (button press / page change)
     uint64_t statusReadAt_;  // read the DME's state at this time (0 = not due)
+    CarUse use_;             // the reads stop in a parked car (src/car_use.h)
     uint64_t clearAt_;       // return the status line to rest at this time (0 = not due)
     // The 11:54 freeze was a write from tick() itself (iDrive sent an event while
     // it waited), so the other rule is: as few writes as possible. Nothing is
@@ -531,6 +533,7 @@ class MHDLive : public bmw::PluginApp {
             pendingJob_=job; pendingOption_=option; pendingArg_=arg; pendingValue_=value;
             return;
         }
+        use_.used(nowMs());
         quiet();       // iDrive is busy with the press: write nothing for a moment
         clearAt_=0;    // a new request replaces any message still showing
         statusReadAt_=0;
@@ -584,12 +587,14 @@ class MHDLive : public bmw::PluginApp {
         snprintf(event,sizeof event,"knob_select=%u",Action);
         trace_event("MHDLive", event);
         focus_=Action<=24u ? Action-21u : Action<=33u ? Action-31u+4u : Action-34u+7u;   // knob order 0-8
+        use_.used(nowMs());
         if (screen_asked_) screenShow(nowMs());
         return true;
     }
     // A page came to the front: note which one, and read the live state once the transition has settled.
     void openPage(unsigned page) {
         page_=page;
+        use_.used(nowMs());
         quietUntil_=hmi_defer_until(quietUntil_,nowMs(),kSettleMs);
         statusReadAt_=quietUntil_;
         // Any message belonged to the other page; this page's line is
@@ -659,6 +664,7 @@ class MHDLive : public bmw::PluginApp {
         trace_event("MHDLive", trace);
         focused_=focused;
         if (focused) {
+            use_.used(nowMs());
             // BACK from Maps / Cooling: iDrive kept page 100 shown underneath, so this is all it sends
             // (emulator 2026-12-17: the picture stayed away).
             if (page_!=Page) {
@@ -686,8 +692,10 @@ class MHDLive : public bmw::PluginApp {
         // (status() and startWorker() only ask for one); it is posted at the end.
         tickRunning_=true;
         if (pipe_>=0) {
-            ssize_t n=read(pipe_,result_+used_,sizeof result_-1-used_);
-            if (n>0) used_+=static_cast<size_t>(n);
+            char scratch[256];   // full: the rest is read and dropped, or read() gives 0 and looks like the end
+            const bool room=used_<sizeof result_-1;
+            ssize_t n=room ? read(pipe_,result_+used_,sizeof result_-1-used_) : read(pipe_,scratch,sizeof scratch);
+            if (n>0) { if (room) used_+=static_cast<size_t>(n); }
             else if (n==0 || (errno!=EINTR && errno!=EAGAIN && errno!=EWOULDBLOCK)) {
                 close(pipe_);
                 pipe_=-1;
@@ -706,8 +714,11 @@ class MHDLive : public bmw::PluginApp {
         if (!cds_registered_ && screen_available_) registerCarData();
         if (clearAt_ && now>=clearAt_) { clearAt_=0; showState(); }
         if (page_ && focused_ && statusReadAt_ && now>=statusReadAt_ && now>=quietUntil_ && !busy()) {
-            statusReadAt_=0;
-            startWorker(kStatus,"--status",0);
+            if (!use_.inUse(now)) use_.listen(this,"MHDLive");   // parked: read again with the next sign of use
+            else {
+                statusReadAt_=0;
+                startWorker(kStatus,"--status",0);
+            }
         }
         if (idrivePage() && focused_ && now>=quietUntil_) {
             writeTiles();

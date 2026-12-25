@@ -25,7 +25,7 @@ LOOKS, WEB = NATIVE / "plugin" / "looks", NATIVE.parent / "web" / "looks"
 GAUGES = ("MShift", "MBoost", "MTemps", "MLaunch")
 # Menu apps drawn with example values: the page maker whose EXAMPLE holds the first page's texts, then extra
 # ({model: picture}, {model: text}) for what EXAMPLE lacks (numbers: src/dash_models_<App>.h).
-FILLED = {"MDrive": "make_mdrive", "MxDrive": "make_mxdrive", "MDPF": "make_mdpf", "MHybrid": "make_mhybrid",
+FILLED = {"MDrive": "make_mdrive", "MxDrive": "make_mxdrive", "MDPF": "make_mdpf", "MTyres": "make_mtyres", "MHybrid": "make_mhybrid",
           "SaveDiag": "make_savediag", "MCodes": None, "MService": None, "MTools": None}
 ROW = ("14.06.2026", "Engine oil, Microfilter, Spark plugs", "128,400 km")   # a history row's three texts
 EXTRA = {"MTools": ({650: 55960, 660: 55940, 663: 55946, 664: 55947, 670: 55934, 680: 63000, 682: 64000, 683: 64300,
@@ -40,7 +40,9 @@ def filled(app, pak):
     models, texts = dict(pages[first]), {}
     if FILLED[app]:
         m = __import__(FILLED[app])
-        texts = {model: t for (p, model), t in m.EXAMPLE.items() if p == first}
+        texts = {model: t for (p, model), t in m.EXAMPLE.items() if p == (104 if app == "MTyres" else first)}   # MTyres: MDrive's Tyres view
+        if app == "MTyres":
+            models[m.m.M_TUNIT], texts[m.m.T_STATUS] = m.m.I_UNIT_BAR, ""   # "bar" beside the tyres; no "Waiting for the car"
         if app == "MDrive":
             models[m.M_DOT] = m.I_DOT0 + 8 * m.G_STEPS + 18   # the G-force dot, off centre
     more = EXTRA.get(app, ({}, {}))
@@ -80,7 +82,7 @@ if __name__ == "__main__":
     for look in [a for a in sys.argv[1:] if not a.startswith("--")]:
         for home in sorted(LOOKS.iterdir()):
             app = home.name
-            if not home.is_dir() or (new_only and app not in ("MDrive", "MxDrive", "MDPF")) or app == "mstrobe-cars" \
+            if not home.is_dir() or (new_only and app not in ("MDrive", "MxDrive", "MDPF", "MTyres")) or app == "mstrobe-cars" \
                     or (menu_only and app not in FILLED):
                 continue
             for nom in ("", "-noM"):

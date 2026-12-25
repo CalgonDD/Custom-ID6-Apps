@@ -23,8 +23,10 @@ class Car:
     """Engine running, in Park, xDrive on. over: {(ecu, request): reply, None = silent, or a list used one by one}.
     ack: the answer to the write (None = none). stuck: the transfer case never changes. delay: seconds per check."""
 
-    def __init__(self, over=None, ack=H("6EDBE1"), stuck=False, delay=0, mode=0x20, rear=0x28):
+    def __init__(self, over=None, ack=H("6EDBE1"), stuck=False, delay=0, mode=0x20, rear=0x28, active=None):
         self.over, self.ack, self.stuck, self.delay, self.mode, self.rear = over or {}, ack, stuck, delay, mode, rear
+        # the brake module's own setting (22 DBE1): off when the car starts in rear-wheel drive
+        self.active = active if active is not None else int(mode not in (0x28, 0x70))
 
     def __call__(self, ecu, req):
         if (ecu, req) in self.over:
@@ -33,11 +35,12 @@ class Car:
             assert ecu == DSC and req in (REAR, XDRIVE), (ecu, req.hex())
             if not self.stuck and not (self.ack and self.ack[0] == 0x7F):
                 self.mode = self.rear if req == REAR else 0x20
+                self.active = int(req == XDRIVE)
             return self.ack
         if (ecu, req) in ((EGS, H("22DA2E")), (DME, H("010C")), (DME, H("010D"))):
             time.sleep(self.delay)
         return {(DSC, H("22F150")): H("62F1500F1860"), (LMV, H("22F150")): H("62F1500F1480"),
-                (DSC, H("22DBE1")): H("62DBE101"), (LMV, H("224002")): H("6240020000") + bytes((self.mode, 0, 0)),
+                (DSC, H("22DBE1")): H("62DBE1") + bytes((self.active,)), (LMV, H("224002")): H("6240020000") + bytes((self.mode, 0, 0)),
                 (EGS, H("22DA2E")): H("62DA2E0001"), (DME, H("010C")): H("410C0A60"),
                 (DME, H("010D")): H("410D00")}.get((ecu, req))
 
@@ -58,13 +61,16 @@ class MxDriveWorkerTest(unittest.TestCase):
 
     def run_worker(self, car, *args, accepted=None):
         gw = Gateway(car)
+        log = BUILD / "state" / "MxDrive-log.txt"     # the worker's stderr goes there
+        log.unlink(missing_ok=True)
         try:
             result = subprocess.run([WORKER, "--host", "127.0.0.1", "--port", str(gw.port), "--accepted",
                                      accepted or self.accepted, *args], capture_output=True, timeout=60)
         finally:
             gw.close()
         self.assertFalse([e for e in gw.errors if not isinstance(e, OSError)], gw.errors)
-        self.writes = [(e, r) for e, r in gw.requests if r[:1] not in (b"\x22", b"\x01")]
+        self.writes = [(e, r) for e, r in gw.requests if r[:1] not in (b"\x22", b"\x01", b"\x19")]
+        self.log = log.read_text(errors="replace") if log.exists() else ""
         return result.stdout.decode().strip().splitlines(), gw.requests
 
     def refused(self, over, *args, **car):
@@ -84,6 +90,14 @@ class MxDriveWorkerTest(unittest.TestCase):
             lines, _ = self.run_worker(Car(mode=raw), "--status")
             self.assertIn(f"V mode {mode}", lines, hex(raw))
 
+    def test_clutch_opened_while_xdrive_is_set_is_still_xdrive(self):
+        """Tester 2026-12-25: driving in xDrive the page flipped to rear-wheel drive now and then. 28 = "open the
+        clutch fast", which the car also orders for a moment by itself; rear-wheel drive only counts with the brake
+        module's own setting (22 DBE1) off."""
+        for raw in (0x28, 0x70):
+            lines, _ = self.run_worker(Car(mode=raw, active=1), "--status")
+            self.assertIn("V mode 1", lines, hex(raw))
+
     def test_status_engine_off_is_not_ready(self):
         lines, _ = self.run_worker(Car({(DME, H("010C")): H("410C0000"), (EGS, H("22DA2E")): H("62DA2E0006")}, mode=0x60),
                                    "--status")
@@ -97,6 +111,21 @@ class MxDriveWorkerTest(unittest.TestCase):
             # Park, engine and speed are the last things read before the write, speed the very last.
             i = reqs.index((DSC, REAR))
             self.assertEqual(reqs[i - 3:i], [(EGS, H("22DA2E")), (DME, H("010C")), (DME, H("010D"))])
+
+    def test_the_brake_modules_fault_memory_is_logged_after_a_switch_and_a_status(self):
+        # A tester's video (24 Dec): after rear-wheel drive the dash shows a stability control warning. The log must
+        # say which faults the brake module holds. Read only, after the result line, and a silent module changes nothing.
+        faults = {(DSC, H("19020C")): H("5902FF5E20F52C")}
+        for args, last in (("--rear",), "OK rear"), (("--status",), "OK"):
+            lines, reqs = self.run_worker(Car(faults), *args)
+            self.assertEqual(lines[-1], last)
+            self.assertEqual(reqs[-1], (DSC, H("19020C")))
+            self.assertIn("S 29 > 19020C\nS 29 < 5902FF5E20F52C\n", self.log.replace("\r", ""))
+        lines, _ = self.run_worker(Car(), "--rear")
+        self.assertEqual(lines[-1], "OK rear")
+        self.assertIn("S 29 > 19020C\nS 29 < none\n", self.log.replace("\r", ""))
+        self.refused({(LMV, H("22F150")): H("62F1500F1481")})
+        self.assertNotIn("1902", self.log)     # a car that is not supported is not asked this either
 
     def test_switches_back(self):
         lines, _ = self.run_worker(Car(mode=0x28), "--xdrive", accepted=self.make("", "none"))

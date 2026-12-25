@@ -103,6 +103,15 @@ class Pictures(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "not drawn"):
                 make()
 
+    def test_a_look_without_words_counts_as_drawn_only_when_its_page_finished(self):   # 2026-12-24: 34 looks refused
+        with tempfile.TemporaryDirectory() as tmp:
+            make = self.look(Path(tmp))
+            for file in (Path(tmp) / "en").glob("*.png"):
+                file.unlink()
+            for nom in (False, True):
+                themes.drawn(tmp, "MBoost", "Neon", nom).touch()
+            self.assertEqual(make()["de"]["payload/looks/MBoost/Neon/MBoost_screen.pak"], (0, 0))
+
     def test_another_browser_may_draw_the_english_a_pixel_aside(self):   # MHybrid Neon: 41 pictures 1 px right and down
         with tempfile.TemporaryDirectory() as tmp:
             make = self.look(Path(tmp))

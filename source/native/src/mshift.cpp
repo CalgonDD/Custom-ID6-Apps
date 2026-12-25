@@ -224,6 +224,7 @@ class MShift : public bmw::PluginApp {
     bool preview_;
     uint64_t warm_at_,linger_until_,keep_at_;
     bool cds_registered_;
+    bool polling_;           // a poll is posted (none while idle(): wake() posts the next)
     int gear_, pdc_, vc_;    // car data (-1 = no value yet)
     bool dial_;              // show the dial's speed (kSpeedSourceFile)
     int dial_raw_;           // driving.speedDisplayed as the car sends it, -1 = none yet
@@ -367,7 +368,15 @@ class MShift : public bmw::PluginApp {
         if (socket_>=0) { close(socket_); socket_=-1; }
         if (screen_socket_>=0) { close(screen_socket_); screen_socket_=-1; }
     }
+    // Every page closed and nothing a poll would do: the worker and the full-screen program gone, nothing to save.
+    bool idle() const {
+        return !visible_ && !settings_visible_ && !units_visible_ && child_<=0 && !save_pending_ && !unit_save_pending_ &&
+               (!screen_available_ || (cds_registered_ && !preview_ && !linger_until_ && screen_child_<=0 &&
+                                       !screen_asked_ && screen_state_!=SCREEN_UP));
+    }
+    void wake() { if (!polling_) postPoll(); }   // a message only: allowed in every handler
     void postPoll(bool at_once=false) {   // at_once: the page just opened, its first turn is not a poll later (2026-12-21)
+        polling_=true;
         bmw::Parcel data;
         data.writeUInt32(kShiftPoll);
         data.writeUInt32(generation_);
@@ -775,7 +784,7 @@ class MShift : public bmw::PluginApp {
         snprintf(event,sizeof event,"target_button=%u",Index);
         trace_event("MShift", event);
         used();
-        if (target_!=Index) save_pending_=true;   // saved by the tick after kQuietMs, not here
+        if (target_!=Index) { save_pending_=true; wake(); }   // saved by the tick after kQuietMs, not here
         target_=Index;
         label_dirty_=true;
         label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
@@ -786,7 +795,7 @@ class MShift : public bmw::PluginApp {
         HmiTraceCall callback_scope("MShift","setUnit",this,0);
         trace_event("MShift", Unit==SPEED_KMH ? "unit_button=kmh" : "unit_button=mph");
         used();
-        if (unit_!=Unit) unit_save_pending_=true;
+        if (unit_!=Unit) { unit_save_pending_=true; wake(); }
         unit_=Unit;
         units_label_dirty_=true;
         label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
@@ -796,7 +805,7 @@ class MShift : public bmw::PluginApp {
         HmiTraceCall callback_scope("MShift","setDial",this,0);
         trace_event("MShift", Dial ? "speed_button=dial" : "speed_button=real");
         used();
-        if (dial_!=(Dial!=0u)) unit_save_pending_=true;
+        if (dial_!=(Dial!=0u)) { unit_save_pending_=true; wake(); }
         dial_=Dial!=0u;
         units_label_dirty_=true;
         label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
@@ -832,7 +841,7 @@ class MShift : public bmw::PluginApp {
         if (!PAGE_BOOL(event, show)) return true;
         trace_event("MShift", show ? "settings_shown" : "settings_hidden");
         settings_visible_=show;
-        if (show) { used(); screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }  // state only
+        if (show) { used(); screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); wake(); }  // state only
         return true;
     }
     // Focus (handler type 1): the settings page stays "visible" but loses
@@ -854,7 +863,7 @@ class MShift : public bmw::PluginApp {
         if (!PAGE_BOOL(event, show)) return true;
         trace_event("MShift", show ? "units_shown" : "units_hidden");
         units_visible_=show;
-        if (show) { used(); screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); }
+        if (show) { used(); screenHide("settings"); label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kSettleMs); wake(); }
         return true;
     }
     bool unitsFocus(const bmw::Parcel& event) {
@@ -897,7 +906,7 @@ public:
           label_at_(0),initial_draw_ticks_left_(0),digit_turn_(0),
           screen_available_(false),screen_child_(-1),screen_socket_(-1),screen_state_(SCREEN_DOWN),screen_seq_(0),
           screen_asked_(false),screen_retry_at_(0),preview_(false),warm_at_(0),linger_until_(0),keep_at_(0),
-          cds_registered_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),
+          cds_registered_(false),polling_(false),gear_(-1),pdc_(-1),vc_(-1),vc_shown_(-1),
           screen_blocked_(false),pdc_held_(false),screen_quitting_(false),screen_at_(0) {
         gear_raw_[0]=pdc_raw_[0]=wait_why_[0]=0;
         dial_=false; dial_raw_=-1; dial_unit_=-1; dial_logged_=0u; log_first_dial_=true;
@@ -1092,7 +1101,8 @@ public:
         // Full-screen up (or asked for): the iDrive page underneath is not written at all.
         // Plain page (default): never drawn, whatever the full-screen program does.
         if (!MSHIFT_PLAIN_PAGE && settled && budget && !screenOwnsPage()) draw(now,budget);
-        postPoll();  // only after this tick's writes
+        if (idle()) polling_=false;   // closed, nothing waiting: the next poll comes with the next page or press
+        else postPoll();  // only after this tick's writes
         return true;
     }
 };

@@ -51,13 +51,13 @@ import pack_index  # noqa: E402
 
 NATIVE = Path(__file__).resolve().parents[1]
 SOURCE = NATIVE.parent
-MENU_APPS = ("MCodes", "MTools", "MService", "MHybrid", "MStrobe", "SaveDiag", "MDrive", "MxDrive", "MDPF", "cars")
+MENU_APPS = ("MCodes", "MTools", "MService", "MHybrid", "MStrobe", "SaveDiag", "MDrive", "MxDrive", "MDPF", "MTyres", "cars")
 RECIPE = [["make_mtemps_art.py"], ["make_mshift_art.py"], ["make_mlaunch_art.py"],
           ["make_dash_pack.py", "MTemps"], ["make_dash_pack.py", "MBoost"], ["make_mlaunch_fullscreen.py"],
           ["make_mhd_fullscreen.py"], ["make_mcodes_fullscreen.py"], ["make_mservice.py"],
           ["make_mstrobe_fullscreen.py"], ["add_still_previews.py", "MStrobe"], ["make_mtools_fullscreen.py"],
           ["make_savediag.py"], ["make_mhybrid.py"], ["make_bm3.py"], ["make_mgflasher.py"],
-          ["make_mdrive.py"], ["make_mxdrive.py"], ["make_mdpf.py"],
+          ["make_mdrive.py"], ["make_mxdrive.py"], ["make_mdpf.py"], ["make_mtyres.py"],
           ["make_airplay_app.py", "--pak"], ["make_mapps.py"], ["make_mstrobe_cars.py"], ["make_mhd_v2.py"]]
 
 

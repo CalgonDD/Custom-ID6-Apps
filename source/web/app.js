@@ -36,6 +36,8 @@ const LANGUAGES = [
   { code: "ja", name: "日本語" },
 ];
 
+// err_car_busy: another car action or download is still running, and its end unlocks the page; this refusal must not.
+const stillBusy = (code) => code === "err_car_busy";
 // Error/result codes the Go side returns directly (not through an SSH
 // round-trip), so they can be localized exactly instead of as raw English.
 const ERROR_CODES = {
@@ -66,14 +68,18 @@ const GUIDE_URL = "https://github.com/CalgonDD/Custom-ID6-Apps/blob/main/docs/";
 
 // ---------------- i18n ----------------
 
+// Our apps' names without the M (install.go mBrandedName). A function, so t() can use it from the first line on.
+function plainName(text) {
+  return String(text).replace(/\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF|Tyres)\b/g, "$1$2");
+}
 function t(key, vars) {
   // The Android app (it has ID6Native) has its own wording where the usual one speaks of a PC.
   if (window.ID6Native && (key + "Phone") in state.fallbackStrings) key += "Phone";
   let s = state.strings[key];
   if (s === undefined) s = state.fallbackStrings[key];
   if (s === undefined) return key;
-  if (vars) for (const k in vars) s = s.replace("{" + k + "}", vars[k]);
-  return s;
+  if (vars) for (const k in vars) s = s.replace("{" + k + "}", () => vars[k]);   // a function: "$&" in a value stays as it is
+  return plainName(s);   // every text the installer shows: the wording files and what Go sends still say MBoost
 }
 
 async function loadLanguage(code) {
@@ -217,14 +223,14 @@ function updateLauncher() {
   setBusy(true);
   showAppsBar(t("launcherDownloading", { pct: 0 }), "");
   window.goDoAction("launcherupdate", {}).then((code) => {
-    if (code) onLauncherDone({ Busy: t(ERROR_CODES[code] || code) });
+    if (code) onLauncherDone({ Busy: t(ERROR_CODES[code] || code), Still: stillBusy(code) });
   });
 }
 
 // Only a failure gets here to be read: after a good update the new installer is open and this one closes.
 function onLauncherDone(r) {
   if (!r.Busy && !r.Error) return;
-  setBusy(false);
+  if (!r.Still) setBusy(false);
   const reason = r.Busy || t(("launcherErr_" + r.Error) in state.fallbackStrings ? "launcherErr_" + r.Error : "appsErr_" + r.Error);
   showAppsBar(t("launcherFailed", { reason }), "launcher");
 }
@@ -279,7 +285,7 @@ function useAppVersion(version) {
   if (version !== state.builtInApps) showAppsBar(t("appsDownloading", { pct: 0 }), "");
   window.goUseAppVersion(version).then((code) => {
     if (code) {
-      setBusy(false);
+      if (!stillBusy(code)) setBusy(false);
       showAppsBar(t(ERROR_CODES[code] || code), "download");
     }
   });
@@ -330,7 +336,7 @@ function pickAppLanguage(code) {
   else if (state.langBar) el("apps-bar").hidden = true;
   window.goDoAction("applanguage", { AppLanguage: code }).then((err) => {
     if (err) {
-      setBusy(false);
+      if (!stillBusy(err)) setBusy(false);
       showAppsBar(t(ERROR_CODES[err] || err), "");
     }
   });
@@ -344,6 +350,40 @@ function onLangDone(r) {
     state.appLang = el("field-app-language").value = "en";
     window.goDoAction("applanguage", { AppLanguage: "en" });
   } else if (!r.Error && r.Language !== "en") showAppsBar(t("langReady", { language }), "", true);
+}
+
+// What's new: the release text as GitHub shows it (bold, bullets, links), built as elements so nothing in it can run.
+function newsWords(to, words) {
+  words.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https:[^)\s]+\)|https:\/\/[^\s)]+)/).forEach((part) => {
+    const link = /^\[([^\]]+)\]\((https:[^)\s]+)\)$/.exec(part) || /^()(https:\/\/\S+)$/.exec(part);
+    const node = link ? document.createElement("a") : /^\*\*.+\*\*$/.test(part) ? document.createElement("strong") : null;
+    if (link) { node.href = link[2]; node.target = "_blank"; node.rel = "noopener"; node.textContent = link[1] || link[2]; }
+    else if (node) node.textContent = part.slice(2, -2);
+    to.append(node || part);
+  });
+}
+function showNews(text) {
+  const box = el("news-text");
+  let list = null;
+  if (!text || typeof text !== "string") return;
+  box.textContent = "";
+  text.replace(/\r/g, "").split("\n").forEach((line) => {
+    const item = /^(\s*)[-*] (.*)$/.exec(line), head = /^(?:#+ (.*)|\*\*([^*]+)\*\*)$/.exec(line.trim());
+    if (!line.trim()) { list = null; return; }
+    if (item) {
+      if (!list) { list = document.createElement("ul"); box.append(list); }
+      const li = document.createElement("li");
+      if (item[1]) li.className = "sub";
+      newsWords(li, item[2]);
+      list.append(li);
+      return;
+    }
+    list = null;
+    const block = document.createElement(head ? "h3" : "p");
+    if (head) block.textContent = head[1] || head[2]; else newsWords(block, line.trim());
+    box.append(block);
+  });
+  el("news-box").hidden = false;
 }
 
 // ---------------- apps / diagnostics lists ----------------
@@ -463,14 +503,14 @@ function renderAppLists() {
       // ticked by default"); Install stays disabled until an app is ticked.
       const checked = hasPrevious ? !!previous[app.Name] : false;
       label.innerHTML = `<input type="checkbox" data-app="${app.Name}"${checked ? " checked" : ""}><span></span>`;
-      label.querySelector("span").textContent = app.Display;
+      label.querySelector("span").textContent = plainName(app.Display);
       // An app from a newer release that needs code this installer lacks (applist.go "needs"): shown, not tickable.
       if (prefix === "install" && app.Needs) {
         const box = label.querySelector("input");
         box.checked = false;
         box.disabled = true;
         label.classList.add("needs-newer");
-        label.querySelector("span").textContent = app.Display + " - " + t("appsNeedsNewerApp");
+        label.querySelector("span").textContent = plainName(app.Display) + " - " + t("appsNeedsNewerApp");
       }
       label.querySelector("input").onchange = prefix === "install" ? onInstallTick : updateButtonStates;
       container.appendChild(label);
@@ -589,14 +629,13 @@ function appShort(name) {
 function appDisplay(name) {
   return plainName(appList.find((a) => a.Name === name)?.Display || name);
 }
-// The M branding switch (owner 2026-12-20): off installs every app without the M logo and with plain names
-// (MBoost -> Boost, as install.go noMBrandingXML renames them in iDrive); the installer shows the same names.
+// The M branding switch (owner 2026-12-20): off installs every app without the M logo. On the car the names
+// follow the switch (MBoost, or Boost when it is off: install.go noMBrandingXML). The installer's own pages always
+// show the plain names, whatever the switch says (owner 2026-12-24).
 const M_BRANDING_KEY = "mBranding";
 function mBranding() {
-  try { return localStorage.getItem(M_BRANDING_KEY) !== "off"; } catch (e) { return true; }
+  try { return localStorage.getItem(M_BRANDING_KEY) === "on"; } catch (e) { return false; }
 }
-const M_NAMES = /\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b/g;
-const plainName = (text) => (mBranding() ? text : text.replace(M_NAMES, "$1"));
 // The pop-up before an install that replaces the other side, or null when nothing on the car is replaced.
 function swapQuestion(ticked) {
   if (!installedSwapApps) return null;
@@ -834,11 +873,12 @@ function runAction(action, label, input) {
   setStatus(label);
   window.goDoAction(action, input).then((code) => {
     if (code) {
-      setBusy(false);
+      if (!stillBusy(code)) setBusy(false);
       setStatus("");
-      if (state.flow) { state.flow = null; goStep(2); }   // it never started: back to the apps
+      if (state.flow) { state.flow = null; keepRemoves([]); goStep(2); }   // it never started: back to the apps
       if (code === "err_no_apps_chosen") return tell("", { title: t("stepApps"), text: t("errNoAppsChosen") });
       tellProblem({ err_no_apps: "noapps", err_car_busy: "carbusy", err_need_ips: "badaddress", err_need_custom_size: "badscreen" }[code], {}, t(ERROR_CODES[code] || code));
+      if (stillBusy(code)) el("tell-go").disabled = false;   // every button is off while busy: this box can still be closed
     }
     // "" means it started; the result arrives via __ipcEvent(action, ...).
   });
@@ -943,7 +983,7 @@ function wireUninstallAndBackups() {
     // recomputed from the current checkboxes on resume.
     const label = saved ? saved.label : uninstallSelectedNames();
     if (input.UninstallApps.length === 0) return;
-    state.pendingAction = { kind: "uninstallselected", input, label };
+    state.pendingAction = { kind: "uninstallselected", input, label, flow: { ...state.flow } };   // for Try again
     runAction("uninstallselected", t("statusRemoving", { apps: label }), input);
   };
   ACTIONS.deletebackups = (saved) => {
@@ -975,7 +1015,7 @@ function wireRestart() {
 
 function uninstallSelectedNames() {
   return checkedApps("uninstall")
-    .map((n) => appList.find((a) => a.Name === n)?.Display || n)
+    .map((n) => plainName(appList.find((a) => a.Name === n)?.Display || n))
     .join(", ");
 }
 
@@ -998,7 +1038,7 @@ function wireDiagnostics() {
     setStatus(t("statusPullingDiagnostics"));
     window.goPullDiagnostics(input, sections, crashDump, libraries).then((code) => {
       if (code) {
-        setBusy(false);
+        if (!stillBusy(code)) setBusy(false);
         setStatus(t(ERROR_CODES[code] || code));
       }
     });
@@ -1085,6 +1125,13 @@ function tryAgain() {
   if (!action || action.kind === "inspect") findAgain();
   else if (action.kind === "install" || action.kind === "recover") startChanges();
   else if (action.kind === "diagnostics") { openDiagnostics(); ACTIONS.diagnostics(); }
+  else if (action.kind === "uninstallselected") {
+    // The same apps again, not the ticks: a failed removal after a good install has cleared them (showDone). With
+    // its changes back, it ends on the Done page.
+    state.flow = { ...action.flow, removing: true };
+    goStep(3);
+    ACTIONS.uninstallselected(action);
+  }
   else ACTIONS[action.kind]();
 }
 
@@ -1163,9 +1210,23 @@ function pickPlug(kind) {
 }
 
 const findAgain = () => el("action-find").click();
+// Removals ticked together with an install are started by the page after it (afterAction), so a page Android made anew
+// meanwhile never does them. Remembered outside the page from the start of those changes to their end, to say so.
+const REMOVES_KEY = "flowRemoves";
+function keepRemoves(removes) {
+  try {
+    if (removes.length) localStorage.setItem(REMOVES_KEY, JSON.stringify(removes));
+    else localStorage.removeItem(REMOVES_KEY);
+  } catch (e) { /* not remembered */ }
+}
+function keptRemoves() {
+  try { return JSON.parse(localStorage.getItem(REMOVES_KEY)) || []; } catch (e) { return []; }
+}
 // The end of a car action: a plain box where nothing else on the page says it.
 function tellResult(kind, result) {
   const raw = [result.Version, result.Display, result.Result].filter(Boolean).join("\n");
+  const left = state.pendingAction ? [] : keptRemoves();   // no pendingAction: this page did not start the action
+  if (left.length) keepRemoves([]);
   if (result.Problem) {   // Go gives every failure one
     if (state.step === 4 && !state.doneStays) goStep(2);
     state.doneStays = false;
@@ -1175,10 +1236,11 @@ function tellResult(kind, result) {
     else tell("restarting");
   } else if (kind === "deletebackups" || kind === "uninstall") {
     tell(kind === "uninstall" ? "removedAll" : "backupsGone");
-    if (kind === "uninstall") { state.onCar = []; renderAppLists(); }
+    if (kind === "uninstall") { state.onCar = []; state.newerApps = []; renderAppLists(); }
   } else if ((kind === "install" || kind === "recover") && result.OfferRestart && !state.pendingAction) {
     // A good install this page never started: Android kept its result while the app was swiped away (EventPump).
-    tell("done", { title: t("doneTitle"), text: t("doneStep1") });
+    if (left.length) tell("done", { title: t("p_removelost"), text: t("removesLeft", { apps: left.map(appDisplay).join(", ") }), list: [t("doneStep1")] });
+    else tell("done", { title: t("doneTitle"), text: t("doneStep1") });
   }
 }
 
@@ -1322,10 +1384,10 @@ function updateAll() {
 }
 
 // One drawing per app (24 x 24 lines); an app without one shows its letters.
-const APP_ICONS = {"MBoost": ["#5b8cff", "<path d=\"M4 17a8.500 8.500 0 1 1 16 0M12 15l4-5\"/><circle cx=\"12\" cy=\"15\" r=\"1.500\"/>"], "MShift": ["#e5584f", "<circle cx=\"6\" cy=\"5\" r=\"1.700\"/><circle cx=\"12\" cy=\"5\" r=\"1.700\"/><circle cx=\"18\" cy=\"5\" r=\"1.700\"/><path d=\"M6 6.700v10.600M12 6.700v10.600M18 6.700V12H6\"/><circle cx=\"6\" cy=\"19\" r=\"1.700\"/><circle cx=\"12\" cy=\"19\" r=\"1.700\"/>"], "MTemps": ["#f0883e", "<path d=\"M9 13.500V5a3 3 0 0 1 6 0v8.500a5 5 0 1 1-6 0zM12 9v8\"/>"], "MLaunch": ["#f2c94c", "<circle cx=\"12\" cy=\"14\" r=\"7.500\"/><path d=\"M12 14V9.500M9.500 3h5M12 3v3.500M18 7l1.500-1.500\"/>"], "MStrobe": ["#8fd3ff", "<path d=\"M10 6c-5 0-7 3-7 6s2 6 7 6c2-3 2-9 0-12zM15 7l6-1.500M15.500 12H22M15 17l6 1.500\"/>"], "MCodes": ["#f2c94c", "<path d=\"M5 9h3l2-2h6v3h2l1-1.500h2v8h-2L18 15v3h-8l-2-2H5zM2.500 9.500v6M11 4.500h4M13 4.500V7\"/>"], "MService": ["#3caa6e", "<path d=\"M5 5h14v15H5zM5 9.500h14M9 3v4M15 3v4M9 14.500l2.200 2.200L15.500 12.500\"/>"], "MTools": ["#c58bff", "<path d=\"M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500\"/>"], "Airplay": ["#5b8cff", "<path d=\"M7 17H4V5h16v12h-3M12 14.500 17 20.500H7z\"/>"], "SaveDiag": ["#9aa1ae", "<path d=\"M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6\"/>"], "MApps": ["#5b8cff", "<path d=\"M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z\"/>"], "MHDLive": ["#f0883e", "<path d=\"M12 21c-4 0-6.500-2.700-6.500-6 0-4 4-5.500 4-11 3.500 1.500 5 4.500 5 7 1-.5 1.500-1.500 1.500-2.500 1.700 1.700 2.500 4 2.500 6.500 0 3.300-2.500 6-6.500 6z\"/>"], "BM3": ["#ff9a1f", "<path d=\"M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 8h4\"/>"], "MGFlasher": ["#e5584f", "<path d=\"M13 2.500 5 13.500h6l-1 8 8-11h-6z\"/>"], "MHybrid": ["#3caa6e", "<path d=\"M3 7.500h15v9H3zM21 10.500v3M11.500 8.500 8 12.500h5l-3.500 3.500\"/>"], "MDrive": ["#ff8a3d", "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/><circle cx=\"15\" cy=\"9\" r=\"1.500\"/>"], "MxDrive": ["#4fb3a5", "<path d=\"M7 6h10M7 18h10M12 6v12\"/><rect x=\"3\" y=\"3.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"17\" y=\"3.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"3\" y=\"15.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"17\" y=\"15.500\" width=\"4\" height=\"5\" rx=\"1\"/>"], "MDPF": ["#9aa3ad", "<rect x=\"5\" y=\"7\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M2 12h3M19 12h3M9 7v10M12 7v10M15 7v10\"/>"]};
+const APP_ICONS = {"MBoost": ["#5b8cff", "<path d=\"M4 17a8.500 8.500 0 1 1 16 0M12 15l4-5\"/><circle cx=\"12\" cy=\"15\" r=\"1.500\"/>"], "MShift": ["#e5584f", "<circle cx=\"6\" cy=\"5\" r=\"1.700\"/><circle cx=\"12\" cy=\"5\" r=\"1.700\"/><circle cx=\"18\" cy=\"5\" r=\"1.700\"/><path d=\"M6 6.700v10.600M12 6.700v10.600M18 6.700V12H6\"/><circle cx=\"6\" cy=\"19\" r=\"1.700\"/><circle cx=\"12\" cy=\"19\" r=\"1.700\"/>"], "MTemps": ["#f0883e", "<path d=\"M9 13.500V5a3 3 0 0 1 6 0v8.500a5 5 0 1 1-6 0zM12 9v8\"/>"], "MLaunch": ["#f2c94c", "<circle cx=\"12\" cy=\"14\" r=\"7.500\"/><path d=\"M12 14V9.500M9.500 3h5M12 3v3.500M18 7l1.500-1.500\"/>"], "MStrobe": ["#8fd3ff", "<path d=\"M10 6c-5 0-7 3-7 6s2 6 7 6c2-3 2-9 0-12zM15 7l6-1.500M15.500 12H22M15 17l6 1.500\"/>"], "MCodes": ["#f2c94c", "<path d=\"M5 9h3l2-2h6v3h2l1-1.500h2v8h-2L18 15v3h-8l-2-2H5zM2.500 9.500v6M11 4.500h4M13 4.500V7\"/>"], "MService": ["#3caa6e", "<path d=\"M5 5h14v15H5zM5 9.500h14M9 3v4M15 3v4M9 14.500l2.200 2.200L15.500 12.500\"/>"], "MTools": ["#c58bff", "<path d=\"M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500\"/>"], "Airplay": ["#5b8cff", "<path d=\"M7 17H4V5h16v12h-3M12 14.500 17 20.500H7z\"/>"], "SaveDiag": ["#9aa1ae", "<path d=\"M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6\"/>"], "MApps": ["#5b8cff", "<path d=\"M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z\"/>"], "MHDLive": ["#f0883e", "<path d=\"M12 21c-4 0-6.500-2.700-6.500-6 0-4 4-5.500 4-11 3.500 1.500 5 4.500 5 7 1-.5 1.500-1.500 1.500-2.500 1.700 1.700 2.500 4 2.500 6.500 0 3.300-2.500 6-6.500 6z\"/>"], "BM3": ["#ff9a1f", "<path d=\"M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 8h4\"/>"], "MGFlasher": ["#e5584f", "<path d=\"M13 2.500 5 13.500h6l-1 8 8-11h-6z\"/>"], "MHybrid": ["#3caa6e", "<path d=\"M3 7.500h15v9H3zM21 10.500v3M11.500 8.500 8 12.500h5l-3.500 3.500\"/>"], "MDrive": ["#ff8a3d", "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4v16M4 12h16\"/><circle cx=\"15\" cy=\"9\" r=\"1.500\"/>"], "MxDrive": ["#4fb3a5", "<path d=\"M7 6h10M7 18h10M12 6v12\"/><rect x=\"3\" y=\"3.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"17\" y=\"3.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"3\" y=\"15.500\" width=\"4\" height=\"5\" rx=\"1\"/><rect x=\"17\" y=\"15.500\" width=\"4\" height=\"5\" rx=\"1\"/>"], "MTyres": ["#46c86e", "<circle cx=\"12\" cy=\"12\" r=\"8.500\"/><circle cx=\"12\" cy=\"12\" r=\"3.500\"/><path d=\"M12 3.500v5M12 15.500v5M3.500 12h5M15.500 12h5\"/>"], "MDPF": ["#9aa3ad", "<rect x=\"5\" y=\"7\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M2 12h3M19 12h3M9 7v10M12 7v10M15 7v10\"/>"]};
 // Apps that only work with a certain tune or car: a group of their own.
 const SOME_CARS = ["MHDLive", "BM3", "MGFlasher", "MHybrid"];
-const TEST_APPS = ["MxDrive", "MDPF"];   // owner 2026-12-24: not full releases, never tried on a car they are made for
+const TEST_APPS = ["MxDrive", "MDPF", "MTyres"];   // owner 2026-12-24: not full releases, never tried on a car they are made for
 const iconText = (name) => (name.length > 2 && name[0] === "M" ? name.slice(1, 3) : name.slice(0, 2));
 
 function rowButton(label, on, onclick) {
@@ -1405,7 +1467,11 @@ function renderRows() {
     const list = here ? onCarRows : SOME_CARS.includes(app.Name) ? someRows : addRows;
     list.appendChild(row);
   }
-  el("oncar-title").hidden = onCarRows.children.length === 0;
+  // Apps on the car from a newer app list than the one in use have no row here: name them.
+  const newer = state.newerApps || [];
+  el("newer-apps").hidden = newer.length === 0;
+  el("newer-apps").textContent = newer.length ? t("newerApps", { apps: newer.join(", ") }) : "";
+  el("oncar-title").hidden = onCarRows.children.length === 0 && newer.length === 0;
   const canUpdate = updatable();
   el("update-all").hidden = canUpdate.length < 2;
   el("update-all").textContent = t("updateAllBtn");
@@ -1453,8 +1519,19 @@ function lookCards(name, current, onpick, looks = appLooks(name)) {
     pic.alt = "";
     pic.onload = () => card.querySelector(".look-preview").replaceWith(pic);
     const plain = `looks/${name}-${look}.jpg`;   // MHDLive has no M, so only this one
-    pic.onerror = () => { pic.onerror = null; pic.src = plain; };
-    pic.src = mBranding() ? plain : plain.replace(".jpg", "-noM.jpg");
+    // No picture at all: app files newer than this installer bring looks it has no previews for (v2.1.0 with the
+    // v2.1.1 apps showed 24 empty cards). Say why, once, under the cards.
+    const none = () => {
+      const host = card.parentNode;
+      if (!host || host.querySelector(".look-nopic")) return;
+      const note = document.createElement("p");
+      note.className = "hint look-nopic";
+      note.textContent = t("lookNoPreview");
+      host.appendChild(note);
+    };
+    const first = mBranding() ? plain : plain.replace(".jpg", "-noM.jpg");
+    pic.onerror = first === plain ? none : () => { pic.onerror = none; pic.src = plain; };
+    pic.src = first;
     card.querySelector("span").textContent = lookName(look);
     card.onclick = () => onpick(look);
     cards.appendChild(card);
@@ -1554,6 +1631,7 @@ function startChanges(how) {
   if (adds.length + removes.length === 0) return;
   const go = () => {
     state.flow = { adds, removes, removing: adds.length === 0, onCar: state.onCar || [] };
+    keepRemoves(adds.length ? removes : []);
     goStep(3);
     if (adds.length) ACTIONS[how === "recover" ? "recover" : "install"]();
     else ACTIONS.uninstallselected();
@@ -1570,6 +1648,7 @@ function afterAction(kind, result) {
   if (kind === "recover") kind = "install";
   if (kind === "inspect" && result.Ready) {
     state.onCar = Array.isArray(result.Installed) ? result.Installed : null;
+    state.newerApps = Array.isArray(result.NewerApps) ? result.NewerApps : [];
     state.carLanguage = result.CarLanguage || "";
     setCarConnected(result);
     renderAppLists();
@@ -1590,6 +1669,7 @@ function afterAction(kind, result) {
   }
   if (!result.OfferRestart) {
     state.flow = null;
+    keepRemoves([]);
     goStep(2); // the reason is in the box
     return;
   }
@@ -1603,6 +1683,7 @@ function afterAction(kind, result) {
 
 function showDone(flow) {
   state.flow = null;
+  keepRemoves([]);
   brandingTicks = [];
   if (flow.adds.length) state.carLanguage = el("field-app-language").value;
   if (state.onCar) sameLookInstalled(flow.adds, flow.removes, flow.onCar);   // car's apps unknown: nothing proven
@@ -1672,11 +1753,15 @@ async function boot() {
   // Use at your own risk: nothing else can be pressed until agreed; not agreeing closes the installer.
   document.body.classList.toggle("unagreed", !data.Agreed);
   el("risk-box").hidden = !!data.Agreed;
+  el("main").inert = !data.Agreed;   // the box only covers the page: without this, Tab still reaches what is behind it
   el("action-risk-agree").onclick = () => window.goDoAction("agree", {}).then(() => {
     el("risk-box").hidden = true;
+    el("main").inert = false;
     document.body.classList.remove("unagreed");
     fetchDefaultAppLanguage();
+    window.goDoAction("releasenotes", {}).then(showNews, () => {});   // once per version: the box before it is too
   });
+  el("action-news-close").onclick = () => { el("news-box").hidden = true; };
   el("action-risk-disagree").onclick = () => window.goDoAction("disagree", {});
   appList = data.Apps || [];
   diagSectionList = data.DiagSections || [];

@@ -64,7 +64,7 @@ const Name kWorkers[] = {
     {"mcodes-qnx", "MCodes"}, {"mstrobe-qnx", "MStrobe"}, {"mtemp-qnx", "MTemps"}, {"mlaunch-qnx", "MLaunch"},
     {"mservice-qnx", "MService"}, {"bm3-qnx", "BM3"}, {"mgflasher-qnx", "MG Flasher"}, {"mhybrid-qnx", "MHybrid"},
     {"mmemory-qnx", "M Memory"},
-    {"mtyres-qnx", N_("MDrive tyres")}, {"mxdrive-qnx", "MxDrive"}, {"mdpf-qnx", "MDPF"}, {"mdrive-health-qnx", "MDrive"}};
+    {"mtyres-qnx", N_("tyre data")}, {"mxdrive-qnx", "MxDrive"}, {"mdpf-qnx", "MDPF"}, {"mdrive-health-qnx", "MDrive"}};
 template <size_t N> const char* lookup(const Name (&names)[N], const char* key) {
     for (size_t i = 0; i < N; ++i)
         if (!strcmp(names[i].key, key)) return names[i].text;
