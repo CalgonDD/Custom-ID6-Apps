@@ -1,5 +1,7 @@
 # Custom ID6 Apps
 
+**These apps are free.** Is someone charging you for them? See the [🚫 Wall of shame](WALL_OF_SHAME.md).
+
 **How to install:** [🖥️ Windows laptop guide](docs/WINDOWS_GUIDE.md) · [📱 Android phone guide](docs/PHONE_GUIDE.md)
 
 Native apps for the BMW **NBT Evo ID6** head unit, plus a Windows installer and an Android phone
