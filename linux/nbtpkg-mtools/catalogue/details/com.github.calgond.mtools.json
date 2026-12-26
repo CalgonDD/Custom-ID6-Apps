@@ -1,0 +1,14 @@
+{
+  "id": "com.github.calgond.mtools",
+  "description": "MTools: snow/rain/meteor effects over iDrive, your own car picture in My Vehicle, an iDrive accent colour, and the BMW M iDrive theme, from the Custom ID6 Apps project. Proof-of-concept NBTApps package, signed with the NBTApps test keys.",
+  "homepage": "https://github.com/CalgonDD/Custom-ID6-Apps",
+  "screenshots": [],
+  "changelog": [
+    {
+      "version": "0.1.0-poc",
+      "notes": [
+        "Proof of concept: the MTools app folder, packaged as an NBTApps package"
+      ]
+    }
+  ]
+}
