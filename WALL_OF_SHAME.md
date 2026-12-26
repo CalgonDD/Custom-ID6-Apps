@@ -75,5 +75,18 @@ be downloaded here for free.
 
 No price is shown in public, so we do not know what the shop charges. (Commenters' names and comments are hidden.)
 
+## A post in a BMW Coding group on Facebook (Germany)
+
+- Facebook: a post in a BMW Coding group, 26 December 2026
+
+The post says "From now on all APPS in German. If you're interested, please let me know. Remote or possible in
+48282" (Facebook's translation). The photos show our apps running in German: MService, MStrobe, MLaunch and the MTools
+page. German is one of the app languages that come free with this project. The post does not mention this project, or
+that the apps and their languages can be downloaded here for free.
+
+![Facebook post in a BMW Coding group, 26 December 2026: our apps in German, offered remotely or in 48282](docs/wall-of-shame/bmw-coding-german-2026-12-26.jpg)
+
+No price is shown in public, so we do not know what is charged. (The commenter's name and picture are hidden.)
+
 Our apps are free for personal use and [may not be sold or released under another name or logo](LICENSE). Versions
 published earlier under the MIT licence must keep the copyright and licence notice.
