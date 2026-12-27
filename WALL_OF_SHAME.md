@@ -75,18 +75,27 @@ be downloaded here for free.
 
 No price is shown in public, so we do not know what the shop charges. (Commenters' names and comments are hidden.)
 
-## A post in a BMW Coding group on Facebook (Germany)
+## Posts in BMW groups on Facebook (Germany)
 
-- Facebook: a post in a BMW Coding group, 26 December 2026
+- Facebook: a post in a BMW Coding group, 26 December 2026, and one by the same account in a BMW F32/F33/F36 group,
+  27 December 2026
+- Price asked: from €99
 
-The post says "From now on all APPS in German. If you're interested, please let me know. Remote or possible in
+The first post says "From now on all APPS in German. If you're interested, please let me know. Remote or possible in
 48282" (Facebook's translation). The photos show our apps running in German: MService, MStrobe, MLaunch and the MTools
 page. German is one of the app languages that come free with this project. The post does not mention this project, or
 that the apps and their languages can be downloaded here for free.
 
 ![Facebook post in a BMW Coding group, 26 December 2026: our apps in German, offered remotely or in 48282](docs/wall-of-shame/bmw-coding-german-2026-12-26.jpg)
 
-No price is shown in public, so we do not know what is charged. (The commenter's name and picture are hidden.)
+(The commenter's name and picture are hidden.)
+
+The second post, a day later, names a price: "Nbt Evos ab jetzt sogar in Deutsch. Ab 99€. Remote oder vor Ort möglich"
+(NBT Evos now even in German. From €99. Remote or on site). It has the same photos of our apps in German: MService,
+MStrobe and MLaunch, and one of MShift. It does not mention this project either, or that everything in the photos is
+free here.
+
+![Facebook post in a BMW F32/F33/F36 group, 27 December 2026: our apps in German, from €99](docs/wall-of-shame/bmw-f32-group-german-2026-12-27.jpg)
 
 Our apps are free for personal use and [may not be sold or released under another name or logo](LICENSE). Versions
 published earlier under the MIT licence must keep the copyright and licence notice.
