@@ -1,5 +1,7 @@
 # Custom ID6 Apps
 
+**WARNING: uninstall the apps before doing any MHD/BM3/MGFlasher flashing/tuning as it may interrupt the flash.**
+
 **These apps are free.** Is someone charging you for them? See the [🚫 Wall of shame](WALL_OF_SHAME.md).
 
 **How to install:** [🖥️ Windows laptop guide](docs/WINDOWS_GUIDE.md) · [📱 Android phone guide](docs/PHONE_GUIDE.md)
