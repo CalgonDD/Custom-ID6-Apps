@@ -1,6 +1,6 @@
 """MxDrive's worker (src/mxdrive_worker.c) against a fake F-series xDrive car (DSC_25 0F1860, transfer case 0F1480) behind
 a local HSFZ gateway, and over the simulated MOST tunnel. The point of most tests: no write goes out after any missing,
-wrong or slow check (docs/superpowers/specs/2026-12-15-mxdrive-design.md)."""
+wrong or slow check."""
 from pathlib import Path
 import os
 import subprocess
@@ -91,7 +91,7 @@ class MxDriveWorkerTest(unittest.TestCase):
             self.assertIn(f"V mode {mode}", lines, hex(raw))
 
     def test_clutch_opened_while_xdrive_is_set_is_still_xdrive(self):
-        """Tester 2026-12-25: driving in xDrive the page flipped to rear-wheel drive now and then. 28 = "open the
+        """2026-12-25: driving in xDrive the page flipped to rear-wheel drive now and then. 28 = "open the
         clutch fast", which the car also orders for a moment by itself; rear-wheel drive only counts with the brake
         module's own setting (22 DBE1) off."""
         for raw in (0x28, 0x70):
@@ -113,7 +113,7 @@ class MxDriveWorkerTest(unittest.TestCase):
             self.assertEqual(reqs[i - 3:i], [(EGS, H("22DA2E")), (DME, H("010C")), (DME, H("010D"))])
 
     def test_the_brake_modules_fault_memory_is_logged_after_a_switch_and_a_status(self):
-        # A tester's video (24 Dec): after rear-wheel drive the dash shows a stability control warning. The log must
+        # Seen on video (24 Dec): after rear-wheel drive the dash shows a stability control warning. The log must
         # say which faults the brake module holds. Read only, after the result line, and a silent module changes nothing.
         faults = {(DSC, H("19020C")): H("5902FF5E20F52C")}
         for args, last in (("--rear",), "OK rear"), (("--status",), "OK"):
@@ -149,7 +149,7 @@ class MxDriveWorkerTest(unittest.TestCase):
         self.refused({(DSC, H("22F150")): H("62F150010F1860")})     # an unknown identification format
 
     def test_rear_wheel_drive_car(self):
-        """The owner's car: the same brake module, nothing at 0x19."""
+        """A rear-wheel drive car: the same brake module, nothing at 0x19."""
         text = self.refused({(LMV, H("22F150")): None}, "--status")
         self.assertIn("No xDrive transfer case", text)
         self.refused({(LMV, H("22F150")): None})

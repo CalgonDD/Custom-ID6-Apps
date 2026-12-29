@@ -18,7 +18,7 @@ var (
 )
 
 // screenCommand asks for the layer iDrive draws on. LayerManagerControl does not start without the library path (every
-// saved report until 2026-12-21: "Could not load library libilmClient.cpp-ne.so.1"). Not "get screen": the owner's car
+// saved report until 2026-12-21: "Could not load library libilmClient.cpp-ne.so.1"). Not "get screen": one car
 // calls its screen 800x480 while iDrive draws at 1280x480.
 const screenCommand = "LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib " +
 	"/opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1"
@@ -75,7 +75,7 @@ func scaleLayout(xml []byte, name string, p panel) []byte {
 		yScale = min(yScale, p.width*480/1280)
 	}
 	// The iDrive list's hover preview card (the hmiState a StatePreview model names) is not scaled with the pages.
-	// On every screen it is 0.69 of its size (549x484 -> 379x334): on Josh's 1440x540 750Li about 364 px are left
+	// On every screen it is 0.69 of its size (549x484 -> 379x334): on a 1440x540 750Li about 364 px are left
 	// (GitHub issue 6), on a 440i NBTevo_Y at 1280x480 about 390 px (GitHub issue 19, "STROBE" was cut).
 	keep := map[string]bool{}
 	for _, m := range previewState.FindAllSubmatch(xml, -1) {

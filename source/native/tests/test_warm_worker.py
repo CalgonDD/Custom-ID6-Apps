@@ -195,7 +195,7 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual([e for e, _ in asked if e != 0x12], [0x18, 0x18, 0x18, 0x0F])   # then a 30 s pause
 
     def test_differential_chosen_in_options_on_an_automatic(self):
-        """Issue 52, M2 DKG: the owner picks the differential in MTemps' OPTIONS; the gearbox answers but is not asked."""
+        """Issue 52, M2 DKG: the driver picks the differential in MTemps' OPTIONS; the gearbox answers but is not asked."""
         last, asked = self.third_dial(0, "0055", 6, extra=["--third", "differential"])
         self.assertEqual((last[5], last[7]), (85, 1))
         self.assertNotIn(0x18, [e for e, _ in asked])
@@ -216,7 +216,7 @@ class WarmWorkerTest(unittest.TestCase):
         self.assertEqual((last[5], last[7]), (94, 0))
 
     def test_asks_the_car_every_three_seconds(self):
-        """Owner 2026-12-17 (a B48 logged CDB404): three reads every 3 s, not every second, once the dials have values."""
+        """2026-12-17 (a B48 logged CDB404): three reads every 3 s, not every second, once the dials have values."""
         last, asked = self.third_dial(0, "0055", 8)
         self.assertEqual([u for _, u in asked].count("0105"), 3)     # at 0, 3 and 6 s
         self.assertEqual((last[5], last[7]), (94, 0))

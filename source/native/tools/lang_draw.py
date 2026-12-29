@@ -40,7 +40,7 @@ GROW, SMALLEST = 1.15, 0.7
 # the app names without the M (the title bands with M branding off): names stay English, like make_lang.KEEP's
 NAMES = {"Boost", "Shift", "Temps", "Launch", "Strobe", "Codes", "Service", "Tools", "Hybrid", "Apps", "Diagnostics"}
 # Short all-capital texts that are words, not units: make_lang.KEEP takes up to three capitals for a unit (PSI, RPM,
-# KW), which kept MTools' heading "CAR" English in every language (owner 2026-12-25). Name each one here.
+# KW), which kept MTools' heading "CAR" English in every language (2026-12-25). Name each one here.
 WORDS = {"CAR"}
 
 

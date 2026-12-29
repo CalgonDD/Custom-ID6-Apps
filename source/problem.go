@@ -1,7 +1,7 @@
 package main
 
 // Every failure reaches the page as a code (its plain texts are p_<code> in web/i18n) plus the details that fill the
-// blanks; the technical text stays in Result / Error, under "Technical details" (owner, 2026-12-21: any issue must be
+// blanks; the technical text stays in Result / Error, under "Technical details" (2026-12-21: any issue must be
 // understandable and give the real reason).
 
 import (

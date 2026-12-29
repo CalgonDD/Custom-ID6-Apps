@@ -110,7 +110,7 @@ int main(){
     assert(gear_lines==0);app->cds("driving.gear","{\"gear\":7}");app->cds("driving.gear","{\"gear\":1}");assert(gear_lines==0);
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
 
-    // Page opens (2026-11-26, owner saw ~2 s of the old page first): the program is started on the first tick, so it
+    // Page opens (2026-11-26, the car showed ~2 s of the old page first): the program is started on the first tick, so it
     // loads its pictures meanwhile, and told to show from kScreenShowMs (100 ms since 2026-12-13, was 300) on - not
     // after the 1.5 s settle.
     const unsigned writes_at_open=hmi_test_write_count;
@@ -199,7 +199,7 @@ int main(){
     drive(app,600);
     commands("");
     assert(!strncmp(last_command,"show 15 1 ",10));
-    // Speed: real (default) or like the dial (owner 2026-12-22). The last number of "show" is the dial's speed in
+    // Speed: real (default) or like the dial (2026-12-22). The last number of "show" is the dial's speed in
     // km/h, -1 for the real one. The car's value is used in km/h or mph, and not at all when it cannot be this speed.
     #define LAST_IS(tail) (commands(""),strlen(last_command)>=strlen(tail) && !strcmp(last_command+strlen(last_command)-strlen(tail),tail))
     assert(app->cds("driving.speedDisplayed","{\"speedDisplayed\":86}"));
@@ -219,7 +219,7 @@ int main(){
     app->event(0,98,false);drive(app,600);assert(LAST_IS(" -1"));     // back to real
     #undef LAST_IS
 
-    // Leaving and reopening fast, three times (owner 2026-11-26 car run: each fast reopen took longer, ~2.9 s, as
+    // Leaving and reopening fast, three times (2026-11-26 car run: each fast reopen took longer, ~2.9 s, as
     // the next start waited out the 5 s crash pause): a stop we asked for is no crash - no "--restore", and every
     // reopen starts the program on its first tick and shows it after 300 ms.
     status(SCREEN_UP);drive(app,300);
@@ -237,7 +237,7 @@ int main(){
         status(SCREEN_UP);drive(app,200);
     }
 
-    // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on MShift in the iDrive
+    // 2026-12-15 (seen on video: half a second of empty page before the picture): resting on MShift in the iDrive
     // list (its preview, state 106) starts the program hidden after 150 ms, so opening the page only shows it.
     {
         app->event(100,1,false);app->event(100,11,false);drive(app,300);commands("");
@@ -262,8 +262,8 @@ int main(){
     screen_dead=true;
     drive(app,300);
     assert(restore_launches==1);
-    // It cannot draw (FAILED): no more "show". The plain page has no fallback gauge (owner 2026-11-26: "happy to
-    // lose the backup"), so the iDrive page is still not written.
+    // It cannot draw (FAILED): no more "show". The plain page has no fallback gauge (2026-11-26: the backup was
+    // dropped), so the iDrive page is still not written.
     const unsigned launches_before_crash_pause=screen_launches;
     drive(app,2500);
     assert(screen_launches==launches_before_crash_pause);              // a real crash: no relaunch for 5 s

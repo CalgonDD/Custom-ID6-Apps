@@ -49,7 +49,7 @@ int main() {
         }
     }
     check(!strcmp(kCphBuilds[0].name,"V20153I") && kCphBuilds[0].native_screen==0x00444bb4u &&
-          kCphBuilds[0].vptr==0x02aa4958u && kCphBuilds[0].vptr2==0x02aa49a0u,"owner's car build unchanged (car-proven values)");
+          kCphBuilds[0].vptr==0x02aa4958u && kCphBuilds[0].vptr2==0x02aa49a0u,"first build unchanged (car-proven values)");
 
     // One changed word anywhere in a build's guards: that build is refused.
     load_build(kCphBuilds[0]);

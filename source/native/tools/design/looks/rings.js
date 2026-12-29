@@ -1,5 +1,5 @@
-// Studio and Chrome (owner approved 2026-12-22, Previews/Looks_Studio_Chrome_2026-12-22): one layout of rings for both.
-// The design's own ring parts (looks3.js RING: k = the look's colours and shapes, dial = a ring with marks, ring = a
+// Studio and Chrome (2026-12-22): one layout of rings for both.
+// The design's own ring parts (RING: k = the look's colours and shapes, dial = a ring with marks, ring = a
 // plain one) draw what stays; ringLit draws the lit part alone, from f0 to f1 of the sweep, for the app's pictures.
 function ringDesign(look) {
   const { k, dial, ring } = LOOKS[look].RING;

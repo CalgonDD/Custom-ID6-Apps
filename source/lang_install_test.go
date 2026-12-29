@@ -1,8 +1,8 @@
 package main
 
-// App languages, Task 6 (docs/superpowers/plans/2026-12-21-app-languages.md): a language is its own signed download
+// App languages, Task 6: a language is its own signed download
 // from the app files' release, checked like the app files, and applied to the apps at install time. A test key and a
-// local server stand in for the owner's key and GitHub.
+// local server stand in for the release key and GitHub.
 
 import (
 	"archive/zip"

@@ -1,5 +1,5 @@
-// Cyber (owner approved 2026-12-22, Previews/Five_reference_looks_2026-12-22/05_Cyber.jpg; drawing: design kit
-// looks10.js): dark purple, neon cut-corner frames with a glow, one colour per tile, 8-second graphs, a status bar.
+// Cyber (2026-12-22):
+// dark purple, neon cut-corner frames with a glow, one colour per tile, 8-second graphs, a status bar.
 // The glow is a blur filter: only in what is drawn behind (bg), never in a lit part.
 const CYBER = {
   BG: "#0C0A18", PINK: "#FF5FD2", CYAN: "#3CE0FF", OK: "#3CF0A0",

@@ -1,12 +1,11 @@
-// MGFlasher: changes MG Flasher Custom Code 7.3 - 7.3.4 live settings (design
-// docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md; owner-approved look Previews/BM3_MGFlasher_2026-12-09/v3).
+// MGFlasher: changes MG Flasher Custom Code 7.3 - 7.3.4 live settings.
 // Not made or supported by MG Flasher. Every diagnostic request is made by mgflasher-qnx (src/mgf_worker.c): this
 // plugin only says "do X" and reads its result lines.
 //
 // Full-screen only, the MService way (tools/make_mgflasher.py, tools/tune_app.py): every page is the plain picture
 // plus real buttons at the tile places; src/dash_screen.c draws everything. Nothing is written to iDrive.
 //   100 Live Control   101 More (antilag, ethanol override, radiator flap)   102 the tune question   103 the generation
-// Rules (owner-approved design):
+// Rules:
 //   - Nothing is started at all until the question is answered Yes AND a generation is chosen: only then is
 //     MGFlasher-profile "MGF73 GEN1\n" / "MGF73 GEN2\n" (the worker refuses anything else). No / Off write "disabled\n".
 //   - Handlers only note presses; tick() acts on them. One worker at a time: while one runs, control presses are
@@ -25,6 +24,7 @@
 #include "hmi_deadline.h"
 #include "dash_models_MGFlasher.h"
 #include "dash_ctl.h"
+#include "map_names.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -43,6 +43,9 @@ const unsigned kSettleMs = 1500u;
 #ifndef MGF_WORKER
 #define MGF_WORKER "/var/opt/hmi/data/ID5/Plugins/MGFlasher/mgflasher-qnx"
 #endif
+#ifndef MGF_NAMES_FILE   // the installer writes it beside the app: the user's map names and how many map buttons
+#define MGF_NAMES_FILE "/var/opt/hmi/data/ID5/Plugins/MGFlasher/MGFlasher-map-names"   // are shown (map_names.h, 2026-12-27)
+#endif
 #ifndef MGF_DATA_DIR
 #define MGF_DATA_DIR "/var/opt/hmi/data/ID5"
 #endif
@@ -60,7 +63,8 @@ enum { kPlaceBurble0 = 5u, kPlaceExhaust0 = 11u, kPlaceCoolOn = 14u, kPlaceValet
        kPlaceRadTile = 20u, kPlaceSetup = 21u, kPlaceEtOn = 28u, kPlaceRad0 = 30u, kPlaceGeneration = 35u,
        kPlaceGen0 = 36u };
 enum { kTHead = 60u, kTMsg = 61u, kTNote0 = 62u, kTSub0 = 70u, kTAlValue = 74u, kTEtValue = 75u, kTAnswer = 76u,
-       kTGen = 77u };
+       kTGen = 77u, kTName0 = 78u, kTNameOn0 = 83u, kTNameGrey0 = 88u };   // a map button's name: plain, lit, greyed
+enum { kMaps = 5u, kNameMax = 8u };   // map buttons, and what fits one (the installer allows no more)
 // The worker's features, in mgf_proto.h order.
 enum Feature { fMap, fBurble, fCool, fAntilag, fExhaust, fValet, fEtEnable, fEtValue, fRadiator, fEtContent, kFeatures };
 const char* const kName[kFeatures] = {"map","burbles","cooling","antilag","exhaust","valet","ethanol-enable",
@@ -89,6 +93,9 @@ class MGFlasher : public bmw::PluginApp {
     bool statusWanted_;
     uint64_t statusAt_;
     char bar_[kTextSize];        // the last result or problem (empty: none)
+    char names_[kMaps][kNameMax+1u];   // the user's names for Slot 0-4; empty: "Slot 0"...
+    unsigned shown_;             // how many map buttons are shown (the first shown_; the installer took the others' buttons out of the page)
+    bool namesRead_;             // MGF_NAMES_FILE is read once, on the first tick
 
     unsigned presses_[kPressIds];
     unsigned firstPress_;
@@ -308,6 +315,21 @@ class MGFlasher : public bmw::PluginApp {
         return text;
     }
 
+    // Missing or damaged file: five buttons, "Slot 0".. (map_names_load). One small local read, once.
+    void loadNames() {
+        namesRead_=true;
+        shown_=static_cast<unsigned>(map_names_load(MGF_NAMES_FILE,names_[0],kMaps,static_cast<int>(sizeof names_[0]),kNameMax));
+        if (shown_<1u || shown_>kMaps) shown_=kMaps;
+        trace("names shown=%u",shown_);
+    }
+    void mapName(int slot, char* out, size_t room) const {
+        if (slot>=0 && slot<static_cast<int>(shown_) && names_[slot][0]) snprintf(out,room,"%s",names_[slot]);
+        else snprintf(out,room,tr("Slot %d"),slot);
+    }
+    // The knob's ring is always on a button that is drawn: a hidden map's button is not in the page, so the knob
+    // can't be there; if it is all the same (a page and a names file that don't match), the ring stays on the last one.
+    unsigned ringPlace() const { return knob_<kMaps && knob_>=shown_ ? shown_-1u : knob_; }
+
     // ---- events: only note the press ----
     template <unsigned Id> bool onPress(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MGFlasher","press",this,Id);
@@ -363,6 +385,7 @@ class MGFlasher : public bmw::PluginApp {
         firstPress_=0;
         for (unsigned i=0;i<kPressIds;++i) presses_[i]=0;
         if (!id) return;
+        if (id>=kMap0+shown_ && id<kMap0+kMaps) { trace("press=%u ignored hidden",id); return; }   // never sent
         if (id==kYes) { yes_=true; bar_[0]=0; return; }
         if (id==kNo || id==kGenOff) { yes_=false; setProfile("disabled\n"); return; }
         if (id==kGen1 || id==kGen2) {
@@ -439,7 +462,13 @@ class MGFlasher : public bmw::PluginApp {
         else if (job_==kStatus) put(kTHead,"%s",N_("Reading the MG Flasher settings..."));
         else if (raw_[fEtContent]>=0) put(kTHead,tr("Custom Code 7.3  -  %s  -  Ethanol %d %%%s"),genName,raw_[fEtContent],fromLast_ ? tr("  (last known)") : "");
         else put(kTHead,"Custom Code 7.3  -  %s%s",genName,fromLast_ ? tr("  (last known)") : "");
-        if (raw_[fMap]>=0) put(kTNote0,tr("Slot %d"),raw_[fMap]);
+        char name[kTextSize];
+        for (unsigned i=0;i<shown_;++i) {   // each shown map button's name, in the letters of the picture it shows now
+            const unsigned picture=tilePicture(i);
+            mapName(static_cast<int>(i),name,sizeof name);
+            put((picture==kFsOnImage0+i ? kTNameOn0 : picture==kFsGreyImage0+i ? kTNameGrey0 : kTName0)+i,"%s",name);
+        }
+        if (raw_[fMap]>=0) { mapName(raw_[fMap],name,sizeof name); put(kTNote0,"%s",name); }   // a hidden map: "Slot 4"
         if (raw_[fBurble]>=0) put(kTNote0+1u,"%s",tr(kBurbleName[raw_[fBurble]%6]));
         if (raw_[fExhaust]>=0) put(kTNote0+2u,"%s",tr(kFlapName[raw_[fExhaust]%3]));
         put(kTNote0+3u,"%s",onOff(raw_[fCool]));
@@ -470,6 +499,7 @@ class MGFlasher : public bmw::PluginApp {
         return false;
     }
     unsigned tilePicture(unsigned k) const {
+        if (k<kMaps && k>=shown_) return kFsBlank;   // a hidden map button: nothing drawn
         if (kFsGreyable[k] && !live(k)) return kFsGreyImage0+k;
         return kFsLit[k] && lit(k) ? kFsOnImage0+k : kFsTileImage0+k;
     }
@@ -479,10 +509,14 @@ class MGFlasher : public bmw::PluginApp {
         for (unsigned k=0;k<kFsPlaces;++k) {
             const bool here=kFsPlacePage[k]==page;
             dash_.image(kFsTileModel0+k,here ? tilePicture(k) : kFsBlank);
-            dash_.image(kFsRingModel0+k,here && k==knob_ ? kFsRingImage[k] : kFsBlank);
+            dash_.image(kFsRingModel0+k,here && k==ringPlace() ? kFsRingImage[k] : kFsBlank);
         }
         fillTexts(page);
-        for (unsigned i=0;i<kTextModelCount;++i) dash_.text(kTextModels[i],text_[kTextModels[i]-kFirstText]);
+        // the map names and the current map are final here: the user's own word is never looked up in the language
+        for (unsigned i=0;i<kTextModelCount;++i) {
+            const unsigned model=kTextModels[i];
+            dash_.text(model,text_[model-kFirstText],model!=kTNote0 && model<kTName0);
+        }
     }
     void dashPages(uint64_t now,bool focusIn=false) {
         if (!dash_.available()) return;
@@ -543,6 +577,7 @@ class MGFlasher : public bmw::PluginApp {
     void tick() {
         HmiTraceCall scope("MGFlasher","tick",this,generation_,!dash_.available());
         tickRunning_=true;
+        if (!namesRead_) loadNames();
         readPipe();
         reap();
         const uint64_t now=nowMs();
@@ -582,6 +617,7 @@ public:
           dashVisible_(false),dashFocused_(true),visibleMask_(0),focusMask_(0),lastPage_(0),noPageSince_(0),
           noFocusSince_(0),knob_(0) {
         out_[0]=0; bar_[0]=0;
+        memset(names_,0,sizeof names_); shown_=kMaps; namesRead_=false;
         for (unsigned f=0;f<kFeatures;++f) raw_[f]=-1;
         memset(presses_,0,sizeof presses_);
         memset(text_,0,sizeof text_);

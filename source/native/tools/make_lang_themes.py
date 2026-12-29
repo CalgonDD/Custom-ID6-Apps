@@ -1,5 +1,5 @@
-"""Picture words of the gauge apps' themes in other languages (app languages, 2026-12-22; owner: "Translate them before
-release"). The themes are drawn by a design kit in a browser (tools/design), so make_lang_patches.py cannot redraw them;
+"""Picture words of the gauge apps' themes in other languages (app languages, 2026-12-22).
+The themes are drawn by a design kit in a browser (tools/design), so make_lang_patches.py cannot redraw them;
 this runs the same export with &lang= (tools/design/lang.js), which draws only the pictures with words.
 
   python tools/make_lang_themes.py <design folder> <out folder> <codes, e.g. de,ru> <Apps, e.g. MBoost,MShift> <Looks> [jobs]
@@ -58,7 +58,7 @@ def translations(code, texts):
 
 def themed(text):
     """The theme's own word first ("NOW": a short word lang_draw keeps); numbers in it as %d ("SHIFT AT %d")."""
-    if text.strip() in lang_draw.NAMES:
+    if text.strip() in lang_draw.NAMES and text != "Apps":   # "Apps" is a heading here (Tools), not the app's name
         return None
     numbers = re.findall(r"\d+", text)
     tr = lang_draw.TABLE.get(text) or lang_draw.TABLE.get(re.sub(r"\d+", "%d", text))

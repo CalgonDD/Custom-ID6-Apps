@@ -1,4 +1,4 @@
-/* mdpf-qnx: the MDPF worker (docs/superpowers/specs/2026-12-16-mdpf-design.md). One job per run; result lines on stdout
+/* mdpf-qnx: the MDPF worker (2026-12-16). One job per run; result lines on stdout
  * (read by src/mdpf.cpp); every request and reply goes to stderr (MDPF-log.txt) as "S ecu > hex" / "S ecu < hex".
  *
  *   mdpf-qnx [--host H] [--port P] [--most] (--status | --start | --cancel | --filter)

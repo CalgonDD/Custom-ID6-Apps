@@ -1,8 +1,8 @@
-// MStrobe: exterior light patterns. No Park or speed check in the installer build (MSTROBE_GATES=0, owner 2026-11-18);
+// MStrobe: exterior light patterns. No Park or speed check in the installer build (MSTROBE_GATES=0, 2026-11-18);
 // multi-car since 2026-12-09: the worker finds the car's lighting module family itself (mstrobe_worker.c detect()).
 // mstrobe-qnx (src/mstrobe_worker.c) drives the lighting module and reports one byte per event on a pipe.
 //
-// Screen writes follow this project's freeze rules (Diagnostics/Crash_analysis_work/FINDINGS_HMI_freeze),
+// Screen writes follow this project's freeze rules,
 // never writing from the button and visibility handlers (the 10:54 freeze
 // pattern), wrote two models for every status message and one per worker byte at 20 Hz. Here:
 //  - only tick() writes; buttons and page events change state only;
@@ -12,7 +12,7 @@
 //  - several worker bytes in one tick collapse into one write of the latest state;
 //  - the HMI freeze rescue (hmi_rescue.h) times every write via trace_update().
 //
-// Track mode (OPTION > "Track mode on/off", owner's request, for track use): patterns also play while
+// Track mode (OPTION > "Track mode on/off", for track use): patterns also play while
 // moving, without the reversing lights (mstrobe-qnx --track). It can only be turned on while a one-off
 // DME speed read (--stopped) confirms the car is stationary, and it is off every time the app starts.
 #ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
@@ -47,7 +47,7 @@ const unsigned kSettleMs = 1500u;       // page transition / focus back
 const unsigned kQuietMs = 400u;         // after a button press
 const unsigned kBackSettleMs = 2500u;   // BACK from the pattern page: 1.5 s passed the emulator by 10-30 ms (2026-12-18)
 const unsigned kMaxWritesPerTick = 2u;
-// Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27): src/dash_screen.c draws the cars, the
+// Full-screen (2026-11-27): src/dash_screen.c draws the cars, the
 // lamp layers, the hint / status line and the five tiles (tools/make_mstrobe_fullscreen.py); the iDrive page is the
 // plain picture plus the five real buttons. Each button's selectAction (its action + 400) says the knob is on it:
 // the blue ring layer over that tile (models 240-244) is switched on and sent at once. Without the program and pack,
@@ -59,7 +59,7 @@ const unsigned kHiddenDashPollMs = 200u;  // hidden while the full-screen progra
 #endif
 const DashConfig kDash = {"MStrobe", MSTROBE_DASH_PROGRAM, MSTROBE_DASH_PACK, MSTROBE_SCREEN_CONTROL_PORT,
                           MSTROBE_SCREEN_STATUS_PORT, MSTROBE_SCREEN_SURFACE};
-// The owner's buttons (2026-12-12): Button 1-4 play the pattern chosen for each in OPTION ("Button N: choose pattern"
+// The user's buttons (2026-12-12): Button 1-4 play the pattern chosen for each in OPTION ("Button N: choose pattern"
 // opens page 101 to pick it), saved here for the next start (and shared with M Apps' MStrobe).
 #ifndef MSTROBE_BUTTONS_FILE
 #define MSTROBE_BUTTONS_FILE "/var/opt/hmi/data/ID5/MStrobe-buttons"
@@ -68,7 +68,7 @@ const char kButtonsFile[] = MSTROBE_BUTTONS_FILE;
 // The patterns view (plan 2026-12-12-mstrobe-patterns Task 6): page 100's second set of buttons - 6 tabs, a 3x3 grid,
 // Back, STOP - shown instead of the main six (setProperty from the tick), so it also works on M Apps' one page.
 // Layout (MStrobe.xml): model 50 the car picture (57600, all lamps off, never rewritten), 51 the status line, 66 the
-// "Select a light pattern" hint, 70-85 the 16 lamp layers over the car (owner's design, 2026-11-19): layer N shows
+// "Select a light pattern" hint, 70-85 the 16 lamp layers over the car (2026-11-19): layer N shows
 // image 57600+N when lit, the blank 57625 when not.
 const unsigned kStatusModel = 51u, kHintModel = 66u;
 const unsigned kLayerModel0 = 70u, kLayerCount = 16u, kLayerImage0 = 57601u;
@@ -779,7 +779,7 @@ public:
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFocus>;
         addHandler(kPickPage, 1u, action);
         loadButtons();
-        // Button 1-4 (actions 20-23): the owner's chosen patterns, today's FRONT, REAR, UK COVERT, CUSTOM until chosen.
+        // Button 1-4 (actions 20-23): the user's chosen patterns, today's FRONT, REAR, UK COVERT, CUSTOM until chosen.
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::playButton<0> >;
         addHandler(kMainAction[0], action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::playButton<1> >;
@@ -823,7 +823,7 @@ public:
         addHandler(28u, action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<6> >;
         addHandler(29u, action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<7> >;   // UK Covert X (owner's pattern)
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<7> >;   // UK Covert X (a custom pattern)
         addHandler(30u, action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<8> >;   // Rear wig-wag (rear module 0x72)
         addHandler(32u, action);

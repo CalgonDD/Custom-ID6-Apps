@@ -1,6 +1,6 @@
 package main
 
-// MxDrive (design docs/superpowers/specs/2026-12-15-mxdrive-design.md): staged like the other full-screen apps, its
+// MxDrive (2026-12-15): staged like the other full-screen apps, its
 // accepted warning removed on uninstall, and Pull diagnostics only ever reads.
 
 import (

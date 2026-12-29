@@ -1,4 +1,4 @@
-"""The apps in alphabetical order in the iDrive list (owner rule, 2026-11-27).
+"""The apps in alphabetical order in the iDrive list (2026-11-27).
 
 iDrive lists apps by applicationWeight, higher first. Weights are handed out from TOP down in alphabetical
 order (case-insensitive), one per app.

@@ -1,4 +1,4 @@
-"""Each full-screen app's iDrive pages show a still of their own screen, not the plain page (owner's video
+"""Each full-screen app's iDrive pages show a still of their own screen, not the plain page (seen on video
 2026-12-18: a quarter to half a second of plain page at every app open and OPTION, tools/page_stills.py).
 For every app page_stills.py knows: each page that had the plain picture names a picture in the app's images zip,
 that picture is the page's still as page_stills.render() draws it now (so a generator re-run without page_stills.py

@@ -1,4 +1,4 @@
-/* mtyres-qnx: MTyres' tyre reader (docs/superpowers/plans/2026-12-15-mtyres-app.md, task 1).
+/* mtyres-qnx: MTyres' tyre reader.
  *   mtyres-qnx [--udp-port N]   every TYRE_PERIOD_MS: Get 05.00.C01/C02/C09 (only those the car did not send by
  *                               itself), then one struct tyre_frame to 127.0.0.1:N (default TYRE_FRAME_PORT)
  *   mtyres-qnx --once           one period, the frame printed as text (Pull diagnostics)

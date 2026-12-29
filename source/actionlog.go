@@ -1,6 +1,6 @@
 package main
 
-// A local log of every installer action, so a failure can be traced afterwards (owner's request,
+// A local log of every installer action, so a failure can be traced afterwards (added
 // 2026-11-18, after installs with every app ticked failed with an SSH handshake timeout and nothing
 // recorded what had happened). It lives beside the saved settings
 // (%AppData%\ID6AppInstaller\actions.log, one .previous kept) and a copy goes into every diagnostics

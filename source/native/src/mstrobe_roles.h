@@ -1,4 +1,4 @@
-/* MStrobe lamp roles (spec docs/superpowers/specs/2026-12-12-mstrobe-patterns-design.md, "Lamp roles"): patterns are
+/* MStrobe lamp roles: patterns are
  * written with roles, and each lighting family maps a role to its own output. The map is the allow-list: a family
  * never switches an output that is not in it.
  *

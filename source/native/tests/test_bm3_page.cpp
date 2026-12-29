@@ -112,7 +112,7 @@ int main(){
     unlink("build/test-bm3-data/BM3-confirmed");unlink("build/test-bm3-data/BM3-last");
     unlink("build/test-bm3-data/MCodes-flap-mode");
     replies("OK rom=R4C9H5V02 map=2 burbles=0\n");
-    // The owner's own names for the map buttons (2026-12-23): line i names Map i; an empty line keeps "Map i".
+    // The user's own names for the map buttons (2026-12-23): line i names Map i; an empty line keeps "Map i".
     put_file(BM3_NAMES_FILE,"Street\n\nRace\tGas 123456789\n");
     BM3* app=make();
     assert(!app->dash_.available());
@@ -148,7 +148,7 @@ int main(){
     assert(!app->text_[kTName0+1u-kFirstText][0] && !app->text_[kTNameGrey0-kFirstText][0]);
     assert(!strcmp(app->text_[kTMap-kFirstText],"Map 2"));
     app->map_=1;app->fillTexts(100u);assert(!strcmp(app->text_[kTMap-kFirstText],"Street"));
-    // A name is the owner's word, never looked up in the language: "Street" stays although the language has it.
+    // A name is the user's word, never looked up in the language: "Street" stays although the language has it.
     {static lang_pair pairs[]={{"Street","Strasse"}};lang_pair* was=lang_pairs_;const unsigned n=lang_count_;
      tr("x");lang_pairs_=pairs;lang_count_=1;
      app->dashValues();   // Map 1 is the lit one here

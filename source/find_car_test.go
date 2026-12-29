@@ -211,7 +211,7 @@ func TestSocketsAreToldWhichConnectionTheyAreFor(t *testing.T) {
 	}
 }
 
-// Owner 2026-12-21: every connection without internet is asked, whatever its addresses; one with internet only when
+// 2026-12-21: every connection without internet is asked, whatever its addresses; one with internet only when
 // its addresses are private (home Wi-Fi: nothing there answers).
 func TestEveryRangeWithoutInternetIsAsked(t *testing.T) {
 	for _, c := range []struct {

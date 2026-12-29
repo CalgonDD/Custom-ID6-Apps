@@ -15,6 +15,8 @@ class PlainNamesTest(unittest.TestCase):
         found = []
         for path in SHOWN:
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "lookPlain_ ?" in line:   # picks the plain name itself when M is off (test_mtools_accent_plugin.cpp checks both)
+                    continue
                 for text in re.findall(r'"((?:[^"\\]|\\.)*)"', line.split("//")[0]):
                     text = text.replace("\\n", " ")
                     logged = path.suffix == ".c" and not text.startswith(("E ", "STATE "))   # what a worker's app shows

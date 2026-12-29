@@ -14,7 +14,7 @@ var upstreamConnectors = []string{"100", "102", "103", "104", "105", "111", "112
 	"217", "218", "229", "231", "232", "233", "234", "235", "236", "237", "238", "239", "240", "241", "242",
 	"243", "244", "246", "247", "248", "249"}
 
-// Other people's iDrive apps seen on testers' cars. NBT Tools uses 230 (GitHub issue 6, 2026-12-10: the 750Li has
+// Other people's iDrive apps seen on cars. NBT Tools uses 230 (GitHub issue 6, 2026-12-10: the 750Li has
 // NbtTools in Plugins, and the installer would not put MStrobe, then on 230, next to it).
 var otherConnectors = map[string]string{"210": "Android Auto (NBT-AAD)", "230": "NBT Tools"}
 
@@ -85,6 +85,19 @@ func TestCheckConnectorsOnlySelected(t *testing.T) {
 	}
 	if err := checkConnectors(car, []plugin{mboost}); err == nil || !strings.Contains(err.Error(), "already uses its iDrive slot") {
 		t.Fatalf("MBoost next to a plugin with its connector: %v", err)
+	}
+}
+
+// An app that moves to a new slot (here DPF, once on the slot Tyres has) is no clash when the same install replaces it;
+// left on the car as it is, it still is one.
+func TestCheckConnectorsAppThatMoves(t *testing.T) {
+	mtyres, mdpf := appNamed(t, "MTyres"), appNamed(t, "MDPF")
+	car := manifestCar{root + "/Plugins/MDPF/MDPF.manifest": upstreamManifest("MDPF", mtyres.connector)}
+	if err := checkConnectors(car, []plugin{mtyres, mdpf}); err != nil {
+		t.Fatalf("both installed together refused: %v", err)
+	}
+	if err := checkConnectors(car, []plugin{mtyres}); err == nil {
+		t.Fatal("Tyres alone next to the old MDPF: allowed")
 	}
 }
 

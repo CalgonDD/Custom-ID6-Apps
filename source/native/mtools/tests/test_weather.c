@@ -170,7 +170,7 @@ static void run_fx(int mode, int level, float minutes, const char* outdir) {
     if (mode != WX_LEAVES) CHECK(maxg == 0.0f && built == 0, "%s: must leave nothing at the bottom", name);
 }
 
-/* No flashing (owner rule): over 20 s at Heavy, the whole picture's brightness never jumps between two frames. */
+/* No flashing: over 20 s at Heavy, the whole picture's brightness never jumps between two frames. */
 static void no_flash(int mode) {
     const float dt = 1.0f / (float)wx_fps(mode);
     float t, prev = -1.0f, worst = 0.0f;

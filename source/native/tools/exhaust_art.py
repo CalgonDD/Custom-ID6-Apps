@@ -1,5 +1,4 @@
-"""2D exhaust-valve pictures for the MCodes exhaust-flap tiles (design preview 2026-11-27, owner: "a 2D exhaust image
-or exhaust valve, with the active and non active like we have for MHD").
+"""2D exhaust-valve pictures for the MCodes exhaust-flap tiles (2026-11-27).
 
 A chrome tailpipe seen end-on with its butterfly valve inside:
   auto   - the plate half turned (the car decides), a small "A" badge

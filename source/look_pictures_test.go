@@ -39,7 +39,7 @@ func zipFiles(t *testing.T, data []byte) map[string]uint32 {
 	return out
 }
 
-// Owner 2026-12-21 ("Do the menu apps", "a version with no M branding for the toggle"): an installed look has the
+// 2026-12-21 (menu apps too, and a version with no M branding for the toggle): an installed look has the
 // look's own screen and page pictures, the title without the M when M branding is off, and MStrobe the chosen car.
 func TestMenuAppLooksInstallWithTheirTitleCarAndPages(t *testing.T) {
 	old := bundled

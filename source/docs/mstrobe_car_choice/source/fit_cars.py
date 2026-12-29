@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 NATIVE = Path(__file__).resolve().parents[3] / "native"   # source/native in this repository
-CARS = NATIVE / "art" / "mstrobe_cars"   # the six owner drawings
+CARS = NATIVE / "art" / "mstrobe_cars"   # the six car drawings
 OUT = Path(sys.argv[1])
 W, H = 1056, 252
 BG = (8, 9, 11)

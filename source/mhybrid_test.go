@@ -1,6 +1,6 @@
 package main
 
-// MHybrid (design docs/superpowers/specs/2026-12-10-mhybrid-design.md): staged like the other full-screen apps,
+// MHybrid (2026-12-10): staged like the other full-screen apps,
 // its files removed on uninstall, a read-only probe in Pull diagnostics, and no tune confirmation.
 
 import (

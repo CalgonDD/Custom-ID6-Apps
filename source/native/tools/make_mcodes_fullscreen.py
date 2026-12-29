@@ -1,5 +1,5 @@
-"""Full-screen MCodes (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27/MCodes_1_menu.png ... _4_exhaust_flap
-with the 2D exhaust-valve tiles of tools/exhaust_art.py; "Approved, Keep in MCodes"). Writes:
+"""Full-screen MCodes (2026-11-27),
+with the 2D exhaust-valve tiles of tools/exhaust_art.py. Writes:
 
   plugin/MCodes_screen.pak   one version-2 pack (tools/fs_pack.py) for src/dash_screen.c with the five views; the
                              plugin shows one by switching models:

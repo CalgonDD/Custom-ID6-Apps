@@ -34,7 +34,19 @@ extern "C" int hmi_test_clock_gettime(clockid_t clock,struct timespec* out){
     uint64_t now=hmi_test_now+(clock==CLOCK_REALTIME ? 1700000000000ull : 0ull);
     out->tv_sec=now/1000;out->tv_nsec=(now%1000)*1000000;return 0;
 }
-extern "C" int hmi_test_open(const char*,int,...){errno=ENOENT;return -1;}
+// Replay (2026-12-26): the plugin's open() and read() come through here (-Dopen=hmi_test_open, #define read below),
+// so the test can tell when a recording is opened or read (only inside the tick) and how much a read asks for.
+static unsigned file_opens=0,file_reads=0,file_read_max=0;
+extern "C" int hmi_test_open(const char* path,int flags,...){
+    if(strncmp(path,"build/test-mdrive-data/MDrive-logs/",35)){errno=ENOENT;return -1;}
+    ++file_opens;
+    return openat(AT_FDCWD,path,flags);
+}
+static inline ssize_t test_read(int fd,void* out,size_t room){
+    struct stat st;
+    if(fstat(fd,&st)==0&&S_ISREG(st.st_mode)){++file_reads;if(room>file_read_max)file_read_max=static_cast<unsigned>(room);}
+    return read(fd,out,room);
+}
 void* operator new(size_t size){void* p=malloc(size);if(!p)abort();return p;}
 void operator delete(void* p) throw(){free(p);}
 
@@ -59,6 +71,7 @@ static int test_kill(pid_t pid,int){
     return 0;
 }
 #define kill test_kill
+#define read test_read
 #define DIAGNOSTIC_WORKER_H
 static inline bool installed_gateway(const char*,char (&host)[16]){host[0]=0;return true;}   // no OBD: MOST
 static inline pid_t launch(const char* const* args,int output,bool=false){
@@ -82,7 +95,8 @@ static inline void reap_worker(pid_t& child){if((child==kSidePid&&!side_running)
 #define DEBUG_TRACE_H
 static char last_trace[256];
 static unsigned trace_count=0;
-static inline void trace_event(const char*,const char* e){snprintf(last_trace,sizeof last_trace,"%s",e);++trace_count;}
+static uint64_t last_trace_at=0;   // when: inside advance() that is the running tick's own time
+static inline void trace_event(const char*,const char* e){snprintf(last_trace,sizeof last_trace,"%s",e);++trace_count;last_trace_at=hmi_test_now;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -149,7 +163,7 @@ static MDrive* make(){
 }
 
 #ifdef MTYRES_APP
-// MTyres (owner 2026-12-25): the same source as an app of its own. It opens straight on Tyres with its reader and the
+// MTyres (2026-12-25): the same source as an app of its own. It opens straight on Tyres with its reader and the
 // collector for the six side readings, under its own name, ports and settings file; the button is Options / Back;
 // there is no strip, and nothing of MDrive's other views runs. The shared logic itself is checked in the MDrive build.
 int main(){
@@ -173,6 +187,18 @@ int main(){
     send_side(13.9,100);tick(app);
     assert(!strcmp(text(app,kTPress0),"35")&&!strcmp(text(app,kTTemp0),"140\xb0" "F")&&app->tyreUnitImage()==kTyreUnitPsi);
     assert(app->tyrePressImage(2,app->nowMs())==kTyrePressBand0+1u&&app->tyrePressImage(3,app->nowMs())==kTyrePressBand0+2u);
+    // A car set to psi hands the pressure over in tenths of a psi (2019 750i, 2026-12-24: 380 380 400 400 at 37 psi; issue 121).
+    // The words alone cannot tell 380 kPa from 38.0 psi: the car's own unit (vehicle.units airPressure, 3 = psi) decides.
+    app->carUnits("{\"units\":{\"language\":3,\"airPressure\":3,\"speedometerDigital\":1}}");
+    {const uint16_t pr[4]={380,380,400,150},te[4]={51,51,51,51};send_tyres(2,pr,te);}
+    tick(app);
+    assert(app->carPsi_&&!strcmp(text(app,kTPress0),"38")&&!strcmp(text(app,kTPress0+2u),"40")&&!strcmp(text(app,kTPress0+3u),"15"));
+    assert(app->tyrePressImage(0,app->nowMs())==kTyrePressBand0&&app->tyrePressImage(3,app->nowMs())==kTyrePressBand0+1u);   // 2.6 bar good, 1.0 bar low
+    // Any other unit: tenths of a bar, or whole kPa from 100 up, as before.
+    app->carUnits("{\"units\":{\"airPressure\":1}}");
+    {const uint16_t pr[4]={240,24,24,24},te[4]={51,51,51,51};send_tyres(3,pr,te);}
+    tick(app);
+    assert(!app->carPsi_&&!strcmp(text(app,kTPress0),"35")&&!strcmp(text(app,kTPress0+1u),"35"));
     assert(!strcmp(text(app,kTSideName0+3u),"Oil temp")&&!strcmp(text(app,kTSideValue0+3u),"212")&&!strcmp(text(app,kTSideValue0),"--"));
     press(app,kButton);tick(app);
     assert(app->view_==kOptionsView&&!strcmp(text(app,kTButton),"Back")&&app->tileImage(kOptPlace0+11u)==kFsTileImage0+kOptPlace0+11u);
@@ -198,10 +224,72 @@ int main(){
     assert(!tyre_running&&!side_running);
     tick(app,1000);assert(!app->tickRunning_);
     app->shutdown();
+    // No saved Options: the page's bar / psi follows the car (2026-12-26, issue 84). A choice made in Options stays.
+    unlink(TEST_UNITS);
+    {MDrive* b=make();assert(!b->psi_);
+     b->carUnits("{\"units\":{\"airPressure\":3}}");assert(b->psi_&&b->carPsi_);
+     open_page(b,100u);tick(b);option(b,1u);assert(!b->psi_);
+     b->carUnits("{\"units\":{\"airPressure\":3}}");tick(b);assert(!b->psi_&&b->carPsi_&&!strncmp(saved(),"0 0 ",4));
+     press(b,kDefaults);tick(b);assert(b->psi_);   // Defaults: the car's unit again
+     leave_page(b,100u);tick(b);b->shutdown();}
     puts("mtyres page: ok");
     return 0;
 }
 #else
+#define LOGS "build/test-mdrive-data/MDrive-logs"
+static const char* summaries(){   // the summaries file as it is on the "flash" now ("" when there is none)
+    static char text[2048];text[0]=0;
+    FILE* f=fopen(LOGS "/summaries.txt","r");if(!f)return text;
+    const size_t n=fread(text,1,sizeof text-1,f);fclose(f);text[n]=0;return text;
+}
+static void drive(MDrive* app,double kmh){   // a moving car: 350 Nm at 4,200 rpm, 0.5 g right, 1 g braking
+    char t[48];snprintf(t,sizeof t,"{\"speedActual\":%.0f}",kmh);
+    cds(app,kSpeed,t);cds(app,kRpm,"{\"RPMSpeed\":4200}");cds(app,kTorque,"{\"torque\":350}");
+    cds(app,kAccel,"{\"acceleration\":{\"lateral\":4.903325,\"longitudinal\":-9.80665}}");
+}
+// Knob only: wherever the knob goes, its ring is on a button that is drawn. Past the last one drawn (Record: "View
+// recordings"; Recording: Replay; Replay: Stop, the top-right button) the ring stays on that one.
+static void knob_ring(MDrive* app){
+    const unsigned last=app->view_==kSummaryView?kOptPlace0+1u:app->view_==kReplayView?kOptPlace0-1u:kOptPlace0;
+    for(unsigned k=0;k<kFsPlaces;++k){
+        app->event(0,kFsSelect0+k,true);
+        const unsigned at=app->ringPlace();
+        assert(app->knob_==k&&at==(k<last?k:last)&&app->placeShown(at)&&app->tileImage(at)!=kFsBlank&&!app->placeShown(last+1u));
+    }
+}
+// Replay: a recording file as writeRow makes it (the names' line, a row every 0.2 s).
+static const char kCsvHead[]="seconds,g_sideways,g_forward,torque_nm,rpm_car,speed_car_kmh,Boost_bar,"
+    "Engine_RPM_rpm,Speed_km_h,Intake_air_C,Coolant_C,Oil_temp_C,Throttle_pct,Timing_deg,AFR,Voltage_V\n";
+static long csv_row(FILE* o,double s,const char* nm,const char* rpm,const char* kmh){   // where the row starts in the file
+    const long at=ftell(o);
+    fprintf(o,"%.1f,0.10,0.20,%s,%s,%s,1.20,,,,,,,,,13.90\n",s,nm,rpm,kmh);
+    return at;
+}
+// drive-3.csv: rows 0-9 gentle (100 Nm, 2,000 rpm), 10-19 a pull (300 Nm, 2,500 to 4,750 rpm in one gear), 20 with
+// torque and engine speed not received, 21 standing still, 22 lift-off, 23 cut short, 24-25 gentle, then a last row
+// half written (a power cut). Returns where row 8 starts.
+static long replay_file(){
+    FILE* o=fopen(LOGS "/drive-3.csv","w");assert(o);fputs(kCsvHead,o);
+    long at8=0;char rpm[16],kmh[16];
+    for(int i=0;i<10;++i){const long at=csv_row(o,i*0.2,"100.00","2000.00","40.00");if(i==8)at8=at;}
+    for(int i=10;i<20;++i){
+        snprintf(rpm,sizeof rpm,"%d.00",2500+(i-10)*250);snprintf(kmh,sizeof kmh,"%d.00",(2500+(i-10)*250)/50);
+        csv_row(o,i*0.2,"300.00",rpm,kmh);
+    }
+    csv_row(o,4.0,"","","80.00");csv_row(o,4.2,"60.00","3000.00","0.00");csv_row(o,4.4,"-35.00","3000.00","60.00");
+    fputs("4.6,0.10,0.20,100.00,20\n",o);
+    csv_row(o,4.8,"100.00","2000.00","40.00");csv_row(o,5.0,"100.00","2000.00","40.00");
+    fputs("5.2,0.10,0.2",o);
+    fclose(o);return at8;
+}
+// The next row's time has come (200 ms on): one call of the tick's replay step, which reads once at most.
+static void replay_row(MDrive* app,uint64_t& t){const unsigned r=file_reads;t+=200u;app->runReplay(t);assert(file_reads<=r+1u);}
+static const md_rec_peaks* line_of(int number){   // that recording's line in the file, 0 when it has none
+    static md_rec_peaks got[5];
+    const int n=md_rec_load(summaries(),got,5);
+    for(int i=0;i<n;++i)if(got[i].number==number)return &got[i];
+    return 0;
+}
 int main(){
     signal(SIGPIPE,SIG_IGN);
     assert(kDotModel<kFsTileModel0||kDotModel>=kFsRingModel0+kFsPlaces);
@@ -226,7 +314,7 @@ int main(){
     cds(app,kAccel,"{\"acceleration\":{\"lateral\":4.903325,\"longitudinal\":-9.80665}}");cds(app,kAccel,"{\"acceleration\":{\"lateral\":4.903325,\"longitudinal\":-9.80665}}");
     assert(!strcmp(text(app,kTGPeak0+1u),"0.50")&&!strcmp(text(app,kTGPeak0+3u),"1.00"));
     assert(kDotSteps==25u);
-    assert(app->dotImage(app->nowMs())==kDot0+(12u-8u)*kDotSteps+(12u+4u));   // 0.5 g right, 1 g braking (up: owner 2026-12-18)
+    assert(app->dotImage(app->nowMs())==kDot0+(12u-8u)*kDotSteps+(12u+4u));   // 0.5 g right, 1 g braking (up: 2026-12-18)
     // the peak marks: right at 0.5 g (4 steps), brake at 1 g (8 steps), none left or under acceleration
     assert(app->markImage(1u)==kMark0+12u+3u&&app->markImage(3u)==kMark0+36u+7u);
     assert(app->markImage(0u)==kFsBlank&&app->markImage(2u)==kFsBlank);
@@ -311,12 +399,16 @@ int main(){
     assert(app->columnStep(kCols-1u)==17u&&app->columnStep(kCols-2u)==kColSteps);   // 300 of 350 Nm
     cds(app,kTorque,"{\"torque\":-35}");tick(app,250);   // lifting off: the line eases down (3/4 a column), never below zero
     assert(app->columnStep(kCols-1u)==13u&&app->columnStep(kCols-3u)==kColSteps);   // 177 hp x 0.75 of 206
+    // the two big numbers come down with the line, not straight to 0 (2026-12-27): what the newest column shows
+    assert(!strcmp(text(app,kTKw),"133")&&!strcmp(text(app,kTNm),"225"));
     tick(app,250);assert(app->columnStep(kCols-1u)==10u);
     assert(app->columnImage(kCols-1u)==kCol0+13u*(kColSteps+1u)+10u);   // its picture slopes from the column before it
     assert(app->columnImage(0u)==kCol0);
     for(int i=0;i<20;++i)tick(app,250);
     assert(app->columnStep(kCols-1u)==0u&&app->graph_[kCols-1u]==0);   // and ends at nothing
-    // gentle driving after a big peak is still drawn: any power shows at least the lowest step (owner's car video, 2026-12-23)
+    cds(app,kRpm,"{\"RPMSpeed\":4200}");cds(app,kTorque,"{\"torque\":-35}");tick(app,250);   // the values are fresh again
+    assert(!strcmp(text(app,kTKw),"0")&&!strcmp(text(app,kTNm),"0")&&app->graph_[kCols-1u]==0);
+    // gentle driving after a big peak is still drawn: any power shows at least the lowest step (car video, 2026-12-23)
     cds(app,kRpm,"{\"RPMSpeed\":1500}");cds(app,kTorque,"{\"torque\":10}");tick(app,250);
     assert(app->graph_[kCols-1u]>0&&app->columnStep(kCols-1u)==1u);
     cds(app,kTorque,"{\"torque\":-35}");for(int i=0;i<20;++i)tick(app,250);
@@ -344,6 +436,8 @@ int main(){
     assert(app->dyno_.peak_kw==0&&!strcmp(text(app,kTPeakKw),"--")&&!strcmp(text(app,kTRuns),"--"));
     // idle (car 2026-12-19): torque swings below zero; never shown below 0 and no peak from it
     cds(app,kRpm,"{\"RPMSpeed\":774}");cds(app,kTorque,"{\"torque\":-9}");
+    assert(strcmp(text(app,kTNm),"0")&&text(app,kTNm)[0]!='-');   // on its way down with the graph's line, never below 0
+    for(int i=0;i<24;++i){cds(app,kRpm,"{\"RPMSpeed\":774}");cds(app,kTorque,"{\"torque\":-9}");tick(app,250);}
     assert(!strcmp(text(app,kTNm),"0")&&!strcmp(text(app,kTKw),"0"));
     cds(app,kTorque,"{\"torque\":192}");
     assert(app->dyno_.peak_kw==0&&!strcmp(text(app,kTPeakKw),"--"));
@@ -351,7 +445,7 @@ int main(){
     cds(app,kTorque,"{\"torque\":-35}");cds(app,kRpm,"{\"RPMSpeed\":3000}");
     assert(!strcmp(text(app,kTNm),"0")&&!strcmp(text(app,kTKw),"0"));
     assert(app->dyno_.peak_kw==0&&!strcmp(text(app,kTPeakKw),"--"));
-    // standing still (owner 2026-12-23, 3 Nm in Park): 0, no peak and no graph from it; moving shows it again
+    // standing still (2026-12-23, 3 Nm in Park): 0, no peak and no graph from it; moving shows it again
     cds(app,kSpeed,"{\"speedActual\":0}");cds(app,kRpm,"{\"RPMSpeed\":3000}");
     for(int i=0;i<4;++i)cds(app,kTorque,"{\"torque\":60}");
     assert(!strcmp(text(app,kTNm),"0")&&!strcmp(text(app,kTKw),"0")&&app->dyno_.peak_kw==0);
@@ -428,7 +522,7 @@ int main(){
     show(app,100u);leave_page(app,100u);tick(app);
     puts("MDrive: a recording ends by itself 10 minutes after the engine.");
 
-    // Tyres (2026-12-21, owner: MTyres merged into MDrive): the fifth strip view. Its reader runs only while it is
+    // Tyres (2026-12-21, MTyres merged into MDrive): the fifth strip view. Its reader runs only while it is
     // shown; iDrive's own scaling (raw / 10 bar, raw - 40 C, FL FR RL RR); a red frame where the car flags a wheel;
     // the button changes the units; raw words with "Show car's raw values"; no frame for 10 s: "--".
     unlink("build/test-mdrive-data/MDrive-tyre-units");
@@ -459,7 +553,7 @@ int main(){
      assert(sendto(sender,&f,sizeof f,0,reinterpret_cast<struct sockaddr*>(&to),sizeof to)==(ssize_t)sizeof f);usleep(500);
      tick(app);
      assert(app->tyreBandImage(0,app->nowMs())==kTyreBand0+1u&&app->tyreBandImage(1,app->nowMs())==kTyreBand0+3u);   // 10 C cold, 85 C hot
-     // the user's own limits (owner 2026-12-23): OPTION steps each one, the line under the car says them, they are kept
+     // the user's own limits (2026-12-23): OPTION steps each one, the line under the car says them, they are kept
      assert(!strcmp(text(app,kTRaw),"Cold below 25\xb0" "C, hot above 80\xb0" "C   Low below 1.8 bar, high above 3.2 bar"));
      press(app,kTyreCold);tick(app);press(app,kTyreHot);tick(app);   // one press is acted on per tick
      assert(!strcmp(text(app,kTRaw),"Cold below 30\xb0" "C, hot above 85\xb0" "C   Low below 1.8 bar, high above 3.2 bar"));
@@ -483,7 +577,7 @@ int main(){
     assert(app->tyreUnitImage()==kTyreUnitPsi);
     assert(!strcmp(text(app,kTPress0),"35")&&!strcmp(text(app,kTButton),"Options"));
     option(app,1u);assert(!app->psi_);option(app,1u);   // bar, psi again
-    press(app,kTyreTemp);tick(app);   // OPTION: F (owner 2026-12-23: the two units are set apart)
+    press(app,kTyreTemp);tick(app);   // OPTION: F (2026-12-23: the two units are set apart)
     assert(!strcmp(text(app,kTTemp0),"140\xb0" "F"));
     assert(!strcmp(saved(),"1 1 25 80 18 32 3 6 5 9 7 4\n"));
     press(app,kRaw);tick(app);
@@ -496,7 +590,7 @@ int main(){
     press(app,kDefaults);tick(app);
     assert(!strcmp(saved(),"0 0 25 80 18 32 3 6 5 9 7 4\n"));
 
-    // Side readings (owner 2026-12-24): three down each side of the car, from the collector, which runs with those
+    // Side readings (2026-12-24): three down each side of the car, from the collector, which runs with those
     // six while Tyres is shown. A reading the car does not give shows "--"; no tyre sensors (as here) changes nothing.
     const uint64_t kSix=BD_BIT(BD_IAT)|BD_BIT(BD_OIL)|BD_BIT(BD_RAIL)|BD_BIT(BD_OIL_TEMP)|BD_BIT(BD_COOLANT)|BD_BIT(BD_TRANS);
     assert(side_running&&asked_for(kSix));
@@ -525,9 +619,9 @@ int main(){
          press(app,kOpt0+n);tick(app);
          assert(!strcmp(text(app,kTOpt0+n),after[n]));
      }
-     assert(!strcmp(saved(),"1 1 30 85 19 33 4 7 6 10 8 5\n"));   // limits step by 5 C and by 0.1 bar (owner 2026-12-25)
+     assert(!strcmp(saved(),"1 1 30 85 19 33 4 7 6 10 8 5\n"));   // limits step by 5 C and by 0.1 bar (2026-12-25)
      app->event(100u,1,false);press(app,kOpt0);tick(app);assert(app->fahrenheit_);app->event(100u,1,true);   // OPTION open: ignored
-     // "Change: up / down" beside Back (owner 2026-12-25) turns the way all twelve step; it is not saved.
+     // "Change: up / down" beside Back (2026-12-25) turns the way all twelve step; it is not saved.
      assert(!strcmp(text(app,kTOptDir),"Change: up")&&app->tileImage(kOptPlace0+kOptCount)==kFsTileImage0+kOptPlace0+kOptCount);
      app->event(100u,1,false);press(app,kOptDir);tick(app);assert(!app->optDown_);app->event(100u,1,true);   // OPTION open: ignored
      press(app,kOptDir);tick(app);assert(!strcmp(text(app,kTOptDir),"Change: down")&&!strcmp(saved(),"1 1 30 85 19 33 4 7 6 10 8 5\n"));
@@ -628,7 +722,7 @@ int main(){
     tick(app,1000);assert(!app->tickRunning_);
     open_page(app,100u);leave_page(app,100u);tick(app,1000);assert(!app->tickRunning_);
 
-    // Engine Health (2026-12-19, docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md): switching to
+    // Engine Health (2026-12-19): switching to
     // Health reads the engine once; Read again reads again; one helper at a time; 60 s without an answer stops it.
     open_page(app,100u);
     health_reply=0;
@@ -662,7 +756,7 @@ int main(){
     health_reply="ERROR Another app is using the diagnostics\n";
     press(app,kButton);tick(app);tick(app);
     assert(health_starts==4&&!strcmp(text(app,kTStatus),"Another app is using the diagnostics"));
-    // A V8 (owner 2026-12-19): more than 6 cylinders use the narrow row of 12 boxes, one per cylinder.
+    // A V8 (2026-12-19): more than 6 cylinders use the narrow row of 12 boxes, one per cylinder.
     health_reply="V misfire 1 0\nV misfire 2 0\nV misfire 3 0\nV misfire 4 0\nV misfire 5 0\nV misfire 6 0\n"
                  "V misfire 7 0\nV misfire 8 3\nV mil 0.00\nOK\n";
     press(app,kButton);tick(app);tick(app);
@@ -673,6 +767,309 @@ int main(){
     press(app,kButton);tick(app);assert(health_running);
     app->shutdown();
     assert(!health_running);                                            // leaving MDrive stops the helper
+
+    // A recording's summary (2026-12-26). The peaks are kept while the rows are
+    // written and saved as one line per recording in MDrive-logs/summaries.txt; view 106 "Recording" shows them in
+    // Options' grid. No recording file is ever read, and no new button, text or picture place is used.
+    system("rm -rf " LOGS);mkdir(LOGS,0755);
+    {MDrive* v=make();
+     const unsigned before=hmi_test_write_count;
+     assert(kOptCount==MD_REC_VALUES+1u&&kSummaryView==106u&&kDashModelCount<=251u);
+     open_page(v,100u);
+     // Another view: Options' first place is not drawn, does nothing and has no ring, as before.
+     press(v,kOpt0);tick(v);assert(v->view_==100u&&v->tileImage(kOptPlace0)==kFsBlank&&!text(v,kTOpt0)[0]);
+     v->event(0,kFsSelect0+kOptPlace0,true);assert(v->ringPlace()==kOptPlace0&&!v->placeShown(kOptPlace0));
+     // Record: that place is "View recordings", right after the top-right button for the knob. The knob can go on
+     // past it to places that are not drawn: the ring then stays on it.
+     show(v,102u);
+     assert(!strcmp(text(v,kTOpt0),"View recordings")&&v->tileImage(kOptPlace0)==kRecTile0&&v->tileImage(kOptPlace0+1u)==kFsBlank);
+     assert(v->tileImage(2u)==kFsOnImage0+2u&&v->tileImage(5u)==kFsTileImage0+5u);
+     knob_ring(v);
+     // It opens Recording (not with OPTION open): Record stays lit, the button there is Back. Nothing recorded yet.
+     v->event(100u,1,false);press(v,kOpt0);tick(v);assert(v->view_==102u);v->event(100u,1,true);
+     press(v,kOpt0+9u);tick(v);   // the knob was left past the button: the ring is on it, so the press is its own
+     assert(v->view_==kSummaryView&&!strcmp(text(v,kTButton),"Back")&&!strcmp(text(v,kTOpt0),"--   0 / 0"));
+     assert(!strcmp(text(v,kTOpt0+1u),"--")&&!strcmp(text(v,kTOpt0+11u),"--")&&!text(v,kTRaw)[0]&&!text(v,kTRecState)[0]);
+     assert(v->tileImage(kOptPlace0)==kRecTile0+1u&&v->tileImage(2u)==kFsOnImage0+2u&&v->tileImage(0u)==kFsTileImage0);
+     assert(v->tileImage(kOptPlace0+1u)==kRecTile0+2u&&v->tileImage(kOptPlace0+2u)==kFsBlank&&!side_running&&!tyre_running);
+     knob_ring(v);
+     // Replay with no recording at all: it stays here and says so in one line; the next press clears that.
+     press(v,kOpt0+1u);tick(v);
+     assert(v->view_==kSummaryView&&!strcmp(text(v,kTRaw),"Could not open this recording")&&file_opens==0u);
+     press(v,kOpt0);tick(v);assert(!text(v,kTRaw)[0]);
+     v->event(100u,1,false);press(v,kButton);tick(v);assert(v->view_==kSummaryView);v->event(100u,1,true);
+     press(v,kButton);tick(v);
+     assert(v->view_==102u&&!v->log_&&!strcmp(text(v,kTButton),"Start recording"));   // Back is not Start
+     // A recording made before this update has no line. A new one gets its line when it starts.
+     {FILE* o=fopen(LOGS "/drive-3.csv","w");fputs("x\n",o);fclose(o);}
+     drive(v,120);press(v,kButton);tick(v);
+     assert(v->log_&&!strcmp(v->logName_,"drive-4.csv")&&!strcmp(summaries(),"4 0.00 - - - - - - - - - - 0\n"));
+     for(int k=0;k<10;++k){drive(v,120);send_side(13.9,100);tick(v,100);}
+     // While it runs its summary comes from memory (the file still says what it said at the start), in the Dyno's units.
+     press(v,kOpt0);tick(v);
+     assert(v->view_==kSummaryView&&v->log_&&!strcmp(text(v,kTOpt0),"drive-4   1 / 2")&&!text(v,kTRaw)[0]);
+     {char boost[32],oil[32];
+      snprintf(boost,sizeof boost,"%.1f bar",bd_display_selected(BD_BOOST,14.5,1u));
+      snprintf(oil,sizeof oil,"%.0f\xb0" "C",bd_display_selected(BD_OIL_TEMP,100,1u));
+      static const char* const want[11]={"0:01","120 km/h","206 hp","350 Nm","0.00 g","0.50 g","0.00 g","1.00 g","4,200 rpm",0,0};
+      for(unsigned i=0;i<11u;++i)assert(!strcmp(text(v,kTOpt0+1u+i),i==9u?boost:i==10u?oil:want[i]));}
+     assert(!strcmp(summaries(),"4 0.00 - - - - - - - - - - 0\n"));
+     for(int k=0;k<3;++k){drive(v,150);tick(v,100);}
+     assert(!strcmp(text(v,kTOpt0+2u),"150 km/h"));   // and it follows the drive
+     // A press: the next older one. It has no line: "--" in every box and one line that says so. Round again after it.
+     press(v,kOpt0);tick(v);
+     assert(!strcmp(text(v,kTOpt0),"drive-3   2 / 2")&&!strcmp(text(v,kTRaw),"No summary for this recording"));
+     for(unsigned i=1;i<kOptCount;++i)assert(!strcmp(text(v,kTOpt0+i),"--"));
+     v->event(100u,1,false);press(v,kOpt0);tick(v);assert(!strcmp(text(v,kTOpt0),"drive-3   2 / 2"));v->event(100u,1,true);
+     press(v,kOpt0);tick(v);
+     assert(!strcmp(text(v,kTOpt0),"drive-4   1 / 2")&&!text(v,kTRaw)[0]);
+     // Back, then Stop: the line is saved with the peaks (.tmp first, nothing left behind).
+     press(v,kButton);tick(v);assert(v->view_==102u&&v->log_);
+     press(v,kButton);tick(v);assert(!v->log_);
+     {const md_rec_peaks* p=line_of(4);
+      assert(p&&!line_of(3)&&p->v[MD_REC_SPEED]==150&&fabs(p->v[MD_REC_KW]-153.94)<1e-9&&p->v[MD_REC_NM]==350);
+      assert(p->v[MD_REC_RIGHT]==0.5&&p->v[MD_REC_BRAKE]==1&&p->v[MD_REC_LEFT]==0&&p->v[MD_REC_RPM]==4200&&p->v[MD_REC_LENGTH]>1);
+      FILE* o=fopen(LOGS "/summaries.txt.tmp","r");assert(!o);}
+     press(v,kOpt0);tick(v);assert(!strcmp(text(v,kTOpt0+2u),"150 km/h")&&!strcmp(text(v,kTOpt0+3u),"206 hp"));   // now from its line
+     press(v,kButton);tick(v);
+     // Once a minute while recording, so a power cut loses a minute of the summary at most.
+     press(v,kButton);tick(v);assert(v->log_&&!strcmp(v->logName_,"drive-5.csv"));
+     for(int k=0;k<59;++k){drive(v,160);tick(v,1000);}
+     assert(line_of(5)&&line_of(5)->v[MD_REC_LENGTH]==0&&!md_has(line_of(5)->v[MD_REC_SPEED])&&line_of(4));
+     drive(v,160);tick(v,1000);drive(v,160);tick(v,1000);
+     assert(line_of(5)&&line_of(5)->v[MD_REC_LENGTH]>=60&&line_of(5)->v[MD_REC_LENGTH]<61&&line_of(5)->v[MD_REC_SPEED]==160);
+     // iDrive shutting the app down writes no file: the copy of the last minute stands.
+     drive(v,200);tick(v);
+     {char kept[2048];strcpy(kept,summaries());
+      v->shutdown();
+      assert(!v->log_&&!strcmp(kept,summaries())&&line_of(5)->v[MD_REC_SPEED]==160);}
+     assert(hmi_test_write_count==before);}
+    // The next start of iDrive: the summaries come from the file, newest first.
+    {MDrive* w=make();
+     open_page(w,100u);show(w,102u);press(w,kOpt0);tick(w);
+     assert(!strcmp(text(w,kTOpt0),"drive-5   1 / 3")&&!strcmp(text(w,kTOpt0+2u),"160 km/h")&&!strncmp(text(w,kTOpt0+1u),"1:00",4));
+     press(w,kOpt0);tick(w);assert(!strcmp(text(w,kTOpt0),"drive-4   2 / 3")&&!strcmp(text(w,kTOpt0+2u),"150 km/h"));
+     press(w,kOpt0);tick(w);assert(!strcmp(text(w,kTOpt0),"drive-3   3 / 3")&&!strcmp(text(w,kTOpt0+2u),"--"));
+     press(w,kButton);tick(w);
+     // Five recordings are kept: a new one removes the oldest, and its line goes at the same moment.
+     for(int n=6;n<=8;++n){press(w,kButton);tick(w);press(w,kButton);tick(w);}   // drive-6, 7 and 8; drive-3 is removed
+     assert(line_of(4)&&line_of(5)&&line_of(6)&&line_of(7)&&line_of(8));
+     press(w,kButton);tick(w);
+     assert(w->log_&&!strcmp(w->logName_,"drive-9.csv")&&!line_of(4)&&line_of(5)&&line_of(9)&&strlen(summaries())<1024);
+     press(w,kButton);tick(w);
+     leave_page(w,100u);tick(w);w->shutdown();}
+    // A damaged file is ignored whole (also its good lines), and the next save replaces it.
+    static const char kDamaged[]="9 1 2 3\n5 - - - - - - - - - - - 0\n";
+    {FILE* o=fopen(LOGS "/summaries.txt","w");fputs(kDamaged,o);fclose(o);}
+    {MDrive* x=make();
+     open_page(x,100u);show(x,102u);press(x,kOpt0);tick(x);
+     assert(!strcmp(text(x,kTOpt0),"drive-9   1 / 5")&&!strcmp(text(x,kTOpt0+2u),"--")&&!strcmp(text(x,kTRaw),"No summary for this recording"));
+     for(int i=0;i<4;++i){press(x,kOpt0);tick(x);}
+     assert(!strcmp(text(x,kTOpt0),"drive-5   5 / 5")&&!strcmp(text(x,kTOpt0+1u),"--")&&!strcmp(text(x,kTRaw),"No summary for this recording"));
+     press(x,kButton);tick(x);
+     // A file that cannot be written is tried once, not again at every tick, and the recording goes on.
+     mkdir(LOGS "/summaries.txt.tmp",0755);
+     press(x,kButton);tick(x);
+     for(int k=0;k<5;++k)tick(x,100);
+     rmdir(LOGS "/summaries.txt.tmp");
+     for(int k=0;k<5;++k)tick(x,100);
+     assert(x->log_&&!strcmp(x->logName_,"drive-10.csv")&&!strcmp(summaries(),kDamaged));
+     press(x,kButton);tick(x);
+     assert(!x->log_&&line_of(10)&&!line_of(9)&&!line_of(5)&&!strcmp(text(x,kTRecFiles),"drive-10.csv saved"));
+     leave_page(x,100u);tick(x);x->shutdown();}
+
+    // Replay (2026-12-26). Recording's second button plays the shown recording back on the Dyno's picture
+    // (view 107, "Replay", button "Stop"), from 5 s before its best run (the summary line's last number) or from its
+    // first row. One row every 200 ms, read from the tick with one small read at most, into a dyno and a graph of
+    // its own: the live Dyno, its graph and the live G-force never see a replayed value, nor the replay a live one.
+    system("rm -rf " LOGS);mkdir(LOGS,0755);
+    const long at8=replay_file();
+    {FILE* o=fopen(LOGS "/drive-2.csv","w");assert(o);fputs(kCsvHead,o);for(int i=0;i<5;++i)csv_row(o,i*0.2,"150.00","3000.00","60.00");fclose(o);}
+    // A summaries file of the lines before Replay (no start; no released version wrote one) is ignored whole.
+    {FILE* o=fopen(LOGS "/summaries.txt","w");fputs("3 5.00 95.00 149.23 300.00 - - - - 4750.00 - -\n",o);fclose(o);}
+    {MDrive* a=make();
+     open_page(a,100u);show(a,102u);press(a,kOpt0);tick(a);
+     assert(a->view_==kSummaryView&&!strcmp(text(a,kTOpt0),"drive-3   1 / 2")&&!strcmp(text(a,kTRaw),"No summary for this recording"));
+     assert(!strcmp(text(a,kTOpt0+1u),"--")&&!strcmp(text(a,kTOpt0+3u),"--"));
+     leave_page(a,100u);tick(a);a->shutdown();}
+    {char line[160];snprintf(line,sizeof line,"3 5.00 95.00 149.23 300.00 - - - - 4750.00 - - %ld\n",at8);
+     FILE* o=fopen(LOGS "/summaries.txt","w");fputs(line,o);fclose(o);}
+    {MDrive* v=make();
+     const unsigned before=hmi_test_write_count;
+     assert(kReplayView==107u&&kDashModelCount<=251u&&kTextModelCount<=95u);
+     open_page(v,100u);show(v,102u);
+     assert(v->tileImage(kOptPlace0+1u)==kFsBlank);knob_ring(v);   // Record: one button there, as before
+     press(v,kOpt0);tick(v);
+     // Recording: the second place is the Replay button, the recording's length the value on it; the other ten
+     // values are where they were. Knob: ... -> the recording button -> Replay, where the ring stays.
+     assert(v->view_==kSummaryView&&!strcmp(text(v,kTOpt0),"drive-3   1 / 2")&&!strcmp(text(v,kTOpt0+1u),"0:05")&&!text(v,kTRaw)[0]);
+     assert(!strcmp(text(v,kTOpt0+2u),"95 km/h")&&!strcmp(text(v,kTOpt0+3u),"200 hp")&&!strcmp(text(v,kTOpt0+9u),"4,750 rpm"));
+     assert(v->tileImage(kOptPlace0)==kRecTile0+1u&&v->tileImage(kOptPlace0+1u)==kRecTile0+2u&&v->tileImage(kOptPlace0+2u)==kFsBlank);
+     knob_ring(v);
+     // A handler only notes the press: nothing is opened or read before the tick. Not with OPTION open.
+     const md_dyno live=v->dyno_;
+     const md_gforce g=v->g_;
+     const unsigned opens=file_opens,reads=file_reads;
+     v->event(100u,1,false);press(v,kOpt0+1u);tick(v);assert(v->view_==kSummaryView&&file_opens==opens);v->event(100u,1,true);
+     press(v,kOpt0+1u);
+     assert(v->view_==kSummaryView&&file_opens==opens&&file_reads==reads&&v->rp_<0);
+     tick(v,250);   // one tick: the file is opened, read from the stored start, and its first row there is shown
+     assert(v->view_==kReplayView&&file_opens==opens+1u&&file_reads==reads+1u&&v->rp_>=0);
+     assert(!strcmp(text(v,kTButton),"Stop")&&v->tileImage(2u)==kFsOnImage0+2u&&v->tileImage(1u)==kFsTileImage0+1u);   // Record stays lit
+     assert(v->tileImage(5u)==kFsTileImage0+5u&&v->tileImage(kOptPlace0)==kFsBlank&&!text(v,kTOpt0)[0]);
+     knob_ring(v);
+     // Row 8 (1.6 s): 100 Nm at 2,000 rpm is 28 hp; a peak needs three rows, as on the Dyno.
+     assert(!strcmp(text(v,kTStatus),"drive-3.csv  0:01")&&!strcmp(text(v,kTNm),"100")&&!strcmp(text(v,kTRpm),"2,000")&&!strcmp(text(v,kTKw),"28"));
+     assert(!strcmp(text(v,kTPeakKw),"--")&&!strcmp(text(v,kTPeakNm),"--")&&!strcmp(text(v,kTRuns),"--"));
+     assert(v->replayColumnStep(kCols-1u)==11u&&v->replayColumnStep(kCols-2u)==0u);   // of 50 hp, the graph's least
+     // One row every 200 ms: 100 ms on nothing moves and nothing is read; at 200 ms row 9 comes, from what the
+     // one read brought.
+     assert(!strcmp(last_trace,"view 107"));
+     uint64_t t=last_trace_at;   // when that tick ran and showed row 8
+     v->runReplay(t+100u);
+     assert(v->replayColumnStep(kCols-2u)==0u&&file_reads==reads+1u);
+     replay_row(v,t);
+     assert(v->replayColumnStep(kCols-2u)==11u&&v->replayColumnStep(kCols-1u)==11u&&file_reads==reads+1u&&!strcmp(text(v,kTPeakKw),"--"));
+     replay_row(v,t);   // row 10, the pull begins: 300 Nm at 2,500 rpm = 105 hp; the peak is the middle of three rows
+     assert(!strcmp(text(v,kTStatus),"drive-3.csv  0:02")&&!strcmp(text(v,kTNm),"300")&&!strcmp(text(v,kTRpm),"2,500")&&!strcmp(text(v,kTKw),"105"));
+     assert(!strcmp(text(v,kTPeakKw),"35")&&!strcmp(text(v,kTPeakNm),"100"));
+     assert(v->replayColumnStep(kCols-1u)==kColSteps&&v->replayColumnStep(kCols-2u)==5u&&v->replayColumnStep(kCols-4u)==0u);
+     assert(v->replayColumnImage(kCols-1u)==kCol0+5u*(kColSteps+1u)+kColSteps);
+     // After a long stall of the tick: three rows at most in one tick (11, 12, 13) and one read at most; then one
+     // row every 200 ms again. The replay is later by the stall, nothing is made up.
+     {const unsigned r=file_reads;t+=5000u;v->runReplay(t);
+      assert(!strcmp(text(v,kTRpm),"3,250")&&file_reads<=r+1u);}
+     replay_row(v,t);assert(!strcmp(text(v,kTRpm),"3,500"));
+     for(int i=15;i<=19;++i)replay_row(v,t);   // the pull's last row: 300 Nm at 4,750 rpm = 200 hp
+     assert(!strcmp(text(v,kTStatus),"drive-3.csv  0:03")&&!strcmp(text(v,kTKw),"200")&&!strcmp(text(v,kTPeakKw),"200")&&!strcmp(text(v,kTPeakNm),"300")&&!strcmp(text(v,kTRuns),"--"));
+     assert(v->replayColumnStep(kCols-1u)==kColSteps);
+     replay_row(v,t);   // row 20: torque and engine speed were not received: "--", no sample, the line eases down
+     assert(!strcmp(text(v,kTKw),"--")&&!strcmp(text(v,kTNm),"--")&&!strcmp(text(v,kTRpm),"--")&&v->replayColumnStep(kCols-1u)==15u);
+     replay_row(v,t);   // row 21: standing still: nothing from its 60 Nm; the numbers come down with the line (200 hp, 300 Nm, x 0.75 a row)
+     assert(!strcmp(text(v,kTKw),"113")&&!strcmp(text(v,kTNm),"169")&&!strcmp(text(v,kTRpm),"3,000")&&v->replayColumnStep(kCols-1u)==11u);
+     replay_row(v,t);   // row 22: lift-off: never minus, still easing; the run has ended and is shown
+     assert(!strcmp(text(v,kTKw),"84")&&!strcmp(text(v,kTNm),"127")&&!strcmp(text(v,kTRuns),"200")&&!strcmp(text(v,kTStatus),"drive-3.csv  0:04"));
+     assert(strstr(text(v,kTRaw),"Peak 200 hp (149 kW) at 4,750 rpm   Peak 300 Nm at 2,750 rpm   Last run 200 hp, best run 200 hp")==text(v,kTRaw));
+     {float was[kCols];memcpy(was,v->rpGraph_,sizeof was);const md_dyno d=v->rpDyno_;
+      replay_row(v,t);   // row 23 is cut short: left out, nothing moves
+      assert(!memcmp(was,v->rpGraph_,sizeof was)&&!memcmp(&d,&v->rpDyno_,sizeof d)&&!strcmp(text(v,kTNm),"127")&&v->view_==kReplayView);}
+     replay_row(v,t);assert(!strcmp(text(v,kTNm),"100")&&!strcmp(text(v,kTStatus),"drive-3.csv  0:04"));
+     replay_row(v,t);assert(!strcmp(text(v,kTStatus),"drive-3.csv  0:05")&&v->view_==kReplayView);
+     // The file ends (its half-written last row is left out): back on Recording, the file closed.
+     replay_row(v,t);
+     assert(v->view_==kSummaryView&&v->rp_<0&&!strcmp(text(v,kTOpt0),"drive-3   1 / 2")&&!text(v,kTRaw)[0]);
+     assert(file_reads-reads<=19u&&file_read_max<=512u&&file_opens==opens+1u);   // 18 rows: never more than a read a row
+     // Nothing of it reached the live Dyno, its graph or the live G-force.
+     assert(!memcmp(&live,&v->dyno_,sizeof live)&&!memcmp(&g,&v->g_,sizeof g));
+     for(unsigned k=0;k<kCols;++k)assert(v->graph_[k]==0);
+     show(v,101u);assert(!strcmp(text(v,kTPeakKw),"--")&&!strcmp(text(v,kTRuns),"--")&&v->columnStep(kCols-1u)==0u);
+     show(v,102u);press(v,kOpt0);tick(v);
+     // Again (the knob was left on a place that is not drawn: the ring is on Replay, so the press is Replay's): a
+     // fresh start. Live values arriving meanwhile go to the live Dyno and its graph alone, also while Replay is
+     // shown; the replay keeps to its rows.
+     press(v,kOptDir);tick(v,250);
+     assert(v->view_==kReplayView&&!strcmp(text(v,kTStatus),"drive-3.csv  0:01")&&!strcmp(text(v,kTPeakKw),"--")&&v->replayColumnStep(kCols-2u)==0u);
+     {const md_dyno mine=v->rpDyno_;
+      const unsigned r=file_reads;
+      for(int i=0;i<3;++i)drive(v,120);
+      assert(!memcmp(&mine,&v->rpDyno_,sizeof mine)&&fabs(md_kw_to_hp(v->dyno_.peak_kw)-206.4)<0.1&&file_reads==r);
+      assert(!strcmp(text(v,kTNm),"100")&&!strcmp(text(v,kTKw),"28")&&!strcmp(text(v,kTPeakKw),"--"));
+      tick(v,250);   // row 9, by the tick itself; the live graph gets the live column
+      assert(v->graph_[kCols-1u]>200&&v->rpGraph_[kCols-1u]<30&&v->rpGraph_[kCols-1u]>28&&!strcmp(text(v,kTNm),"100"));
+      tick(v,250);assert(!strcmp(text(v,kTNm),"300")&&!strcmp(text(v,kTPeakKw),"35"));}
+     // Stop (not with OPTION open): back on Recording. The live Dyno has only its own.
+     v->event(100u,1,false);press(v,kButton);tick(v,250);assert(v->view_==kReplayView);v->event(100u,1,true);
+     press(v,kButton);tick(v,250);
+     assert(v->view_==kSummaryView&&v->rp_<0&&!strcmp(text(v,kTButton),"Back")&&!strcmp(text(v,kTOpt0),"drive-3   1 / 2"));
+     show(v,101u);assert(!strcmp(text(v,kTPeakKw),"206")&&!strcmp(text(v,kTPeakNm),"350"));
+     show(v,102u);press(v,kOpt0);tick(v);
+     // On Replay a press on a place that is not drawn is Stop's (the ring is on it).
+     press(v,kOpt0+1u);tick(v,250);assert(v->view_==kReplayView);
+     v->event(0,kFsSelect0+kOptPlace0+3u,true);assert(v->ringPlace()==kOptPlace0-1u);
+     press(v,kOpt0+3u);tick(v,250);assert(v->view_==kSummaryView&&v->rp_<0);
+     // Another view by the strip stops it; so does leaving the app, which also closes Recording: the app comes back
+     // on Record, so nobody is left on a page whose Back they could not reach (emulator 2026-12-27).
+     press(v,kOpt0+1u);tick(v,250);assert(v->view_==kReplayView&&v->rp_>=0);
+     press(v,kStrip0+1u);tick(v,250);assert(v->view_==101u&&v->rp_<0);
+     show(v,102u);press(v,kOpt0);tick(v);press(v,kOpt0+1u);tick(v,250);assert(v->view_==kReplayView&&v->rp_>=0);
+     leave_page(v,100u);tick(v);
+     assert(v->view_==102u&&v->rp_<0);
+     open_page(v,100u);
+     // A recording without a summary (made before this, or its start not known): from its first row, to its end.
+     press(v,kOpt0);tick(v,250);assert(v->view_==kSummaryView&&!strcmp(text(v,kTOpt0),"drive-3   1 / 2"));   // View recordings
+     press(v,kOpt0);tick(v);   // the next older one
+     assert(v->view_==kSummaryView&&!strcmp(text(v,kTOpt0),"drive-2   2 / 2")&&!strcmp(text(v,kTRaw),"No summary for this recording"));
+     press(v,kOpt0+1u);tick(v,250);
+     assert(v->view_==kReplayView&&!strcmp(text(v,kTStatus),"drive-2.csv  0:00")&&!strcmp(text(v,kTNm),"150")&&!strcmp(text(v,kTRpm),"3,000"));
+     for(int i=1;i<5;++i){tick(v,250);assert(v->view_==kReplayView);}
+     assert(!strcmp(text(v,kTPeakNm),"150")&&!strcmp(text(v,kTKw),"63"));
+     tick(v,250);assert(v->view_==kSummaryView&&v->rp_<0&&!strcmp(text(v,kTOpt0),"drive-2   2 / 2"));
+     // The file is gone (or cannot be opened): it stays on Recording and says so in the one line.
+     remove(LOGS "/drive-2.csv");
+     {const unsigned o=file_opens;
+      press(v,kOpt0+1u);assert(file_opens==o);tick(v,250);
+      assert(v->view_==kSummaryView&&v->rp_<0&&file_opens==o+1u&&!strcmp(text(v,kTRaw),"Could not open this recording"));}
+     press(v,kOpt0);tick(v);assert(!strcmp(text(v,kTOpt0),"drive-3   1 / 2")&&!text(v,kTRaw)[0]);
+     // The recording being replayed is removed by a new recording starting (the oldest of five): the replay stops.
+     for(int n=4;n<=7;++n){char p[96];snprintf(p,sizeof p,LOGS "/drive-%d.csv",n);FILE* o=fopen(p,"w");fputs("x\n",o);fclose(o);}
+     press(v,kButton);tick(v);press(v,kOpt0);tick(v);
+     for(int i=0;i<4;++i){press(v,kOpt0);tick(v);}
+     assert(!strcmp(text(v,kTOpt0),"drive-3   5 / 5"));
+     press(v,kOpt0+1u);tick(v,250);assert(v->view_==kReplayView&&v->rp_>=0);
+     drive(v,120);v->startLog(v->nowMs());
+     assert(v->log_&&!strcmp(v->logName_,"drive-8.csv")&&v->view_==kSummaryView&&v->rp_<0);
+     {FILE* o=fopen(LOGS "/drive-3.csv","r");assert(!o);}
+     // The recording that is being written can be replayed: what is written so far (each row's place in the file
+     // goes to its summary as it is written), then it ends by itself. The recording goes on.
+     press(v,kOpt0);tick(v,100);assert(!strcmp(text(v,kTOpt0),"drive-8   1 / 5"));
+     for(int k=0;k<10;++k){drive(v,120);tick(v,100);}
+     assert(v->rec_.rows>=4&&v->rec_.row[0]==static_cast<long>(strlen(kCsvHead))&&v->rec_.row[1]>v->rec_.row[0]);
+     press(v,kOpt0+1u);tick(v,100);
+     assert(v->view_==kReplayView&&!strcmp(text(v,kTStatus),"drive-8.csv  0:00")&&!strcmp(text(v,kTNm),"350"));
+     {int n=0;for(;n<100&&v->view_==kReplayView;++n){drive(v,120);tick(v,100);}
+      assert(n>=4&&n<100&&v->view_==kSummaryView&&v->rp_<0&&v->log_);}
+     press(v,kButton);tick(v,100);press(v,kButton);tick(v,100);assert(!v->log_&&line_of(8)&&line_of(8)->offset==0);
+     assert(file_read_max<=512u&&hmi_test_write_count==before);   // never a bigger read, and nothing went to iDrive
+     leave_page(v,100u);tick(v);v->shutdown();}
+
+    // Sport displays with the Dyno's figures (2026-12-27, src/sport_gauge.h): switched on and off in Tools, which
+    // writes or removes this file and restarts iDrive.
+    {const char* const file="build/test-mdrive-data/MDrive-sport";const unsigned before=hmi_test_write_count;
+     remove(file);
+     #define SPORT_FILE(s) {FILE* f=fopen(file,"w");fputs(s,f);fclose(f);}
+     MDrive* v=make();assert(!v->sport_.on()&&!sg::running());v->shutdown();assert(access(file,F_OK)!=0);
+     SPORT_FILE("1 0 0\n")   // this iDrive version is not known: off, and Tools can say why
+     v=make();assert(!v->sport_.on()&&!sg::running());v->shutdown();
+     {char l[8]="";FILE* f=fopen(file,"r");assert(f&&fgets(l,sizeof l,f));fclose(f);assert(!strcmp(l,"-1\n"));}
+     sg::state.ready=true;SPORT_FILE("1 0 0\n")
+     v=make();assert(v->sport_.on()&&sg::running()&&sg::state.want&&access(file,F_OK)==0);
+     // What BMW's page may show: a pair, 0 standing still and on overrun, the Dyno's own peak for the full scale.
+     cds(v,kSpeed,"{\"speedActual\":80}");cds(v,kRpm,"{\"RPMSpeed\":3000}");cds(v,kTorque,"{\"torque\":300}");
+     assert(sg::live.valid&&sg::live.nm==300u&&sg::live.rpm==3000u);
+     {SgShown s=sg_values(320u,400u,sg::live,static_cast<uint32_t>(v->nowMs()));assert(s.ours&&s.v[0]==320u&&s.v[1]==400u&&s.v[2]==39u&&s.v[3]==75u);}   // 126 hp
+     cds(v,kTorque,"{\"torque\":-40}");assert(sg::live.nm==0);
+     cds(v,kTorque,"{\"torque\":300}");cds(v,kSpeed,"{\"speedActual\":0}");assert(sg::live.nm==0);
+     // The trial: refreshing BMW's page waits for it to be written; good for 20 s, or closed again, clears it.
+     // The full scales chosen in Tools are read as the page opens, before our figures are first shown, and again every
+     // second: BMW's page counts as open from iDrive's start on (emulator 2026-12-28), so there is no later opening.
+     {FILE* f=fopen("build/test-mdrive-data/MDrive-sport-top","w");assert(f);fputs("600 700\n",f);fclose(f);}
+     tick(v,250);assert(!sg::live.setHp);
+     assert(!sg::state.armed);sg::state.taken=1;sg::state.open=1;tick(v,250);assert(sg::state.armed);
+     assert(sg::live.setHp==600u&&sg::live.setNm==700u);
+     {FILE* f=fopen("build/test-mdrive-data/MDrive-sport-top","w");assert(f);fputs("800 900\n",f);fclose(f);}
+     tick(v,1100);assert(sg::live.setHp==800u&&sg::live.setNm==900u&&sg::state.armed);
+     remove("build/test-mdrive-data/MDrive-sport-top");tick(v,1100);assert(!sg::live.setHp&&!sg::live.setNm);   // Automatic again
+     sg::state.open=0;tick(v,250);sg::state.open=1;tick(v,250);assert(sg::state.armed);
+     sg::state.open=0;tick(v,250);assert(!sg::state.armed);
+     {char l[8]="";FILE* f=fopen(file,"r");assert(f&&fgets(l,sizeof l,f));fclose(f);assert(!strcmp(l,"1 1 0\n"));}
+     tick(v,1000);assert(v->tickRunning_);   // Drive closed: it goes on
+     remove(file);sg::state.open=1;tick(v,250);   // switched off in Tools, and iDrive has not restarted yet
+     assert(!v->sport_.on()&&!sg::state.want&&!sg::state.armed);
+     v->shutdown();assert(!sg::running()&&access(file,F_OK)!=0);sg::state.open=0;
+     SPORT_FILE("1 0 2\n")   // two starts that never got through: off, with the reason
+     v=make();assert(!sg::running()&&!v->sport_.on());
+     {char l[8]="";FILE* f=fopen(file,"r");assert(f&&fgets(l,sizeof l,f));fclose(f);assert(!strcmp(l,"-2\n"));}
+     v->shutdown();sg::state=sg::State();remove(file);assert(hmi_test_write_count==before);}
 
     puts("mdrive page: ok");
     return 0;

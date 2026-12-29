@@ -1,4 +1,4 @@
-"""App languages (2026-12-21, docs/superpowers/specs/2026-12-21-app-languages-design.md).
+"""App languages (2026-12-21).
 
 Every text a driver reads, in one list, and each language's file for the car.
 

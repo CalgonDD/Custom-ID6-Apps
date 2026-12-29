@@ -1,4 +1,4 @@
-"""The full-screen tiles and knob ring (owner-approved Previews/Fullscreen_four_2026-11-27, tools/preview_fs_four.py):
+"""The full-screen tiles and knob ring (tools/preview_fs_four.py):
 a rounded dark tile with a gentle top-to-bottom shade and a bold centred title (optional grey sub line, orange "On" /
 "Active" badge and frame), and the blue knob ring with its glow, drawn as its own transparent picture so the
 full-screen program can show it over whichever tile the knob is on."""

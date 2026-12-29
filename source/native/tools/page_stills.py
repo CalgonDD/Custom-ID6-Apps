@@ -1,5 +1,5 @@
-"""Each full-screen app's iDrive page shows a still of its own screen instead of the plain page (owner 2026-12-18,
-"Yes, build both"; his video: a quarter to half a second of plain page at every app open, page change and OPTION).
+"""Each full-screen app's iDrive page shows a still of its own screen instead of the plain page (2026-12-18;
+without it a video showed a quarter to half a second of plain page at every app open, page change and OPTION).
 
 Why: our full-screen picture is a layer over iDrive's page. Whenever it steps aside (OPTION, iDrive sliding a page
 in, the moment before it comes up) iDrive's own page shows, and that page held only the plain picture
@@ -16,7 +16,7 @@ first, it copies the M240i's zip).
 Pages page_stills does not know (MTools, MStrobe's patterns page, MBoost's settings page) keep what they show now, and
 so does MHDLive (its V2 look swaps the page and screen file but not the zip, so V2 would show V1's still).
 MTemps and MShift: their images zips (942 / 927 KB) are near the limit, so their stills have 16 colours (19 / 32 KB)
-and the zips may pass the 950 KB png_small.LIMIT up to 1,000,000 bytes (owner 2026-12-18: "Yes, allow it").
+and the zips may pass the 950 KB png_small.LIMIT up to 1,000,000 bytes (2026-12-18).
 Stills are saved like every other car-proven picture (tools/png_small.py: at most 256 colours, 8-bit RGBA).
 
 Run from native/ after an app's generator (each writes the plain picture and plain pages again):
@@ -74,8 +74,9 @@ def _paged(pages, place_pages, tile=lambda k: (TILE_MODEL0 + k, TILE_IMAGE0 + k)
 
 
 def _tune(module):
+    import tune_app
     spec = __import__(module)
-    return _paged(spec.PAGES, [p[1] for p in spec.PLACES])
+    return _paged(spec.PAGES, [p[1] for p in spec.PLACES], lambda k: (tune_app.tile_model(k), tune_app.tile_image(k)))
 
 
 def _mservice():

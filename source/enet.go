@@ -127,7 +127,7 @@ func enetLinks() (cable, others []enetLink, err error) {
 }
 
 // adapterNet is the small network (mask 255.255.255.0 or smaller) this device's 169.254 address local is on, when it
-// is: a Wi-Fi ENET adapter that hands out 169.254 addresses of its own (a tester's VXSCAN, 2026-12-23: 169.254.255.x,
+// is: a Wi-Fi ENET adapter that hands out 169.254 addresses of its own (a VXSCAN, 2026-12-23: 169.254.255.x,
 // router .1, head unit .101, gateway .102). The head unit is then one of its few addresses, not the cable's usual one.
 // It counts only with the car's gateway among those addresses: a cable with a typed-in address and a small mask has
 // the gateway elsewhere in 169.254, and stays as it was.
@@ -593,7 +593,7 @@ func sshHead(link enetLink, gateways, heads []string, carHere bool) string {
 		}
 	}
 	// Once the car has answered, one missed try doesn't mean SSH is off: a head unit can leave the first one unanswered
-	// for 4 seconds and take the next (the owner's car, 2026-12-19).
+	// for 4 seconds and take the next (one car, 2026-12-19).
 	waits := sshWaits
 	if !carHere {
 		waits = waits[:1]

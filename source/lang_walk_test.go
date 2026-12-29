@@ -1,7 +1,7 @@
 package main
 
-// Owner 2026-12-22: "We need to make sure it actually puts everything correctly for the settings selected in the
-// launcher." Every app in every look, with and without M branding, and MShift / M Apps in every rev range, is installed
+// 2026-12-22: make sure the installer actually puts everything correctly for the settings selected in the
+// it. Every app in every look, with and without M branding, and MShift / M Apps in every rev range, is installed
 // with a language download that has something for every screen file the installer carries; every screen file sent
 // must come out with the language's letters and its word pictures (the rev range's dial included).
 

@@ -1,5 +1,5 @@
-// Airplay (2026-11-27, owner approved STAGE3_CAR_VIDEO_DESIGN_2026-11-27.md and the "page with hint" preview,
-// Previews/Airplay_app_2026-11-27/2_plain_page_with_hint.png): the iPhone's screen on the iDrive display.
+// Airplay (2026-11-27):
+// the iPhone's screen on the iDrive display.
 //
 // The iDrive page (state 100) is one plain picture with the hint ("Waiting for your iPhone ..."); this plugin never
 // writes to it. While the page is open it runs the AirPlay receiver (airplay-receiver-qnx --app, GPL-3, a separate
@@ -7,10 +7,10 @@
 // and MHDLive: reverse gear, park distance control, another iDrive screen (camera, Check Control, a call, a menu),
 // OPTION / focus loss, and the page being left. Each step-aside is a "hide" sent at once from the handler. Leaving
 // the page stops the receiver, so "BMW iDrive" disappears from the iPhone's list. If the receiver stops while its
-// picture is up, "--restore" puts the screen back. Works parked and driving (owner: off-road testing only, no
+// picture is up, "--restore" puts the screen back. Works parked and driving (off-road testing only, no
 // speed gate).
 //
-// Settings (2026-12-22, owner approved): OPTION > Settings opens state 101, a plain iDrive list as MShift's setting
+// Settings (2026-12-22): OPTION > Settings opens state 101, a plain iDrive list as MShift's setting
 // pages. The main page stays shown under it and only loses the focus, so the picture hides and the receiver (with a
 // playing video's sound) runs on. The buttons only change state; the tick saves kSettingsFile and writes the two
 // labels kQuietMs after the last press. The receiver looks at the file once a second (the delay, YouTube only); the
@@ -99,7 +99,7 @@ class Airplay : public bmw::PluginApp {
     int control_, status_;
     unsigned state_, seq_;
     bool asked_, quitting_, blocked_;
-    // PDC (owner 2026-11-27, car run 12:48: after reversing the PDC display had gone but full-screen never came
+    // PDC (2026-11-27, car run 12:48: after reversing the PDC display had gone but full-screen never came
     // back): PDC switching on takes full-screen down at once, as before, but no longer holds it down for as long
     // as the car reports PDC on. It comes back when our page has the focus again (back from the PDC view) or
     // when PDC ends. Reverse gear still holds it down for as long as the car is in R.

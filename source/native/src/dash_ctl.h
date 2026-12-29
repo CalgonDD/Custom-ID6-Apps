@@ -1,5 +1,5 @@
-// dash_ctl.h: the plugin side of the full-screen MTemps, MBoost and MLaunch (2026-11-27, step 2 of the owner-approved
-// FULLSCREEN_DESIGN_2026-11-26.md). Included by src/mtemps.cpp, src/mboost.cpp and src/mlaunch.cpp after
+// dash_ctl.h: the plugin side of the full-screen MTemps, MBoost and MLaunch (2026-11-27).
+// Included by src/mtemps.cpp, src/mboost.cpp and src/mlaunch.cpp after
 // their trace / worker helpers and after their generated src/dash_models_<App>.h (kDashModels).
 //
 // The app's main page is now the plain page (tools/make_dash_pack.py), never written. What the plugin used to write
@@ -8,7 +8,7 @@
 // are MShift's and MHDLive's, car-tested: the picture steps aside at once (a UDP datagram from the handler, never an
 // iDrive write) for reverse gear, park distance control switching on, another iDrive screen, focus loss, the app's
 // settings pages and a hidden page; it comes back 100 ms (was 300, 2026-12-13) after the page has the focus again (1.5 s after reverse /
-// PDC end). PDC (owner 2026-11-27): switching on hides it; it does not hold it down while PDC stays reported on. A
+// PDC end). PDC (2026-11-27): switching on hides it; it does not hold it down while PDC stays reported on. A
 // program that stops while its picture is up gets "--restore". Each held-back reason is traced once (screen_wait).
 #ifndef DASH_CTL_H
 #define DASH_CTL_H
@@ -155,7 +155,7 @@ public:
             event("context_own vc=%d (just before the page's focus)", vc_);
         }
     }
-    // The app's preview in the iDrive list (2026-12-15, owner's video: half a second of empty page before the
+    // The app's preview in the iDrive list (2026-12-15, seen on video: half a second of empty page before the
     // picture): while the knob rests on the app, the program starts hidden after kWarmMs (not for every app scrolled
     // past), so opening the page only has to show the picture. Left without opening: ended kLingerMs later (a press
     // hides the preview just before the page opens).

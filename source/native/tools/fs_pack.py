@@ -13,6 +13,7 @@ write_pack(path, background, comps, defaults, images, models, texts, styles)
   fonts     optional {style id: [(code, advance, picture, pen x, pen y)]}: letters drawn elsewhere (tools/design,
             the design's own font) instead of Arial from the style key
   graphs    optional [(model, kind, first, count, steps, x, y, w, h, line, fill)]: history graphs (src/dash_view.h),
+            or kind 2, a track shape: texts model..model+count-1 (consecutive models), first = the dot's text model,
             line / fill premultiplied 0xAARRGGBB. None or empty: the pack is as it always was"""
 import struct
 
@@ -62,8 +63,8 @@ def write_pack(path, background, comps, defaults, images, models, texts, styles,
             out += [code, advance, (ox - px) & 0xFFFFFFFF, (oy - py) & 0xFFFFFFFF, cw, ch] + words
     if graphs:
         out += [len(graphs)]
-        for model, *rest in graphs:
-            out += [slots[model]] + [v & 0xFFFFFFFF for v in rest]
+        for model, kind, first, *rest in graphs:   # kind 2 (a track shape): `first` is the car's dot text model
+            out += [slots[model], kind, slots[first] if kind == 2 else first] + [v & 0xFFFFFFFF for v in rest]
     path.write_bytes(pack_index.with_index(struct.pack(f"<{len(out)}I", *out)))
     return kept
 

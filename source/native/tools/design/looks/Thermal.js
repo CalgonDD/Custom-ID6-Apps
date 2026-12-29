@@ -1,6 +1,6 @@
-// Thermal (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22/09_Thermal.jpg; drawing: design kit looks5.js
-// and looks6.js): a heat camera. Black frames with corner marks, a reticle on the main reading, bars in the camera's
-// palette from deep blue to white. Differences from the drawing, because of what the apps send: see each page.
+// Thermal (2026-12-22):
+// a heat camera. Black frames with corner marks, a reticle on the main reading, bars in the camera's
+// palette from deep blue to white. Limits set by what the apps send: see each page.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Thermal, OFF = "#1A1A1A", PINK = "#FF3D8A", MARK = "#BDBDBD";
   // n blocks from (x, y) across w: the lit ones, in the palette or in colour c

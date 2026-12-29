@@ -1,4 +1,4 @@
-/* The steering-wheel button's learn and hold rules (src/wheel_hold.c, docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md). */
+/* The steering-wheel button's learn and hold rules (src/wheel_hold.c). */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-// M Apps (2026-12-07, owner-approved MAPPS_DESIGN_2026-12-07.md): MShift, MBoost, MTemps, MLaunch and MStrobe as one
+// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe as one
 // iDrive app, a strip of five labelled buttons on the left of each app's page.
 //
 // The five apps' own sources are compiled here unchanged, each in its own namespace, on a stand-in for the plugin
@@ -14,9 +14,9 @@
 // Each app keeps its own worker, its own full-screen control port and its own visibility / focus rules: only the
 // app whose page is open shows anything. Since v2 the five share one full-screen window (below). The packs (plugin/MApps_<App>_screen.pak) draw the strip; this plugin
 // says which strip button has the knob ring (g_mapps_ring, sent with every "show": src/dash_ctl.h, src/mshift.cpp).
-// The entry opens MShift (owner, 2026-12-07: "Always MShift").
+// The entry opens MShift (2026-12-07: always MShift).
 //
-// Single page (2026-12-08, owner: "it should all be one app"): the car trace showed iDrive previewing the page behind a
+// Single page (2026-12-08: it should all be one app): the car trace showed iDrive previewing the page behind a
 // strip button while the knob rested on it (the knob then jumped back up the strip) and keeping every page a strip
 // button opened in its BACK history. So M Apps is now ONE iDrive page (kMAppsState). The strip buttons are plain
 // raActions: the plugin switches the app itself - the one page's visibility / focus go to the active app only (the
@@ -122,7 +122,7 @@ private:
 #include "launch_records.h"
 #include "launch_timer.h"
 
-// ---- M Apps v2 (2026-12-07, owner-approved MAPPS_V2_DESIGN_2026-12-07.md): one full-screen window for all five ----
+// ---- M Apps v2 (2026-12-07): one full-screen window for all five ----
 // mapps-screen-qnx (src/mapps_screen.c) listens on every app's own control port and draws whichever app is in front,
 // so the five apps' controllers (src/mshift.cpp, src/dash_ctl.h) keep their rules and only these hooks change under
 // MAPPS_SUB: the program is started once here (not per app), never ended by one app, told which app is in front the
@@ -132,7 +132,7 @@ private:
 #define MAPPS_SCREEN_PROGRAM MAPPS_DIR "mapps-screen-qnx"
 #endif
 static const unsigned kMAppsSwitchMs = 1500u;   // a strip press: the old page's hides are soft for this long
-// Car trace 2026-11-29 20:45: a real page open is "main_shown" then "main_focus_in" 1 ms later. Owner 2026-12-07: the
+// Car trace 2026-11-29 20:45: a real page open is "main_shown" then "main_focus_in" 1 ms later. 2026-12-07: the
 // knob resting on the MBoost strip button opened and closed the window. So inside M Apps a page that is made visible
 // without getting the focus within this long (focus first counts too) never takes the window.
 static const unsigned kMAppsFocusPairMs = 100u;

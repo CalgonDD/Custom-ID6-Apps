@@ -1,5 +1,5 @@
-/* MStrobe patterns 10-39 (spec docs/superpowers/specs/2026-12-12-mstrobe-patterns-design.md, "The patterns"): each
- * written in lamp roles from its approved one-line description. Steps and timings are MStrobe's own (no third-party
+/* MStrobe patterns 10-39: each
+ * written in lamp roles from its one-line description. Steps and timings are MStrobe's own (no third-party
  * show is copied). Every step is at least 50 ms on and 40 ms dark; every pattern lasts 6-20 s. Random patterns draw
  * only from the caller's xorshift state. */
 #ifndef MSTROBE_PATTERNS_H

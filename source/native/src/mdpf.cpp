@@ -1,4 +1,4 @@
-// MDPF: the diesel particulate filter (design docs/superpowers/specs/2026-12-16-mdpf-design.md). Every request to the car
+// MDPF: the diesel particulate filter (2026-12-16). Every request to the car
 // is made by mdpf-qnx (src/mdpf_worker.c), which makes all the safety checks itself: this plugin only says "do X" and
 // reads its result lines.
 //
@@ -75,6 +75,8 @@ class MDPF : public bmw::PluginApp {
     bool asked_, done_;          // a regeneration was accepted and not seen finished; one was seen finishing
     long lastDist_;              // the last known distance since a regeneration, m (kept between visits)
     bool lastRun_;
+    uint64_t runSince_, idleAt_;  // when it was first seen running, and last seen not running (0: never)
+    bool runWhole_;               // it was seen to start, so runSince_ is its start (a read or two late)
     uint64_t armedUntil_;        // a second press on Start regeneration sends until then (0: not armed)
     uint64_t confirmUntil_;      // "Reset the filter values" works until then (0: button 1 not pressed)
     bool statusWanted_;
@@ -232,6 +234,13 @@ class MDPF : public bmw::PluginApp {
     // One good read further: a regeneration has finished when the distance since the last one starts again.
     void follow() {
         const long dist=v_[kVDist];
+        const uint64_t now=nowMs();
+        // another one: not running before, or one finished while the app was closed
+        if (v_[kVRun]==1 && (!lastRun_ || !runSince_ || (dist!=kUnknown && lastDist_!=kUnknown && dist<lastDist_))) {
+            runSince_=now;
+            runWhole_=idleAt_ && now-idleAt_<2u*kRereadMs+kRereadMs/2u;
+        }
+        if (v_[kVRun]==0) { runSince_=0; idleAt_=now; }
         if (v_[kVRun]==1 && !lastRun_) done_=false;
         if (v_[kVCancel]==1) asked_=true;              // ours, also after a restart
         if (v_[kVRun]!=kUnknown) lastRun_=v_[kVRun]==1;
@@ -366,7 +375,11 @@ class MDPF : public bmw::PluginApp {
         memset(text_,0,sizeof text_);
         if (page==101u) { if (bar_[0]) put(kTAnswer,"%s",bar_); return; }
         put(kTMsg,"%s",bar_[0] ? bar_ : supported_ && v_[kVRun]!=kUnknown && v_[kVRun]!=1 ? whyNot() : "");
-        put(kTState,"%s",stateText());
+        // how long it has been running; ">": it was running already when the app first looked
+        if (v_[kVRun]==1 && runSince_ && !strcmp(stateText(),tr("Regenerating, keep driving"))) {
+            const unsigned long s=static_cast<unsigned long>((nowMs()-runSince_)/1000u);
+            put(kTState,"%s   %s%lu:%02lu",stateText(),runWhole_ ? "" : ">",s/60u,s%60u);
+        } else put(kTState,"%s",stateText());
         putGrams(kTSoot,v_[kVSoot]);
         putGrams(kTAsh,v_[kVAsh]);
         if (v_[kVTemp]==kUnknown) put(kTTemp,"--"); else put(kTTemp,"%ld \xb0" "C",v_[kVTemp]);
@@ -489,7 +502,7 @@ public:
     MDPF(bmw::IDispatcher& d,bmw::BasicString<char> name,unsigned maj,unsigned min,
             bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),child_(-1),pipe_(-1),generation_(0),used_(0),job_(kNone),
-          supported_(false),family_('?'),asked_(false),done_(false),lastDist_(kUnknown),lastRun_(false),
+          supported_(false),family_('?'),asked_(false),done_(false),lastDist_(kUnknown),lastRun_(false),runSince_(0),idleAt_(0),runWhole_(false),
           armedUntil_(0),confirmUntil_(0),statusWanted_(false),statusAt_(0),
           barUntil_(0),hint_(false),firstPress_(0),page_(0),tickRunning_(false),cdsRegistered_(false),
           dashVisible_(false),dashFocused_(true),visibleMask_(0),focusMask_(0),lastPage_(0),noPageSince_(0),

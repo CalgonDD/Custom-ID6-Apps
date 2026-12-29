@@ -161,7 +161,7 @@ class LangDraw(unittest.TestCase):
         self.assertLess(drawn(1280, (100, 5, 400, 55), 700), full)      # beside the button: room not known
         self.assertLess(drawn(1280), full)
 
-    def test_a_label_grows_into_the_room_its_page_maker_gives(self):   # owner 2026-12-25: small MDrive labels
+    def test_a_label_grows_into_the_room_its_page_maker_gives(self):   # 2026-12-25: small MDrive labels
         font = ImageFont.truetype("arial.ttf", 20)
         def width(room=None):
             lang_draw.use("en")
@@ -188,7 +188,7 @@ class LangDraw(unittest.TestCase):
             return right - left
         self.assertEqual(width("\nOil"), width("Oil"))
 
-    def test_a_word_too_long_for_its_button_goes_on_two_lines(self):   # owner 2026-12-25
+    def test_a_word_too_long_for_its_button_goes_on_two_lines(self):   # 2026-12-25
         font = ImageFont.truetype("arial.ttf", 20)
         def height(size, y=None, text="Links hinten im Wagen"):
             lang_draw.use("en")

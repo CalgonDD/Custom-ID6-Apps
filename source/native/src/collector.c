@@ -583,7 +583,7 @@ static int scan_all(int *fd) {
     return running && i==count;
 }
 
-/* Engine only (DME 0x12, and 0x13 on a V8/V12 with two) - the owner's choice (2026-11-18):
+/* Engine only (DME 0x12, and 0x13 on a V8/V12 with two) - chosen 2026-11-18:
    other modules' stored entries have no descriptions here and read as noise. So clearing erases the
    DME's fault memory (14 FF FF FF) and info memory (31 01 0F 06) only - sent to the DME itself, never
    to every module at once - and engine_job() then reads it again. Returns 1 if the clear was accepted. */
@@ -617,7 +617,7 @@ static int clear_dme(int *fd, unsigned ecu, int *extended) {
             nrc = first;
         }
     }
-    /* Issue 9: several DMEs (the owner's B58 too) refuse 14 with NRC 22 through the head unit in both sessions. The
+    /* Issue 9: several DMEs (a B58 test car too) refuse 14 with NRC 22 through the head unit in both sessions. The
        standard OBD clear (04) goes through another path in the DME; unproven on a car, and the read-back below
        shows whether it worked. */
     if (n == -2 && nrc == 0x22 && running) {
@@ -716,7 +716,7 @@ static void battery(int *fd) {
    Electric flap formats, one per DME family, from BMW's own description files
    (open = 10 % duty, closed = 90 %):
      1  2F 60 FD 03 HH LL      duty % x 100     MEVD17.2.3 B38/B48/B58, DME 8.
-                                                PROVEN on the owner's B58 (03E8 open, 2328 closed).
+                                                PROVEN on a B58 (03E8 open, 2328 closed).
      2  2F 60 FD 03 HH LL TT   duty % x 655.36, TT = hold time in s / 2 (FF = 510 s)
                                                 MEVD17.2.x: N20, N55, N63TU, S63TU. The DME
                                                 answers format 1 with NRC 13 (wrong length).
@@ -828,7 +828,7 @@ static void flap(int *fd, unsigned mode) {
     flap_result(type, n, nrc);
 }
 
-/* The steering-wheel button (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): listening only, no
+/* The steering-wheel button: listening only, no
    gateway. --wheel-probe: 40 s of every non-05.00 MOST message (Save Diagnostics). --wheel-learn: 20 s, prints
    "LEARNED <key>" for the first held button, else "NOTHING". --wheel <key>: until stopped (or the app is gone),
    "HOLD" for each hold of 1.5 s; the app moves the flap. */
@@ -1533,7 +1533,7 @@ int main(int argc, char **argv) {
     memset(&cfg,0,sizeof cfg);
     cfg.host=demo?0:host; cfg.port=port; cfg.transport=DIAG_AUTO; cfg.kind=DIAG_LOOP;
     cfg.dsi_name="mboost"; cfg.session=session;
-    /* The gearbox (EGS 0x18, DA12) answered through the MOST tunnel on the owner's F22 (2026-11-18), so the
+    /* The gearbox (EGS 0x18, DA12) answered through the MOST tunnel on a test F22 (2026-11-18), so the
        transmission gauge also works without OBD. any_ecu lets MOST requests reach it; MBoost only ever asks
        the DME and the EGS. */
     cfg.any_ecu=1;
@@ -1614,7 +1614,7 @@ int main(int argc, char **argv) {
                 }
                 /* Coolant and rail pressure have an OBD fallback (below). While the value shown came from it, a
                    refused or failed DID read keeps it: on MOST each read sends a frame at once, and clearing the
-                   bit here showed "--" until the fallback refilled it, every 2 s (owner 2026-12-09, coolant). */
+                   bit here showed "--" until the fallback refilled it, every 2 s (2026-12-09, coolant). */
                 const uint64_t bit = i ? BD_BIT(i-1) : 0;
                 const int has_fallback = i && (i-1 == BD_COOLANT || i-1 == BD_RAIL);
                 if (!dids[i]) { f.valid &= ~bit; continue; }   /* no such reading on this engine (diesel timing) */
@@ -1693,7 +1693,7 @@ int main(int argc, char **argv) {
             /* Published MHD+ MG1 monitor layout: the tune's active ethanol
                percentage, distinct from the raw ECA sensor. Its own timer, not
                the dids[] staggering above, since it is a different UDS
-               service (2C, not 22). Over MOST too (owner 2026-12-11, GitHub
+               service (2C, not 22). Over MOST too (2026-12-11, GitHub
                issue 19); the tunnel's echo check takes only the 88 for it. */
             if (up && family == ENG_PETROL && (link.fd>=0 || diag_link_on_most(&link)) && (selected & BD_BIT(BD_ETHANOL)) &&
                 start>=next_ethanol) {

@@ -1,5 +1,5 @@
 """Save Diagnostics: one button saves a diagnostics snapshot on the car; the installer's next diagnostics pull collects
-it (design docs/superpowers/specs/2026-12-12-save-diagnostics-design.md). Built with tools/tune_app.py, the M Memory
+it. Built with tools/tune_app.py, the M Memory
 way: page 100 is the plain picture plus one real button; src/dash_screen.c draws everything.
 Usage (from native/): python tools/make_savediag.py [preview dir]"""
 import sys

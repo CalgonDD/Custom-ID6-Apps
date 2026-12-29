@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Save Diagnostics (docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): the iDrive button runs the
+// Save Diagnostics: the iDrive button runs the
 // pull's own sections on the car and keeps the output as a snapshot, which the next pull collects. The script is
 // built here from diagSections so the two never drift; native/plugin/savediag-snapshot.sh is its checked-in copy
 // (savediag_test.go keeps them equal).

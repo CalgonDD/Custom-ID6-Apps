@@ -1,6 +1,6 @@
-"""MHDLive's V2 look (owner approved 2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md; preview
-D:/BMW APP DEV/Previews/MHDLive_V2_2026-12-11/3_v2_active.png). The installer swaps these two files in for Classic's
-when the owner picks "V2" (install.go mhdliveLookFiles):
+"""MHDLive's V2 look (2026-12-11).
+The installer swaps these two files in for Classic's
+when the user picks "V2" (install.go mhdliveLookFiles):
 
   plugin/mhdlive-v2/MHDLive.xml           page 100: Classic's plain page with the nine see-through knob buttons where
                                           the V2 buttons are, in on-screen order (Max Cooling OFF above ON)
@@ -41,6 +41,10 @@ STATUS_TOP_MODEL, STATUS_CENTRE_MODEL, READ_TOP_MODEL, READ_RIGHT_MODEL = 100, 1
 DEGREE = 127                      # the glyph slot "°" (0xB0) is drawn from
 TEXT_TOP, TEXT_MID, STATUS_CENTRE, READ_RIGHT, TEXT_SIZE = 10, 26, 640, 1260, 18
 RING_MARGIN = 24
+# The user's map names (2026-12-27, src/mhd_view.h mv_names): 20 px bold letters, as the buttons' own words, drawn
+# over a named map button from x NAME_X, the button's colour painted first from x 40 to NAME_RIGHT (the ACTIVE tag
+# starts at 279). A letter's width is the "default" of name_advance_model(letter): models nothing else uses.
+NAME_GLYPH, NAME_X, NAME_FILL, NAME_RIGHT, NAME_CELL, NAME_SIZE = 58400, 46, 40, 275, 32, 20
 # (title, illustration, [(label, knob index k)]) - k as Classic: Map 1-4, OEM / Force Open / Force Closed, On, Off
 COLUMNS = (("ENGINE MAPS", "engine", [("MAP 1", 0), ("MAP 2", 1), ("MAP 3", 2), ("MAP 4", 3)]),
            ("EXHAUST FLAP", "exhaust", [("OEM", 4), ("FORCE OPEN", 5), ("FORCE CLOSED", 6)]),
@@ -76,7 +80,7 @@ def button(label, w, h, on):
     d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], outline=ORANGE if on else DIM, width=2)
     if on:
         d.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=ORANGE)
-        r = w - 15                                     # the "ACTIVE" tag (owner 2026-12-11)
+        r = w - 15                                     # the "ACTIVE" tag (2026-12-11)
         d.rounded_rectangle([r - 78, cy - 13, r, cy + 13], 13, fill=ORANGE)
         d.text((r - 39, cy), "ACTIVE", font=font(14, True), fill=(255, 255, 255), anchor="mm")
     d.text((46, cy), label, font=font(20, True), fill=TEXT, anchor="lm")
@@ -145,6 +149,38 @@ def glyphs():
     return out
 
 
+def name_advance_model(c):
+    return 29 + c - 32 if c - 32 < 71 else 224 + c - 32 - 71   # 29-99 and 224-247
+
+
+def name_glyphs():
+    """{letter: (advance, cell)}: NAME_CELL px cells, the letters centred on the cell's middle as PIL's "lm"."""
+    f = font(NAME_SIZE, True)
+    ascent, descent = f.getmetrics()
+    out = {}
+    for c in range(32, 127):
+        advance = round(f.getlength(chr(c)))
+        cell = Image.new("RGBA", (advance + 8, NAME_CELL), (0, 0, 0, 0))
+        ImageDraw.Draw(cell).text((0, NAME_CELL // 2 + (ascent - descent) / 2), chr(c), font=f, fill=TEXT + (255,), anchor="ls")
+        out[c] = (advance, cell)
+    return out
+
+
+def name_reference(img, name, x, y, h):
+    """A map button at (x, y) under the user's name, as the program draws it: its own colour over the old word, then
+    the name letter by letter."""
+    fill = img.getpixel((x + 38, y + h // 2))
+    ImageDraw.Draw(img).rectangle([x + NAME_FILL, y + 3, x + NAME_RIGHT - 1, y + h - 4], fill=fill)
+    g = name_glyphs()
+    at = x + NAME_X
+    for ch in name:
+        advance, cell = g[ord(ch)]
+        if at + advance > x + NAME_RIGHT:
+            break
+        img.alpha_composite(cell, (at, y + (h - 1) // 2 - NAME_CELL // 2))
+        at += advance
+
+
 def slot(ch):
     return DEGREE if ch == "\u00b0" else ord(ch) if 32 <= ord(ch) <= 126 else ord("?")
 
@@ -162,8 +198,9 @@ def text_reference(img, text, x, right=False):
     return img
 
 
-def frame(focus, active, status, readings=""):
-    """The whole page as the program should draw it: focus = knob index or None, active = set of knob indexes."""
+def frame(focus, active, status, readings="", names=()):
+    """The whole page as the program should draw it: focus = knob index or None, active = set of knob indexes,
+    names = the user's names for Map 1-4 ("" = the button's own word)."""
     img = Image.new("RGBA", (W, H), BG + (255,))
     img.alpha_composite(still())
     for k, label, x, y, w, h in buttons():      # the ring under every button, as Classic
@@ -171,6 +208,8 @@ def frame(focus, active, status, readings=""):
             img.alpha_composite(ring(w, h), (x - RING_MARGIN, y - RING_MARGIN))
     for k, label, x, y, w, h in buttons():
         img.alpha_composite(button(label, w, h, k in active), (x, y))
+        if k < len(names) and names[k]:
+            name_reference(img, names[k], x, y, h)
     text_reference(img, status, STATUS_CENTRE)
     text_reference(img, readings, READ_RIGHT, right=True)
     return img.convert("RGB")
@@ -193,6 +232,10 @@ def build_pack(path):
     for c, (advance, cell) in glyphs().items():
         defaults[ADVANCE_MODEL + c - 32] = advance
         images[GLYPH + c] = cell
+    for c, (advance, cell) in name_glyphs().items():
+        assert name_advance_model(c) not in defaults
+        defaults[name_advance_model(c)] = advance
+        images[NAME_GLYPH + c] = cell
     defaults.update({STATUS_TOP_MODEL: TEXT_TOP, STATUS_CENTRE_MODEL: STATUS_CENTRE, READ_TOP_MODEL: TEXT_TOP,
                      READ_RIGHT_MODEL: READ_RIGHT})
     assert max(defaults) < 256

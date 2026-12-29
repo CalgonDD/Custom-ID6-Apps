@@ -131,7 +131,7 @@ int main(){
     drive(app,opened+kSettleMs+kRampMs+5500,3000,50);
     assert(max_per_instant(after_ramp)<=3);
     assert(wrote(before,54) && !wrote(before,59) && wrote(before,61) && wrote(before,62) && wrote(before,71));   // 3000 rpm lights only the tachometer's lower half (model 54)
-    // Centred digits (2026-12-09; owner: they sat off-centre): an even count in whole slots (kDigitBase), an odd one
+    // Centred digits (2026-12-09: they sat off-centre): an even count in whole slots (kDigitBase), an odd one
     // in the half-slot-shifted set (kDigitHalf). 3000 rpm: 4 digits; 31 mph: 2 of 3 slots, shifted, slots 70-71.
     assert(shown(60)==kDigitBase+3u && shown(61)==kDigitBase && shown(62)==kDigitBase && shown(63)==kDigitBase);
     assert(shown(70)==kDigitHalf+3u && shown(71)==kDigitHalf+1u && shown(72)==kDigitHalf+11u);

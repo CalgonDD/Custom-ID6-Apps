@@ -1,5 +1,5 @@
-"""The accent colour on our apps' buttons (2026-12-07, MTOOLS_ACCENT_COLOUR_DESIGN 0.12; owner: "the gauges themselves
-can be excluded from the accents. Just buttons" / "or even just the outline of buttons in our custom apps").
+"""The accent colour on our apps' buttons (2026-12-07): the gauges themselves
+are excluded from the accents; only buttons, or just their outlines, in our custom apps.
 
 Writes plugin/accent-apps.map (read by src/accent_apps.h in mtools-accent-qnx, shipped with MTools): for each picture
 that is a button outline, which pixels the colour tool changes:
@@ -26,8 +26,8 @@ from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parents[1]
 PLUGIN = NATIVE / "plugin"
-# Option 2 (2026-11-30): the owner's build ships some files from native/private/plugin (MHDLive's pack with MHD's
-# logo, never published). The map must hold the sha256 of the file that is shipped, so the owner's map goes to
+# Option 2 (2026-11-30): the private build ships some files from native/private/plugin (MHDLive's pack with MHD's
+# logo, never published). The map must hold the sha256 of the file that is shipped, so the private map goes to
 # native/private/plugin/accent-apps.map (stage_payload.source_of picks it) and the published map in native/plugin is
 # made from the published files. ID6_PUBLIC=1 makes the published one while the private files are there.
 PRIVATE = NATIVE / "private" / "plugin"
@@ -53,7 +53,7 @@ RING = (96, 170, 236)   # tools/fs_tiles.py RING
 PICS = []
 for k in range(18):   # Effects page (tools/mtools_effects_page.py): chosen tile 63041 + 2k (orange bar) vs 63040 + 2k
     PICS.append(("MTools", "pak", 63041 + 2 * k, "g", 63040 + 2 * k))
-for ring in (55930, 55931, 55932, 55933, 55934, 63002, 63004, 63005, 63007, 63008, 63009, 63024, 63031):
+for ring in (55930, 55931, 55932, 55933, 55934, 63002, 63004, 63005, 63007, 63008, 63009, 63024, 63031, 63081, 63088, 63094, 63095, 63096):
     PICS.append(("MTools", "pak", ring, "r", None))
 for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921), (56927, 56926)):
     PICS.append(("MCodes", "pak", active, "g", twin))
@@ -190,9 +190,9 @@ def load(app, kind):
 
 def variants(app, kind):
     """Other versions of an app's file the installer may put on the car instead: MStrobe's pack for each car picture
-    (tools/make_mstrobe_cars.py, owner 2026-12-09). Same name, same listed pictures (only the car differs)."""
+    (tools/make_mstrobe_cars.py, 2026-12-09). Same name, same listed pictures (only the car differs)."""
     # and the app without M branding (tools/make_nom_current.py: only the title differs), so the accent colour follows
-    # there too (owner 2026-12-23: the orange must match the accent). Other looks have their own colours: never listed.
+    # there too (2026-12-23: the orange must match the accent). Other looks have their own colours: never listed.
     # not M Apps: its listed title picture (60002) is the one that differs without the M
     nom = [p for p in [PLUGIN / "looks" / app / "Current-noM" / file_name(app, kind)] if app != "MApps" and p.is_file()]
     if (app, kind) not in (("MStrobe", "pak"), ("MApps", "MStrobe")):

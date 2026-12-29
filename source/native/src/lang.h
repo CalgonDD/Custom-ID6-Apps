@@ -1,4 +1,4 @@
-/* App languages (2026-12-21, docs/superpowers/specs/2026-12-21-app-languages-design.md): tr("English") gives the
+/* App languages (2026-12-21): tr("English") gives the
  * text in the language the installer chose, or the English itself when there is no translation.
  *
  * The installer writes ID6_DATA_ROOT/ID6-lang.bin for every language but English (English: no file):

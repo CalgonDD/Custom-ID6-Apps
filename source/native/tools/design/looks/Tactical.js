@@ -1,5 +1,5 @@
-// Tactical (owner approved 2026-12-22, Previews/Five_reference_looks_2026-12-22/02_Tactical.jpg; drawing: design kit
-// looks10.js): a night-vision display. Dark green tiles with corner brackets, monospace letters, bracketed value boxes,
+// Tactical (2026-12-22):
+// a night-vision display. Dark green tiles with corner brackets, monospace letters, bracketed value boxes,
 // a ladder beside each value, 8-second history graphs; ONE theme colour, warnings keep their own colours.
 const TAC = (() => {
   const G = "#3CE07A", FILL = "#3CE07A29";   // the graph's fill: the theme colour at 16 %

@@ -1,4 +1,4 @@
-// Comic (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22/01_Comic.jpg; drawing: design kit looks5.js +
+// Comic (2026-12-22):
 // looks6.js): cream panels with ink outlines and offset shadows, halftone for everything unlit, Bangers lettering.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Comic, INK = 'stroke="#111111" stroke-width="2"';

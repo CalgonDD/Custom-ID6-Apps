@@ -69,7 +69,11 @@ static void parsing(void) {
            tables.graphs[0].y == 50 && tables.graphs[0].w == 200 && tables.graphs[0].h == 80 &&
            tables.graphs[0].line == LINE && tables.graphs[0].fill == FILL);
     assert(one(1, 0, 0, 0, 100, 50, 200, 80) == 0);             /* a number graph needs no steps */
-    assert(one(2, 0, 0, 0, 100, 50, 200, 80) != 0);             /* unknown kind */
+    assert(one(3, 0, 0, 0, 100, 50, 200, 80) != 0);             /* unknown kind */
+    assert(one(2, 9, 4, 0, 100, 50, 200, 80) == 0);             /* a track shape: texts 7..10, the dot in 9 */
+    assert(one(2, 9, 0, 0, 100, 50, 200, 80) != 0);             /* a shape with no texts */
+    assert(one(2, 9, 9, 0, 100, 50, 200, 80) != 0);             /* more than 8 */
+    assert(one(2, SP_MAX_MODEL, 4, 0, 100, 50, 200, 80) != 0);  /* no such dot slot */
     assert(one(0, 58100, 21, 0, 100, 50, 200, 80) != 0);        /* picture steps: none */
     assert(one(1, 0, 0, 0, 100, 50, 0, 80) != 0);               /* no width */
     assert(one(1, 0, 0, 0, 100, 50, 200, 7) != 0);              /* too low for the dot */
@@ -182,8 +186,51 @@ static void drawing(void) {
     assert(count_in(LINE, 250, 150, W, H) > 0);
 }
 
+/* one point of a kind 2 shape: x * 512 + y in 3 characters */
+static void put(char *out, unsigned x, unsigned y) {
+    static const char a[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const unsigned v = x * 512u + y;
+    out[0] = a[v >> 12 & 63]; out[1] = a[v >> 6 & 63]; out[2] = a[v & 63]; out[3] = 0;
+}
+
+static void shapes(void) {
+    unsigned i;
+    assert(one(2, 12, 2, 0, 100, 50, 100, 100) == 0);           /* texts 7 and 8, the dot in 12 */
+    memset(text, 0, sizeof text);
+    clear();
+    dv_paths(&tables, text, frame, W, W, H);                    /* no points: nothing */
+    assert(memcmp(frame, before, sizeof frame) == 0);
+    /* a square, corners (0,0) (511,0) (511,511) (0,511), the first chunk; then garbage the screen must skip */
+    put(text[7], 0, 0); put(text[7] + 3, 511, 0); put(text[7] + 6, 511, 511); put(text[7] + 9, 0, 511);
+    strcpy(text[8], "!!");
+    dv_paths(&tables, text, frame, W, W, H);
+    nothing_outside(100, 50, 100, 100);
+    assert(count_in(LINE, 100, 50, 200, 58) > 60);              /* the top edge */
+    assert(count_in(LINE, 100, 142, 200, 150) > 60);            /* the bottom edge */
+    assert(count_in(LINE, 100, 50, 108, 150) > 60);             /* the left edge: the loop closes */
+    assert(count_in(LINE, 120, 70, 180, 130) == 0);             /* inside: empty */
+    assert(count_in(FILL, 0, 0, W, H) == 0);
+    put(text[12], 256, 256);                                    /* the car: a dot in the middle */
+    clear();
+    dv_paths(&tables, text, frame, W, W, H);
+    {
+        unsigned dot = 0;
+        for (i = 0; i < (unsigned)(W * H); ++i) dot += frame[i] == sp_over(FILL, BG) || frame[i] == FILL;
+        assert(dot >= 20 && count_in(BG, 145, 95, 156, 106) < 121);
+    }
+    assert(one(2, 12, 2, 0, 250, 150, 200, 80) == 0);           /* past the frame's edge: clipped, no crash */
+    clear();
+    dv_paths(&tables, text, frame, W, W, H);
+    nothing_outside(250, 150, 70, 50);
+    assert(one(1, 0, 0, 0, 100, 50, 200, 80) == 0);             /* a history graph is never drawn as a shape */
+    clear();
+    dv_paths(&tables, text, frame, W, W, H);
+    assert(memcmp(frame, before, sizeof frame) == 0);
+}
+
 int main(void) {
     parsing();
+    shapes();
     sampling();
     drawing();
     sp_free(&pack);

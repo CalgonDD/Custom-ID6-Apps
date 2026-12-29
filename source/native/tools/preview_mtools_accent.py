@@ -1,5 +1,5 @@
-"""Design previews (2026-12-07, not built): MTools accent colour pages in the approved MTools full-screen style
-(tools/preview_fs_four.py helpers). Design: MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12.
+"""Design previews (2026-12-07, not built): MTools accent colour pages in the MTools full-screen style
+(tools/preview_fs_four.py helpers).
 
   MTools_accent_1_main.png     main page with the new "Accent colour" tile
   MTools_accent_2_colours.png  Factory colour + 22 named colours + Custom (one press sets it and restarts iDrive)
@@ -99,7 +99,7 @@ def colours_page():
         swatch_tile(im, box, name, rgb(hexc) if hexc else None, active=hexc == "0066FF", ring=hexc == "0099FF")
         if hexc in CLOSE:
             P.label(im, ((box[0] + box[2]) / 2, box[3] - 12), "outline close", 12, DIM, anchor="mm")
-    P.label(im, (x0, 412), "Press the knob on a colour: it is set and iDrive restarts by itself.", 19, TEXT)
+    P.label(im, (x0, 412), "Press the knob on a colour: it is set and iDrive will be restarted.", 19, TEXT)
     P.label(im, (x0, 440), "Navigation, phone and music stop until iDrive is back. Our own apps change with it.", 18, DIM)
     P.save(im, "MTools_accent_2_colours.png")
 
@@ -139,7 +139,7 @@ def working_page():
     P.label(im, (W - 24, 22), "ACCENT COLOUR", 18, DIM, anchor="rm")
     accent_bar(im, (440, 150, 840, 200), rgb("0066FF"))
     P.label(im, (W // 2, 250), "Setting Blue...", 34, TEXT, True, "mm")
-    P.label(im, (W // 2, 300), "iDrive restarts by itself in a few seconds.", 22, DIM, anchor="mm")
+    P.label(im, (W // 2, 300), "iDrive will be restarted in a few seconds.", 22, DIM, anchor="mm")
     P.label(im, (W // 2, 334), "If anything goes wrong, the factory colour is put back and iDrive is not restarted.", 18, DIM, anchor="mm")
     P.save(im, "MTools_accent_4_working.png")
 

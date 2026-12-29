@@ -121,7 +121,7 @@ hot[0] = ("OIL TEMP", "128 °C", 88 / 110, 128, None)
 none = [(g[0], "--", None, None, None) for g in warm]
 
 render(warm).save(OUT / "mboost_A1_bars_range_warm.png")
-# No dials: the Gauge style option is gone (owner, 2026-11-23), MBoost always shows the bars.
+# No dials: the Gauge style option is gone (2026-11-23), MBoost always shows the bars.
 render(cold).save(OUT / "mboost_A3_bars_range_cold_start.png")
 render(hot, banner="COOLANT HOT", alert=True).save(OUT / "mboost_A4_bars_coolant_alert.png")
 render(none, banner="").save(OUT / "mboost_A5_no_data.png")

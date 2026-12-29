@@ -1,6 +1,6 @@
 package main
 
-// App languages (2026-12-21, docs/superpowers/specs/2026-12-21-app-languages-design.md): the apps' words in the
+// App languages (2026-12-21): the apps' words in the
 // language picked in the installer. English is built in; each other language is its own download. Its car file,
 // ID6-lang.bin (native/tools/make_lang.py writes it, native/src/lang.h reads it on the car), also translates the
 // apps' iDrive menus here at install time, so no translated copy of any menu is shipped.

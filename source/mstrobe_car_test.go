@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// MStrobe car pictures (owner 2026-12-09): the installer swaps the chosen car's files into MStrobe and M Apps only.
+// MStrobe car pictures (2026-12-09): the installer swaps the chosen car's files into MStrobe and M Apps only.
 
 func installedFile(t *testing.T, dir, app, name string) []byte {
 	t.Helper()

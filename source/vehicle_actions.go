@@ -448,7 +448,7 @@ func runVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			looks["MHDLive"] = in.MHDLiveLook
 		}
 		backup, err := installWithNames(target, in.Gateway, checked.screen, recoverLock, selected, in.MStrobeCar,
-			looks, in.NoMBranding, in.MShiftRevTop, in.Language, in.BM3MapNames)
+			looks, in.NoMBranding, in.MShiftRevTop, in.Language, in.MapNames)
 		if err != nil {
 			checked.fail(err)
 			checked.Result = "Install stopped. Leave iDrive running for recovery. " + err.Error()
@@ -479,6 +479,20 @@ func runVehicleAction(action string, in vehicleInput, remount bool) inspection {
 			checked.Result = "Installed and verified " + strings.Join(names, ", ") + ". " + restartNote(" After iDrive starts again, open My Vehicle.") + "\nBackup location: " + backup
 			checked.OfferRestart = true
 			checked.Problem = "" // a leftover lock found by the check before it was cleaned up by this install
+			// The app themes (app_themes.go): stored when the switch is on, else the stale ones of these apps removed.
+			// Never a reason to call the install failed: the apps are on the car and checked.
+			displaced, _ := displacedApps(selected)
+			stored, note, err := storeAppLooks(target, selected, displaced, lookChoices{screen: checked.screen, car: in.MStrobeCar,
+				looks: looks, noM: in.NoMBranding, revTop: in.MShiftRevTop, lang: in.Language}, in.StoreLooks, in.looksProgress)
+			checked.LooksStored, checked.LooksNote = stored, note
+			if err != nil {
+				checked.LooksProblem, _ = problemOf(err)
+				checked.LooksResult = err.Error()
+				checked.Result += "\nThe app themes were not stored on the car's hard disk: " + err.Error()
+			} else if len(stored) != 0 {
+				checked.Result += "\nApp themes stored on the car's hard disk for " + strings.Join(displayNames(stored), ", ") + "."
+			}
+			checked.HddFreeMB, checked.HddTotalMB = spaceOf(target, hddSpaceScript)
 		}
 		checked.Ready = false
 	}

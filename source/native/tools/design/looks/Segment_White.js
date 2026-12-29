@@ -1,7 +1,7 @@
 const SEG_A = "#E6ECF2";
-// Segment (owner approved 2026-12-22, Previews/Segment_colour_options_2026-12-22; drawing: design kit looks12.js segLook):
+// Segment (2026-12-22):
 // segmented arc gauges, plain dark boxes, a coloured line above the status text. One design in five colours: the five
-// Segment_*.js files differ only in their first line. Without the drawing's side list (that is the M Apps menu).
+// Segment_*.js files differ only in their first line. No side list (that is the M Apps menu).
 const SEG_KIT = (() => {
   const K = LOOKS[LOOK], A = SEG_A, H = mix(A, "#FFFFFF", .35), D = "#3A3D42", ang = f => 135 + 270 * f;
   // The warning colour is the kit's red; in the red theme that is the theme colour itself, so warnings are white there.

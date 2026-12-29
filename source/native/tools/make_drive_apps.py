@@ -200,7 +200,7 @@ def map_app():
     small=ImageFont.truetype(font_path,18)
 
     def heading(text, width, custom=None):
-        # The owner's own heading picture (art/mhd/<custom>), if present:
+        # A private heading picture (art/mhd/<custom>), if present:
         # fitted inside width x 48 without stretching, centred, transparent around it.
         if custom and (ROOT.parent/"art"/"mhd"/custom).exists():
             picture=Image.open(ROOT.parent/"art"/"mhd"/custom).convert("RGBA")
@@ -218,7 +218,7 @@ def map_app():
     art=ROOT.parent/"art"/"mhd"
 
     def tile(stem, label, current, size):
-        """Owner art (art/mhd/<stem>[_current].png) scaled to size, or a plain fallback."""
+        """Private art (art/mhd/<stem>[_current].png) scaled to size, or a plain fallback."""
         path=art/f"{stem}{'_current' if current else ''}.png"
         if path.is_file():
             image=Image.open(path).convert("RGBA")
@@ -258,7 +258,7 @@ def map_app():
         # Max Cooling: 56012 = none; 56013 = On current; 56014 = Off current.
         images+=[(56012,strip(COOLING_MODES))]+[(56013+i,strip(COOLING_MODES,i)) for i in range(2)]
 
-        # Hover preview: the owner's picture, or both pages' tiles with nothing highlighted.
+        # Hover preview: the private picture, or both pages' tiles with nothing highlighted.
         def rows():
             return preview.mhdlive((strip(EXHAUST_MODES+COOLING_MODES,**second_row),strip(maps)))
         images+=[(56020,preview.picture(name,rows))]

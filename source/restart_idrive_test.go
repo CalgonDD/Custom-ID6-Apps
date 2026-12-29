@@ -78,9 +78,9 @@ func TestRestartIDriveWaitsForUpstreamInstall(t *testing.T) {
 	}
 }
 
-// Any of MTools' three file-writing tools holds the restart back, not only the car picture's.
+// Any of MTools' file-writing tools holds the restart back, not only the car picture's.
 func TestRestartWaitsForEveryMToolsTool(t *testing.T) {
-	for _, tool := range []string{"mtools-picture-qnx", "mtools-accent-qnx", "mtools-theme-qnx"} {
+	for _, tool := range []string{"mtools-picture-qnx", "mtools-accent-qnx", "mtools-theme-qnx", "mtools-look-qnx"} {
 		if !strings.Contains(restartIDriveScript(), tool) {
 			t.Fatalf("a restart does not wait for %s", tool)
 		}

@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-// The use-at-your-own-risk box (owner 2026-12-22): shown until agreed, again for every new installer version;
+// The use-at-your-own-risk box (2026-12-22): shown until agreed, again for every new installer version;
 // not agreeing closes the installer.
 func TestDisclaimerIsAgreedOncePerVersion(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())

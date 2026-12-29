@@ -147,7 +147,7 @@ fresh()
 check(run("--apply", "0066FF") == 0, "apply 0066FF (system + apps)")
 ok, worst = coloured_as_reference("0066FF")
 check(ok, f"apps = reference recolour, nothing else changed (largest difference {worst})")
-# owner 2026-12-17: these five did not follow the colour. Every knob ring in their packs becomes the colour itself.
+# 2026-12-17: these five did not follow the colour. Every knob ring in their packs becomes the colour itself.
 for app, first in (("BM3", 57210), ("MGFlasher", 57210), ("MHybrid", 57210), ("SaveDiag", 57210), ("MService", 56980)):
     before, after = (pak_words(d) for d in (ORIG.get((app, f"{app}_screen.pak"), open(ref.source(f"{app}_screen.pak"), "rb").read()),
                                             live(app, f"{app}_screen.pak") if (app, f"{app}_screen.pak") in ORIG else
@@ -248,7 +248,7 @@ open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write
 check(run("--apply", "FF0000") == 0 and strobe_as_reference(ORIG[("MStrobe", "MStrobe_screen.pak")], "FF0000"),
       "back to the default car: coloured")
 
-# MHD Live V2 installed over Classic while a colour is saved (owner's car, 2026-12-12: MHD went back to V1). V2's pack
+# MHD Live V2 installed over Classic while a colour is saved (seen on a car, 2026-12-12: MHD went back to V1). V2's pack
 # is not in the map; the saved Classic original must never be written over it by --apps, --restore or the
 # automatic restore.
 V2 = open(os.path.join(NATIVE, "plugin", "mhdlive-v2", "MHDLive_screen.pak"), "rb").read()

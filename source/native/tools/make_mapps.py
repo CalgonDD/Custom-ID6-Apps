@@ -1,4 +1,4 @@
-"""M Apps (2026-12-07, owner-approved MAPPS_DESIGN_2026-12-07.md, mockups Previews/M_Apps_2026-12-07): MShift,
+"""M Apps (2026-12-07): MShift,
 MBoost, MTemps, MLaunch and MStrobe in one iDrive app, a strip of five labelled buttons on the left.
 
 Everything is made from the five apps' own outputs in plugin/, so each app looks exactly as it does on its own:
@@ -7,7 +7,7 @@ Everything is made from the five apps' own outputs in plugin/, so each app looks
                                  models, components) moves up by OFFSET[a]; property ids do not. Each app's main
                                  page gets the strip: five real buttons (hmiActions to the other apps' main pages,
                                  selectActions so the plugin knows where the knob is) before the app's own buttons.
-                                 The entry opens MShift (owner: "Always MShift"); MShift's preview is kept, the
+                                 The entry opens MShift (always); MShift's preview is kept, the
                                  others' preview pages are left out.
   plugin/MApps_ALL_Images.zip    only the pictures the merged pages use, renumbered from 50001 (the zip must stay
                                  well under ~1 MiB): each app's plain picture redrawn with the strip,
@@ -42,7 +42,7 @@ APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
 OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe": 9000}
 CONNECTOR = "206"
 # Host ids (5400-5999 are used by none of the five apps).
-# Single page (2026-12-08, owner: "it should all be one app"; the car trace showed iDrive previewing and keeping in its
+# Single page (2026-12-08: it is all one app; the car trace showed iDrive previewing and keeping in its
 # BACK history every page a strip button opened): ONE iDrive page for all five apps. The strip buttons only tell the
 # plugin which app to draw (plain raActions, no page change), so iDrive has nothing to preview and no M Apps history.
 MAPPS_STATE = 5450        # the one M Apps page
@@ -75,8 +75,8 @@ def strip_box(k):
     return GAP, y, RAIL_W - GAP, y + BUTTON_H
 
 
-# Owner 2026-12-07: MStrobe's FRONT tile touched the strip - its page moves this much further right (still fits).
-# Owner 2026-12-21: MShift and MBoost in the middle of the room beside the strip (as much black left as right).
+# 2026-12-07: MStrobe's FRONT tile touched the strip - its page moves this much further right (still fits).
+# 2026-12-21: MShift and MBoost in the middle of the room beside the strip (as much black left as right).
 SHIFT_X = {"MStrobe": 18, "MShift": 16, "MBoost": 45}
 
 
@@ -534,7 +534,7 @@ def build_xml():
     return tables
 
 
-# The OPTION menu's texts in M Apps (owner 2026-12-09, a user could not find the unit switches): every entry starts
+# The OPTION menu's texts in M Apps (2026-12-09, a user could not find the unit switches): every entry starts
 # with its app's name, and a unit entry says which units. The apps' own menus keep their own texts.
 OPTION_LABEL = {
     ("MShift", "Shift light setting"): "MShift: Shift light setting",

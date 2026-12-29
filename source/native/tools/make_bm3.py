@@ -1,5 +1,5 @@
-"""BM3: changes a bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles (design
-docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md; owner-approved look Previews/BM3_MGFlasher_2026-12-09/v3).
+"""BM3: changes a bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles.
+
 Not made or supported by bootmod3. Writes the files listed in tools/tune_app.py.
 
 Pages: 100 Live Control, 101 the tune question ("Does this car run bootmod3?").
@@ -26,7 +26,7 @@ GOTO = {100: 10, 101: 11}
 # raAction ids (src/bm3.cpp)
 MAP0, BURBLE0, FLAP0, SOUND_ON, SOUND_OFF, READ, YES, NO = 20, 24, 28, 31, 32, 33, 34, 35
 PLACES = (
-    # the map buttons are drawn empty: their names are live text (T_NAME: "Map 1" or the owner's own name, 2026-12-23)
+    # the map buttons are drawn empty: their names are live text (T_NAME: "Map 1" or the user's own name, 2026-12-23)
     [((42 + i * 146, 130, 136, 64), 100, ("ra", MAP0 + i), "", None) for i in range(4)] +                        # 0-3
     [((674 + i * 142, 130, 132, 64), 100, ("ra", BURBLE0 + i), t, None)                                        # 4-7
      for i, t in enumerate(["Off", "4", "8", "12"])] +

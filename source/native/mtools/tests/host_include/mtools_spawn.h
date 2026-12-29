@@ -6,10 +6,10 @@
 #include <string.h>
 #include <sys/types.h>
 struct FakeJob { pid_t pid; char args[512]; bool done; int code; };
-extern FakeJob fake_jobs[256];
+extern FakeJob fake_jobs[4096];
 extern unsigned fake_job_count;
 static inline pid_t mtools_spawn(const char* const* argv, const char*) {
-    if (fake_job_count >= 256) return -1;
+    if (fake_job_count >= 4096) return -1;
     FakeJob& j = fake_jobs[fake_job_count];
     j.args[0] = 0;
     for (unsigned i = 0; argv[i]; ++i) { strcat(j.args, argv[i]); if (argv[i + 1]) strcat(j.args, " "); }

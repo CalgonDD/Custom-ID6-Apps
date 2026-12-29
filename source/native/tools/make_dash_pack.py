@@ -1,5 +1,4 @@
-"""Full-screen MTemps, MBoost and MLaunch (2026-11-27, step 2 of the owner-approved FULLSCREEN_DESIGN_2026-11-26.md,
-headers approved in Previews/Fullscreen_header_M_logo_2026-11-26). For one app this writes:
+"""Full-screen MTemps, MBoost and MLaunch (2026-11-27). For one app this writes:
 
   plugin/<App>_screen.pak    version-2 pack for src/dash_screen.c (format: src/dash_view.h): the main page as
                              designed (tools/layouts/<App>.xml), every image component by slot, the full-screen
@@ -66,7 +65,7 @@ class Transform:
     """Identity, or MBoost / MLaunch: the frame cropped to rows 13..479 and scaled evenly into 1280 x 436 under the
     band, centred (tools/preview_fs_header.py with_header); or fit=(x, y, w, h): that part of the page scaled evenly
     to the full width (or the height under the band, whichever is smaller), centred under the band. dx: moved this
-    much to the right (MBoost's page has more room on its right; owner 2026-12-21: centre it)."""
+    much to the right (MBoost's page has more room on its right, so this centres it, 2026-12-21)."""
     def __init__(self, room, fit=None, dx=0):
         if fit:
             fx, fy, fw, fh = fit

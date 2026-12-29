@@ -92,11 +92,11 @@ static int replace_file(const char* path, const unsigned char* data, long n, int
     while (done < n) {
         ssize_t w = write(fd, data + done, (size_t)(n - done));
         if (w < 0 && errno == EINTR) continue;
-        if (w <= 0) { close(fd); unlink(tmp); return -1; }
+        if (w <= 0) { const int e = w == 0 ? ENOSPC : errno; close(fd); unlink(tmp); errno = e; return -1; }   /* the caller logs why */
         done += w;
     }
-    if (fsync(fd) != 0 || close(fd) != 0) { unlink(tmp); return -1; }
-    if (rename(tmp, path) != 0) { unlink(tmp); return -1; }
+    if (fsync(fd) != 0 || close(fd) != 0) { const int e = errno; unlink(tmp); errno = e; return -1; }
+    if (rename(tmp, path) != 0) { const int e = errno; unlink(tmp); errno = e; return -1; }
 #ifdef ACCENT_HOST_TEST
     if (system_file) {
         const char* f = getenv("ACCENT_TEST_BAD_READBACK");

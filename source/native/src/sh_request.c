@@ -4,9 +4,9 @@
 
 #include <stdlib.h>
 
-/* Only the codes iDrive itself has been seen to name (owner's photo of the car's Service History page,
+/* Only the codes iDrive itself has been seen to name (a photo of a car's Service History page,
  * 2026-12-08: the car's record holds codes 1, 4, 11 and 16). iDrive's full code-to-name table lives in its
- * text archives, which are not on this PC; add a code only once iDrive has shown its name. */
+ * text archives, which are not available here; add a code only once iDrive has shown its name. */
 const sh_item_name sh_item_names[] = {
     {1, N_("Engine oil")},
     {4, N_("Microfilter")},

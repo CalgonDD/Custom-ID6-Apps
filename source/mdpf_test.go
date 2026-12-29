@@ -1,6 +1,6 @@
 package main
 
-// MDPF (design docs/superpowers/specs/2026-12-16-mdpf-design.md): staged like the other full-screen apps, the values
+// MDPF (2026-12-16): staged like the other full-screen apps, the values
 // saved before a new-filter reset survive an uninstall, and Pull diagnostics only ever reads.
 
 import (

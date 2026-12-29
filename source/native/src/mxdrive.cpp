@@ -1,5 +1,4 @@
-// MxDrive: rear-wheel drive on request, for one F-series xDrive combination (issue #32, design
-// docs/superpowers/specs/2026-12-15-mxdrive-design.md). Every request to the car is made by mxdrive-qnx
+// MxDrive: rear-wheel drive on request, for one F-series xDrive combination (issue #32).
 // (src/mxdrive_worker.c), which makes all the safety checks itself: this plugin only says "do X" and reads its result lines.
 //
 // Full-screen only, the MGFlasher way (tools/make_mxdrive.py, tools/tune_app.py). Nothing is written to iDrive.

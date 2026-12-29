@@ -1,4 +1,4 @@
-// Dusk: a phone-like home screen, dark enough for the night (owner 2026-12-21: the white one "could blind the person").
+// Dusk: a phone-like home screen, dark enough for the night (2026-12-21: a white one could blind the driver).
 const ORANGE = "#F29A2E", BLUE = "#5AA9F5", HEAT = s => s <= 6 ? BLUE : s <= 14 ? ORANGE : s <= 19 ? "#1FA35E" : "#E23A31", WORDS = s => s <= 6 ? C.cyan : s <= 14 ? C.amber : s <= 19 ? C.green : C.red;
 const DESIGN_LOOK = {
   async MTemps(X) {

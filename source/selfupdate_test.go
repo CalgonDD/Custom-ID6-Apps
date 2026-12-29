@@ -1,6 +1,6 @@
 package main
 
-// The installer updating itself (selfupdate.go). A test key and a local server stand in for the owner's key and
+// The installer updating itself (selfupdate.go). A test key and a local server stand in for the release key and
 // GitHub; plain files in a temp folder stand in for the running exe, and a fake stands in for starting it.
 
 import (

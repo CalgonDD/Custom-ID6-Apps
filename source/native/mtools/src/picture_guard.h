@@ -1,4 +1,4 @@
-/* picture_guard.h: the car picture's probation (owner 2026-11-30: "do everything to prevent" a picture that
+/* picture_guard.h: the car picture's probation (2026-11-30: do everything to prevent a picture that
  * stops iDrive at every start). Kept free of QNX calls so the same code is tested on the PC
  * (tests/test_picture_guard.c).
  *

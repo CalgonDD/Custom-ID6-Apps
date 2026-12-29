@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A tester's pull (2026-12-23): with M Apps there is no Plugins/MStrobe, so all three sections said "MStrobe is not
+// A diagnostics pull (2026-12-23): with M Apps there is no Plugins/MStrobe, so all three sections said "MStrobe is not
 // installed" and the car's lighting modules were never read. M Apps carries the same worker and gateway-ip.txt.
 func TestMStrobeDiagnosticsFindTheWorkerInsideMApps(t *testing.T) {
 	seen := 0

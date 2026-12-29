@@ -1,8 +1,8 @@
 """PC test of mtools-accent-qnx (src/accent_tool.c built with -DACCENT_HOST_TEST): the real program against a
 fake iDrive tree. usage: python -I test_accent_tool.py TOOL_EXE FACTORY_DIR TEST_G_DIR WORK_DIR [STOCK_RO_DIR [EXAMPLE_DIR]]
-TEST_G_DIR: test G with the eight scenes of EXAMPLE_DIR/bmw over it (2026-12-16: the colours named CO, CO1, CA too).
+TEST_G_DIR: the reference files, with the eight scenes of EXAMPLE_DIR/bmw over it (2026-12-16: the colours named CO, CO1, CA too).
 STOCK_RO_DIR (.../data/ro of a stock head unit): also the optional files (CarPlay pad, M theme).
-EXAMPLE_DIR (example_0066FF of the owner's 2026-12-16 M theme pack): our #0066FF files must be those."""
+EXAMPLE_DIR (example_0066FF of the 2026-12-16 M theme pack): our #0066FF files must be those."""
 import os, shutil, subprocess, sys
 exe, fac, gdir, work = sys.argv[1:5]
 stock = sys.argv[5] if len(sys.argv) > 5 else None
@@ -122,10 +122,10 @@ if stock:
     check(set(changed) >= set(OPT) - set(FILL) - {M + "controller_arrow/bitmaps/b95f00181d8a861ctex_arrow_speller_bitmap.png",
                                       M + "controller_arrow/bitmaps/30e145c5717b81a9tex_arrow_speller1_bitmap.png"},
           "CarPlay pad and M theme recoloured (%d of %d changed)" % (len(changed), len(OPT)))
-    # 2026-12-18 owner's car: zeroing the pressed red in the fill programs removes the whole row fill on the real
+    # 2026-12-18 on a real car: zeroing the pressed red in the fill programs removes the whole row fill on the real
     # graphics chip (emulator draws it). They stay BMW's, and a v2.0.1 car's zeroed copy goes back to BMW's.
     check(all(live(rel) == STOCK[rel] for rel in FILL), "fill programs left as BMW's")
-    if example:   # every file of the owner's blue set but the M outline (theirs is made another way)
+    if example:   # every file of the reference blue set but the M outline (that one is made another way)
         from PIL import Image
         for theme, base in (("bmw", W), ("bmwm", M), ("common", "common/")):
             for d, _, names in os.walk(os.path.join(example, theme)):
@@ -135,7 +135,7 @@ if stock:
                     q = os.path.join(work, "live", rel)
                     same = list(Image.open(p).convert("RGBA").getdata()) == list(Image.open(q).convert("RGBA").getdata()) \
                         if name.endswith(".png") else open(p, "rb").read() == live(rel)
-                    check(same, "same as the owner's blue file: " + rel)
+                    check(same, "same as the reference blue file: " + rel)
     # issue 42: MTools was updated with a colour set: the files it did not know before follow when it is chosen again
     RED = bytes.fromhex("3e051eb83cf5c28f3cf5c28f")
     for rel in FILL: open(os.path.join(work, "live", rel), "wb").write(STOCK[rel].replace(RED, bytes(12), 1))

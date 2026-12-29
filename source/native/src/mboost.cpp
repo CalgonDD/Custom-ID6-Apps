@@ -5,7 +5,7 @@
 // mboost-collector-qnx (collector.c) as NBG7 frames on BD_UDP_PORT; it reads only the signals on screen and in
 // the alerts (--signals), and keeps our MOST behaviour (gearbox over MOST, failed reads paused, not repeated).
 //
-// Freeze rules (Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md). Polling every
+// Freeze rules. Polling every
 // 25 ms with no write budget and wrote from every handler: a radio-button press re-sent the whole settings menu
 // (about 80 models) and opening a gauge's signal list sent 31 models, all inside the button event. Here:
 //  - ONLY tick() writes. Show/hide, focus, radio buttons and colour choices change state only (a pending change);
@@ -56,7 +56,7 @@ typedef char bd_delegate_size[(sizeof(bmw::Delegate<bool,const bmw::Parcel&>)==8
 namespace {
 const unsigned kDataUpdateMessage = 0x40000003u;
 const unsigned kPollKey = 0x4244504cu;   // BDPL
-// HMI_FAST_DRAW (default with the rescue, owner 2026-11-20): 100 ms tick; =0 gives 250 ms.
+// HMI_FAST_DRAW (default with the rescue, 2026-11-20): 100 ms tick; =0 gives 250 ms.
 #ifndef HMI_FAST_DRAW
 #ifdef HMI_RESCUE
 #define HMI_FAST_DRAW 1
@@ -73,7 +73,7 @@ const unsigned kDashPollIntervalMs = 100u;      // gauge page open, full-screen:
 // Trace flood (car pull 2026-11-27 14:30: 5 apps ticking every 200 ms while hidden filled the trace in ~80 s): hidden
 // ticks only while full-screen still has something to do; opening the page posts a tick itself.
 const unsigned kHiddenDashPollMs = 200u;        // hidden while the full-screen program still runs / is up
-// Full-screen (2026-11-27, step 2 of FULLSCREEN_DESIGN_2026-11-26.md): src/dash_screen.c draws the gauge page; it is
+// Full-screen (2026-11-27, step 2): src/dash_screen.c draws the gauge page; it is
 // the plain page and never written. The settings pages stay iDrive pages. Without the program and pack, nothing is
 // shown full-screen.
 #ifndef MBOOST_DASH_PROGRAM   // host tests point these at files that exist
@@ -102,7 +102,7 @@ const unsigned kGauges = 9u, kVerticalSlot = 8u;
 // A caption in capitals. One with an accented or non-Latin letter stays as translated: capitals for the plain
 // letters only gave "KüHLMITTEL" (emulator 2026-12-23).
 // shortcut: such captions are not in capitals; needs a letter table here and those capitals in the screen file's font.
-// With a language loaded no caption is: German showed "GETRIEBETEMP." beside "Öltemp." (tester, 2026-12-25).
+// With a language loaded no caption is: German showed "GETRIEBETEMP." beside "Öltemp." (seen 2026-12-25).
 void captionCaps(char* s) {
     if (lang_count_) return;
     for (const char* c = s; *c; ++c) if (static_cast<unsigned char>(*c) >= 0x80u) return;
@@ -422,7 +422,7 @@ class MBoost : public bmw::PluginApp {
         }
         if (pendingRow_ >= 0) {
             const unsigned row = static_cast<unsigned>(pendingRow_), choice = static_cast<unsigned>(pendingChoice_);
-            // Gauge style is no longer offered (owner, 2026-11-23: options change settings, never the look).
+            // Gauge style is no longer offered (2026-11-23: options change settings, never the look).
             if (row < BOOST_SETTING_COUNT && row != BOOST_STYLE && choice < kBoostChoices[row] &&
                 prefs_.choice[row] != choice) {
                 BoostPreferences changed = prefs_;
@@ -882,7 +882,7 @@ bool MBoost::onInit() {
     rescue_start();
 #endif
     if (!prefs_.load(kPreferences, kColorCount)) prefs_.migrate(kOldColorFile, kOldUnitsFile, kColorCount);
-    // Only the Range look (owner, 2026-11-23): the Gauge color menu is gone and only Range's images are installed,
+    // Only the Range look (2026-11-23): the Gauge color menu is gone and only Range's images are installed,
     // so a colour saved by an earlier version is ignored.
     prefs_.color = kRangeColor;
     prefs_.choice[BOOST_STYLE] = 0;   // bars only: the designed look (no Gauge style option, no dial images)

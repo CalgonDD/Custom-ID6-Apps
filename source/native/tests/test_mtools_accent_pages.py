@@ -1,6 +1,6 @@
 """The MTools accent colour pages (2026-12-07) drawn by the real full-screen program (src/dash_screen.c, host build
 with the Screen stand-ins) from plugin/MTools_screen.pak, with the values the plugin sends for each view
-(src/mtools_plugin.cpp dashValues). Each frame is compared with the owner-approved mockup, drawn fresh into a
+(src/mtools_plugin.cpp dashValues). Each frame is compared with the reference picture, drawn fresh into a
 temporary folder by tools/preview_mtools_accent.py, and saved next to it as *_built.png.
 
 Usage: python -E -s tests/test_mtools_accent_pages.py   (needs build/dash-screen and plugin/MTools_screen.pak)"""
@@ -96,7 +96,7 @@ def working_view(idx):
     m[A.BG_MODELS[2]] = A.BG_IMAGES[2]
     bar(m, A.WORKING_BAR_MODELS, A.PREVIEW_EDGE0, A.PREVIEW_BODY0, idx)
     t[A.TEXT_WORK_TITLE] = "Setting %s..." % COLOURS[idx][0]
-    t[A.TEXT_WORK_MSG] = "iDrive restarts by itself in a few seconds."
+    t[A.TEXT_WORK_MSG] = "iDrive will be restarted in a few seconds."
     return m, t
 
 
@@ -115,7 +115,7 @@ class AccentPages(T.DashScreenTest):
     def test_pages(self):
         self.start("MTools")
         # main page: only the CAR row with the accent tile. Its SCREEN EFFECTS row became one Effects button
-        # (owner-approved 2026-12-18, tools/mtools_effects_page.py); the mockup still has the three old tiles.
+        # (2026-12-18, tools/mtools_effects_page.py); the reference still has the three old tiles.
         means = [self.render("MTools_accent_1_main.png", *main_view(BLUE, 10), 1, (0, 280, 940, 440)),
                  self.render("MTools_accent_2_colours.png", *colours_view(BLUE, 22), 2),
                  self.render("MTools_accent_3_custom.png", *custom_view(20, 3, 74), 3),

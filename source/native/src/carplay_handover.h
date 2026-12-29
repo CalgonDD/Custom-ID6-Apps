@@ -1,11 +1,11 @@
-// CarPlay hand-over after AirPlay mirroring. Phase 1 (probe, car-proven 2026-11-30 probe 2) + phase 2 (the fix, owner
-// approved 2026-11-30; design: Projects/ID6_App_Installer/CARPLAY_HANDOVER_PHASE2_DESIGN_2026-11-30.md).
+// CarPlay hand-over after AirPlay mirroring. Phase 1 (probe, car-proven 2026-11-30 probe 2) + phase 2 (the fix,
+// 2026-11-30).
 //
 // Why: after AirPlay mirroring the phone accepts CarPlay's screen but never reopens its picture stream (camera-film /
 // frozen CarPlay); leaving CarPlay and opening it again fixes it. Phase 2 asks the iDrive's own CarPlay service to
 // borrow and give back the screen (see "Phase 2" below). The phase 1 path it relies on:
 //  1. guard: the iDrive code and the CarPlay service's method table are exactly one of the builds that were decompiled
-//     (kCphBuilds: the owner's car + 4 versions from PSdZData, Firmware_Analysis/HmiMain3D_versions). Read through
+//     (kCphBuilds: one test car + 4 versions from PSdZData). Read through
 //     /proc/self/as, so a different build can never fault the read.
 //  2. the thread the plugin starts on (onInit). Only if it is the iDrive's own thread "tHMI_App" are the iDrive's
 //     proc unit and timer looked up there (getHmiProcUnit / getHmiTimer, libhmicom), as the iDrive itself does.
@@ -24,7 +24,7 @@
 typedef bool (*CphReader)(uint32_t address,void* out,size_t size);
 
 struct CphGuard { const char* name; uint32_t address; unsigned count; const uint32_t* words; };
-// One iDrive HMI build (HmiMain3D) the fix knows exactly. Owner chose per-version tables (2026-11-30): the fix acts only
+// One iDrive HMI build (HmiMain3D) the fix knows exactly. Per-version tables (2026-11-30): the fix acts only
 // on a build listed here, and only if every guard of that build matches the running code.
 struct CphBuild {
     const char* name;
@@ -43,7 +43,7 @@ static const uint32_t kCphSendModes[]={0xe92d4ff0u,0xe59f32a8u,0xe28db020u,0xe24
 // requestNativeScreen's first 8 words; word 6 (a logging field load) differs between builds.
 #define CPH_NATIVE_SCREEN(w6) {0xe92d48f0u,0xe59f3434u,0xe28db014u,0xe24dde23u,0xe1a04000u,0xe1a06001u,w6,0xe2177001u}
 
-// The owner's car, NBTevo_V20153I (HmiMain3D SHA256 DA1B705D...). Car-proven 2026-11-30.
+// The test car, NBTevo_V20153I (HmiMain3D SHA256 DA1B705D...). Car-proven 2026-11-30.
 static const uint32_t kCphCarNative[]=CPH_NATIVE_SCREEN(0xe5937084u);
 static const uint32_t kCphCarRequestUi[]={0xe92d48f0u,0xe59f36d4u,0xe28db014u,0xe24dde31u,0xe1a05000u,0xe1a06001u,0xe59370f4u,0xe2177001u};
 static const uint32_t kCphCarVtable[]={0x00441d28u,0x00441b08u,0x004413f4u,0x00441404u,0x00441450u,0x0044142cu,0x004434ccu,0x00447e5cu,
@@ -150,17 +150,17 @@ static inline bool cph_service_matches(const CphBuild* build,const CphService& s
     return build && s.read_ok && s.vptr==build->vptr && s.vptr2==build->vptr2;
 }
 
-// ---- Phase 2 (owner approved 2026-11-30 "Let's do it let's build"): when to nudge CarPlay. Pure, tested on the PC.
+// ---- Phase 2 (2026-11-30): when to nudge CarPlay. Pure, tested on the PC.
 // After the phone mirrors (receiver picture_state=1), the next time the iDrive shows CarPlay (graphicalContext 2287,
-// proven = the owner's CarPlay opens in test A) wait kCphCheckMs, then on tHMI_App borrow the screen
+// proven = CarPlay opens in a car test) wait kCphCheckMs, then on tHMI_App borrow the screen
 // (requestNativeScreen 5) and give it back kCphGiveBackMs later (6). Once per mirroring session.
 static const int kCphCarPlayContext=2287;
 // Other builds may number their screens differently, so CarPlay is also recognised by the widget the iDrive reports
 // with it: every CarPlay open except the first after an iDrive start reports "eWidgetType_ProjectedUIWidget"
-// (owner's pulls 2026-11-30: tA, p3, p4); the first reports GFXIDENTIFIER_INVALID.
+// (car pulls 2026-11-30: tA, p3, p4); the first reports GFXIDENTIFIER_INVALID.
 static const char kCphProjectedWidget[]="eWidgetType_ProjectedUIWidget";
 // Car run 2026-11-30 20:59 with 1500/500: worked (CarPlay live after), but the iDrive menu showed for ~0.55 s (it
-// appeared 217 ms after the borrow) and the old picture for ~1.7 s first. Owner: "Try shorter" -> 700/150: give the
+// appeared 217 ms after the borrow) and the old picture for ~1.7 s first. Tried shorter, 700/150: give the
 // screen back before the menu is drawn, if the phone still restarts its picture with the shorter gap (car test).
 static const unsigned kCphCheckMs=700u, kCphGiveBackMs=150u;
 enum CphPhase { kCphIdle=0, kCphWaiting=1, kCphBorrowed=2 };

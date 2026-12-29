@@ -14,8 +14,8 @@
 //   state 102 "Clear Fault Codes?": notes 74/75, Confirm (22), status 70
 //   state 103 "Battery & service": lines 71-73, Read again (25)
 //   state 104 "Exhaust flap": tiles (26-28, image model 80), status 77, note 78
-// Screen writes follow the freeze rules (Diagnostics/Crash_analysis_work/
-// FINDINGS_HMI_freeze): never in a button or page event, only from this app's
+// Screen writes follow the freeze rules:
+// never in a button or page event, only from this app's
 // own tick, only to the page on screen while it has the focus, only text that
 // differs from what is shown, and at most two per tick.
 #ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
@@ -39,7 +39,7 @@
 namespace {
 const unsigned kTick = 0x46434f44u;      // the app's single timer
 const unsigned kTickMs = 150u;
-// Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27, exhaust valve tiles from
+// Full-screen (2026-11-27, exhaust valve tiles from
 // tools/exhaust_art.py): pages 100-104 are plain pictures with the real buttons at the tiles' places
 // (tools/make_mcodes_fullscreen.py); src/dash_screen.c draws everything over the whole screen, the knob ring
 // follows each button's selectAction (640-651). Nothing is written to iDrive while it is available. Moving between
@@ -56,7 +56,7 @@ const unsigned kQuietMs = 400u;          // no screen writes this long after a b
 const unsigned kSettleMs = 1500u;        // after a page opens or gets the focus back
 const unsigned kWritesPerTick = 2u;
 const unsigned kReleaseRetryMs = 1000u; // pace between automatic flap-release retries
-// Some DMEs drop a forced flap after about 20 s (DME 8 / S58 owners' reports; the owner's B58 holds it until
+// Some DMEs drop a forced flap after about 20 s (reports for DME 8 / S58; a B58 test car holds it until
 // ignition off), so while the Exhaust flap page holds it forced the same command is sent again this often.
 const unsigned kFlapResendMs = 15000u;
 // A parked car is left alone (issue 99: a flap request every 15 s kept the car awake and drained the battery): flap
@@ -85,17 +85,17 @@ const unsigned kMaxModules = 64u, kMaxCodes = 160u;
 const unsigned kMaxNotes = 14u, kNoteChars = 150u;
 // MHDLive's own exhaust mode (1 OEM, 2 Force Open, 3 Force Closed) fights our
 // own flap override on the same physical flap if both apps are used one after
-// the other without going back to neutral (one owner's car kept whining).
+// the other without going back to neutral (one car kept whining).
 // kFlapModeFile is ours for MHDLive to check the same way: 0 Disabled,
 // 1 Force Open, 2 Force Closed. The worker publishes this while holding the
 // diagnostic lease; startup retains it until a release is confirmed.
 const char kMhdExhaustFile[] = "/var/opt/hmi/data/ID5/MHDLive-exhaust";
 const char kFlapModeFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
-// The steering-wheel button (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): the taught button,
+// The steering-wheel button: the taught button,
 // one line "fb inst fkt op len idle" (empty or missing: off). The listener starts kWheelStartMs after iDrive starts.
 const char kWheelFile[] = "/var/opt/hmi/data/ID5/MCodes-wheel";
 const unsigned kWheelStartMs = 5000u, kWheelRestartMs = 10000u;
-// "Opens with revs" (docs/superpowers/specs/2026-12-16-flap-with-revs-design.md, issue 62): "1" = chosen.
+// "Opens with revs" (issue 62): "1" = chosen.
 const char kRevsFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-revs";
 // The file's line is "<on> <opens at> <closes below>" (issues 40, 62, 99); "1" alone (v2.1.1) means 2,800 and 2,300.
 // OPTION on the flap page steps each one through its list; the flap always closes at least kRevsGap under where it opens.
@@ -184,8 +184,8 @@ class MCodes : public bmw::PluginApp {
     unsigned expectedModules_;
     int millivolts_;
     unsigned flapMode_, flapShown_;
-    // A forced flap position stays until the user chooses Disabled (owner 2026-12-14, issue 40): leaving the page or
-    // closing the app keeps it, and iDrive starting puts the saved choice back. One owner's car kept whining the
+    // A forced flap position stays until the user chooses Disabled (2026-12-14, issue 40): leaving the page or
+    // closing the app keeps it, and iDrive starting puts the saved choice back. One car kept whining the
     // whole time a flap was left forced; that is now the user's choice. Pending releases are retried each tick.
     // Only cleared once a release is actually *confirmed* (see finish()) -
     // launching the worker is not enough, since the DME can still refuse or
@@ -617,7 +617,7 @@ class MCodes : public bmw::PluginApp {
             } else if ((line[0]=='F' || line[0]=='I') && codeCount_<kMaxCodes &&
                        sscanf(line+1,"%x %6s %x %ld",&addr,dtc,&status,&km)>=3 &&
                        (addr==0x12u || addr==0x13u || (job_==kScanAll && addr<=255u))) {
-                // Engine (DME 0x12/0x13) codes only (the owner's choice, 2026-11-18), except for "Read all modules".
+                // Engine (DME 0x12/0x13) codes only (chosen 2026-11-18), except for "Read all modules".
                 Code& c=codes_[codeCount_++];
                 c.addr=addr; c.status=status; c.km=line[0]=='F' ? km : -1; c.info=line[0]=='I';
                 snprintf(c.dtc,sizeof c.dtc,"%s",dtc);
@@ -1075,7 +1075,7 @@ class MCodes : public bmw::PluginApp {
         snprintf(trace_name,sizeof trace_name,"page%u_%s",Page,visible?"shown":"hidden");
         trace_event("MCodes", trace_name);
         if (visible) visibleMask_|=1u<<(Page-100u); else visibleMask_&=~(1u<<(Page-100u));
-        // Car 2026-11-27 19:2x (owner: "opens directly into the engine code reader, keeps pressing stuff"): a page can
+        // Car 2026-11-27 19:2x (it opened directly into the engine code reader and kept pressing things): a page can
         // be SHOWN without being opened - iDrive renders a menu tile's target page as a preview while the knob rests
         // on it. Opening a page is "shown" then "focus in" (every app's trace: page_shown, focus_in).
         // So the full-screen picture, the knob ring and the battery read now follow the focus, not "shown".

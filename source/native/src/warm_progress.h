@@ -4,7 +4,7 @@
 
 #include "warm_frame.h"
 
-// The default targets; 2026-12-07 the owner can choose others (src/mtemps.cpp, OPTIONS > Target temperatures).
+// The default targets; 2026-12-07 the driver can choose others (src/mtemps.cpp, OPTIONS > Target temperatures).
 // "Reached" drops back only below target - kWarmHysteresis (the defaults' 81/70/35), so it does not flicker.
 static const double kWarmDefaultTarget[WARM_COUNT]={85,75,40};
 static const double kWarmHysteresis[WARM_COUNT]={4,5,5};

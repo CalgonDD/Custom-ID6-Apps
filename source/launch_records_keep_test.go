@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// MLaunch's saved times outlive a removal (owner 2026-12-23: "changing between themes reset someone's launch history
-// times"): taking MLaunch or M Apps off and adding it again, in another look or not, keeps them. Only "Remove all
+// MLaunch's saved times outlive a removal (2026-12-23: changing between themes reset the launch history
+// times): taking MLaunch or M Apps off and adding it again, in another look or not, keeps them. Only "Remove all
 // apps" takes them (into the backup folder, as every setting).
 func TestLaunchTimesOutliveARemoval(t *testing.T) {
 	for _, app := range []string{"MLaunch", "MApps"} {

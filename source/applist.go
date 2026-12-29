@@ -1,6 +1,6 @@
 package main
 
-// The app list (docs/superpowers/specs/2026-12-14-app-list-in-download-design.md). apps.json is the one list of
+// The app list. apps.json is the one list of
 // apps, in tick-box order: folder name, worker, iDrive menu slot (connector), extra files (names ending in -qnx
 // are programs, made executable), the line shown for it, its settings files outside the plugin folder (removed
 // only when the app itself is uninstalled) and whether its buttons follow the MTools accent colour. A release's

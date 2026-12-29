@@ -21,11 +21,11 @@ func mtoolsApp(t *testing.T) plugin {
 	return plugin{}
 }
 
-// The owner's MTools (2026-11-27): connector 204, the snow program as worker, the picture tool as an extra, and
+// MTools (2026-11-27): connector 204, the snow program as worker, the picture tool as an extra, and
 // its snow setting removed (which hides snow) when it is uninstalled.
 func TestMToolsIsAnInstallerApp(t *testing.T) {
 	app := mtoolsApp(t)
-	if app.worker != "mtools-snow-qnx" || app.connector != "204" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
+	if app.worker != "mtools-snow-qnx" || app.connector != "204" || !slices.Equal(app.extras, []string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx", "mtools-look-qnx"}) {
 		t.Fatalf("unexpected MTools entry: %+v", app)
 	}
 	for _, other := range apps {
@@ -107,6 +107,9 @@ func TestMToolsUninstallRestoresTheAccentFirst(t *testing.T) {
 		!strings.Contains(script, "Choose Accent colour > Factory colour in MTools") {
 		t.Fatal("the accent restore must sit inside the MTools-only case, guarded and failing safe")
 	}
+	if gauge := strings.Index(script, `rm -f "$root/MTools-accent/gauge"`); gauge < 0 || gauge > restore {
+		t.Fatal("the Sport displays' own colour must go before the accent restore, which would keep it")
+	}
 }
 
 // iDrive theme (2026-12-16): uninstalling MTools puts the normal theme back before the theme tool is removed. That is
@@ -185,7 +188,7 @@ func TestInstallReappliesTheAccentToOurApps(t *testing.T) {
 	}
 }
 
-// Issue 20 (Josh's 750Li, accent FF00FF): installing the new MStrobe re-applied the accent with the car's older MTools,
+// Issue 20 (a 750Li, accent FF00FF): installing the new MStrobe re-applied the accent with the car's older MTools,
 // which wrote its saved copy of the OLD MStrobe screen over the new one (27 pictures instead of 120: blank buttons).
 // The saved copies of the apps just installed are removed before --apps, so no MTools version can write them back.
 func TestReapplyAccentForgetsTheInstalledAppsSavedCopiesFirst(t *testing.T) {

@@ -7,7 +7,7 @@ source/applang*.go): lang/C/ID6-lang.bin (the car's language file, make_lang.py)
 file>.letters (make_lang_letters.py) and lang/C/pictures/<screen file> (tools/make_lang_patches.py's, in
 native/out/lang/C/pictures: the pictures with words drawn in the language; not built without them, made for exactly
 these app files); with "bases": the hash of every pack of the app files, also those with nothing to change (the
-installer refuses a screen file the list does not name). With the owner's key file named in ID6_PACK_KEY it also signs each list
+installer refuses a screen file the list does not name). With the signing key file named in ID6_PACK_KEY it also signs each list
 (ID6-Lang-C.json.sig, tools/packkey sign)."""
 import hashlib
 import io

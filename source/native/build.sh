@@ -36,7 +36,7 @@ worker() { c -Isrc -O2 "$@" out/build_id.o src/diag_link.c src/most/*.c -Lout -l
 apps_rescue=""
 if test "${APPS_RESCUE:-1}" = 1; then apps_rescue="-DHMI_RESCUE"; fi
 echo "MBoost/MHDLive/MCodes rescue: ${apps_rescue:-off}"
-# FAST_DRAW=1|0: MBoost and MShift tick every 100 ms / 250 ms. Unset = the source's default (owner, 2026-11-20):
+# FAST_DRAW=1|0: MBoost and MShift tick every 100 ms / 250 ms. Unset = the source's default (2026-11-20):
 # 100 ms whenever the rescue is in (and MShift is in write mode 0), else 250 ms.
 fast_draw=""
 if test -n "${FAST_DRAW:-}"; then fast_draw="-DHMI_FAST_DRAW=$FAST_DRAW"; fi
@@ -49,7 +49,7 @@ worker src/collector.c src/boost_tone.c out/core.o -o out/mboost-collector-qnx
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mhdlive.cpp \
     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMHDLive.so -o out/libMHDLive.so
-# MShift freeze test builds (Diagnostics/Crash_analysis_work/FREEZE_MITIGATION_PROPOSAL_2026-11-18.md):
+# MShift freeze test builds:
 #   MSHIFT_WRITE_MODE=0|1|2  normal / no screen writes / slow writes   (default 0)
 #   MSHIFT_LEAN_DRAW=1|0     lean first draw / old first draw           (default 1)
 #   MSHIFT_RESCUE=1|0        tHMI_App priority rescue on / off          (default on: it fixes the freeze)
@@ -61,31 +61,31 @@ cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $mshift_flags $fast_draw src/m
     -Wl,--allow-shlib-undefined -Wl,-soname,libMShift.so -o out/libMShift.so
 worker -DMHDLIVE_ONLY src/collector.c src/gauge_core.c -o out/mhdlive-qnx
 worker -DMSHIFT_ONLY src/collector.c out/core.o -o out/mshift-qnx
-# MCodes' fault titles: native/private/ (owner's build) before native/data/ (public stand-in).
+# MCodes' fault titles: native/private/ (private build) before native/data/ (public stand-in).
 cxx -Isrc -Iprivate -Idata -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mcodes.cpp \
     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMCodes.so -o out/libMCodes.so
 worker -DDIAG_ONLY src/collector.c src/most_vehicle.c src/wheel_hold.c src/gauge_core.c -o out/mcodes-qnx
-# MService (2026-12-08, approved design v2): the plugin draws full-screen only; mservice-qnx does all the slow work
+# MService (2026-12-08): the plugin draws full-screen only; mservice-qnx does all the slow work
 # (the history file, its copies, the km over MOST, the ADD / ERASE requests to 0x63). sh_request.c is C: built once.
 c -Isrc -O2 -fPIC -c src/sh_request.c -o out/sh_request.o
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mservice.cpp out/sh_request.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMService.so -o out/libMService.so
 worker src/mservice_worker.c out/sh_request.o out/core.o -o out/mservice-qnx
-# BM3 and MGFlasher (2026-12-09, design docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only
+# BM3 and MGFlasher (2026-12-09): full-screen only
 # (dash-screen-qnx), every request made by the one-shot workers bm3-qnx (HSFZ, MOST for map/flap/sound) and
 # mgflasher-qnx (HSFZ only).
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/bm3.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libBM3.so -o out/libBM3.so
 worker src/bm3_worker.c src/bm3_proto.c out/core.o -o out/bm3-qnx
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mgflasher.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMGFlasher.so -o out/libMGFlasher.so
 worker src/mgf_worker.c src/mgf_proto.c out/core.o -o out/mgflasher-qnx
-# MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): full-screen only; mhybrid-qnx reads (22 to 07,
+# MHybrid (2026-12-10): full-screen only; mhybrid-qnx reads (22 to 07,
 # 01 to the DME) over HSFZ or MOST.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mhybrid.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMHybrid.so -o out/libMHybrid.so
 worker src/mhybrid_worker.c src/hybrid_proto.c out/core.o -o out/mhybrid-qnx
 # MDrive's Tyres view (MTyres until 2026-12-21): mtyres-qnx Gets the head unit's own 05.00.C01/C02/C09 on MOST (never a
 # Notification Set).
 worker src/mtyres_worker.c src/most_vehicle.c out/core.o -o out/mtyres-qnx
-# MDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mdrive-design.md): full-screen only; listens to the car-data
+# MDrive (2026-12-15): full-screen only; listens to the car-data
 # feed, its only worker is its own copy of MBoost's collector (installed as its worker).
 c -Isrc -O2 -fPIC -c src/mdrive_core.c -o out/mdrive_core.o
 worker src/mdrive_health_worker.c out/core.o -o out/mdrive-health-qnx   # Engine Health reads (2026-12-19)
@@ -94,15 +94,15 @@ cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mdrive.cpp ou
 # MTyres (2026-12-25): MDrive's Tyres view and its Options as an app of their own; src/mtyres.cpp is src/mdrive.cpp with
 # MTYRES_APP set. It ships its own copies of mtyres-qnx and the collector (tools/stage_payload.py).
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mtyres.cpp out/mdrive_core.o out/core.o     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout -lm -lsocket     -Wl,--allow-shlib-undefined -Wl,-soname,libMTyres.so -o out/libMTyres.so
-# MxDrive (2026-12-15, docs/superpowers/specs/2026-12-15-mxdrive-design.md): full-screen only; mxdrive-qnx makes every
+# MxDrive (2026-12-15): full-screen only; mxdrive-qnx makes every
 # request and every safety check.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mxdrive.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMxDrive.so -o out/libMxDrive.so
 worker src/mxdrive_worker.c out/core.o -o out/mxdrive-qnx
-# MDPF (2026-12-16, docs/superpowers/specs/2026-12-16-mdpf-design.md): full-screen only; mdpf-qnx makes every request and
+# MDPF (2026-12-16): full-screen only; mdpf-qnx makes every request and
 # every safety check.
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/mdpf.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libMDPF.so -o out/libMDPF.so
 worker src/mdpf_worker.c out/core.o -o out/mdpf-qnx
-# Save Diagnostics (2026-12-12, docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): full-screen only; its
+# Save Diagnostics (2026-12-12): full-screen only; its
 # worker is the shell script native/plugin/savediag-snapshot.sh (no program to build).
 cxx -Isrc -Isdk -O2 -fno-exceptions -fPIC -shared $apps_rescue src/savediag.cpp     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" -Lout     -Wl,--allow-shlib-undefined -Wl,-soname,libSaveDiag.so -o out/libSaveDiag.so
 # MStrobe: same freeze rescue switch as

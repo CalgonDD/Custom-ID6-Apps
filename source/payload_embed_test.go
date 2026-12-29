@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The installer carries its app files compressed (owner 2026-12-22: M Apps in every look took them to 519 MB):
+// The installer carries its app files compressed (2026-12-22: M Apps in every look took them to 519 MB):
 // payload.zip, written by tools/stage_payload.py, must hold exactly the staged payload folder, compressed, and the
 // installer must read files and folders from it as it did from the folder.
 func TestAppFilesAreCarriedCompressed(t *testing.T) {

@@ -1,6 +1,6 @@
 package main
 
-// The installer updating itself (owner 2026-12-22), so a newer installer needs no new download by hand. A release
+// The installer updating itself (2026-12-22), so a newer installer needs no new download by hand. A release
 // carries ID6-Installer-Windows.json (the new exe's version, size and SHA-256) and its .sig, signed with the same
 // key as the app files (appfiles.go checkSignature, tools/build_release.py). The exe is the release's own
 // ID6.App.Installer.exe. Nothing is swapped in unless the signature checks out, the version is newer than this

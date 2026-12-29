@@ -3,7 +3,7 @@
  * A transparent full-screen QNX Screen window (premultiplied alpha, cleared to alpha 0) on its own
  * LayerManager surface, raised above the HMI by surface z-order. Snowflakes are GLES2 point sprites; the rain,
  * snow mounds, puddles and ripples are coloured triangles. What they look like and how they move is weather.h
- * (owner-approved previews 2026-11-27), PC-tested by tests/test_weather.c.
+ * (2026-11-27), PC-tested by tests/test_weather.c.
  *
  *   --mode snow (default) | rain | meteor   rain / meteor shower (2026-11-27): 30 fps by default
  *          | leaves | blossom | fireflies | warp | aurora | fog | fireworks | bubbles | confetti | lights | bats
@@ -11,7 +11,7 @@
  *   --level light | medium (default) | heavy   how much of the effect (2026-12-18)
  *
  * Safety:
- *  - it stays on over the reversing camera / PDC picture (owner 2026-11-27: the snow does not cover the whole screen);
+ *  - it stays on over the reversing camera / PDC picture (2026-11-27: otherwise the snow does not cover the whole screen);
  *  - SIGTERM/SIGINT/SIGHUP and every exit path hide the surface and close the window, so iDrive is
  *    always left as it was;
  *  - one copy only (a loopback UDP port is the lock);
@@ -284,7 +284,7 @@ typedef struct {
 
 /* Car 2026-11-27 16:02: the snow stuttered at a steady point. LayerManager's log showed one of our layer-visibility
  * questions waiting 201 ms - the camera check asked it 3 times every frame (60 a second), stalling the drawing.
- * The owner wants the snow over the camera / PDC picture too, so that check is gone: no LayerManager call per frame. */
+ * The snow is wanted over the camera / PDC picture too, so that check is gone: no LayerManager call per frame. */
 
 static void set_visible(Overlay* o, int on) {
     if (!o->ilm_up || o->visible == on) return;

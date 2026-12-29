@@ -1,6 +1,6 @@
 /* MTyres: the tyre frame mtyres-qnx (src/mtyres_worker.c) sends to the plugin (src/mtyres.cpp) on loopback UDP.
- * Values come from the head unit's own vehicle data on MOST: 05.00.C01 status, C02 pressure, C09 temperature
- * (docs/superpowers/specs/2026-12-15-mtyres-design.md). Only plain Gets, never a Notification Set (issue 24). */
+ * Values come from the head unit's own vehicle data on MOST: 05.00.C01 status, C02 pressure, C09 temperature.
+ * Only plain Gets, never a Notification Set (issue 24). */
 #ifndef TYRE_FRAME_H
 #define TYRE_FRAME_H
 
@@ -20,12 +20,19 @@ struct tyre_frame {
     uint8_t pad[3];
 };
 
-/* iDrive's own rules (owner's emulator test with the real HmiMain3D, 2026-12-16; not yet checked on a car):
+/* iDrive's own rules (emulator test with the real HmiMain3D, 2026-12-16; not yet checked on a car):
    pressure raw / 10 = bar, temperature raw - 40 = deg C, words in the order FL FR RL RR. */
 static const double kTyrePressBarPerRaw = 0.1;    /* raw * 0.1 = bar */
 /* Some cars are reported to hand the pressure over in kPa (240) instead of tenths of a bar (24). No tyre is at
-   10 bar, so a word of 100 or more is kPa (owner's Supra reports, 2026-12-25; not seen on a car by us). */
+   10 bar, so a word of 100 or more is kPa (Supra reports, 2026-12-25; not confirmed on a car). */
 static inline int tyre_press_tenths(uint16_t raw) { return raw >= 100 ? (raw + 5) / 10 : raw; }
+/* A car set to psi hands over tenths of a psi instead (a 2019 750i's diagnostics, 2026-12-24: 380 380 400 400 with
+   its tyres at 37 psi; v2.1.2 showed 55 psi). The words alone cannot tell 380 kPa from 38.0 psi, so the app passes
+   the car's own unit (vehicle.units airPressure: 3 = psi; which of the others is bar and kPa is not known). */
+static inline double tyre_press_bar(uint16_t raw, int car_psi)
+{
+    return car_psi ? raw * 0.1 * 0.0689475729 : tyre_press_tenths(raw) * kTyrePressBarPerRaw;
+}
 static const double kTyreTempOffsetC = 40.0;      /* raw - 40 = deg C */
 enum { TYRE_FL = 0, TYRE_FR = 1, TYRE_RL = 2, TYRE_RR = 3 };   /* word order in C02/C09 */
 

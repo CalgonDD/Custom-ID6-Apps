@@ -146,13 +146,19 @@ class RedesignedMainPagesTest(unittest.TestCase):
             shown = lambda **m: page_stills.render(pack, {int(k[1:]): v for k, v in m.items()}).tobytes()
             with self.subTest(look=look):
                 self.assertEqual(shown(m650=55960), shown(m650=55960, m660=55940, m663=55946, m664=55947, m680=63000, m822=63022))
-                rings = [shown(m650=55960, **{f"m{m}": i}) for m, i in ((670, 55934), (673, 55931), (674, 55931), (681, 55931), (823, 55931))]
-                self.assertEqual(len({shown(m650=55960), *rings}), 6)   # five places for the knob
+                places = ((670, 55934), (671, 55930), (673, 55931), (674, 55931), (681, 55931), (823, 55931))
+                rings = [shown(m650=55960, **{f"m{m}": i}) for m, i in places]
+                self.assertEqual(len({shown(m650=55960), *rings}), 7)   # six places for the knob
                 # Effects, the knob's first place, is the leftmost: in the middle the knob jumped over it (car 2026-12-21)
                 bare = page_stills.render(pack, {650: 55960})
-                left = [ImageChops.difference(bare, page_stills.render(pack, {650: 55960, m: i})).convert("RGB").getbbox()[0]
-                        for m, i in ((670, 55934), (673, 55931), (674, 55931), (681, 55931), (823, 55931))]
+                box = lambda m, i: ImageChops.difference(bare, page_stills.render(pack, {650: 55960, m: i})).convert("RGB").getbbox()
+                left = [box(m, i)[0] for m, i in places]
                 self.assertEqual(left[0], min(left))
+                # App themes (2026-12-27) is a picture of its own in every look, lit or faint, and its ring is on it
+                lit, faint, ring = box(661, 55941), box(661, 55942), box(671, 55930)
+                self.assertNotEqual(shown(m650=55960, m661=55941), shown(m650=55960, m661=55942))
+                for tile in (lit, faint):
+                    self.assertTrue(ring[0] < tile[2] and tile[0] < ring[2] and ring[1] < tile[3] and tile[1] < ring[3], (ring, tile))
                 pages = [shown(**{f"m{m}": i}) for m, i in ((653, 63010), (654, 63011), (820, 63020), (651, 55961), (652, 55962))]
                 self.assertEqual(len({shown(m650=55929), *pages}), 6)
 
@@ -200,7 +206,7 @@ class NoMCurrentTest(unittest.TestCase):
                         self.assertEqual(z.read(f"{image}.png"), want)
 
     def test_m_apps_side_strip_has_the_plain_names(self):
-        """Owner 2026-12-21: with M branding off the five buttons still said MShift, MBoost..."""
+        """2026-12-21: with M branding off the five buttons still said MShift, MBoost..."""
         plain = make_mapps.strip_picture(1, ["Shift", "Boost", "Temps", "Launch", "Strobe"])
         self.assertNotEqual(plain.tobytes(), make_mapps.strip_picture(1).tobytes())
         pack = (NATIVE / "plugin" / "MApps_MBoost_screen.pak").read_bytes()

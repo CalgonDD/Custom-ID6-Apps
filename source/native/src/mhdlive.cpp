@@ -3,8 +3,8 @@
 //   page 1 (state 100): Exhaust OEM / Force Open / Force Closed (actions 31-33), status model 50;
 //   page 2 (state 105, OPTION menu "Maps"): Map 1-4 (21-24), status model 51;
 //   page 3 (state 107, OPTION menu "Cooling"): Max Cooling On / Off (34-35), status model 52.
-// Screen updates follow the freeze rules (Diagnostics/Crash_analysis_work/
-// FINDINGS_HMI_freeze): none in the show/hide event, and only a few per change.
+// Screen updates follow the freeze rules:
+// none in the show/hide event, and only a few per change.
 #ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
 #define HMI_RESCUE_APP "MHDLive"
 #endif
@@ -42,13 +42,13 @@ const unsigned kExhaustTiles = 56007u;  // + mode (1..3) = that mode current; +0
 const unsigned kCoolingNone = 56012u;   // 56013 = On tile current, 56014 = Off tile current
 const unsigned kSettleMs = 1500u;       // let the page transition finish (as M Gauges / M Shift)
 // MCode's Exhaust Flap page takes the DME's own short-term IOCTL override,
-// which fights MHD's own exhaust mode for the same physical flap (one owner's
+// which fights MHD's own exhaust mode for the same physical flap (one
 // car kept whining, the two having been used one after the other without
 // going back to neutral first). MCode writes its forced state (0 Disabled,
 // 1 Force Open, 2 Force Closed) here every time it changes; OEM stays always
 // allowed so neither app can lock the other out of its own "neutral" choice.
 const char kMCodesFlapFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
-// Full-screen (2026-11-27, owner approved FULLSCREEN_MHD_DESIGN_2026-11-26.md): all nine controls on one page drawn
+// Full-screen (2026-11-27): all nine controls on one page drawn
 // by src/mhd_screen.c over the whole panel. Page 100 is now the plain page (tools/make_mhd_fullscreen.py): one
 // picture plus nine see-through buttons where the drawn tiles are, so iDrive's knob still moves between them
 // (selectAction = action + 400 says where it is; the press is the same action as before). The plugin never writes
@@ -61,16 +61,16 @@ const char kMCodesFlapFile[] = "/var/opt/hmi/data/ID5/MCodes-flap-mode";
 const char kScreenProgram[] = MHD_SCREEN_PROGRAM;
 const char kScreenPack[] = MHD_SCREEN_PACK;
 const unsigned kWarmMs = 150u, kLingerMs = 1000u;   // the list preview (see preview_)
-const unsigned kScreenShowMs = 100u;  // 2026-12-13, was 300 (owner: "it needs to be almost instant")    // full-screen comes up this long after page 100 opens or gets the focus back
+const unsigned kScreenShowMs = 100u;  // 2026-12-13, was 300 (it needs to be almost instant)    // full-screen comes up this long after page 100 opens or gets the focus back
 const unsigned kScreenTickMs = 100u;    // the tick while full-screen is wanted (the program hides after 1 s without "show")
 const unsigned kNoteMs = 6000u;         // "Accepted by DME: ..." stays this long on the full-screen status line
 const unsigned kFocusNone = 9u;         // no knob position known yet (src/mhd_view.h MV_FOCUS_NONE)
-// V2 look (2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md): the installer swapped in the V2 pack
+// V2 look (2026-12-11): the installer swapped in the V2 pack
 // (version 2, tools/make_mhd_v2.py). Its status line rests on "VEHICLE CONTROLS", 12 V / oil / coolant go top right
 // (the worker's LIVE line), and the DME is read again this often while full-screen is up.
 const unsigned kV2RefreshMs = 10000u;
 const unsigned kV2RetryMs = 3000u;    // after a failed read, while the last readings are still shown
-const unsigned kV2HoldMs = 20000u;    // the last readings stay this long without a new one (owner 2026-12-21)
+const unsigned kV2HoldMs = 20000u;    // the last readings stay this long without a new one (2026-12-21)
 const int kUnread = -999;
 // Full-screen steps aside for these (car data, as MShift: driving.gear 2 = R, sensors.PDCStatus 1 = PDC on).
 const int kReverseGear = 2;
@@ -153,7 +153,7 @@ class MHDLive : public bmw::PluginApp {
     bool screen_asked_;      // the last command sent was "show"
     bool screen_quitting_;   // we told the program to quit: its exit is not a crash
     bool screen_blocked_;    // another iDrive screen came up over us: none until page 100 is focused again
-    // PDC (owner 2026-11-27, car run 12:48: after reversing the PDC display had gone but full-screen never came
+    // PDC (2026-11-27, car run 12:48: after reversing the PDC display had gone but full-screen never came
     // back): PDC switching on takes full-screen down at once, as before, but no longer holds it down for as long
     // as the car reports PDC on. It comes back when our page has the focus again (back from the PDC view) or
     // when PDC ends. Reverse gear still holds it down for as long as the car is in R.

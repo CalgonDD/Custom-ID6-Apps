@@ -1,5 +1,5 @@
 /* dv_fit (src/dash_view.h, 2026-12-09): a label never draws past its box; too long a text is cut and ends "...".
- * Owner's photo: MService's bar ran into the page counter and its item list off the screen. */
+ * Seen in a photo: MService's bar ran into the page counter and its item list off the screen. */
 #include <assert.h>
 #include <dirent.h>
 #include <stdio.h>

@@ -1,13 +1,13 @@
-/* accent_core.h: the MTools accent colour, recoloured from BMW's own factory files (design
- * MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md sections 0.10-0.12, owner approved 2026-12-07 "Approve, build it").
+/* accent_core.h: the MTools accent colour, recoloured from BMW's own factory files
+ * (2026-12-07).
  * Kept free of QNX calls so the exact same code is tested on the PC (tests/test_accent_core.c), where it must
- * reproduce the owner's emulator test G files (#0066FF) byte for byte (scenes, shaders) and pixel for pixel (arrows).
+ * reproduce the emulator reference files (#0066FF) byte for byte (scenes, shaders) and pixel for pixel (arrows).
  *
- * The iDrive accent orange lives in 14 files under ro/bmw/id6l/widgetasset (emulator tests D, E, F, G):
+ * The iDrive accent orange lives in 14 files under ro/bmw/id6l/widgetasset (found with emulator tests):
  *   8 scene.pbx  - named colours CO_* as 3 little-endian float32 (R, G, B)
  *   2 shaders    - the thin outline: mat_frame.vert.shd / mat_frame4.vert.shd (SGX USSE code + stored floats)
  *   4 PNGs       - the side arrows, orange drawn in
- * The rule is test G's (make_accent_all.py, owner's emulator session): every orange-family colour (hue 0-60 or
+ * The rule is the emulator reference's (make_accent_all.py): every orange-family colour (hue 0-60 or
  * 340-360 degrees, saturation >= 0.3) moves to the chosen hue, keeping its own saturation and brightness scaled by
  * the chosen colour's. Greys and everything else stay as they are. The maths below is Python's colorsys, step for
  * step, in double precision, so the float32 results are identical. */
@@ -32,16 +32,16 @@ typedef struct {
     const char* sha;      /* BMW factory sha256, hex */
 } acc_file;
 
-/* 2026-12-14: + 15 optional files. The CarPlay pad's selected/touched pictures have the glow drawn in (owner's
- * findings MTOOLS_ACCENT_CARPLAY_ICON_FINDINGS_2026-12-14.md). The M theme (ro/bmwm, shown on M cars) has its own
- * copies of 7 scenes, the 4 arrows and the CarPlay pad, all checked against the owner's stock 007 files only: on
+/* 2026-12-14: + 15 optional files. The CarPlay pad's selected/touched pictures have the glow drawn in.
+ * The M theme (ro/bmwm, shown on M cars) has its own
+ * copies of 7 scenes, the 4 arrows and the CarPlay pad, all checked against one car's stock 007 files only: on
  * another version they are skipped. Its thin outline is another shader, which keeps seven reds in shared registers:
  * most colours cannot be made in it. It gets the recoloured mat_frame4 instead (ACC_SHADER_M, issue 28), which has the
  * same attributes and the same outputs in the same places; only usr_modality (which red) is missing. Not car-tested.
- * 2026-12-16 (owner's findings MTOOLS_M_THEME_ACCENT_FINDINGS, shown on the emulator): + the M theme's pad arrow, the
+ * 2026-12-16 (shown on the emulator): + the M theme's pad arrow, the
  * CarPlay panel's tab (common/, both themes; its blue file not seen on any screen yet) and
  * four fill programs (ACC_FILL) that add a fixed red (0.13, 0.03, 0.03) to the bar while the knob is pressed, in both
- * themes. 2026-12-18 (owner's car, M theme): with that red made 0 the real graphics chip draws no row fill at all (the
+ * themes. 2026-12-18 (on a car, M theme): with that red made 0 the real graphics chip draws no row fill at all (the
  * emulator still did); BMW's file put back brought it back. So they are written as BMW's, which also repairs a car
  * that has v2.0.1's edit. Only the pressed tint stays red. */
 #define ACC_B "bmw/id6l/widgetasset/"
@@ -569,6 +569,66 @@ static long acc_make(int index, const unsigned char* in, long n, const acc_targe
         free(px); free(orig); free(back);
         return size;
     }
+}
+
+/* ---------- the Sport displays gauge (2026-12-27): BMW's own pictures of the two dials ----------
+ * Which pair is drawn, plain or _m, comes from the car's coding, not from the theme: both are done. The _m rings are
+ * silver and stay silver. The pictures are the same in all 13 supported versions (checked 2026-12-27). */
+#define ACC_G "common/widgetasset/id5_sport_instruments/bitmaps/"
+typedef struct { const char* rel; const char* flat; const char* sha; } acc_gauge_file;
+enum { ACC_NGAUGE = 6 };
+static const acc_gauge_file kAccGauge[ACC_NGAUGE] = {
+    {ACC_G "090125ce8e89955btex_sporttube_inactive_bitmap.png", "gauge_inactive.png", "26799c7479af275244dd7245952d9d171723a76dcb1a10b83c42bb680feb6b12"},
+    {ACC_G "2e14db34c88c32catex_sporttube_active_bitmap.png", "gauge_active.png", "a206a13bd953d50e93fac055e569aa574f49e1c8d7393d124195298f75c41c9b"},
+    {ACC_G "9c734ac84b71fc61tex_cursor_bitmap.png", "gauge_cursor.png", "1c594eda59a61cef7a2de42c26277fcfa54a960fa459b1b0b88129671266f104"},
+    {ACC_G "f612d95337ba0541tex_marker_bitmap.png", "gauge_marker.png", "305fa61f5e93922f93aa09cf1562b131046d04aa2902da9668d58bea12b0870d"},
+    {ACC_G "9e62c0acadd18af5tex_cursor_m_bitmap.png", "gauge_cursor_m.png", "ddd1254035681f80b9a45b8ecb9684d8d7f88d3288c2a2b8fb1fbdf5e27330c2"},
+    {ACC_G "30a9bdbf424133d5tex_marker_m_bitmap.png", "gauge_marker_m.png", "463155c05e48b6b91124d120e2c1efb3de5a843f256b2f42c0a34c33a42386d7"}};
+
+/* Python's colorsys.hls_to_rgb, one channel. */
+static double acc_hls_v(double m1, double m2, double hue) {
+    hue = acc_pymod1(hue);
+    if (hue < 1.0 / 6.0) return m1 + (m2 - m1) * hue * 6.0;
+    if (hue < 0.5) return m2;
+    if (hue < 2.0 / 3.0) return m1 + (m2 - m1) * (2.0 / 3.0 - hue) * 6.0;
+    return m1;
+}
+/* The gauge's rule (2026-12-27, full strength): the colour's hue and saturation, the picture's own lightness;
+ * whites and greys stay, alpha is never touched. */
+static void acc_gauge_pixels(unsigned char* px, unsigned long count, const acc_target* t) {
+    const double tmax = t->v, tmin = t->v - t->s * t->v, tl = (tmax + tmin) / 2.0;
+    const double ts = tmax == tmin ? 0.0 : (tmax - tmin) / (tl <= 0.5 ? tmax + tmin : 2.0 - tmax - tmin);
+    unsigned long i;
+    for (i = 0; i < count; ++i) {
+        unsigned char* p = px + 4 * i;
+        double mx, mn, l, s, m1, m2;
+        if (!p[3]) continue;
+        mx = (p[0] > p[1] ? p[0] > p[2] ? p[0] : p[2] : p[1] > p[2] ? p[1] : p[2]) / 255.0;
+        mn = (p[0] < p[1] ? p[0] < p[2] ? p[0] : p[2] : p[1] < p[2] ? p[1] : p[2]) / 255.0;
+        if (mx == mn) continue;
+        l = (mx + mn) / 2.0;
+        s = (mx - mn) / (l <= 0.5 ? mx + mn : 2.0 - mx - mn) * ts;
+        m2 = l <= 0.5 ? l * (1.0 + s) : l + s - l * s;
+        m1 = 2.0 * l - m2;
+        p[0] = acc_to_byte(acc_hls_v(m1, m2, t->h + 1.0 / 3.0));
+        p[1] = acc_to_byte(acc_hls_v(m1, m2, t->h));
+        p[2] = acc_to_byte(acc_hls_v(m1, m2, t->h - 1.0 / 3.0));
+    }
+}
+/* BMW's picture in, the recoloured one out (malloc'd, *wn bytes), or 0: it must decode to exactly the pixels made. */
+static unsigned char* acc_gauge_make(const unsigned char* in, long n, const acc_target* t, long* wn) {
+    unsigned w, h, w2, h2;
+    unsigned char *px = 0, *back = 0, *out = 0;
+    long cap;
+    if (!acc_png_decode(in, n, &w, &h, &px)) return 0;
+    acc_gauge_pixels(px, (unsigned long)w * h, t);
+    cap = (long)compressBound((unsigned long)(w * 4 + 1) * h) + 64;
+    out = (unsigned char*)malloc((size_t)cap);
+    *wn = out ? acc_png_encode(px, w, h, out, cap) : 0;
+    if (*wn <= 0 || !acc_png_decode(out, *wn, &w2, &h2, &back) || w2 != w || h2 != h ||
+        memcmp(back, px, (size_t)w * h * 4) != 0) { free(out); out = 0; }
+    free(px); free(back);
+    return out;
 }
 
 #endif

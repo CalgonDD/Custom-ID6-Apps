@@ -1,7 +1,7 @@
 """MBoost's collector with the OBD gateway unreachable, on a simulated MOST tunnel (tests/fake_most_mboost.c).
 
 Since 2026-11-18 MBoost also reads the gearbox (EGS 0x18, transmission temperature DA12) over MOST, because the
-owner's car answered there. The fake stamps every reply as the DME's, so here the gearbox never answers - the
+test car answered there. The fake stamps every reply as the DME's, so here the gearbox never answers - the
 case of a car whose tunnel does not reach the EGS. Then the gearbox read must be paused (30 s), not retried every
 cycle, and the DME reads after it in the list must keep going.
 """
@@ -112,7 +112,7 @@ class MBoostMostTest(unittest.TestCase):
         self.assertEqual(counts["224CF0"] >= 2 and counts["224841"] >= 2 and counts["224517"] >= 1, True, counts)
 
     def test_coolant_from_obd_never_blinks(self):
-        """Owner 2026-12-09 (a friend's car): MBoost's coolant flashed. On MOST every new value goes to the page at
+        """2026-12-09, seen on one car: MBoost's coolant flashed. On MOST every new value goes to the page at
         once; the coolant DID's valid bit was cleared before its read, so when the car refuses that DID the page got
         "no coolant" frames (the OBD oil read in between) until the OBD coolant fallback refilled it, every 2 s."""
         coolant, oil = 7, 9
@@ -141,7 +141,7 @@ class MBoostMostTest(unittest.TestCase):
         self.assertEqual([m for m in after if not m & (1 << coolant)], [], f"{len(after)} frames after coolant appeared")
 
     def test_ethanol_over_most(self):
-        """Owner 2026-12-11 (GitHub issue 19): the active ethanol must read over MOST too, not only over the cable."""
+        """2026-12-11 (GitHub issue 19): the active ethanol must read over MOST too, not only over the cable."""
         ethanol = 8   # BD_ETHANOL
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rx:
             rx.bind(("127.0.0.1", 0))

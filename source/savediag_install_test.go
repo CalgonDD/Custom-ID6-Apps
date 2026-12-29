@@ -1,6 +1,6 @@
 package main
 
-// Save Diagnostics (docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): staged like the other full-screen
+// Save Diagnostics: staged like the other full-screen
 // apps with the generated script as its worker, its snapshots folder removed on uninstall, and a pull tick box that
 // copies the finished snapshots whole and never changes anything on the car.
 

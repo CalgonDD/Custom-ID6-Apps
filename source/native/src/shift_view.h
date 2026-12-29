@@ -3,7 +3,7 @@
  * hysteresis, target label / marker / status, speed digits and scale in the chosen unit - except that the RPM
  * readout moves in 10 RPM steps (full-screen has no write budget). Plain C; host-tested in tests/test_shift_view.c.
  *
- * Full-screen only (owner approved 2026-11-29): the gear readout in the centre (model kGearModel), and at the shift
+ * Full-screen only (2026-11-29): the gear readout in the centre (model kGearModel), and at the shift
  * point "S H I F T" in the status line instead of the centre SHIFT flag, which stays off. */
 #ifndef SHIFT_VIEW_H
 #define SHIFT_VIEW_H
@@ -28,7 +28,7 @@ static unsigned sv_target_rpm(unsigned target) {
     return shift_target_min() + target * kShiftTargetStep;
 }
 
-/* The gear picture for the head unit's CDS driving.gear value (owner's drives, 2026-11-29: 1 N, 2 R, 3 P, 5-12 =
+/* The gear picture for the head unit's CDS driving.gear value (seen on drives, 2026-11-29: 1 N, 2 R, 3 P, 5-12 =
  * 1st-8th, in D, manual and Sport). 4 was never seen: it shows "-" like no value (-1), as does anything else.
  * Returns g for kGearBase + g: 0-7 = 1st-8th, 8 P, 9 R, 10 N, 11 "-". */
 static unsigned sv_gear(int raw) {

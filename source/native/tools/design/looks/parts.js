@@ -102,7 +102,7 @@ async function boostParts(X, o) {
   X.comp(362, o.hero.unit.box, 58400);
 }
 
-// MShift's rev range (owner 2026-12-22: the installer offers 0-5000 / 6000 / 7000 / 8000; export.html?top=5000).
+// MShift's rev range (2026-12-22: the installer offers 0-5000 / 6000 / 7000 / 8000; export.html?top=5000).
 // STEP: RPM per rev step (32 steps), RED / AMB: where red and amber start, NK: thousands on the scale, T0: the first
 // of the 16 shift points (tools/make_mshift_art.py RANGES).
 const TOP = +Q.get("top") || 8000, STEP = TOP / 32, RED = TOP * 6500 / 8000, AMB = TOP * 5000 / 8000, NK = TOP / 1000;

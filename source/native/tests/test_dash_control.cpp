@@ -219,7 +219,7 @@ int main(int argc,char** argv){
     assert(launches==0 && count(1)==0);
 
     // Page opens: the program starts at once, "show" (with the page's values) from 100 ms on (2026-12-13, was 300:
-    // owner "it needs to be almost instant").
+    // it needs to be almost instant).
     app->event(kMainPage,11,true);app->event(kMainPage,1,true);
     run(app,50);
     assert(launches==1);   // on the page's first turn, not a poll (100 ms) later (2026-12-21)
@@ -273,7 +273,7 @@ int main(int argc,char** argv){
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}");
     app->event(kMainPage,1,false);app->event(kMainPage,1,true);run(app,600);count(1);
     // Moving to another of the app's pages where iDrive names the new screen ~1 ms BEFORE its focus-in (car trace
-    // 2026-12-18, MTools 50065; the owner's video: a quarter second of empty page each time): never taken down.
+    // 2026-12-18, MTools 50065; seen on video: a quarter second of empty page each time): never taken down.
     app->event(kMainPage,1,false);app->event(kMainPage,1,true);   // the menu named as the car names it
     app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":50037,\"focusIndex\":0}}");
     run(app,600);count(1);
@@ -369,7 +369,7 @@ int main(int argc,char** argv){
 #endif
     assert(count(3)==1 && kills>kills_before);
     run(app,500);assert(restores==1);
-    // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on the app in the iDrive
+    // 2026-12-15 (seen on video: half a second of empty page before the picture): resting on the app in the iDrive
     // list (its preview page) starts the program hidden after 150 ms, so opening it only has to show the picture.
     {
         const unsigned l0=launches;

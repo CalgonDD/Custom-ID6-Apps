@@ -1,7 +1,7 @@
-// Brass (owner approved 2026-12-22, Previews/Five_reference_looks_2026-12-22/03_Brass.jpg; drawing: design kit
-// looks10.js): old-school instruments. Racing-green tiles with brass screws, brass-rimmed dials, cream numbers in
-// framed value boxes, an 8-second graph per reading, a brass-framed status bar. One theme colour (brass); the side
-// list of the drawing is the M Apps menu's, so the tiles use the full width.
+// Brass (2026-12-22):
+// old-school instruments. Racing-green tiles with brass screws, brass-rimmed dials, cream numbers in
+// framed value boxes, an 8-second graph per reading, a brass-framed status bar. One theme colour (brass). No side
+// list (that is the M Apps menu's), so the tiles use the full width.
 const BRASS = (() => {
   const K = LOOKS.Brass, BR = "#D8B46A", FILL = "#D8B46A4D", CREAM = "#E6DCC0";
   const m3 = (x, y) => window.NOM ? "" : R(x, y, 10, 3, "#3FA9E8") + R(x + 12, y, 10, 3, "#1C4FA0") + R(x + 24, y, 10, 3, "#E8302A");

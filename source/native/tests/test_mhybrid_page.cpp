@@ -114,7 +114,7 @@ int main(){
     assert(!strcmp(text(app,kTLabel0+7u),"CELL TEMP HIGH"));
     assert(!strcmp(text(app,kTButton),"Battery detail"));
 
-    // Values from a frame; a missed one keeps its last value for 5 s (owner 2026-12-21), also over a worker restart.
+    // Values from a frame; a missed one keeps its last value for 5 s (2026-12-21), also over a worker restart.
     send_frame(frame(8));tick(app);
     {hybrid_frame f=frame(10);f.sample_cycle[HYB_CHARGE]=8;send_frame(f);tick(app);}
     assert(!strcmp(text(app,kTValue0),"78"));

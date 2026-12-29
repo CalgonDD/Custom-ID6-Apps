@@ -4,7 +4,7 @@
 The four gauge apps and M Apps come filled from the host screen programs (tools/design/render_look.py: needs
 build/dash-screen, build/mshift-screen and build/show_<App>.bin); the menu apps are their pack's first page with the
 values the app shows there (FILLED: the page makers' EXAMPLE texts), drawn by the same screen program.
---new-apps: only MDrive, MxDrive and MDPF (the looks that were built before those apps had pictures).
+--new-apps: only MDrive, MxDrive, MDPF and MTyres (the looks that were built before those apps had pictures).
 --menu-apps: only the FILLED apps.
 Run one at a time: the screen programs use fixed ports."""
 import sys
@@ -28,7 +28,7 @@ GAUGES = ("MShift", "MBoost", "MTemps", "MLaunch")
 FILLED = {"MDrive": "make_mdrive", "MxDrive": "make_mxdrive", "MDPF": "make_mdpf", "MTyres": "make_mtyres", "MHybrid": "make_mhybrid",
           "SaveDiag": "make_savediag", "MCodes": None, "MService": None, "MTools": None}
 ROW = ("14.06.2026", "Engine oil, Microfilter, Spark plugs", "128,400 km")   # a history row's three texts
-EXTRA = {"MTools": ({650: 55960, 660: 55940, 663: 55946, 664: 55947, 670: 55934, 680: 63000, 682: 64000, 683: 64300,
+EXTRA = {"MTools": ({650: 55960, 660: 55940, 661: 55941, 663: 55946, 664: 55947, 670: 55934, 680: 63000, 682: 64000, 683: 64300,
                      822: 63022}, {878: "Snow - Medium", 771: "Factory colour", 830: "BMW M"}),
          "MService": ({}, {60: "6 entries in iDrive's service history, in iDrive's order", **{62 + i: ROW[i % 3] for i in range(18)}})}
 

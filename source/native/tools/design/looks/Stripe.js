@@ -1,5 +1,5 @@
-// Stripe (owner approved 2026-12-22, Previews/Five_reference_looks_2026-12-22/04_Stripe.jpg; drawing: design kit
-// looks10.js): clean motorsport tiles. Dark grey tiles with a header band and a blue top stripe, big numerals, an
+// Stripe (2026-12-22):
+// clean motorsport tiles. Dark grey tiles with a header band and a blue top stripe, big numerals, an
 // 8-second graph in every data tile, a status bar. One theme colour; amber / red / cold blue only as warnings.
 // No side list (that is M Apps' menu): the tiles use the full width.
 const STRIPE = (() => {

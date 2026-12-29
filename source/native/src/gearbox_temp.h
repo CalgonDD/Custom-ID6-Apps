@@ -1,5 +1,5 @@
 /* Gearbox oil temperature from the gearbox unit 0x18, for MBoost (collector.c) and MTemps (warm_worker.c).
- * 8HP first, then the DCT reads (docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md). The first read
+ * 8HP first, then the DCT reads. The first read
  * that answers is kept for this process; if every read is refused, the gearbox is not asked again until the
  * worker restarts. Returns 1 decoded, 0 refused or unusable, -1 link lost, -3 failed with the link kept (MOST). */
 #ifndef GEARBOX_TEMP_H

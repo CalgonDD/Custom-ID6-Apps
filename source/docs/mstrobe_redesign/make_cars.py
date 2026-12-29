@@ -1,4 +1,4 @@
-"""MStrobe mockup car diagrams: the owner's F22 M240i coupe (M Sport), front and rear, blueprint line art.
+"""MStrobe mockup car diagrams: F22 M240i coupe (M Sport), front and rear, blueprint line art.
 (The earlier wide F8x/G-series drawing is kept as make_cars_v3_widecar.py.txt.)
 
 One source for both outputs:
@@ -56,7 +56,7 @@ def tyre(x, y, w=42, h=24):
 
 
 def front(lit=False):
-    """F22 M240i, M Sport, from the owner's photos (2026-11-18)."""
+    """F22 M240i, M Sport, from photos of the car (2026-11-18)."""
     ring = "#FFFFFF" if lit else LINE
     s = [ground(214), tyre(122, 192, 36, 22), tyre(W - 122 - 36, 192, 36, 22)]
     # Compact coupe: narrower body, taller glasshouse than a supercar.
@@ -105,7 +105,7 @@ def front(lit=False):
 
 
 def rear(lit=False):
-    """F22 M240i rear, from the owner's photos (2026-11-18)."""
+    """F22 M240i rear, from photos of the car (2026-11-18)."""
     tube = "#E4002B" if lit else LINE
     s = [ground(214), tyre(118, 194, 36, 20), tyre(W - 118 - 36, 194, 36, 20)]
     s.append(p("M 232 52 Q 224 52 218 58 L 188 98 C 164 102 138 108 122 118 L 109 128 Q 103 134 103 148 "

@@ -1,4 +1,4 @@
-// Blueprint (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks5.js + looks6.js):
+// Blueprint (2026-12-22):
 // a drafting sheet. Outlined tiles with crop marks, bars with a dimension line under them, a drafted rev circle.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Blueprint, INK = "#EEF6FF", RULE = "#6E9ACB", THIN = "#9CC0E8";

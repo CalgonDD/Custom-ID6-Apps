@@ -1,6 +1,6 @@
 package main
 
-// M Apps or its five apps, never both (owner, 2026-12-07).
+// M Apps or its five apps, never both (2026-12-07).
 
 import (
 	"os"
@@ -62,8 +62,9 @@ func TestDisplacedApps(t *testing.T) {
 		{[]string{"MApps"}, "MShift MBoost MTemps MLaunch MStrobe"},
 		{[]string{"MApps", "MCodes", "MTools"}, "MShift MBoost MTemps MLaunch MStrobe"},
 		{[]string{"MShift"}, "MApps"},
-		{[]string{"MTemps", "MStrobe", "MHDLive"}, "MApps"},
-		{[]string{"MCodes", "MHDLive", "MTools", "Airplay"}, ""},
+		{[]string{"MTemps", "MStrobe", "MHDLive"}, "MApps BM3 MGFlasher"}, // one tune app only (2026-12-27)
+		{[]string{"MCodes", "MHDLive", "MTools", "Airplay"}, "BM3 MGFlasher"},
+		{[]string{"MCodes", "MTools", "Airplay"}, ""},
 	} {
 		got, err := displacedApps(appsNamed(t, c.names...))
 		if err != nil || strings.Join(got, " ") != c.want {

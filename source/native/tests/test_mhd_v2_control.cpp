@@ -1,4 +1,4 @@
-// MHDLive with the V2 look (2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md), in the real plugin
+// MHDLive with the V2 look (2026-12-11), in the real plugin
 // class (src/mhdlive.cpp) with the V2 pack installed: the status line rests on "VEHICLE CONTROLS"; the worker's
 // "LIVE <mV> <coolant> <oil>" line becomes the readings after a tab in "show" ("--" when unread); the DME is read
 // again every 10 s while full-screen is up; a press that lands during that read waits for it instead of "Busy".
@@ -172,7 +172,7 @@ int main(){
     run(app,10500);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
 
-    // Full review S8 + owner 2026-12-21: a read that ends without a LIVE line (gateway unavailable) keeps the last
+    // 2026-12-21: a read that ends without a LIVE line (gateway unavailable) keeps the last
     // readings, asks again after 3 s, and shows "--" once they are 20 s old.
     status_reply="STATE 0 0 0\nDiagnostic gateway unavailable\n";
     run(app,10500);

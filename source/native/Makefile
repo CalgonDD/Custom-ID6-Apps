@@ -43,7 +43,7 @@ build/mstrobe-most-watchdog: src/mstrobe_worker.c src/most_vehicle.c src/most_ve
 build/mstrobe-most: src/mstrobe_worker.c src/most_vehicle.c src/most_vehicle.h $(CORE) $(TRANSPORT) $(FAKE_MOST_STROBE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -DMSTROBE_TIME_DIV=20 -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-# The steering-wheel flap button's learn and hold rules (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md).
+# The steering-wheel flap button's learn and hold rules.
 build/test-wheel-hold: tests/test_wheel_hold.c src/wheel_hold.c src/wheel_hold.h | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -o $@
 
@@ -249,7 +249,7 @@ build/test-mshift-screen-control: tests/test_mshift_screen_control.cpp tests/stu
 
 # MHDLive full-screen (2026-11-27): the program (host build with src/screen_fake.h) and the plugin's control of it.
 # Page 100 is the plain page now, so the plugin state test uses the Maps page (105) and Map 3 (23).
-build/mhd-screen: src/mhd_screen.c src/mhd_view.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
+build/mhd-screen: src/mhd_screen.c src/mhd_view.h src/map_names.h src/screen_pack.h src/screen_layer.h src/screen_fake.h src/screen_control.h $(BUTTONS_IN) | build
 	$(SCREEN_CC) $< $(BUTTONS) $(ZLIB) -o $@
 
 # The V2 look (2026-12-11): the same plugin with the V2 pack installed and a stand-in worker.
@@ -279,6 +279,11 @@ build/test-screen-layer: tests/test_screen_layer.c src/screen_layer.h src/screen
 # App languages (2026-12-21): tr() in src/lang.h.
 build/test-mhd-letters: tests/test_mhd_letters.c src/mhd_view.h src/dash_view.h src/screen_pack.h | build
 	$(CC) $(CFLAGS) -Wno-unused-function -Isrc $< $(ZLIB) -o $@
+# Map names (2026-12-27): the reader BM3, MG Flasher and MHD's V2 screen share. Also as C89 and C++98, like the car's compiler.
+build/test-map-names: tests/test_map_names.c src/map_names.h | build
+	$(CC) -std=c89 -pedantic -Wall -Wextra -Werror -Isrc -fsyntax-only -x c src/map_names.h
+	$(CXX) -std=c++98 -pedantic -Wall -Wextra -Werror -Wno-unused-function -fno-exceptions -fno-rtti -Isrc -fsyntax-only -x c++ src/map_names.h
+	$(CC) $(CFLAGS) -Isrc $< -o $@
 build/test-lang: tests/test_lang.c src/lang.h | build
 	$(CC) $(CFLAGS) -Isrc $< -lpthread -o $@
 
@@ -317,10 +322,10 @@ build/test-bm3-proto: tests/test_bm3_proto.c $(BM3_PROTO) | build
 build/bm3-host: src/bm3_worker.c $(BM3_PROTO) $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
+build/test-bm3-page: tests/test_bm3_page.cpp tests/stubs/bmw_list.h src/bm3.cpp src/map_names.h src/dash_models_BM3.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_bm3_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
-# MHybrid (2026-12-10, docs/superpowers/specs/2026-12-10-mhybrid-design.md): the pure protocol module.
+# MHybrid (2026-12-10): the pure protocol module.
 HYBRID_PROTO = src/hybrid_proto.c src/hybrid_proto.h
 build/test-hybrid-proto: tests/test_hybrid_proto.c $(HYBRID_PROTO) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
@@ -350,38 +355,40 @@ FAKE_MOST_MGF = tests/fake_most_mgf.c tests/fake_dsi.c tests/fake_dme.c tests/fa
 build/mgf-most: src/mgf_worker.c $(MGF_PROTO) $(CORE) $(TRANSPORT) $(FAKE_MOST_MGF) $(HEADERS) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflasher.cpp src/dash_models_MGFlasher.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
+build/test-mgf-page: tests/test_mgf_page.cpp tests/stubs/bmw_list.h src/mgflasher.cpp src/map_names.h src/dash_models_MGFlasher.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mgf_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
 build/test-core: tests/test_core.c $(CORE) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
 # The new apps of the release after v2.1.0, from the tyres-temps branch (2026-12-21).
-# MTyres (docs/superpowers/plans/2026-12-15-mtyres-app.md): its loop against the fake DSI, and that the worker compiles.
+# MTyres: its loop against the fake DSI, and that the worker compiles.
 build/mtyres-host: src/mtyres_worker.c src/most_vehicle.c src/most_vehicle.h src/tyre_frame.h src/most/dsi_client.c src/most/dsi_bind.c tests/fake_dsi.c $(CORE) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) tests/most_fake_bind_stub.c -lm -o $@
 
 build/test-mtyres-worker: tests/test_mtyres_worker.c src/most_vehicle.c src/most_vehicle.h src/tyre_frame.h src/most/dsi_client.c src/most/dsi_client.h src/most/dsi_bind.c tests/fake_dsi.c tests/fake_dsi.h $(CORE) | build
 	$(CC) $(CFLAGS) -pthread -DMOST_HOST -Isrc -Itests $(filter %.c,$^) -lm -o $@
 
-
-# MDrive (docs/superpowers/specs/2026-12-15-mdrive-design.md) and its Engine Health helper (2026-12-19).
+# MDrive (2026-12-15) and its Engine Health helper (2026-12-19).
 build/mdrive-core.o: src/mdrive_core.c src/mdrive_core.h | build
 	$(CC) $(CFLAGS) -Isrc -c $< -o $@
 
 build/test-mdrive-core: tests/test_mdrive_core.c src/mdrive_core.c src/mdrive_core.h | build
 	$(CC) $(CFLAGS) -Isrc $(filter %.c,$^) -lm -o $@
 
-build/test-mdrive-page: tests/test_mdrive_page.cpp tests/stubs/bmw_list.h src/mdrive.cpp src/tyre_frame.h src/mdrive_core.c src/mdrive_core.h src/dash_models_MDrive.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o build/mdrive-core.o | build
+build/test-mdrive-page: tests/test_mdrive_page.cpp tests/stubs/bmw_list.h src/mdrive.cpp src/sport_gauge.h src/tyre_frame.h src/mdrive_core.c src/mdrive_core.h src/dash_models_MDrive.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o build/mdrive-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mdrive_page.cpp -x none build/hmi-test-core.o build/mdrive-core.o -lm -o $@
 # MTyres (2026-12-25): MDrive's Tyres view and its Options as an app of their own, the same source (src/mtyres.cpp).
+build/test-sport-gauge: tests/test_sport_gauge.cpp src/sport_gauge.h | build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
 build/test-mtyres-page: tests/test_mdrive_page.cpp tests/stubs/bmw_list.h src/mdrive.cpp src/mtyres.cpp src/tyre_frame.h src/mdrive_core.c src/mdrive_core.h src/dash_models_MTyres.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o build/mdrive-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) -DTEST_MTYRES tests/test_mdrive_page.cpp -x none build/hmi-test-core.o build/mdrive-core.o -lm -o $@
 
 build/mdrive-health-host: src/mdrive_health_worker.c $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
-# MxDrive (docs/superpowers/specs/2026-12-15-mxdrive-design.md): its worker against a fake xDrive car, over HSFZ and MOST.
+# MxDrive: its worker against a fake xDrive car, over HSFZ and MOST.
 build/mxdrive-host: src/mxdrive_worker.c $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
@@ -392,7 +399,7 @@ build/mxdrive-most: src/mxdrive_worker.c $(CORE) $(TRANSPORT) $(FAKE_MOST_MXD) $
 build/test-mxdrive-page: tests/test_mxdrive_page.cpp tests/stubs/bmw_list.h src/mxdrive.cpp src/dash_models_MxDrive.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mxdrive_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
-# MDPF (docs/superpowers/specs/2026-12-16-mdpf-design.md): its worker against fake DDE7 and DDE8 diesels, over HSFZ and MOST.
+# MDPF: its worker against fake DDE7 and DDE8 diesels, over HSFZ and MOST.
 build/mdpf-host: src/mdpf_worker.c $(CORE) $(TRANSPORT) $(HEADERS) | build
 	$(CC) $(CFLAGS) -Isrc -DID6_DATA_ROOT='"build/state"' $(filter %.c,$^) -lm -o $@
 
@@ -403,9 +410,9 @@ build/mdpf-most: src/mdpf_worker.c $(CORE) $(TRANSPORT) $(FAKE_MOST_MDPF) $(HEAD
 build/test-mdpf-page: tests/test_mdpf_page.cpp tests/stubs/bmw_list.h src/mdpf.cpp src/dash_models_MDPF.h src/dash_ctl.h src/screen_control.h src/hmi_rescue.h src/cds_subscribe.h src/car_use.h build/hmi-test-core.o | build
 	$(CXX) $(CXXFLAGS) $(HMI_FLAGS) tests/test_mdpf_page.cpp -x none build/hmi-test-core.o -lm -o $@
 
-NEWAPPS = build/mtyres-host build/test-mtyres-worker build/test-mdrive-core build/test-mdrive-page build/test-mtyres-page build/mdrive-health-host build/mxdrive-host build/mxdrive-most build/test-mxdrive-page build/mdpf-host build/mdpf-most build/test-mdpf-page
+NEWAPPS = build/mtyres-host build/test-mtyres-worker build/test-mdrive-core build/test-sport-gauge build/test-mdrive-page build/test-mtyres-page build/mdrive-health-host build/mxdrive-host build/mxdrive-most build/test-mxdrive-page build/mdpf-host build/mdpf-most build/test-mdpf-page
 
-test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mshift-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-shift-range build/test-cds-oil build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-screen-layer build/test-dash-view-fit build/test-dash-graph build/test-lang build/test-mhd-letters build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
+test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-patterns build/test-mstrobe-page build/mservice-most build/mboost-collector build/mshift-worker build/mhdlive-worker build/mcodes build/mcodes-most build/mstrobe build/mstrobe-gated build/mstrobe-most build/mboost-most build/mshift-most build/mtemp build/mtemp-most build/test-core build/test-hmi-deadline build/test-gateway-selection build/test-trace-sink build/test-most-vehicle build/test-mshift-screen-control build/test-shift-range build/test-cds-oil build/test-mhd-screen-control build/test-mhd-v2-control build/test-dash-MTemps build/test-dash-MBoost build/test-dash-MLaunch build/test-dash-MStrobe build/test-dash-MCodes build/test-airplay-control build/test-carplay-handover build/mapps-screen build/dash-screen build/test-screen-layer build/test-dash-view-fit build/test-dash-graph build/test-lang build/test-map-names build/test-mhd-letters build/test-screen-pack-index build/mshift-screen build/mservice-host build/test-mservice-km build/test-mservice-page build/test-bm3-proto build/bm3-host build/test-bm3-page build/test-mgf-proto build/mgf-host build/mgf-most build/test-mgf-page build/test-hybrid-proto build/mhybrid-host build/mhybrid-most build/test-mhybrid-page build/test-savediag-page build/test-engine-slot build/test-wheel-hold build/test-mtools build/test-mtools-plugin
 	./build/test-core
 	./build/test-engine-slot
 	./build/test-bm3-proto
@@ -445,6 +452,7 @@ test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-p
 	./build/test-dash-graph
 	ID6_LANG_FILE=/nonexistent ./build/test-lang build
 	./build/test-mhd-letters
+	./build/test-map-names
 	$(PYTHON) -B tests/test_make_lang.py
 	$(PYTHON) -B tests/test_make_lang_pack.py
 	cp plugin/MTools_screen.pak build/index-check.pak && $(PYTHON) -B tools/pack_index.py build/index-check.pak
@@ -462,6 +470,7 @@ test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-p
 	./build/test-wheel-hold
 	./build/test-mtyres-worker
 	./build/test-mdrive-core
+	./build/test-sport-gauge
 	./build/test-mdrive-page
 	./build/test-mtyres-page
 	$(PYTHON) -B tests/test_mdrive_health_worker.py
@@ -488,6 +497,7 @@ test: test-hmi $(NEWAPPS) build/test-cbs build/mstrobe-fast build/test-mstrobe-p
 	$(PYTHON) -B tests/test_design_pack_graphs.py
 	$(PYTHON) -B tests/test_mtools_accent_pages.py
 	cd build/mt && ./picture_guard && ./hero_path && ./weather && ./mtools_reap
+	LOOK_TEST_WORK=build/mt/look_work $(PYTHON) -I -B mtools/tests/test_look_tool.py build/mt/look_tool$(EXE)
 	./build/test-mtools-plugin
 
 # MTools' own PC tests that need no zlib or car files (full review S15): the picture probation (the safety net that
@@ -501,4 +511,5 @@ build/test-mtools-plugin: mtools/tests/test_mtools_accent_plugin.cpp mtools/src/
 build/test-mtools: mtools/tests/test_picture_guard.c mtools/tests/test_hero_path.c mtools/tests/test_weather.c mtools/tests/test_mtools_reap.c $(wildcard mtools/src/*.h mtools/src/*.c mtools/include/*.h) | build
 	mkdir -p build/mt
 	for t in picture_guard hero_path weather mtools_reap; do $(CC) -O2 -std=gnu99 -Wall -Wextra -Werror -Imtools/src -Imtools/include mtools/tests/test_$$t.c -lm -o build/mt/$$t || exit 1; done
+	$(CC) -O2 -std=gnu99 -Wall -Wextra -Werror -Wno-format-truncation -Wdeclaration-after-statement -DACCENT_HOST_TEST -DBUILD_ID='"host"' -Isrc -Imtools/src -Imtools/include mtools/src/look_tool.c src/build_id.c -o build/mt/look_tool$(EXE)
 	touch $@

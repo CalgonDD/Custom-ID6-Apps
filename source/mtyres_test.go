@@ -1,8 +1,8 @@
 package main
 
-// MDrive's Tyres view (MTyres until 2026-12-21, owner: "merge MTyres into MDrive"): its tyre reader ships inside MDrive,
-// its units file is removed on uninstall, and Pull diagnostics runs one read-only tyre read. Since 2026-12-25 (owner:
-// "As well as it being in MDrive I want a individual MTyres app") MTyres is an app again, the same view alone: it ships
+// MDrive's Tyres view (MTyres until 2026-12-21, when MTyres was merged into MDrive): its tyre reader ships inside MDrive,
+// its units file is removed on uninstall, and Pull diagnostics runs one read-only tyre read. Since 2026-12-25
+// (wanted individually as well as inside MDrive) MTyres is an app again, the same view alone: it ships
 // its own reader and collector and has its own settings file.
 
 import (

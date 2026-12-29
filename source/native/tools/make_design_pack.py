@@ -1,4 +1,4 @@
-"""Design to screen pack (2026-12-20, owner: "a tool that turns these designs into screen files").
+"""Design to screen pack (2026-12-20): turns designs into screen files.
 
 Step 1 draws the app with the design kit in a browser (tools/design/serve.py + export.html + apps/<App>.js), saving
 <App>[_noM].json, its pictures and its letters. Step 2, this script, checks that against what the car can show and

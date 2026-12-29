@@ -30,7 +30,7 @@ const unsigned kTachLow=55800u, kTachHigh=55833u, kTachHalf=16u;
 #define MSHIFT_WORKER "/var/opt/hmi/data/ID5/Plugins/MShift/mshift-qnx"
 #endif
 const char kShiftWorker[]=MSHIFT_WORKER;
-// Full-screen (2026-11-26, owner approved FULLSCREEN_DESIGN_2026-11-26.md): the program and its picture pack.
+// Full-screen (2026-11-26): the program and its picture pack.
 // Without both the app is the iDrive page it always was.
 #ifndef MSHIFT_SCREEN_PROGRAM   // host tests point these at files that exist
 #define MSHIFT_SCREEN_PROGRAM "/var/opt/hmi/data/ID5/Plugins/MShift/mshift-screen-qnx"
@@ -42,13 +42,13 @@ const char kScreenPack[]=MSHIFT_SCREEN_PACK;
 // without a sign of use, the worker and its requests to the car stop (carInUse, as MCodes' kFlapGraceMs).
 const uint64_t kIdleGraceMs=600000u;
 const uint64_t kWorkerRetryMs=1000u;  // pause between launches; doubles while workers die young
-// Freeze root cause (Diagnostics/Crash_analysis_work/FINDINGS_HMI_freeze):
+// Freeze root cause:
 // updateModel() blocks until the HMI thread accepts it, and while this app's
 // handler is blocked BMW's Loopers busy-spin and starve that thread. So: no
 // model updates in the show/hide event or while hidden, a settle delay after
 // the page appears, and a small budget of updates per tick (most important first).
 //
-// Freeze test builds (Diagnostics/Crash_analysis_work/FREEZE_MITIGATION_PROPOSAL_2026-11-18.md).
+// Freeze test builds.
 // The 03:38 freeze was the page-open first draw: ten image writes in ~1 s, before any live data.
 //   MSHIFT_WRITE_MODE 0  normal timing
 //                     1  MShift never calls updateModel (worker, ticks and buttons still run)
@@ -62,7 +62,7 @@ const uint64_t kWorkerRetryMs=1000u;  // pause between launches; doubles while w
 #ifndef MSHIFT_LEAN_DRAW
 #define MSHIFT_LEAN_DRAW 1
 #endif
-// HMI_FAST_DRAW (default on with the rescue in mode 0, owner 2026-11-20 after two car runs): a 100 ms tick
+// HMI_FAST_DRAW (default on with the rescue in mode 0, 2026-11-20 after two car runs): a 100 ms tick
 // (up to 30 updates a second; the worker sends a frame about every 70 ms) and a 1 s lean ramp instead of 5 s.
 // Car result: 74 of 338 writes stuck (22 %, as at 250 ms), every one freed by the rescue. HMI_FAST_DRAW=0 = 250 ms.
 #ifndef HMI_FAST_DRAW
@@ -91,8 +91,8 @@ const unsigned kSettleMs=1500u;
 const unsigned kMaxUpdatesPerTick=3u;  // at most 12 updates a second (fast build: 30)
 #endif
 const unsigned kRampMs=HMI_FAST_DRAW ? 1000u : 5000u;   // lean draw: 1 write per tick this long after the page settles
-// MSHIFT_PLAIN_PAGE 1 (default; owner 2026-11-26: "happy to lose the backup. Do this for all our apps we are moving
-// to full screen"): the iDrive page is one plain picture (tools/plain_page.py: the full-screen background + header)
+// MSHIFT_PLAIN_PAGE 1 (default; 2026-11-26: the backup gauge is not
+// needed in apps moved to full screen): the iDrive page is one plain picture (tools/plain_page.py: the full-screen background + header)
 // and MShift never draws it - the gauge exists only full-screen. 0 = the old live page (host tests of the draw modes).
 #ifndef MSHIFT_PLAIN_PAGE
 #define MSHIFT_PLAIN_PAGE 1
@@ -101,7 +101,7 @@ const unsigned kRampMs=HMI_FAST_DRAW ? 1000u : 5000u;   // lean draw: 1 write pe
 // after the 1.5 s write settle (car 2026-11-26: ~2 s of the old page first). The program is started at page open,
 // so it loads its pictures meanwhile. Showing the layer is no iDrive write; the settle still holds for those.
 const unsigned kWarmMs=150u, kLingerMs=1000u;   // the list preview (see preview_)
-const unsigned kScreenShowMs=100u;   // 2026-12-13, was 300 (owner: "it needs to be almost instant")
+const unsigned kScreenShowMs=100u;   // 2026-12-13, was 300 (it needs to be almost instant)
 // The page-open handler only sets state, so the first visible tick is whatever hidden tick comes next: 1 s would
 // delay full-screen by up to 1 s. With full-screen installed the hidden tick runs every 200 ms (it only reaps).
 const unsigned kHiddenScreenPollMs=200u;   // hidden while the full-screen program still runs / is up
@@ -115,7 +115,7 @@ const unsigned kQuietMs=400u;          // no writes this long after a button pre
 const char kTargetFile[]="/var/opt/hmi/data/ID5/MShift-shift-rpm";
 const char kOldTargetFile[]="/var/opt/hmi/data/ID5/MShift-shift-light";
 const char kUnitFile[]="/var/opt/hmi/data/ID5/MShift-speed-unit";
-// Which speed is shown (owner 2026-12-22, a G12 whose dial read 81 while MShift showed 76): 0 = the car's real speed
+// Which speed is shown (2026-12-22, a G12 whose dial read 81 while MShift showed 76): 0 = the car's real speed
 // (the engine computer's, as always), 1 = the speed the instrument cluster shows (iDrive's car data).
 const char kSpeedSourceFile[]="/var/opt/hmi/data/ID5/MShift-speed-source";
 const unsigned kOldTargets[]={5800u,6000u,6250u,6500u,6700u};
@@ -235,7 +235,7 @@ class MShift : public bmw::PluginApp {
     char wait_why_[64];      // the reasons last traced by screenWaitTrace (empty = none)
     int vc_shown_;           // iDrive's visible context when the layer went up (-1 = not shown)
     bool screen_blocked_;    // another iDrive screen came up over us: no full-screen until our page is focused again
-    // PDC (owner 2026-11-27, car run 12:48: after reversing the PDC display had gone but full-screen never came
+    // PDC (2026-11-27, car run 12:48: after reversing the PDC display had gone but full-screen never came
     // back): PDC switching on takes full-screen down at once, as before, but no longer holds it down for as long
     // as the car reports PDC on. It comes back when our page has the focus again (back from the PDC view) or
     // when PDC ends. Reverse gear still holds it down for as long as the car is in R.
@@ -615,7 +615,7 @@ class MShift : public bmw::PluginApp {
                  why,gear_,pdc_,focused_ ? 1 : 0,screen_blocked_ ? 1 : 0,screen_state_,gear_raw_,pdc_raw_);
         trace_event("MShift",event);
     }
-    // Sends changed digit images while budget lasts; returns false if it ran out. Centred (2026-12-09; owner: the
+    // Sends changed digit images while budget lasts; returns false if it ran out. Centred (2026-12-09: the
     // digits sat off-centre): an odd number of free slots puts the digits in the half-slot-shifted set (kDigitHalf,
     // white: an odd count of RPM digits is never at the shift point).
     bool digits(unsigned model, unsigned width, const char* text, unsigned base, unsigned& budget) {

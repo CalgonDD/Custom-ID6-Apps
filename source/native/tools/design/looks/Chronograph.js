@@ -1,4 +1,4 @@
-// Chronograph (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks5.js + looks6.js):
+// Chronograph (2026-12-22):
 // watch dials with a hand, champagne on navy. The dials carry numbers only where the app's scale is known (MShift).
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Chronograph, GOLD = "#E8D29C", CREAM = "#F6EEDC", RUST = "#E26A55", ang = f => 135 + 270 * f;

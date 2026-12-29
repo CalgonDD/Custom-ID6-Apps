@@ -1,5 +1,5 @@
-// Arcade (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks5.js + looks6.js): a
-// 16-bit game screen. Pixel-cornered bays, LED steps, a hi-score table. Differences from the drawing, because of what
+// Arcade (2026-12-22): a
+// 16-bit game screen. Pixel-cornered bays, LED steps, a hi-score table. Limits set by what
 // the apps send: MShift's towers flash all red at "shift now" and its shift point stays dim; MBoost's leader dots light
 // up as each reading's level and its values carry their unit; MTemps has 20 blocks (one per step) and one warm mark.
 const DESIGN_LOOK = (() => {

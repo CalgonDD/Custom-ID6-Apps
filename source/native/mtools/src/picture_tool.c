@@ -10,7 +10,7 @@
  *   mtools-picture-qnx --healthy          this iDrive start has run for a minute
  *   options: --brand <HMI_BRAND value>     (default 00 = BMW theme; M cars: src/hero_path.h)
  *
- * Crash-loop protection (owner 2026-11-30): the user's file is never written as it is. It is checked in full,
+ * Crash-loop protection (2026-11-30): the user's file is never written as it is. It is checked in full,
  * then rewritten into the plainest PNG (canonical_picture(): signature, IHDR, standard zlib picture data, IEND),
  * which is checked again and must unpack to exactly the same pixels. The probation file is written before the
  * picture, so a new picture is never on the car without the automatic restore behind it.

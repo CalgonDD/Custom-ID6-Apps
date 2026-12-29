@@ -1,20 +1,20 @@
-/* weather.h: what the MTools screen effects look like and how they move (2026-11-27, owner-approved previews in
- * D:/BMW APP DEV/Previews/Rain_preview_2026-11-27). Plain C with no graphics calls, so the PC tests run the very
+/* weather.h: what the MTools screen effects look like and how they move (2026-11-27).
+ * Plain C with no graphics calls, so the PC tests run the very
  * code the car runs (tests/test_weather.c renders frames from it).
  *
  *   WX_SNOW  soft flakes (point sprites) + snow mounds that build up in a few spots along the bottom and melt.
  *   WX_RAIN  falling rain in three depths (far: fine and faint; near: long, soft, fast), slanted 12 degrees, each
  *            streak fading from its head to its tail + puddles that fill in a few spots and dry up again, with faint
  *            ripples where drops land in them.
- *   WX_METEOR meteor shower (2026-11-27, approved preview meteor_preview.gif): up to 7 at a time from the top right
+ *   WX_METEOR meteor shower (2026-11-27): up to 7 at a time from the top right
  *            towards the lower left (32 degrees), each flaring up and burning out within about a second, a glowing
  *            head and a thin tail that fades towards the back, now and then a bigger, brighter one. Nothing collects
- *            at the bottom (owner: no puddles or anything like that for the meteors).
+ *            at the bottom (no puddles or anything like that for the meteors).
  *
  * Every spot (mound / puddle) has its own clock: clear for a while, builds (2-3 min), stays (about 1 min), goes
  * (15-20 s), then starts again somewhere else along the bottom. Colours are written premultiplied (rgb * a).
  *
- * 2026-12-18 (owner, docs/superpowers/specs/2026-12-18-mtools-effects-design.md): a level (Light / Medium / Heavy;
+ * 2026-12-18: a level (Light / Medium / Heavy;
  * Medium is the look above), a snowman bottom-left in the snow, and eleven more effects in weather_fx.h. Nothing may
  * flash: every brightness change takes about half a second or more. */
 #ifndef WEATHER_H

@@ -1,7 +1,7 @@
-/* mtools-accent-qnx: the iDrive accent colour (design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12, owner
- * approved 2026-12-07). Recolours BMW's own 14 accent files (+ 22 optional ones) (src/accent_core.h) or puts the factory ones back.
+/* mtools-accent-qnx: the iDrive accent colour (2026-12-07).
+ * Recolours BMW's own 14 accent files (+ 22 optional ones) (src/accent_core.h) or puts the factory ones back.
  *
- *   mtools-accent-qnx --apply RRGGBB   the whole accent in that colour (test G's rule)
+ *   mtools-accent-qnx --apply RRGGBB   the whole accent in that colour (the reference rule)
  *   mtools-accent-qnx --restore        factory orange
  *   mtools-accent-qnx --check          are all 14 files ones we know (optional ones may be skipped)? changes nothing
  *   mtools-accent-qnx --started        iDrive started: probation count (src/picture_guard.h), automatic restore
@@ -9,6 +9,11 @@
  *   mtools-accent-qnx --healthy        this start has run for a minute
  *   mtools-accent-qnx --apps           our apps' buttons follow the saved colour (the installer runs it after
  *                                      installing; 0 also when no colour is saved, 24 a file failed, 25 no map)
+ *   mtools-accent-qnx --gauge on|off|RRGGBB   BMW's Sport displays follow the colour from now on / are BMW's own again /
+ *                                      have this colour of their own, whatever the accent colour is
+ *                                      (0 changed, 4 nothing to do, 5 no colour is set, 30 not BMW's pictures, 13-19
+ *                                      as below; on any failure BMW's pictures are back and the switch is off)
+ * While they follow, --apply and --restore take the gauge along; its errors never change their exit code.
  * --apply and --restore (and the automatic restore) also do our apps' buttons (src/accent_apps.h, design 0.12): the
  * knob rings and the Active/On frames listed in accent-apps.map, originals kept in MTools-accent/apps/. They follow
  * the system result (coloured on 0/17, factory on 15/16); their errors are logged and never change the exit code.
@@ -49,7 +54,7 @@ static char kDir[300] = "/var/opt/hmi/data/ID5/MTools-accent";
 static char kPlugins[300] = "/var/opt/hmi/data/ID5/Plugins";
 /* Picture zips of about 1 MiB or more are dropped by iDrive (991,646 bytes worked, 1,124,984 did not). */
 static const long kZipLimit = 1000000;
-static char kFactoryDir[360], kProbation[360], kAutoRestored[360], kColour[360], kAppsDir[360], kMap[360];
+static char kFactoryDir[360], kProbation[360], kAutoRestored[360], kColour[360], kAppsDir[360], kMap[360], kGauge[360];
 
 static unsigned char g_factory[ACC_NFILES][ACC_MAX_FILE + 1];
 static long g_factory_n[ACC_NFILES];
@@ -102,8 +107,8 @@ static void write_colour(const char* text) {
     snprintf(tmp, sizeof tmp, "%s.new", kColour);
     f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "%s\n", text);
-    if (fclose(f) == 0) rename(tmp, kColour); else remove(tmp);
+    const int ok = fprintf(f, "%s\n", text) > 0 && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    if (fclose(f) == 0 && ok) rename(tmp, kColour); else remove(tmp);
 }
 
 /* Write want[i] (wn[i] bytes) over every live file that differs. On any failure, every file goes back to factory. Returns 0, 15, 16, 19 (14 if the partition could not be made writable; 17 if it stayed
@@ -183,7 +188,7 @@ static int apps_set(const char* hex) {
                         sha_is(lv, ln, m.files[g].sha);
             if (other) { free(lv); continue; }
             og = read_alloc(orig, &on);
-            /* 2026-12-12 (owner's car: MHD Live went back to V1): only a file we recoloured from this saved original
+            /* 2026-12-12 (on a car MHD Live went back to V1): only a file we recoloured from this saved original
              * is ours; any other version (MHD Live V2's pack) is left alone, never overwritten with the original. */
             if (og && sha_is(og, on, mf->sha) &&
                 !(strstr(mf->file, ".pak") ? acc_pak_ours(og, on, lv, ln, &m, f) : acc_zip_check(og, on, lv, ln, &m, f))) {
@@ -227,10 +232,76 @@ static int apps_set(const char* hex) {
     acc_map_free(&m);
     return failed ? 24 : 0;
 }
-/* The saved colour ("factory", RRGGBB or nothing) into out (7 bytes). 1 if a colour. */
-static int saved_colour(char* out) {
+/* ---------- BMW's Sport displays gauge (accent_core.h kAccGauge) ---------- */
+/* The six pictures in colour hex (0: BMW's own). BMW's are kept in MTools-accent/factory/ first, and the trial (the
+ * automatic restore) is on before a coloured one is written. Back to BMW's only where we kept a copy: somebody else's
+ * pictures are never touched. Returns 0 changed, 4 nothing to do, 13, 14, 15, 16, 17, 19, 22, 30, 31 as main's. */
+static int gauge_set(const char* hex) {
+    unsigned char *og[ACC_NGAUGE], *want[ACC_NGAUGE];
+    long on[ACC_NGAUGE], wn[ACC_NGAUGE];
+    char live[480], kept[480], repo[480];
+    acc_target t;
+    guard_state guard;
+    int i, result = 0, differ = 0, was_ro;
+    if (hex && !acc_parse_target(hex, &t)) return 2;
+    memset(og, 0, sizeof og); memset(want, 0, sizeof want);
+    for (i = 0; i < ACC_NGAUGE && !result; ++i) {
+        const char* from[3];
+        int k;
+        path_of(live, sizeof live, kRoot, kAccGauge[i].rel);
+        path_of(kept, sizeof kept, kFactoryDir, kAccGauge[i].flat);
+        path_of(repo, sizeof repo, kRepo, kAccGauge[i].rel);
+        from[0] = kept; from[1] = live; from[2] = repo;
+        if (!hex && access(kept, F_OK) != 0) continue;
+        for (k = 0; k < (access(kept, F_OK) == 0 ? 3 : 2) && !og[i]; ++k) {
+            og[i] = read_alloc(from[k], &on[i]);
+            if (og[i] && !sha_is(og[i], on[i], kAccGauge[i].sha)) { free(og[i]); og[i] = 0; }
+        }
+        if (!og[i]) { fprintf(stderr, "gauge: %s is not BMW's\n", kAccGauge[i].rel); result = 30; break; }
+        want[i] = hex ? acc_gauge_make(og[i], on[i], &t, &wn[i]) : og[i];
+        if (!hex) wn[i] = on[i];
+        if (!want[i]) { fprintf(stderr, "gauge: %s recolour check failed\n", kAccGauge[i].rel); result = 31; break; }
+        if (!file_is(live, want[i], wn[i])) differ = 1;
+    }
+    if (hex && !result && differ) {
+        mkdir(kDir, 0755); mkdir(kFactoryDir, 0755);
+        for (i = 0; i < ACC_NGAUGE && !result; ++i) {
+            path_of(kept, sizeof kept, kFactoryDir, kAccGauge[i].flat);
+            if (!file_is(kept, og[i], on[i]) && (replace_file(kept, og[i], on[i], 0) != 0 || !file_is(kept, og[i], on[i]))) result = 13;
+        }
+        guard.pending = guard.healthy = 0;
+        if (!result && guard_write(kProbation, &guard) != 0) result = 22;
+    }
+    if (!result && !differ) result = 4;
+    if (!result) {
+        was_ro = partition_read_only();
+        if (was_ro && run_mount("-uw") != 0) result = 14;
+        else {
+            for (i = 0; i < ACC_NGAUGE && !result; ++i) {
+                path_of(live, sizeof live, kRoot, kAccGauge[i].rel);
+                if (!want[i] || file_is(live, want[i], wn[i])) continue;
+                if (replace_file(live, want[i], wn[i], 1) != 0) result = 15;
+                else if (!file_is(live, want[i], wn[i])) result = 16;
+                if (result) fprintf(stderr, "gauge: writing %s failed\n", kAccGauge[i].rel);
+            }
+            for (i = 0; result && i < ACC_NGAUGE; ++i) {   /* never a mix: all of BMW's back */
+                path_of(live, sizeof live, kRoot, kAccGauge[i].rel);
+                if (!og[i] || file_is(live, og[i], on[i])) continue;
+                if (replace_file(live, og[i], on[i], 1) != 0 || !file_is(live, og[i], on[i])) {
+                    fprintf(stderr, "gauge: putting %s back failed\n", kAccGauge[i].rel);
+                    result = 19;
+                }
+            }
+            if (was_ro && run_mount("-ur") != 0 && !result) result = 17;
+        }
+    }
+    for (i = 0; i < ACC_NGAUGE; ++i) { if (want[i] != og[i]) free(want[i]); free(og[i]); }
+    return result;
+}
+/* The colour in a file of ours ("factory", "1", RRGGBB or nothing) into out (7 bytes). 1 if a colour. */
+static int colour_in(const char* path, char* out) {
     char line[32] = "";
-    FILE* f = fopen(kColour, "r");
+    FILE* f = fopen(path, "r");
     size_t n;
     acc_target t;
     if (!f) return 0;
@@ -242,10 +313,19 @@ static int saved_colour(char* out) {
     memcpy(out, line, 7);
     return 1;
 }
+static int saved_colour(char* out) { return colour_in(kColour, out); }
+/* The colour changed (0: factory): the gauge follows it, or keeps a colour of its own. No kGauge: BMW's own, also here. */
+static int gauge_follow(const char* hex) {
+    char own[7];
+    const int code = gauge_set(access(kGauge, F_OK) != 0 ? 0 : colour_in(kGauge, own) ? own : hex);
+    if (code != 0 && code != 4) fprintf(stderr, "gauge: not changed (%d)\n", code);
+    return code == 0 || code == 17;
+}
 
 int main(int argc, char** argv) {
     const char* mode = 0;
     const char* hex = 0;
+    const char* gauge = 0;
     const char* brand = "00";
     int i, automatic = 0, missing = 0, from_live[ACC_NFILES], result;
     guard_state guard;
@@ -266,10 +346,12 @@ int main(int argc, char** argv) {
     snprintf(kAutoRestored, sizeof kAutoRestored, "%s/auto-restored", kDir);
     snprintf(kColour, sizeof kColour, "%s/colour", kDir);
     snprintf(kAppsDir, sizeof kAppsDir, "%s/apps", kDir);
+    snprintf(kGauge, sizeof kGauge, "%s/gauge", kDir);
     snprintf(kMap, sizeof kMap, "%s/MTools/accent-apps.map", kPlugins);
 
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--apply") && i + 1 < argc) { mode = argv[i]; hex = argv[++i]; }
+        else if (!strcmp(argv[i], "--gauge") && i + 1 < argc) { mode = argv[i]; gauge = argv[++i]; }
         else if (!strcmp(argv[i], "--restore") || !strcmp(argv[i], "--check") || !strcmp(argv[i], "--started") ||
                  !strcmp(argv[i], "--healthy") || !strcmp(argv[i], "--apps")) mode = argv[i];
         else if (!strcmp(argv[i], "--brand") && i + 1 < argc) brand = argv[++i];
@@ -277,6 +359,7 @@ int main(int argc, char** argv) {
     }
     if (!mode) return 2;
     if (hex && !acc_parse_target(hex, &t)) return 2;
+    if (gauge && strcmp(gauge, "on") != 0 && strcmp(gauge, "off") != 0 && !acc_parse_target(gauge, &t)) return 2;
 
     if (!strcmp(mode, "--healthy")) {
         if (!guard_read(kProbation, &guard)) return 0;
@@ -299,6 +382,18 @@ int main(int argc, char** argv) {
     /* 00 BMW, 04 BMW M (issue 29: an F82 M4 reports 04; its BMW and M theme files are both ours to recolour). */
     if (strcmp(brand, "00") != 0 && strcmp(brand, "04") != 0) { fprintf(stderr, "unsupported HMI_BRAND %s\n", brand); return 12; }
 
+    if (!strcmp(mode, "--gauge")) {
+        char saved[7], line[8];
+        const int follow = !strcmp(gauge, "on"), on = strcmp(gauge, "off") != 0;
+        const long n = snprintf(line, sizeof line, "%s\n", follow ? "1" : gauge);
+        if (follow && !saved_colour(saved)) return 5;
+        result = gauge_set(!on ? 0 : follow ? saved : gauge);
+        if (on && (result == 0 || result == 4 || result == 17)) {
+            if (replace_file(kGauge, (const unsigned char*)line, n, 0) != 0) { gauge_set(0); remove(kGauge); return 13; }
+        } else remove(kGauge);
+        return result;
+    }
+
     for (i = 0; i < ACC_NFILES; ++i) {
         char p[480];
         path_of(p, sizeof p, kRoot, kAccFiles[i].rel);
@@ -317,6 +412,8 @@ int main(int argc, char** argv) {
             write_colour("factory");
             if (missing) result = 18;
         }
+        if (automatic) remove(kGauge);   /* it may be the gauge that stopped iDrive */
+        gauge_follow(0);
         if (apps_set(0) == 24) fprintf(stderr, "apps: some app pictures could not be put back\n");
         if (automatic && result == 0) return 20;
         if (automatic && result == 17) return 21;
@@ -353,7 +450,7 @@ int main(int argc, char** argv) {
         path_of(p, sizeof p, kRoot, kAccFiles[i].rel);
         if (!same_contents(p, g_new[i], g_new_n[i])) break;
     }
-    if (i == ACC_NFILES) { write_colour(hex); apps_set(hex); return 4; }
+    if (i == ACC_NFILES) { write_colour(hex); apps_set(hex); return gauge_follow(hex) ? 0 : 4; }
 
     /* the probation goes first: the new files are never on the car without the automatic restore behind them */
     guard.pending = guard.healthy = 0;
@@ -361,8 +458,8 @@ int main(int argc, char** argv) {
     remove(kAutoRestored);
     result = write_all(g_new, g_new_n, 0);
     /* our apps follow what the system files ended as (their errors are logged, never fatal) */
-    if (result == 0 || result == 17) { write_colour(hex); apps_set(hex); }
-    else if (result == 15 || result == 16) { remove(kProbation); write_colour("factory"); apps_set(0); }   /* all factory again */
+    if (result == 0 || result == 17) { write_colour(hex); apps_set(hex); gauge_follow(hex); }
+    else if (result == 15 || result == 16) { remove(kProbation); write_colour("factory"); apps_set(0); gauge_follow(0); }   /* all factory again */
     /* 14: nothing was written, the earlier colour (and its probation, if any) stays */
     return result;
 }

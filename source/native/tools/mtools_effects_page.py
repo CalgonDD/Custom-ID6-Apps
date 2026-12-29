@@ -1,4 +1,4 @@
-"""The MTools Effects page (owner-approved 2026-12-18, docs/superpowers/specs/2026-12-18-mtools-effects-design.md),
+"""The MTools Effects page (2026-12-18),
 for tools/make_mtools_fullscreen.py.
 
   places 80-94   Off + the 14 effects, 3 rows of 5 (MStrobe-dense)

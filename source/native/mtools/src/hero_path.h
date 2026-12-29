@@ -4,7 +4,7 @@
  * picture (G30) is shown for every car not in its orNotVariantFlag list. M cars mostly share their base model's
  * picture (F80 M3 -> F30, F82 M4 -> F32, F87 M2 -> F22, ...), F90/F97/F98 have their own in the M list, and several
  * pngs are not named id6hero_<model>.png, so the path can't be built from the model (an M3 found nothing).
- * The model -> car code table is the one iDrive's lists use (checked against the owner's car, NBTevo_V20153I). */
+ * The model -> car code table is the one iDrive's lists use (checked against a car, NBTevo_V20153I). */
 #ifndef MTOOLS_HERO_PATH_H
 #define MTOOLS_HERO_PATH_H
 #include <stdio.h>

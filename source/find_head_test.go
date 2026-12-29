@@ -75,7 +75,7 @@ func TestFindCarFindsTheHeadUnitBySSH(t *testing.T) {
 	}
 }
 
-// The owner's car, 19 December: SSH was on, but the first try got no answer for 4 seconds and the next one worked. One
+// One car, 19 December: SSH was on, but the first try got no answer for 4 seconds and the next one worked. One
 // missed try is not a locked car.
 func TestACarWhoseSSHMissesTheFirstTriesIsNotCalledLocked(t *testing.T) {
 	for _, c := range []struct{ on, gateway, head string }{

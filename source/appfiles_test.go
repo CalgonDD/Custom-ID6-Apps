@@ -1,8 +1,8 @@
 package main
 
-// App downloads (docs/superpowers/specs/2026-12-14-app-downloads-design.md): the signed app pack from the latest
+// App downloads: the signed app pack from the latest
 // GitHub release, checked, stored and chosen over the built-in apps. A test key and a local server stand in for
-// the owner's key and GitHub.
+// the release key and GitHub.
 
 import (
 	"archive/zip"
@@ -311,7 +311,7 @@ func TestTheCheckTellsThePageWhatToShow(t *testing.T) {
 		{"newer apps", newer, "v1.9.0", "available", "v1.9.1"},
 		{"up to date", same, "v1.9.0", "current", "v1.9.0"},
 		{"needs a newer installer", format, "v1.9.0", "newerinstaller", ""},
-		{"not the owner's", forged, "v1.9.0", "error", ""},
+		{"another key's", forged, "v1.9.0", "error", ""},
 		{"offline", "http://127.0.0.1:1/", "v1.9.0", "error", ""},
 		{"beta installer", newer, "v1.9.0-beta.1", "off", ""},
 	} {

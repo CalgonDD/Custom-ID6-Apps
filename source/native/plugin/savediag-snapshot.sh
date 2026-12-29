@@ -602,6 +602,10 @@ else
 fi
 f="/var/opt/hmi/data/ID5/MDrive-tyre-units"
 if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-tyre-units: $v"; else echo "MDrive-tyre-units: (not present)"; fi
+f="/var/opt/hmi/data/ID5/MDrive-sport"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport: $v"; else echo "MDrive-sport: (not present)"; fi
+f="/var/opt/hmi/data/ID5/MDrive-sport-top"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport-top: $v"; else echo "MDrive-sport-top: (not present)"; fi
 f="/var/opt/hmi/data/ID5/MTyres-units"
 if test -f "$f"; then v=; read -r v < "$f"; echo "MTyres-units: $v"; else echo "MTyres-units: (not present)"; fi
 pidin 2>&1 | grep -i -e mtyres-qnx
