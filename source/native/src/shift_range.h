@@ -1,4 +1,4 @@
-/* shift_range.h: MShift's rev range (owner 2026-12-22: "people have different RPM ranges", chosen in the installer).
+/* shift_range.h: MShift's rev range (2026-12-22: cars have different RPM ranges; chosen in the installer).
  * The installer writes the top of the dial (5000 / 6000 / 7000; nothing or 8000 = as before) into MShift-rev-range
  * beside the screen pack it installed for that range, so the dial drawn and the numbers here always belong together.
  * The dial keeps its 32 steps, 16 shift points 100 RPM apart and the lights' approach of a quarter of the dial; only

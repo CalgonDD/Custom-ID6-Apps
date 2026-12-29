@@ -1,5 +1,5 @@
-"""The My Vehicle hover picture of an app without M branding (owner 2026-12-23: the plain word on carbon looked
-"boring and unprofessional"; chosen from three proposals: "Colour tile"). Each app has its own colour: a glossy
+"""The My Vehicle hover picture of an app without M branding (2026-12-23: the plain word on carbon looked
+boring and unprofessional), in a "Colour tile" style. Each app has its own colour: a glossy
 rounded tile with a white line drawing of what the app does, a glow of that colour behind, the name under it.
 No logo, nothing but shapes we draw here. Used by tools/make_nom_current.py. Fonts: Windows' Arial (the build PC's).
 
@@ -114,6 +114,17 @@ def i_launch(g):
     g.circle(0.1, 0.12, 0.09, col=g.b, fill=True)
     for y, x in ((-0.15, -0.95), (0.12, -0.85), (0.39, -0.95)):   # speed lines
         g.line([(x, y), (x + 0.22, y)], col=g.b, w=0.06)
+
+
+def i_track(g):   # a circuit, its start/finish line and the car on it
+    pts = []
+    for i in range(48):
+        t = i * 2 * math.pi / 48
+        r = 0.66 + 0.14 * math.sin(3 * t) + 0.06 * math.cos(5 * t)
+        pts.append((r * math.cos(t), r * 0.8 * math.sin(t)))
+    g.line(pts, closed=True, w=0.1)
+    g.line([(0.62, -0.18), (0.98, -0.18)], col=g.b, w=0.1)
+    g.circle(pts[30][0], pts[30][1], 0.12, col=g.b, fill=True)
 
 
 def i_codes(g):

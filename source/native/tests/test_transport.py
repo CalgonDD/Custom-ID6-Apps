@@ -71,7 +71,7 @@ OBD_VALUES = {0x0C: bytes([0x0B, 0xB8]), 0x0D: bytes([0]), 0x0F: bytes([0x50]), 
 # Oil answered as raw 40 = 0 C: (engine speed, coolant) say whether that is a measurement (2026-12-24).
 OIL_ZERO = {"oil_off_warm": {0x0C: bytes(2), 0x05: bytes([120])}, "oil_off_frost": {0x0C: bytes(2), 0x05: bytes([41])},
             "oil_cold_start": {0x0C: bytes([0x0B, 0xB8]), 0x05: bytes([75])}}
-# DCT gearboxes (2026-12-11, docs/superpowers/specs/2026-12-11-dct-gearbox-temp-design.md): which gearbox read each
+# DCT gearboxes (2026-12-11): which gearbox read each
 # mode answers, and with what (all 90 degC). Every other gearbox read is refused (7F 22 31 / 7F 21 11).
 DCT = {"mdct": {0xDE31: bytes(20) + bytes.fromhex("005a") + bytes(16)},   # 38 bytes, bytes 20-21 s16
        "7dct": {0x40A0: bytes.fromhex("0168")},                           # s16 / 4
@@ -317,7 +317,7 @@ class TransportTest(unittest.TestCase):
                 self.assertEqual(float(packet[5 + 2 * 12]), want)
 
     def test_oil_zero_with_the_engine_off_and_warm_is_no_value(self):
-        # 2026-12-24, owner's recording: 81 C, engine off, 0 C two seconds later with the coolant at 82 C.
+        # 2026-12-24, seen in a recording: 81 C, engine off, 0 C two seconds later with the coolant at 82 C.
         for mode, shown in (("oil_off_warm", False), ("oil_off_frost", True), ("oil_cold_start", True)):
             with self.subTest(mode=mode):
                 packet, _, _ = self.run_collector(mode, ("--signals", str(1 << 9)), cycles=12)

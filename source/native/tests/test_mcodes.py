@@ -299,7 +299,7 @@ class MCodesTest(unittest.TestCase):
 
 def flap_dme(family, twin=False):
     """A DME's answers to the flap requests (2F <id> 00 release, 2F <id> 03 <data> force), per BMW family.
-    b58: 60FD x100 2 bytes (proven on the owner's car); n55: 60FD 3 bytes, a 2-byte value gets NRC 13;
+    b58: 60FD x100 2 bytes (proven on a test car); n55: 60FD 3 bytes, a 2-byte value gets NRC 13;
     s55: 60FD 4 bytes, shorter ones get NRC 13 (ISTA's own request, captured on an F87 by iDriveDeck's PR 182);
     s58: 60FD force refused (NRC 22), regulated 611E works; s58_only: no 60FD at all; vacuum: 60C1 only;
     none: no flap identifier at all. twin: a second DME at 0x13 (V8/V12, issue 40) answers the same way; otherwise
@@ -387,7 +387,7 @@ class FlapEnginesTest(unittest.TestCase):
         return (self.STATE / name).read_text().strip()
 
     def test_b58_bytes_are_unchanged(self):
-        # The owner's car: exactly what earlier builds sent, probe then the 2-byte value.
+        # A test car: exactly what earlier builds sent, probe then the 2-byte value.
         out, sent = self.flap("b58", "--flap", "1")
         self.assertEqual(sent, ["2f60fd00", "2f60fd0303e8"])
         self.assertIn("P E OK\n", out)

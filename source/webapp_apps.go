@@ -177,8 +177,12 @@ func (a *app) prepareLanguage(code string) (appLanguage, string) {
 	if l, err := loadLanguage(langDir(), code, version); err == nil {
 		return l, ""
 	}
+	c, base := &http.Client{Timeout: 30 * time.Minute}, packBase(version)
+	if code == offlineLanguage && version == installerVersion { // inside this installer, no internet needed
+		c.Transport, base = http.NewFileTransportFS(offlineFiles), "file:///"
+	}
 	last := -1
-	err := downloadLanguage(&http.Client{Timeout: 30 * time.Minute}, packBase(version), code, version, langDir(),
+	err := downloadLanguage(c, base, code, version, langDir(),
 		func(done, total int64) {
 			if pct := int(done * 100 / total); pct != last && pct <= 100 {
 				last = pct

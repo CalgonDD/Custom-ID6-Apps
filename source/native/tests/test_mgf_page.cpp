@@ -67,6 +67,7 @@ static inline pid_t trace_launch(const char*,const void*,const char* const* args
 #define MGF_DASH_PROGRAM "build/no-such-program"
 #define MGF_DASH_PACK "plugin/MGFlasher_screen.pak"
 #define MGF_DATA_DIR "build/test-mgf-data"
+#define MGF_NAMES_FILE "build/test-mgf-data/MGFlasher-map-names"
 #include "plugin_factory.h"
 #include "hmi_deadline.h"
 #define class struct
@@ -87,15 +88,27 @@ static MGFlasher* make(){
     return app;
 }
 static bool grey(MGFlasher* app,unsigned k){return app->tilePicture(k)==kFsGreyImage0+k;}
+static void put_file(const char* path,const char* text){FILE* f=fopen(path,"wb");assert(f);fputs(text,f);fclose(f);}
+static const char* text(MGFlasher* app,unsigned model){return app->text_[model-kFirstText];}
+// A map button's name is in the letters of the picture it shows (plain, lit or grey); the other two are empty.
+static bool named(MGFlasher* app,unsigned slot,unsigned model0,const char* name){
+    app->fillTexts(100u);
+    static const unsigned all[3]={kTName0,kTNameOn0,kTNameGrey0};
+    for(unsigned i=0;i<3u;++i)if(strcmp(text(app,all[i]+slot),all[i]==model0 ? name : ""))return false;
+    return true;
+}
+static void read_again(MGFlasher* app){open_page(app,101u);leave_page(app,101u);open_page(app,100u);settle(app);}
 static bool lit(MGFlasher* app,unsigned k){return app->tilePicture(k)==kFsOnImage0+k;}
 static void main_page(MGFlasher* app){leave_page(app,103u);leave_page(app,102u);open_page(app,100u);settle(app);}
 
 int main(){
     signal(SIGPIPE,SIG_IGN);
     mkdir("build/test-mgf-data",0755);
-    unlink(kProfile);unlink("build/test-mgf-data/MGFlasher-last");
+    unlink(kProfile);unlink("build/test-mgf-data/MGFlasher-last");unlink(MGF_NAMES_FILE);
     MGFlasher* app=make();
     assert(!app->dash_.available());
+    // The map buttons' names are live text (2026-12-27): without a names file "Slot 0".."Slot 4", five buttons.
+    assert(named(app,0u,kTNameGrey0,"Slot 0") && named(app,4u,kTNameGrey0,"Slot 4"));
 
     // Not answered: nothing runs, every control tile greyed, Generation... greyed.
     open_page(app,100u);settle(app);
@@ -130,6 +143,8 @@ int main(){
     settle(app);
     assert(n_status==1);
     assert(lit(app,2u) && lit(app,5u) && lit(app,11u) && lit(app,15u) && lit(app,17u));
+    assert(named(app,2u,kTNameOn0,"Slot 2") && named(app,1u,kTName0,"Slot 1") && named(app,4u,kTName0,"Slot 4"));
+    assert(app->shown_==5u && !strcmp(text(app,kTNote0),"Slot 2"));
     assert(grey(app,20u) && grey(app,30u) && grey(app,31u) && grey(app,32u));
     // A new instance keeps Gen 1 (nothing to answer again).
     {MGFlasher* again=make();assert(again->gen_==0);}
@@ -206,6 +221,64 @@ int main(){
     assert(kills_of_job==killsBefore);
     end_job("OK valet=1 verified\n");
 
+    // The user's map names and how many map buttons are shown (2026-12-27; the installer writes the file and takes
+    // the hidden buttons out of the page). Read once, on the first tick.
+    {
+        put_file(MGF_NAMES_FILE,"Street\n\nRace\n\n\nshown=3\n");
+        MGFlasher* n=make();
+        assert(!n->namesRead_ && n->shown_==5u);            // not in onInit: from the tick
+        open_page(n,100u);settle(n);                        // reads the settings: map 2
+        assert(n->namesRead_ && n->shown_==3u);
+        assert(n->tilePicture(3u)==kFsBlank && n->tilePicture(4u)==kFsBlank && lit(n,2u) && !lit(n,0u));
+        assert(named(n,0u,kTName0,"Street") && named(n,1u,kTName0,"Slot 1") && named(n,2u,kTNameOn0,"Race"));
+        assert(named(n,3u,0u,"") && named(n,4u,0u,""));     // a hidden button has no name in any letters
+        assert(!strcmp(text(n,kTNote0),"Race"));
+        // a press on a hidden map can't come (its button is not in the page); if it does, it is ignored
+        unsigned jobs=n_jobs;
+        press(n,kMap0+3u);tick(n);press(n,kMap0+4u);tick(n);
+        assert(n_jobs==jobs);
+        press(n,kMap0+1u);tick(n);
+        assert(n_jobs==jobs+1u && !strcmp(last_args,"--map 1 "));
+        tick(n);
+        assert(lit(n,1u) && named(n,1u,kTNameOn0,"Slot 1") && named(n,2u,kTName0,"Race"));
+        // the knob's ring is always on a button that is there
+        n->event(0,kFsSelect0+3u,true);assert(n->ringPlace()==2u);
+        n->event(0,kFsSelect0+4u,true);assert(n->ringPlace()==2u);
+        n->event(0,kFsSelect0+5u,true);assert(n->ringPlace()==5u);
+        n->event(0,kFsSelect0+1u,true);assert(n->ringPlace()==1u);
+        // the car runs a map whose button is hidden: no button lit, the note still says which
+        status_reply="V map 4\nV burbles 0\nV cooling 0\nV antilag 5000\nV exhaust 0\nV valet 0\nV ethanol-enable 0\n"
+                     "V ethanol-value 16000\nV radiator 0\nV ethanol-content 32\nOK\n";
+        read_again(n);
+        for(unsigned k=0;k<3u;++k)assert(n->tilePicture(k)==kFsTileImage0+k);
+        assert(n->tilePicture(4u)==kFsBlank && named(n,4u,0u,"") && !strcmp(text(n,kTNote0),"Slot 4"));
+        status_reply="V map 0\nV burbles 0\nV cooling 0\nV antilag 5000\nV exhaust 0\nV valet 0\nV ethanol-enable 0\n"
+                     "V ethanol-value 16000\nV radiator 0\nV ethanol-content 32\nOK\n";
+        read_again(n);
+        assert(lit(n,0u) && named(n,0u,kTNameOn0,"Street") && !strcmp(text(n,kTNote0),"Street"));
+        // read once: a file changed later changes nothing
+        put_file(MGF_NAMES_FILE,"Other\n\n\n\n\nshown=1\n");
+        tick(n);read_again(n);
+        assert(n->shown_==3u && named(n,0u,kTNameOn0,"Street"));
+        assert(n->onFinalize());
+        // any fault: five buttons, the usual names
+        static const char* const damaged[]={"Street\n\n\n\n\nshown=9\n","Street\n\n\n\n\nshown=3x\n",
+            "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+            "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+            "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW\nRace\n"};
+        for(unsigned i=0;i<3u;++i){
+            put_file(MGF_NAMES_FILE,damaged[i]);
+            MGFlasher* d=make();
+            open_page(d,100u);settle(d);
+            assert(d->namesRead_ && d->shown_==5u && named(d,0u,kTNameOn0,"Slot 0") && named(d,4u,kTName0,"Slot 4"));
+            assert(d->tilePicture(4u)==kFsTileImage0+4u);
+            d->event(0,kFsSelect0+4u,true);assert(d->ringPlace()==4u);
+            assert(d->onFinalize());
+        }
+        put_file(MGF_NAMES_FILE,"Street\n\nRace\n\n\nshown=3\n");   // the bash below runs with three shown
+        all_args[0]=0;
+    }
+
     // Button bash.
     {
         MGFlasher* b=make();
@@ -224,7 +297,9 @@ int main(){
         if(job_running)end_job("ERROR no reply\n");
         hold=false;
         tick(b,3000);
+        assert(b->shown_==3u && strstr(all_args,"--map ") && !strstr(all_args,"--map 3") && !strstr(all_args,"--map 4"));
         assert(b->onFinalize());
+        unlink(MGF_NAMES_FILE);
     }
     assert(hmi_test_write_count==0);   // MGFlasher never writes a model or a property to iDrive
     printf("mgf page: ok (%u workers, %u reads)\n",n_jobs,n_status);

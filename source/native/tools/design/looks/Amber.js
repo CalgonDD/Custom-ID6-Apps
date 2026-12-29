@@ -1,4 +1,4 @@
-// Amber (owner approved 2026-12-22, Previews/Amber_orange_dials_2026-12-22; drawing: design kit looks11.js): classic
+// Amber (2026-12-22): classic
 // BMW orange dial lighting. Black faces, orange ticks and numerals, glowing needles, orange-red panels. The kit's own
 // amberDial / amberPanel draw what stays; a dial carries numerals only where the app's scale is known (MShift).
 const DESIGN_LOOK = (() => {

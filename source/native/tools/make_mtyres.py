@@ -1,4 +1,4 @@
-"""MTyres (2026-12-25, owner: "As well as it being in MDrive I want a individual MTyres app"): MDrive's Tyres view
+"""MTyres (2026-12-25, as well as being in MDrive): MDrive's Tyres view
 and its Options as an app of their own. Everything is tools/make_mdrive.py's: the same pictures, places, texts and
 ids at the same coordinates, less the strip and the other four views, so src/mdrive.cpp builds both apps
 (src/mtyres.cpp sets MTYRES_APP). The page opens on Tyres; its button opens Options.
@@ -18,7 +18,7 @@ SHOWN = (104, m.OPTIONS_VIEW)
 OPTIONS = [m.OPTIONS[0], m.OPTIONS[-1]]   # raw values, all back to default; the units and limits are on Options
 STRIP = len(m.VIEWS)
 # 0 the button, 1-12 Options' buttons, 13 "Change: up / down". With no strip beside it the grid sits in the middle
-# of the screen (owner 2026-12-25): its buttons and their texts move left by DX.
+# of the screen (2026-12-25): its buttons and their texts move left by DX.
 DX = (W - (m.OPT_TILE[3][0] + m.OPT_TILE[3][2] - m.OPT_TILE[0][0])) // 2 - m.OPT_TILE[0][0]
 GRID = range(m.T_OPT0, m.T_OPT0 + len(m.OPTION_NAMES))
 PLACES = [((p[0][0] + DX,) + p[0][1:],) + p[1:] if p[0] in m.OPT_TILE else p for p in m.PLACES[STRIP:]]

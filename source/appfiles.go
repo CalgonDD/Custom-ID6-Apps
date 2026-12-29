@@ -1,9 +1,9 @@
 package main
 
-// App downloads (owner 2026-12-14, docs/superpowers/specs/2026-12-14-app-downloads-design.md): the installer
+// App downloads (2026-12-14): the installer
 // fetches the app files of the latest GitHub release, so an app fix reaches users without a new installer.
 // A release carries ID6-App-Files.zip (payload/ and third-party/), ID6-App-Files.json (the file list with
-// SHA-256s) and ID6-App-Files.json.sig (Ed25519 over the exact JSON bytes, made with the owner's private key by
+// SHA-256s) and ID6-App-Files.json.sig (Ed25519 over the exact JSON bytes, made with the private release key by
 // tools/packkey). Nothing is used unless the signature, the zip hash and every file hash check out; any failure
 // keeps the files already in use. Shared by Windows and (later) Android; the platform part is pickApps.
 
@@ -36,7 +36,7 @@ import (
 // releasesURL is where the releases' files are: <releasesURL>latest/download/<file> for the latest full release
 // (GitHub's "latest" skips pre-releases, so betas never download), <releasesURL>download/<tag>/<file> for an
 // older one the user goes back to. releasesAPI lists the releases. Set at link time only: test builds may point
-// them at a pack served from the owner's PC.
+// them at a pack served from a local PC.
 var (
 	releasesURL = "https://github.com/CalgonDD/Custom-ID6-Apps/releases/"
 	releasesAPI = "https://api.github.com/repos/CalgonDD/Custom-ID6-Apps/releases?per_page=100"
@@ -143,7 +143,7 @@ func verifyPackInfo(js, sig []byte) (appPack, error) {
 	return info, nil
 }
 
-// checkSignature: js is signed with the owner's key (the app files and the language downloads alike).
+// checkSignature: js is signed with the release key (the app files and the language downloads alike).
 func checkSignature(js, sig []byte) error {
 	key, err := base64.StdEncoding.DecodeString(packPublicKey)
 	if packPublicKey == "" || err != nil || len(key) != ed25519.PublicKeySize {

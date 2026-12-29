@@ -1,5 +1,5 @@
-/* mservice-qnx: the MService worker (owner-approved design MSERVICE_DESIGN_v2_2026-12-08.md, spec
- * MSERVICE_APP_HANDOFF.md). All file, diagnostic and MOST work of the MService app runs here, never in iDrive.
+/* mservice-qnx: the MService worker (design v2,
+ * 2026-12-08). All file, diagnostic and MOST work of the MService app runs here, never in iDrive.
  *
  *   mservice-qnx --list              read the history, recover an unfinished job, save the first-open copy
  *   mservice-qnx --km                one MOST Get of 05.00.CA0 (bytes 1-3 big-endian = odometer km)
@@ -8,7 +8,7 @@
  *   mservice-qnx --restore NAME      put a saved copy back (entries not added in MService are always kept)
  *   test only: --host H --port P (default 160.48.199.99 6801, the head unit's own diagnostic server)
  *
- * The requests go to ECU 0x63 over HSFZ (tester F4), car-proven 2026-12-08 (MService chat, results/car_write_*):
+ * The requests go to ECU 0x63 over HSFZ (tester F4), car-proven 2026-12-08:
  *   ADD   31 01 A0 81 + record  ->  71 01 A0 81 00, record appended to the file
  *   ERASE 31 01 A0 80           ->  71 01 A0 80 00, file emptied
  * After every request the file is read back until it is exactly what that request should make it (5 s). The
@@ -758,7 +758,7 @@ static int do_restore(const char *name)
     return change(&h, &target, 'r', N_("restore"), NULL, 0);
 }
 
-/* ---- km over MOST (probe_km of mservice_probe.c, car-proven 2026-12-08: 00 02 04 06 = 132,102 km) ------------ */
+/* ---- km over MOST (probe_km of mservice_probe.c, car-proven 2026-12-08: 4 bytes, whole km) ------------ */
 
 static struct {
     pthread_mutex_t mu;

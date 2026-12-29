@@ -240,7 +240,7 @@ int main(){
     const unsigned launches=screen_launches;
     run(app,2500);assert(screen_launches==launches);
     run(app,3000);assert(screen_launches==launches+1);
-    // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on MHDLive in the iDrive
+    // 2026-12-15 (seen on video: half a second of empty page before the picture): resting on MHDLive in the iDrive
     // list (its preview, state 106) starts the program hidden after 150 ms, so opening the page only shows it.
     {
         app->event(100,1,false);app->event(100,11,false);run(app,300);commands("");

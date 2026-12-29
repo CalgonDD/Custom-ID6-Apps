@@ -195,7 +195,7 @@ def rendered(app):
 def mstrobe():
     src = rendered("MStrobe")
     cars = src.crop((54, 14, 1106, 262))
-    # Owner 2026-11-27: no grey border round the cars. The car picture is line art on a flat (23, 27, 30) panel:
+    # 2026-11-27: no grey border round the cars. The car picture is line art on a flat (23, 27, 30) panel:
     # shifting every pixel by (page black - panel) makes the panel the page's own black and keeps the lines.
     # The rear car sits on its own slightly different grey patch ((23, 27, 28) vs (23, 27, 30)): every near-panel
     # grey becomes exactly the page black, so neither patch shows; the lines are shifted by the same amount.

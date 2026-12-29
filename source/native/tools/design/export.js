@@ -1,5 +1,5 @@
-// Design export (2026-12-20): draws one app's look with a design kit (kit.js + pages*.js, e.g.
-// Previews/Clean_design_no_M_2026-12-20/source) and saves, through tools/design/serve.py:
+// Design export (2026-12-20): draws one app's look with a design kit (kit.js + pages*.js)
+// and saves, through tools/design/serve.py:
 //   <App>[_noM].json        the layout: components by model, default pictures, text labels and their styles
 //   <App>[_noM]_<id>.png    every picture the app can show (whole page backgrounds, bar steps, words...)
 //   <App>[_noM]_font<n>.png each text style's letters in a row of equal cells (the car draws text letter by letter)

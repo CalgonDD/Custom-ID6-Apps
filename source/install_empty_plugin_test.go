@@ -78,7 +78,7 @@ func TestNonemptyPluginWithoutManifestIsKept(t *testing.T) {
 				t.Fatal("nonempty plugin data was removed", err)
 			}
 			requireNoInstallLock(t, dir)
-			// Once the owner has supplied a valid existing manifest, ordinary retry
+			// Once a valid existing manifest has been supplied, ordinary retry
 			// works without a lock-recovery action or removing the remaining data.
 			testPlugin(t, dir, "MBoost")
 			if _, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, []plugin{apps[0]}); err != nil {

@@ -1,4 +1,4 @@
-/* The Vehicle-data probe (owner's request 2026-11-20): what the V850 already puts on MOST from CAN.
+/* The Vehicle-data probe (2026-11-20): what the V850 already puts on MOST from CAN.
  * See most_vehicle.c. */
 #ifndef MOST_VEHICLE_H
 #define MOST_VEHICLE_H
@@ -26,7 +26,7 @@ typedef void (*tyre_fn)(const struct tyre_frame *f, void *u);
    the DSI library or thread could not start. */
 int tyre_watch(unsigned period_ms, tyre_fn fn, void *u, const volatile sig_atomic_t *stop);
 
-/* Steering-wheel button (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): every MOST message except
+/* Steering-wheel button: every MOST message except
    Vehicle 05.00 goes to fn, under the listener's lock; fn is also called every 100 ms with p == NULL (a tick, for
    holds with no message during them). print: WHEEL registry and message lines on stdout. seconds 0: until stop.
    Sends nothing on MOST. Returns 0 when it ran, -1 if the DSI library, its thread or the MOST client never came. */

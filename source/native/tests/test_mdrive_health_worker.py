@@ -1,5 +1,5 @@
 """MDrive's Engine Health helper (src/mdrive_health_worker.c) against a fake petrol engine over HSFZ
-(docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md): only 22 reads of the listed ids, BMW's maths, "-"
+only 22 reads of the listed ids, BMW's maths, "-"
 for anything not answered, and only "ERROR no reply" when the engine says nothing at all."""
 from pathlib import Path
 import subprocess

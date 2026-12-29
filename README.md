@@ -36,7 +36,7 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **Temps** | Oil, coolant and gearbox temperatures with a warm-up guide. |
 | **Launch** | Acceleration timer in mph (0-60, 0-100, 60-130, 100-200) or km/h (0-60, 0-100, 0-200, 100-200), with a start tree, 0-30 mph or 0-50 km/h split, peak speed, gap to your best and saved records. |
 | **Apps** | Shift, Boost, Temps, Launch and Strobe in one app, with a strip of buttons on the left to switch between them. Install the Apps app or those five, not both. |
-| **Tools** | 14 screen effects over iDrive (snow, rain, fairy lights and more), your own car picture in My Vehicle (see [Tools: your own car picture](#tools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (thirteen iDrive versions, most tested on an emulator only, not on a car), and Restart iDrive. |
+| **Tools** | 14 screen effects over iDrive (snow, rain, fairy lights and more), your own car picture in My Vehicle (see [Tools: your own car picture](#tools-your-own-car-picture)), an accent colour for iDrive in place of the orange, the BMW M iDrive theme (thirteen iDrive versions, most tested on an emulator only, not on a car), five more iDrive themes kept on the car's hard disk (see [Tools](#tools) for the supported iDrive versions), app themes you switch on the car, the colour of BMW's own Sport displays, and Restart iDrive. |
 | **Airplay** | Your iPhone's screen (with sound) on the iDrive display, using Screen Mirroring. See [Airplay](#airplay-iphone-screen-mirroring). |
 | **BM3** | Live settings for a **bootmod3 CustomROM**: switch maps 1-4, burbles, exhaust flap and Active Sound. **Untested on a car.** See [BM3](#bm3). |
 | **MGFlasher** | Live settings for **MG Flasher Custom Code 7.3 to 7.3.4**: map slots, burbles, exhaust flap, Max Cooling, Valet Mode, antilag, ethanol override and the radiator flap. **Untested on a car.** See [MGFlasher](#mgflasher). |
@@ -47,8 +47,9 @@ appear in iDrive under **My Vehicle** and run full-screen on the iDrive display.
 | **DPF** (test version) | Diesels only (DDE 7 or DDE 8): the particulate filter's soot, ash, temperature and distance since the last regeneration. It can ask the engine computer for a regeneration and register a new filter. **Untested on a car.** See [DPF](#dpf). |
 | **Save Diagnostics** | One button that saves a diagnostics snapshot on the car straight after a problem, with no laptop. The next **Get diagnostics** collects it. Uses at most 15 MB and never fills the iDrive. **Untested on a car.** See [Save Diagnostics](#save-diagnostics). |
 
-BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Only one of the two can be
-installed, and only on a car that runs that tune (never with MHD or a stock tune).
+BM3 and MGFlasher are unofficial: not made or supported by bootmod3 or MG Flasher. Install them only on a car that runs
+that tune (never with MHD or a stock tune). Only one of MHDLive, BM3 and MGFlasher can be on the car at a time: the
+installer asks before one replaces another.
 
 The xDrive and DPF apps are test versions, not full releases. They change things on the car, and neither has been tested on a car it is made for. Read
 [xDrive](#xdrive) and [DPF](#dpf) before you use them.
@@ -138,7 +139,8 @@ in each of them (previews made on a PC, not photos, with M branding switched off
 - **M logos and names:** this page and the installer use the apps' plain names. The installer's **M look for apps** switch is off to start with, so
   the apps on the car have the plain names and pictures shown here. Switch it on and the apps on the car carry an M in their
   names and pictures (an M goes in front of Boost, Temps and so on).
-- To change either later, install the app again. Your settings and records stay.
+- To change either later, install the app again. Your settings and records stay. Or change looks on the car: see **App
+  themes** under [Tools](#tools).
 
 ## Languages
 
@@ -168,33 +170,30 @@ Pictures marked *preview* or *screen render* were made on a PC from the apps' ow
   </tr>
   <tr>
     <td><img src="docs/screenshots/dpf.jpg" alt="DPF: soot, ash and regeneration (preview)" width="400"><br><sub>DPF: soot, ash and regeneration (preview)</sub></td>
-    <td></td>
-  </tr>
-  <tr>
     <td><img src="docs/screenshots/shift.jpg" alt="Shift: shift light, speed, RPM and the current gear (preview, Carbon look)" width="400"><br><sub>Shift: shift light, speed, RPM and the current gear (preview, Carbon look)</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/boost.jpg" alt="Boost: live engine gauges (preview)" width="400"><br><sub>Boost: live engine gauges (preview)</sub></td>
-  </tr>
-  <tr>
     <td><img src="docs/screenshots/temps.jpg" alt="Temps: warm-up temperatures (preview)" width="400"><br><sub>Temps: warm-up temperatures (preview)</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/launch.jpg" alt="Launch: acceleration timer, a new best in 0-60 mph (screen render)" width="400"><br><sub>Launch: acceleration timer, a new best in 0-60 mph (screen render)</sub></td>
-  </tr>
-  <tr>
     <td><img src="docs/screenshots/mhdlive.jpg" alt="MHDLive: MHD maps, exhaust and cooling" width="400"><br><sub>MHDLive: MHD maps, exhaust and cooling</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/bm3.jpg" alt="BM3: bootmod3 maps, burbles, exhaust flap and Active Sound (preview)" width="400"><br><sub>BM3: bootmod3 maps, burbles, exhaust flap and Active Sound (preview)</sub></td>
-  </tr>
-  <tr>
     <td><img src="docs/screenshots/bm3-tune-question.jpg" alt="BM3: the tune question, asked before anything is sent (preview)" width="400"><br><sub>BM3: the tune question, asked before anything is sent (preview)</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/mgflasher.jpg" alt="MGFlasher: map slots, burbles, exhaust flap, Max Cooling and Valet Mode (preview)" width="400"><br><sub>MGFlasher: map slots, burbles, exhaust flap, Max Cooling and Valet Mode (preview)</sub></td>
-  </tr>
-  <tr>
     <td><img src="docs/screenshots/mgflasher-antilag-ethanol.jpg" alt="MGFlasher: antilag RPM, ethanol override and the radiator flap (preview)" width="400"><br><sub>MGFlasher: antilag RPM, ethanol override and the radiator flap (preview)</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/mgflasher-tune-question.jpg" alt="MGFlasher: the tune question, asked before anything is sent (preview)" width="400"><br><sub>MGFlasher: the tune question, asked before anything is sent (preview)</sub></td>
-  </tr>
-  <tr>
     <td><img src="docs/screenshots/mgflasher-generation.jpg" alt="MGFlasher: choose the DME generation (preview)" width="400"><br><sub>MGFlasher: choose the DME generation (preview)</sub></td>
-    <td><img src="docs/screenshots/mhdlive-v2.jpg" alt="MHDLive: the V2 look, chosen in the installer" width="400"><br><sub>MHDLive: the V2 look, chosen in the installer</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/mhdlive-v2.jpg" alt="MHDLive: the V2 look, chosen in the installer" width="400"><br><sub>MHDLive: the V2 look, chosen in the installer</sub></td>
     <td><img src="docs/screenshots/strobe-car-m140i.jpg" alt="Strobe: M140i (1 Series), every lamp lit (preview)" width="400"><br><sub>Strobe: M140i (1 Series), every lamp lit (preview)</sub></td>
   </tr>
   <tr>
@@ -223,18 +222,18 @@ Pictures marked *preview* or *screen render* were made on a PC from the apps' ow
   </tr>
   <tr>
     <td><img src="docs/screenshots/tools-meteor.jpg" alt="Tools: meteor shower (preview)" width="400"><br><sub>Tools: meteor shower (preview)</sub></td>
-    <td><img src="docs/screenshots/tools-menu.jpg" alt="Tools: effects, car picture, Restart iDrive, Accent colour and iDrive theme (preview)" width="400"><br><sub>Tools: effects, car picture, Restart iDrive, Accent colour and iDrive theme (preview)</sub></td>
+    <td><img src="docs/screenshots/tools-menu.jpg" alt="Tools: effects, app themes, car picture, Restart iDrive, Accent colour and iDrive theme (preview)" width="400"><br><sub>Tools: effects, app themes, car picture, Restart iDrive, Accent colour and iDrive theme (preview)</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/tools-accent-colours.jpg" alt="Tools: Accent colour, 22 colours or Custom (preview)" width="400"><br><sub>Tools: Accent colour, 22 colours or Custom (preview)</sub></td>
-    <td><img src="docs/screenshots/tools-accent-violet.jpg" alt="Tools with the Violet accent colour (preview)" width="400"><br><sub>Tools with the Violet accent colour (preview)</sub></td>
+    <td><img src="docs/screenshots/tools-sport-displays.jpg" alt="Tools: Sport displays, the colour and Drive's Dyno figures (preview)" width="400"><br><sub>Tools: Sport displays, the colour and Drive's Dyno figures (preview)</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/boost-charge-air-oil-pan.jpg" alt="Boost: the new Charge air and Oil pan temp gauges (screen render)" width="400"><br><sub>Boost: the new Charge air and Oil pan temp gauges (screen render)</sub></td>
     <td><img src="docs/screenshots/strobe-patterns-page.jpg" alt="Strobe: choose a pattern on its own page (emulator)" width="400"><br><sub>Strobe: choose a pattern on its own page (emulator)</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/tools-idrive-theme.jpg" alt="Tools: iDrive theme, BMW or BMW M (emulator)" width="400"><br><sub>Tools: iDrive theme, BMW or BMW M (emulator)</sub></td>
+    <td><img src="docs/screenshots/tools-idrive-themes.jpg" alt="Tools: iDrive theme, BMW, BMW M and five more themes (preview)" width="400"><br><sub>Tools: iDrive theme, BMW, BMW M and five more themes (preview)</sub></td>
     <td><img src="docs/screenshots/idrive-theme-bmw-home.jpg" alt="iDrive with the normal BMW theme (emulator)" width="400"><br><sub>iDrive with the normal BMW theme (emulator)</sub></td>
   </tr>
   <tr>
@@ -319,6 +318,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **Two looks**, chosen in the installer when MHDLive is ticked: **Classic** (the tiles, the default) or **V2**: three
   columns with pictures, **ACTIVE** on the chosen options, and the 12 V battery, oil and coolant temperatures top
   right, read every 10 seconds (`--` if the car doesn't answer). To change the look, install MHDLive again.
+- **Your own map names (V2 only):** the installer shows four boxes to name the map buttons, up to 10 English letters or
+  numbers each. Leave a box empty to keep the usual name. To change a name later, install MHDLive again.
 
 ### Codes
 
@@ -402,6 +403,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
 - **More** (the Antilag RPM, Ethanol Override and Radiator Flap tiles): **-** and **+** choose the antilag RPM
   (1,500-6,000 in 500s) and the ethanol override (0-100 % in 5s); only **Set** sends the value. Ethanol override on
   or off. The radiator flap is Gen 2 only.
+- **Your own map names:** the installer shows a box for each map slot, up to 8 English letters or numbers each, and
+  **Map buttons shown** sets how many slots the page has. Leave a box empty to keep the usual name.
 - **Untested on a car.** Please send **Get diagnostics** (MGFlasher section) after trying it, working or not.
 
 ### Hybrid
@@ -429,7 +432,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   the last 12 seconds. It is an estimate from the car's own torque value, not a measurement. **Reset** clears it.
 - **Record:** **Start recording** saves the live values 5 times a second, whatever page is shown, until **Stop
   recording**. Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first. **Get diagnostics**
-  in the installer brings them all back.
+  in the installer brings them all back. **View recordings** shows a summary of each one: length, top speed, peak power
+  and torque, peak g-forces, engine speed, boost and oil temperature. **Replay** plays it back on the Dyno's graph.
 - **Health:** read from the engine computer when you open it and on **Read again**: misfires per cylinder (up to 12
   cylinders), the distance driven with the engine light on, and the share of time spent at each coolant, oil and
   gearbox temperature. The figures count since the last engine software update. An engine that has none of them
@@ -459,7 +463,7 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   pressure and Rail pressure on the left, and Oil temp, Coolant and Trans temp on the right. You can put any of 36
   engine readings in each of the six boxes.
 - **Options** (the button top right): each push of a button moves that setting one step.
-  - **Temperature:** °C or °F. **Pressure:** bar or psi.
+  - **Temperature:** °C or °F. **Pressure:** bar or psi. Until you choose, it follows the car's own setting.
   - **Tyre cold below:** 0-50 °C in 5 °C steps (25 °C to start with). **Tyre hot above:** 40-130 °C (80 °C).
   - **Tyre pressure low below:** 1.0-4.0 bar in 0.1 bar steps (1.8 bar). **Tyre pressure high above:** 1.5-5.0 bar
     (3.2 bar).
@@ -505,6 +509,8 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   is not supported: diesels with DDE 7 or DDE 8 only. Nothing is sent." Opening the app only reads.
 - **What it shows:** the filter's state, **Soot** and **Ash** in grams, **Filter temperature** and the distance since
   the last regeneration (km and miles), read again every 10 seconds while the page is open.
+  While a regeneration runs, a timer beside "Regenerating, keep driving" shows for how long; ">" before it means it was
+  already running when you opened the page.
 - **Start regeneration:** tells the engine computer (DDE) that a regeneration is due; the car then does it while you
   drive. Push it, then push it again within 6 seconds. It needs the engine running and at least 10 litres of fuel,
   and it refuses when the car has locked regeneration or one is already due or running. The page says:
@@ -615,11 +621,38 @@ iDrive screen or a menu, and comes back when its page has the controller again.
   changes nothing. There, **Get diagnostics** in the installer
   also saves the files we need to add your version (folder `theme`).
   - If your car already has BMW's own M theme, Tools shows **BMW M** as selected, on every iDrive version.
-  - After choosing BMW M, **open Tools once to keep it**. It is also kept once you have used iDrive in two starts of
-    five minutes or more. Otherwise (for example because the screen stays blank) the normal theme comes back by itself:
-    at the third iDrive start if the first two were short, at the fifth if they were all longer than five minutes.
-    Tools' theme page then says so, and one press sets BMW M again.
+  - BMW M is kept after two iDrive starts in which the screen worked for a minute, or straight away if you open Tools
+    once. If the screen stays blank, the normal theme comes back by itself at the third iDrive start; if it is still
+    blank then, restart iDrive once more. Tools' theme page then says so, and one press sets BMW M again.
   - Uninstalling Tools puts the normal theme back first; restart iDrive afterwards.
+- **More iDrive themes:** five extra looks for iDrive: **Vice**, **Stripe**, **Green Hell**, **Tokyo** and **Christmas**.
+  They are kept on the car's hard disk, not on the small flash chip. Tick them in the installer on the page where you
+  choose your apps and they are installed with the apps (add or remove them later with **iDrive themes**, under Tools on
+  the left), then choose one on the car in Tools, **iDrive theme**. iDrive restarts by itself; the first time takes a
+  minute or two.
+  - Only supported on these iDrive versions: NBTevo_M17345I, O18184I, P18362I, R19144I, S19221I, S19322I, U20083I,
+    V20153I, W20204I, X20511I, Y21432J, Y22292I and Y23236I (V20153I tested on a car, the others on an emulator only). On any
+    other version the installer says the themes are not available yet, and nothing is changed.
+  - They do not work on a car that already has BMW's own M theme. Tools says so there, and nothing is changed.
+  - A theme you have not added is greyed out in Tools. Each one is a download of about 65 MB; the theme in use also
+    needs about 200 MB free on the flash chip.
+  - The same safety net as BMW M: if the screen stays blank, the normal theme comes back by itself.
+  - The installer cannot remove the theme iDrive is showing: choose BMW in Tools first. Uninstalling Tools puts the
+    normal theme back and takes the themes off the hard disk.
+- **App themes:** change the look of each app on the car, without a laptop. In the installer switch on **App themes on the
+  car** before you install: every look of the apps you install is then also kept on the car's hard disk. On the car open
+  Tools, **App themes**, choose an app, then a look. One iDrive restart finishes it, and Tools tells you first. BM3,
+  MGFlasher and Airplay have one look only.
+- **Sport displays:** BMW's own Sport displays page (My Vehicle, Technology in action) in another colour, and with Drive's
+  figures. In Tools open **iDrive theme**, then **Sport displays**. Everything is off to start with.
+  - **Colour:** BMW's own, the same as your accent colour, or one of 22 colours. Only with the BMW and BMW M themes: the
+    five extra themes have their own. iDrive restarts by itself. BMW's pictures are saved first, and uninstalling Tools
+    puts them back.
+  - **Dyno figures:** BMW's needles show the same hp and torque as Drive's Dyno while the engine is running. It needs the
+    Drive app and one of the thirteen iDrive versions listed under **More iDrive themes**; on any other it switches itself
+    off and Tools says so. It is the same estimate as the Dyno, not a measurement.
+  - **Top hp** and **Top torque:** where the dials end, 300 to 1,000 hp and 400 to 1,200 Nm, or **Automatic**.
+  - Tested on an emulator only, not on a car.
 - **Restart iDrive:** restarts the head unit after a confirmation page (it starts on **Back**).
 
 ### Airplay

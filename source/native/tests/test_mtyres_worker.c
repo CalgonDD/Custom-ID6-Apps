@@ -150,7 +150,7 @@ int main(void)
     CHECK(last.status[2] == 1 && last.status[1] == 0);
     CHECK(fake_dsi_req_count(0x10) == 1);   /* unregistered at the end */
 
-    /* tyre_worker_values_never_drop_out (owner's car 2026-12-18: the page blanked every other period because our
+    /* tyre_worker_values_never_drop_out (seen on a car 2026-12-18: the page blanked every other period because our
        own answer made the next Get skip, and the value then aged past the freshness window by a few ms) */
     CHECK(run(1, 0, 'C', 12) == 0);
     CHECK(gaps == 0);

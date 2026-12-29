@@ -186,7 +186,7 @@ static int sl_restore(const sl_layer *l) {
 }
 
 /* Where our 1280x480 picture goes on iDrive's layer (2026-12-09, GitHub issue 6: a 1440x540 750Li showed it in
- * the top-left corner). The layer's size is its "original size" (the snow program reads the same; the owner's car:
+ * the top-left corner). The layer's size is its "original size" (the snow program reads the same; a test car:
  * 1280x480). Fitted exactly as the installer fits the pages over it (display.go scaleLayout): as large as fits,
  * never stretched, centred, with the same integer arithmetic so picture and page line up. Unknown: 1280x480. */
 static void sl_fit_region(sl_layer *l) {

@@ -6,7 +6,7 @@ import (
 	"io/fs"
 )
 
-// MShift's rev range (owner 2026-12-22: "people have different RPM ranges"): the top of the rev dial the installer
+// MShift's rev range (2026-12-22: people have different RPM ranges): the top of the rev dial the installer
 // offers, with the first of its 16 shift points (100 RPM apart). 8000 is MShift as built; the others swap in the
 // pictures drawn for that range (a pictures-only pack beside the look, as look_pictures.go's patches; without M the
 // look's -noM folder adds what differs there), the shift-point list of the settings page, and MShift-rev-range, the

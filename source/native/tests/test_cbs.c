@@ -70,7 +70,7 @@ static void reset_checks(void) {
 
 int main(void) {
     char line[320];
-    /* the owner's car, 18 Nov scan: cluster, engine, DSC */
+    /* one car, 18 Nov scan: cluster, engine, DSC */
     const unsigned char kombi[] = {0x62, 0xF1, 0x50, 0x0F, 0x16, 0x3A};
     const unsigned char dme[] = {0x62, 0xF1, 0x50, 0x0F, 0x24, 0x28};
     const unsigned char dsc[] = {0x62, 0xF1, 0x50, 0x0F, 0x18, 0x60};

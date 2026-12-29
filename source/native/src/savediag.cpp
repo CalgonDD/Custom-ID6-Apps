@@ -1,5 +1,5 @@
 // Save Diagnostics: one button saves a diagnostics snapshot on the car; the installer's next diagnostics pull collects
-// it (design docs/superpowers/specs/2026-12-12-save-diagnostics-design.md). The snapshot is taken by
+// it. The snapshot is taken by
 // savediag-snapshot.sh (generated from the installer's pull sections, savediag.go); this plugin only starts it, reads
 // its lines on a pipe, and lists the saved snapshots.
 //

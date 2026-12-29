@@ -1,5 +1,5 @@
-"""MxDrive: rear-wheel drive on request for one F-series xDrive combination (design
-docs/superpowers/specs/2026-12-15-mxdrive-design.md). Built with tools/tune_app.py the MGFlasher way: every page is the
+"""MxDrive: rear-wheel drive on request for one F-series xDrive combination.
+Built with tools/tune_app.py the MGFlasher way: every page is the
 plain picture plus real buttons; src/dash_screen.c draws it all.
 
 Pages: 100 the drive mode and the two buttons, 101 the warning that must be accepted first.

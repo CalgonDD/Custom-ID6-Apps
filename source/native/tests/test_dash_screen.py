@@ -213,7 +213,7 @@ class DashScreenTest(unittest.TestCase):
         self.assertLessEqual(worst, worst_max, f"{app}: mean {mean:.2f} worst {worst}")
 
     def test_mlaunch(self):
-        """Split Stealth (owner-approved 2026-11-30): a new best in 0-60 mph, drawn by the program from the pack
+        """Split Stealth (2026-11-30): a new best in 0-60 mph, drawn by the program from the pack
         against the layout tool's own pictures and Arial text (tools/make_mlaunch_fullscreen.py)."""
         import make_mlaunch_fullscreen as ml
         self.start("MLaunch")
@@ -246,7 +246,7 @@ class DashScreenTest(unittest.TestCase):
         self.check("MBoost", m, texts, 255, 3.6)   # text drawn sharp at the scaled size, not shrunk
         frame = Image.open(Path(self.dir) / "frame.ppm").convert("L").crop((0, 60, 1280, 480))
         box = frame.point(lambda v: 255 if v > 45 else 0).getbbox()
-        self.assertLessEqual(abs(box[0] - (1280 - box[2])), 4, box)   # as much black left as right (owner 2026-12-21)
+        self.assertLessEqual(abs(box[0] - (1280 - box[2])), 4, box)   # as much black left as right (2026-12-21)
         # The alert: banner text in light red while model 68 shows the alert strip.
         m2 = dict(m)
         m2[68] = 58399

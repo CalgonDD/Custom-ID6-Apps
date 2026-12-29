@@ -17,13 +17,13 @@ func TestHeadUnitAddressStartsFilledIn(t *testing.T) {
 	if data.Head != "169.254.199.119" {
 		t.Fatalf("Head = %q, want 169.254.199.119", data.Head)
 	}
-	// Owner 2026-12-20: the Bavarian app's temporary root password works for most people, so it starts filled in.
+	// 2026-12-20: the Bavarian app's temporary root password works for most people, so it starts filled in.
 	if data.Password != "ts&SK412" {
 		t.Fatalf("Password = %q, want the Bavarian default", data.Password)
 	}
 }
 
-// Each app says which looks it has; the page shows a look picker for apps with two or more (owner 2026-12-20).
+// Each app says which looks it has; the page shows a look picker for apps with two or more (2026-12-20).
 func TestAppsCarryTheirLooks(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

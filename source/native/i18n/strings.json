@@ -41,10 +41,16 @@
  "%s %u accepted but not confirmed. Read again to check.": [
   "src/mgf_worker.c"
  ],
- "%s - kept in both themes": [
+ "%s - used by BMW and BMW M": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%s THEMES": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "%s is already set": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "%s is not on this car yet.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "%s is set": [
@@ -306,6 +312,9 @@
  "A written file did not check out. The theme stays as it was.": [
   "mtools/src/mtools_plugin.cpp"
  ],
+ "APP THEMES": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "Abs. load": [
   "src/boost_signals.def"
  ],
@@ -318,6 +327,9 @@
   "plugin/MApps.xml",
   "plugin/MBoost.xml",
   "src/boost_signals.def"
+ ],
+ "Accent colour": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "Accepted by DME: %s": [
   "src/mhdlive.cpp"
@@ -351,10 +363,16 @@
  "AdBlue car, or it could not be ruled out: needs BMW's own tester. Nothing sent.": [
   "src/mdpf_worker.c"
  ],
+ "Add it with the installer: Tools, iDrive themes.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Add them with the installer.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "Add this entry to iDrive's service history?": [
   "src/mservice.cpp"
  ],
- "After choosing BMW M, open this app once to keep it. If the screen stays black, BMW comes back by itself.": [
+ "After choosing a theme, open this app once to keep it. If the screen stays black, BMW comes back by itself.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "Air cleaner element": [
@@ -442,6 +460,12 @@
  "Auto": [
   "src/bm3.cpp"
  ],
+ "Automatic": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Automatic: BMW's own top, or more if the Dyno measured more.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "BATTERY COOLANT": [
   "src/mhybrid.cpp"
  ],
@@ -459,7 +483,10 @@
   "plugin/MBoost.xml",
   "src/dial_scales.h"
  ],
- "BMW was put back by itself: this app was not opened after BMW M was set, and iDrive was hardly used.": [
+ "BMW was put back by itself: iDrive ran for less than a minute twice in a row after the theme was set.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "BMW's own colour": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "Back": [
@@ -702,6 +729,9 @@
  "Change: up": [
   "src/mdrive.cpp"
  ],
+ "Changing the theme. Please wait.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "Charge": [
   "src/mhybrid.cpp"
  ],
@@ -733,6 +763,9 @@
  ],
  "Choose a pattern for Button %d": [
   "src/mstrobe.cpp"
+ ],
+ "Choose an accent colour first.": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "Choose the DME generation first": [
   "src/mgf_worker.c"
@@ -837,6 +870,9 @@
  ],
  "Could not confirm the car is stopped": [
   "src/mservice_worker.c"
+ ],
+ "Could not open this recording": [
+  "src/mdrive.cpp"
  ],
  "Could not reach the car's modules (no OBD connection and no MOST answer)": [
   "src/mservice_worker.c"
@@ -1022,6 +1058,9 @@
  "Done, but restart iDrive now to lock the system partition again.": [
   "mtools/src/mtools_plugin.cpp"
  ],
+ "Done. %s now uses %s.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "Done. iDrive restarts now.": [
   "mtools/src/mtools_plugin.cpp"
  ],
@@ -1042,6 +1081,9 @@
  ],
  "Due: keep driving, the car starts it": [
   "src/mdpf.cpp"
+ ],
+ "Dyno figures": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "ENGINE COOLANT": [
   "src/mhybrid.cpp"
@@ -1882,11 +1924,20 @@
   "src/mdpf.cpp",
   "src/mxdrive.cpp"
  ],
+ "No restart needed. It shows while the engine is running.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "No snapshots saved yet": [
   "src/savediag.cpp"
  ],
+ "No summary for this recording": [
+  "src/mdrive.cpp"
+ ],
  "No supported lighting module found": [
   "src/mstrobe.cpp"
+ ],
+ "No themes on this car yet.": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "No xDrive transfer case answered. Nothing is sent to this car.": [
   "src/mxdrive_worker.c"
@@ -1929,6 +1980,12 @@
  ],
  "Not deleted": [
   "src/mservice.cpp"
+ ],
+ "Not enough free space on the iDrive (200 MB needed). Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Not enough free space on the iDrive for this theme. The BMW theme shows after the next restart.": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "Not enough fuel: it needs at least 10 litres.": [
   "src/mdpf.cpp"
@@ -2123,6 +2180,9 @@
  "Paddock Wink": [
   "src/dash_models_MStrobe.h"
  ],
+ "Page %d of %d": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "Page %u of %u": [
   "src/mservice.cpp"
  ],
@@ -2225,7 +2285,37 @@
  "Press button 2 within 15 seconds.": [
   "src/mdpf.cpp"
  ],
- "Press the knob on a theme: it is set and iDrive restarts by itself.": [
+ "Press the knob on a theme to use it for this app.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob on a theme: it is set and iDrive will be restarted.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob on an app to choose its theme.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: 300 to 1000 hp, then Automatic again.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: 400 to 1200 Nm, then Automatic again.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: BMW's own colour comes back.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: choose what BMW's Sport displays show, and in which colour.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: the Sport displays follow the accent colour.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: the Sport displays take this colour.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: the needles show the Dyno's hp and torque.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Press the knob: the needles show the car's own values again.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "Pressure": [
@@ -2453,6 +2543,9 @@
  "Running-in check": [
   "src/cbs.h"
  ],
+ "SPORT DISPLAYS": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "STFT bank 1": [
   "plugin/MApps.xml",
   "plugin/MBoost.xml",
@@ -2644,6 +2737,9 @@
  "Steering": [
   "src/mcodes.cpp"
  ],
+ "Stop": [
+  "src/mdrive.cpp"
+ ],
  "Stop recording": [
   "src/mdrive.cpp"
  ],
@@ -2670,6 +2766,12 @@
  ],
  "Suspension": [
   "src/mcodes.cpp"
+ ],
+ "Switched off by itself, because iDrive had restarted.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Switched off: not possible on this iDrive version.": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "Switching...": [
   "src/mxdrive.cpp"
@@ -2720,6 +2822,15 @@
  ],
  "The ROM could not be read": [
   "src/bm3.cpp"
+ ],
+ "The Sport displays pictures could not be written. BMW's own were put back.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The Sport displays pictures on this iDrive are not ones this app knows. They stay as they are.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The app storage on the iDrive is full. Remove an app with the installer. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "The brake module does not offer this. Nothing is sent.": [
   "src/mxdrive_worker.c"
@@ -2809,6 +2920,9 @@
  "The filter's data could not be read. Nothing sent.": [
   "src/mdpf_worker.c"
  ],
+ "The first time takes a minute or two. iDrive will be restarted.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "The fuel level could not be read. Nothing sent.": [
   "src/mdpf_worker.c"
  ],
@@ -2873,10 +2987,19 @@
  "The service status could not be read. Use Read again.": [
   "src/mservice.cpp"
  ],
+ "The setting could not be saved. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "The system partition could not be opened for writing. Nothing changed.": [
   "mtools/src/mtools_plugin.cpp"
  ],
+ "The theme could not be changed. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "The theme tool stopped unexpectedly. Choose BMW before you restart iDrive.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "The theme was only partly changed. Choose it again.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "The written picture did not check out and putting the factory one back failed. Choose Restore.": [
@@ -2887,6 +3010,9 @@
  ],
  "There is no request from this app to cancel. Nothing sent.": [
   "src/mdpf_worker.c"
+ ],
+ "These themes were made for another version of the app. Add them again with the installer. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "Third dial": [
   "plugin/MApps.xml",
@@ -2913,6 +3039,9 @@
  "This car's brand is not supported. Nothing changed.": [
   "mtools/src/mtools_plugin.cpp"
  ],
+ "This car's own theme files are not the ones this theme was made for. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "This car's xDrive modules are not supported. Nothing is sent.": [
   "src/mxdrive_worker.c"
  ],
@@ -2926,6 +3055,15 @@
   "mtools/src/mtools_plugin.cpp"
  ],
  "This iDrive's theme or one of its colour files is not supported. Nothing changed.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This is normal: your new app themes need it. The screen goes black and comes back by itself.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This needs %s. Add it with the installer first.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "This theme's file is missing or damaged. Add it again with the installer. Nothing changed.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "Throttle": [
@@ -3006,6 +3144,9 @@
  "Units: mph": [
   "plugin/MLaunch.xml"
  ],
+ "Used while Dyno figures is on.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "VEHICLE CONTROLS": [
   "src/mhdlive.cpp"
  ],
@@ -3023,6 +3164,9 @@
  ],
  "Verified: no codes remain.": [
   "src/mcodes.cpp"
+ ],
+ "View recordings": [
+  "src/mdrive.cpp"
  ],
  "Violet": [
   "mtools/src/dash_models_MTools.h"
@@ -3069,6 +3213,9 @@
  "Water filter": [
   "src/cbs.h"
  ],
+ "When you are done, go back to the first page of Tools: iDrive will be restarted to finish.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "White": [
   "mtools/src/dash_models_MTools.h",
   "plugin/MApps.xml",
@@ -3091,6 +3238,9 @@
   "mtools/src/mtools_plugin.cpp"
  ],
  "Writing failed. Don't restart iDrive. Choose BMW here, or uninstall this app from the laptop.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "Writing failed. The BMW theme shows after the next restart.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "Writing failed. The old picture is still in place.": [
@@ -3242,6 +3392,9 @@
  "iDrive can't remove one entry, so this app will:": [
   "src/mservice.cpp"
  ],
+ "iDrive did not restart": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
  "iDrive did not start properly after the picture change, so the factory picture was put back.": [
   "mtools/src/mtools_plugin.cpp"
  ],
@@ -3254,10 +3407,19 @@
  "iDrive knob": [
   "src/mcodes.cpp"
  ],
- "iDrive restarts by itself in a few seconds.": [
+ "iDrive restarts now": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "iDrive restarts with the stock command. Navigation, phone and music stop until it is back.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive will be restarted in a few seconds.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive will be restarted.": [
+  "mtools/src/mtools_plugin.cpp"
+ ],
+ "iDrive will be restarted. Only for the BMW and BMW M themes.": [
   "mtools/src/mtools_plugin.cpp"
  ],
  "iDrive's own page shows it after Home, then reopen Service history.": [
@@ -3316,6 +3478,9 @@
  ],
  "not found": [
   "src/mxdrive.cpp"
+ ],
+ "not known": [
+  "mtools/src/mtools_plugin.cpp"
  ],
  "not read yet": [
   "src/mcodes.cpp"

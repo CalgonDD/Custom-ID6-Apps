@@ -1,16 +1,16 @@
-"""The current look without M branding (owner 2026-12-20: "it should remove all the M Branding so logos as well as
-the app names so yes MBoost goes to Boost"). For each app this writes plugin/looks/<App>/Current-noM/ with:
+"""The current look without M branding (2026-12-20: all the M branding goes, logos as well as
+the app names, so MBoost becomes Boost). For each app this writes plugin/looks/<App>/Current-noM/ with:
   - every screen pack of the app with its title band (picture 55997, tools/fs_header.py) redrawn as the name alone
   - the app's pictures zip with its plain iDrive page (55998, tools/plain_page.py) redrawn the same way, and its My
-    Vehicle hover picture (the one its XML's StatePreview page shows) redrawn without the M (owner 2026-12-21) as
-    tools/nom_preview.py draws it (owner 2026-12-23: the name alone on carbon looked boring)
+    Vehicle hover picture (the one its XML's StatePreview page shows) redrawn without the M (2026-12-21) as
+    tools/nom_preview.py draws it (2026-12-23: the name alone on carbon looked boring)
   - its texts zip when an app's name is in it (MTools: its My Vehicle name)
   - M Apps: also its side strip (picture 60002) and its five plain pages with the plain names
 MStrobe's other car pictures (plugin/mstrobe_cars) get the same, into plugin/looks/mstrobe-cars/<car>/ (install.go
 mstrobeCarFiles).
 The installer renames the apps in iDrive itself (install.go noMBrandingXML). Read from the staged payload, so run it
 after tools/stage_payload.py, then stage again (stage_payload copies plugin/looks to payload/looks).
-Airplay (no M anywhere) and MHDLive (owner, untouched) are left out; BM3 and MGFlasher only get the hover picture. Pictures drawn with M stripes inside the page itself (MShift's tray) are not changed here.
+Airplay (no M anywhere) and MHDLive (left untouched) are left out; BM3 and MGFlasher only get the hover picture. Pictures drawn with M stripes inside the page itself (MShift's tray) are not changed here.
 
   python tools/make_nom_current.py"""
 import io
@@ -154,7 +154,7 @@ def build_zip(app, old_path, hover, out):
     return True
 
 
-M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF|Tyres)\b")   # install.go mBrandedName
+M_NAME = re.compile(rb"\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF|Tyres|Track)\b")   # install.go mBrandedName
 
 
 def build_texts(old_path, out):

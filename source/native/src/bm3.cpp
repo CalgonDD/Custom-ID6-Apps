@@ -1,12 +1,11 @@
-// BM3: changes a bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles (design
-// docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md; owner-approved look Previews/BM3_MGFlasher_2026-12-09/v3).
+// BM3: changes a bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles.
 // Not made or supported by bootmod3. Every diagnostic request is made by bm3-qnx (src/bm3_worker.c): this plugin only
 // says "do X" and reads its one result line.
 //
 // Full-screen only, the MService way (tools/make_bm3.py, tools/tune_app.py): every page is the plain picture plus real
 // buttons at the tile places; src/dash_screen.c draws everything. Nothing is written to iDrive.
 //   100 Live Control     101 the tune question ("Does this car run bootmod3?")
-// Rules (owner-approved design):
+// Rules:
 //   - Nothing is started at all until the question is answered Yes (BM3-confirmed holds exactly "yes\n").
 //   - Handlers only note presses; tick() acts on them. One worker at a time: while one runs, control presses are
 //     ignored ("Busy"); of several presses in one tick only the first counts.
@@ -26,6 +25,7 @@
 #include "hmi_deadline.h"
 #include "dash_models_BM3.h"
 #include "dash_ctl.h"
+#include "map_names.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,7 +44,7 @@ const unsigned kSettleMs = 1500u, kFlapRepeatMs = 1000u, kReleaseTries = 5u;
 #ifndef BM3_WORKER
 #define BM3_WORKER "/var/opt/hmi/data/ID5/Plugins/BM3/bm3-qnx"
 #endif
-#ifndef BM3_NAMES_FILE   // the installer writes it beside the app: line i is the owner's name for Map i (2026-12-23)
+#ifndef BM3_NAMES_FILE   // the installer writes it beside the app: line i is the user's name for Map i (2026-12-23)
 #define BM3_NAMES_FILE "/var/opt/hmi/data/ID5/Plugins/BM3/BM3-map-names"
 #endif
 #ifndef BM3_DATA_DIR
@@ -105,7 +105,7 @@ class BM3 : public bmw::PluginApp {
     uint64_t noPageSince_, noFocusSince_;
     unsigned knob_, pageKnob_[2];
     char text_[kLastText-kFirstText+1][kTextSize];
-    char names_[4][kNameMax+1u];   // the owner's names for Map 1-4; empty: "Map 1"...
+    char names_[4][kNameMax+1u];   // the user's names for Map 1-4; empty: "Map 1"...
 
     static uint64_t nowMs() {
         struct timespec t;
@@ -155,17 +155,7 @@ class BM3 : public bmw::PluginApp {
         answer_=!readLine(kConfirmedFile,line,sizeof line) ? -1 : !strcmp(line,"yes\n") ? 1 : !strcmp(line,"no\n") ? 0 : -1;
     }
     // Only what the screen's letters have (space to ~), at most kNameMax: a damaged file can't break the page.
-    void loadNames() {
-        memset(names_,0,sizeof names_);
-        FILE* f=fopen(BM3_NAMES_FILE,"r");
-        if (!f) return;
-        char line[128];
-        for (unsigned i=0;i<4u && fgets(line,sizeof line,f);++i) {
-            unsigned n=0;
-            for (const char* c=line;*c && n<kNameMax;++c) if (*c>=' ' && *c<='~') names_[i][n++]=*c;
-        }
-        fclose(f);
-    }
+    void loadNames() { map_names_load(BM3_NAMES_FILE,names_[0],4,static_cast<int>(sizeof names_[0]),kNameMax); }
     void mapName(int map, char* out, size_t room) const {
         if (map>=1 && map<=4 && names_[map-1][0]) snprintf(out,room,"%s",names_[map-1]);
         else snprintf(out,room,tr("Map %d"),map);
@@ -462,7 +452,7 @@ class BM3 : public bmw::PluginApp {
             dash_.image(kFsRingModel0+k,here && k==knob_ ? kFsRingImage[k] : kFsBlank);
         }
         fillTexts(page);
-        // the map names and the current map are final here: the owner's own word is never looked up in the language
+        // the map names and the current map are final here: the user's own word is never looked up in the language
         for (unsigned i=0;i<kTextModelCount;++i) {
             const unsigned model=kTextModels[i];
             dash_.text(model,text_[model-kFirstText],model!=kTMap && model<kTName0);

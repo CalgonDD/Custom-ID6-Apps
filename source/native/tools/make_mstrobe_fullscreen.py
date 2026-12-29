@@ -1,5 +1,5 @@
-"""Full-screen MStrobe (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27/MStrobe_fullscreen.png, border
-fix approved the same day). Writes:
+"""Full-screen MStrobe (2026-11-27, border
+fix the same day). Writes:
 
   plugin/MStrobe_screen.pak   version-2 pack for src/dash_screen.c (format: src/dash_view.h):
                                 - the car picture (model 50) and its 16 lamp layers (70-85), scaled 1.05 and centred
@@ -7,7 +7,7 @@ fix approved the same day). Writes:
                                   rear car's own patch) becomes exactly the page black, its lines shifted by the same
                                   amount, so no border shows;
                                 - the hint picture (66) and the status line (51) centred under the cars;
-                                - six tiles (pseudo models 230-235): the owner's Button 1-4 (2026-12-12: each plays the
+                                - six tiles (pseudo models 230-235): the user's Button 1-4 (2026-12-12: each plays the
                                   pattern chosen for it in OPTION, today's FRONT / REAR / UK COVERT / CUSTOM until
                                   then; a picture per pattern), PATTERNS and STOP, and over each a knob-ring layer
                                   (240-245): blank, or the blue ring where the knob is (tools/fs_tiles.py draws them);
@@ -55,7 +55,7 @@ SCALE = 1.05
 CAR_W, CAR_H = round(CAR_PAGE[2] * SCALE), round(CAR_PAGE[3] * SCALE)
 CAR_X, CAR_Y = (1280 - CAR_W) // 2, 48
 STATUS_BOX = (0, CAR_Y + CAR_H + 4, 1280, 26)  # centred under the cars
-# The main view: Button 1-4 (the owner's, default patterns 0 1 7 9), PATTERNS, STOP. 1130 px wide like the five tiles
+# The main view: Button 1-4 (the user's, default patterns 0 1 7 9), PATTERNS, STOP. 1130 px wide like the five tiles
 # before, so M Apps' page box (tools/make_mapps.py CONTENT) still fits.
 MAIN_ACTIONS = [20, 21, 22, 23, 33, 24]
 DEFAULT_BUTTONS = [0, 1, 7, 9]
@@ -67,14 +67,14 @@ MAIN_PATTERN_IMAGE0, PATTERNS_IMAGE, STOP_IMAGE = 56000, 56040, 56041
 RING_IMAGE, BLANK_IMAGE = 55978, 55979
 STATUS_STYLE = (19, False, (140, 151, 166), "lm")
 TITLE_STYLE = (22, True, (240, 242, 246), "lm")
-# The patterns view (approved preview Previews/MStrobe_patterns_2026-12-12, moved to fit inside M Apps' page box
+# The patterns view (2026-12-12), placed to fit inside M Apps' page box
 # x 75-1205): places 0-5 the tabs, 6-14 the grid, 15 Back, 16 STOP.
 TABS = ["CLASSIC", "EMERGENCY", "QUICK", "MOVING", "CALM", "PLAY"]
 TAB_X, TAB_Y0, TAB_W, TAB_H, TAB_STEP = 80, 92, 200, 54, 62
 GRID_X, GRID_Y, CELL_W, CELL_H, GAP_X, GAP_Y = 296, 92, 294, 74, 12, 16
 SMALL_Y, SMALL_H = 380, 68
 PV_TAB0, PV_GRID0, PV_BACK, PV_STOP, PV_PLACES = 0, 6, 15, 16, 17
-# Action numbers must not be model numbers too (GitHub #20, 2026-12-13: 50, 51 and 60-63 were both, and on Josh's
+# Action numbers must not be model numbers too (GitHub #20, 2026-12-13: 50, 51 and 60-63 were both, and on one
 # car none of them ever reached the plugin); main() checks this.
 PV_ACTIONS = [94, 95, 52, 53, 54, 55] + list(range(40, 49)) + [56, 57]
 PV_TILE_MODEL0, PV_RING_MODEL0, PV_SELECT0, PV_BUTTON0 = 250, 270, 440, 266
@@ -357,7 +357,7 @@ def plain_xml():
             + "".join(button(PICK_PAGE_BUTTON0 + k, PV_ACTIONS[k], PV_SELECT0 + k, pv_box(k), True) for k in range(PV_BACK))
             + f'{tag}  </components>\n{tag}</hmiState>\n')
     t = t[:state] + page + t[state:]
-    # OPTION > "Button N: choose pattern" first (the owner's, 2026-12-12)
+    # OPTION > "Button N: choose pattern" first (2026-12-12)
     m = re.search(r'\n( *)<optionComponents>', t)
     opts = "".join(f'\n{m.group(1)}  <button id="{PICK_BUTTON0 + n}" action="{PICK_COMBINED0 + n}" text="Button {n + 1}: choose pattern" />'
                    for n in range(len(PICK_ACTIONS)))

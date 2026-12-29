@@ -18,7 +18,7 @@ assert.deepEqual(JSON.parse(sent[0]), [{ Password: password }]);
 const web = path.join(__dirname, "../web");
 const tSource = fs.readFileSync(path.join(web, "app.js"), "utf8").match(/function plainName\(text\) \{[\s\S]*?\r?\n\}[\s\S]*?function t\(key, vars\) \{[\s\S]*?\r?\n\}/)[0];
 const strings = (lang) => JSON.parse(fs.readFileSync(path.join(web, "i18n", lang + ".json"), "utf8"));
-// The installer's own pages never show an app's M name, whatever the M switch says (owner 2026-12-24).
+// The installer's own pages never show an app's M name, whatever the M switch says (2026-12-24).
 {
   const plain = vm.runInNewContext(tSource + ";t", { state: { strings: {}, fallbackStrings: strings("en") }, window: {} });
   assert.equal(plain("mstrobeCarTitle"), "Strobe car picture");

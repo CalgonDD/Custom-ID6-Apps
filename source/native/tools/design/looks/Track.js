@@ -1,4 +1,4 @@
-// Track: solid colour blocks (Previews/Looks_for_everyone_2026-12-21). Differences from the drawing, because of what
+// Track: solid colour blocks (2026-12-21). Limits set by what
 // the apps send: MTemps' unit stands beside the number, MBoost's units are part of the small values, the line on top
 // of each Boost block is its bar, MLaunch's progress bar is the line on top of the time, and MShift's rev bars are
 // 32 steps of 250 RPM.

@@ -33,3 +33,4 @@ static const unsigned kTRecSlot0 = 122u, kRecSlots = 5u;
 static const unsigned kTyrePressBandModel0 = 990u, kTyrePressBand0 = 57720u;
 static const unsigned kTSideName0 = 127u, kTSideValue0 = 133u, kTSideUnit0 = 139u, kSlots = 6u;
 static const unsigned kOptionsView = 105u, kOpt0 = 56u, kOptPlace0 = 6u, kOptCount = 12u, kTOpt0 = 145u, kOptDir = 68u, kTOptDir = 157u;
+static const unsigned kSummaryView = 106u, kRecTile0 = 57290u, kReplayView = 107u;

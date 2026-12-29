@@ -46,8 +46,8 @@ func TestEveryAppFitsItsPreviewCard(t *testing.T) {
 }
 
 // GitHub issue 6 (2026-12-10, 2019 750Li, 1440x540): the iDrive list's hover preview card ran off the screen.
-// Scaled up (v1.7.0) "M CODES" was cut; kept at 549x484 (v1.7.1) "SERVICE" still lost its last letter. Josh's
-// photo: the card starts about 1076 px across and iDrive draws it at about 0.83, so about 364 px are left. On wider
+// Scaled up (v1.7.0) "M CODES" was cut; kept at 549x484 (v1.7.1) "SERVICE" still lost its last letter. In a
+// photo of it the card starts about 1076 px across and iDrive draws it at about 0.83, so about 364 px are left. On wider
 // screens the card was 0.76 of its size (417x368). GitHub issue 19 (2026-12-11, 440i NBTevo_Y, 1280x480): the list's
 // preview area there is only about 390 px wide, so "STROBE" was cut. Now the card is 0.69 (379x334) on every screen.
 func TestScaleLayoutFitsThePreviewCard(t *testing.T) {

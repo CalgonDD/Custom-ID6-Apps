@@ -1,5 +1,5 @@
-// MService: shows iDrive's service history and adds, deletes or restores entries (owner-approved design v2,
-// 2026-12-08: design/mservice/MSERVICE_DESIGN_v2_2026-12-08.md and previews_v2). All slow work is done by
+// MService: shows iDrive's service history and adds, deletes or restores entries (design v2,
+// 2026-12-08). All slow work is done by
 // mservice-qnx (src/mservice_worker.c): reading the file, the copies, the km over MOST and every diagnostic request.
 // This plugin only says "do X" and reads the answer.
 //
@@ -14,7 +14,7 @@
 //   - Previous/Next page: the last press wins.  Digits, date steps and item tiles: every press counts.
 //   - Read current: one MOST read at a time, and nothing for 2 s after it.
 //   - Leaving a page or closing the app never stops a write job (it is not killed; the worker blocks SIGTERM).
-// Date format (owner-approved 2026-12-09): the "Date: UK / Date: US" tile on page 102 switches every date MService
+// Date format (2026-12-09): the "Date: UK / Date: US" tile on page 102 switches every date MService
 // shows between day.month.year and month/day/year. Only the display changes (the record keeps day, month and year
 // bytes). The choice is a one-line file in MServiceData, which no reinstall or uninstall removes; missing = UK.
 #ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
@@ -163,7 +163,7 @@ class MService : public bmw::PluginApp {
     char jobArg1_[kHexMax], jobArg2_[kHexMax];
     int delPick_, resPick_;          // the row picked on 105 / 107 (entry / copy index), -1 = none
 
-    // Service status (pages 109 / 110, spec 2026-12-12-mservice-service-reset-design.md): the cluster's items as the
+    // Service status (pages 109 / 110, 2026-12-12): the cluster's items as the
     // worker's --cbs-list reported them, the three modules, and one reset at a time.
     struct CbsRow { unsigned id, value, status, month, year, owner; char unit[8]; bool resettable; char hex[40]; };
     struct CbsModule { unsigned ecu; char index[8]; char version; };

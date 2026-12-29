@@ -1,5 +1,4 @@
-/* The Vehicle-data probe (owner's request 2026-11-20; method from the owner's findings file
- * Diagnostics/MOST_vehicle_data_2026-11-20/M240i_apps_MOST_findings_2026-11-20.txt).
+/* The Vehicle-data probe (2026-11-20).
  *
  * The V850 copies CAN signals onto MOST as Status messages of the Vehicle FBlock 0x05, instance 0 (e.g.
  * 05.00.621 speed from CAN 0x1A1, 05.00.CD0 probably engine speed from CAN 0x0A5). They reach the OMAP's
@@ -389,7 +388,7 @@ static void tyre_end(pthread_t thr, const char *tag)
     fflush(stdout);
 }
 
-/* MTyres step 1 (docs/superpowers/specs/2026-12-15-mtyres-design.md): listen, then one plain Get for each tyre
+/* MTyres step 1: listen, then one plain Get for each tyre
    function not heard yet, listen again. Never a Notification Set (issue 24). */
 int tyre_probe(unsigned listen_s, unsigned get_wait_s, const volatile sig_atomic_t *stop)
 {

@@ -111,7 +111,7 @@ int main(){
         char a[]="Oil temp",b[]="K\xc3\xbchlmittel";
         captionCaps(a);captionCaps(b);
         assert(!strcmp(a,"OIL TEMP")&&!strcmp(b,"K\xc3\xbchlmittel"));
-        // German tester 2026-12-25: "GETRIEBETEMP." beside "Öltemp." - with a language loaded no caption is put in capitals
+        // German, 2026-12-25: "GETRIEBETEMP." beside "Öltemp." - with a language loaded no caption is put in capitals
         char c[]="Getriebetemp.";
         lang_count_=1;captionCaps(c);lang_count_=0;
         assert(!strcmp(c,"Getriebetemp."));
@@ -168,7 +168,7 @@ int main(){
     assert(count(before,5300+BD_OIL_TEMP)==1 && count(before,5300+BD_BATTERY)==1);
     assert(count_range(before,5300,5300+BD_COUNT-1)==2);
     assert(count(before,340)==1 && count(before,370)==1);
-    // Active ethanol is offered again (owner 2026-12-11, GitHub issue 19): choosing it works like any other reading.
+    // Active ethanol is offered again (2026-12-11, GitHub issue 19): choosing it works like any other reading.
     before=hmi_test_write_count;
     press(app,600+BD_ETHANOL);
     frames(app,hmi_test_now+3000);
@@ -219,7 +219,7 @@ int main(){
     coolant=110;
     frames(app,hmi_test_now+6000);
     assert(count(before,119)>=1 && last_image(68)==(int)kBannerImage);
-    // 6. Lost connection (owner 2026-12-21): the worker's frames carry nothing. The values stay (no write) and so
+    // 6. Lost connection (2026-12-21): the worker's frames carry nothing. The values stay (no write) and so
     //    does the coolant warning that was on; after 10 s every gauge is "--" (empty bar) and the banner is empty, not "OK".
     frames(app,hmi_test_now+3000);
     before=hmi_test_write_count;

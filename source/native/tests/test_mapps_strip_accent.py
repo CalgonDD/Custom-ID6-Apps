@@ -1,4 +1,4 @@
-"""M Apps' strip and the MTools accent (issue 60, owner 2026-12-18: the lit strip button follows the accent too).
+"""M Apps' strip and the MTools accent (issue 60, 2026-12-18: the lit strip button follows the accent too).
 The accent's ring rule recolours every bluish pixel of a listed picture, so the lit button turns to the accent while
 the unlit buttons, the divider and the background (neutral greys) stay exactly as drawn."""
 import colorsys

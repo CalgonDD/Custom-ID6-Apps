@@ -1,4 +1,4 @@
-// Synthwave (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks5.js + looks6.js):
+// Synthwave (2026-12-22):
 // warm sunset bands on plum. Speed over a perspective rev road between two round "suns", mirrored Boost, half-sun Temps.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Synthwave, OFF = "#3A1C5E", SUNSET = (i, n) => mix("#FFA06A", "#FF4F8B", i / (n - 1));

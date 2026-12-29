@@ -91,6 +91,14 @@ static MDPF* make(){
     return app;
 }
 
+// The seconds after "Regenerating, keep driving" (">" before them: it ran already when first seen), or -1.
+static int seconds(MDPF* app){
+    int m,s;const char* t=shown(app,kTState);const char* head="Regenerating, keep driving   ";
+    if(strncmp(t,head,strlen(head)))return -1;
+    t+=strlen(head);if(*t=='>')++t;
+    return sscanf(t,"%d:%2d",&m,&s)==2 ? m*60+s : -1;
+}
+
 int main(){
     signal(SIGPIPE,SIG_IGN);
     MDPF* app=make();
@@ -146,12 +154,15 @@ int main(){
 
     // The drive: running, then the distance starts again = Done. A distance that only grows is never "Done".
     reread(app,VALUES("640000","1","1","0","1","190"));
-    assert(is(app,kTState,"Regenerating, keep driving") && grey(app,kPlaceStart));
+    // How long it has been running, on the same line: from the read that first saw it.
+    assert(seconds(app)>=0 && seconds(app)<=2 && !strstr(shown(app,kTState),">") && grey(app,kPlaceStart));
+    {const int from=seconds(app);tick(app,65000);assert(seconds(app)>=from+64 && seconds(app)<=from+67);
+     reread(app,VALUES("645000","1","1","0","1","190"));assert(seconds(app)>=from+65);}      // another read does not start it again
     press(app,kStart);tick(app);press(app,kStart);tick(app);assert(n_start==1);
     reread(app,VALUES("650000","0","1","0","1","190"));assert(is(app,kTState,"Due: keep driving, the car starts it"));
     leave_page(app,100u);tick(app);open_page(app,100u);                   // still known after another visit
     assert(is(app,kTState,"Reading...") && is(app,kTSoot,"--"));
-    reread(app,VALUES("900","1","0","0","1","180"));assert(is(app,kTState,"Regenerating, keep driving"));
+    reread(app,VALUES("900","1","0","0","1","180"));assert(seconds(app)>=0 && seconds(app)<=2);
     reread(app,VALUES("1500","0","0","0","1","180"));assert(is(app,kTState,"Done"));
     reread(app,VALUES("300000","1","0","0","1","180"));                   // the next one, some day
     reread(app,VALUES("301000","0","0","0","1","180"));assert(is(app,kTState,"Not regenerating"));
@@ -251,6 +262,15 @@ int main(){
     assert(app->onFinalize());
     assert(kills_of_job==0);
     end_job("OK start\n");
+    {   // the app opened during a regeneration: its start was not seen, so "more than"; closed and opened: it goes on
+        MDPF* late=make();
+        status_reply=VALUES("640000","1","0","0","1","190");
+        open_page(late,100u);settle(late);tick(late);
+        assert(seconds(late)>=0 && seconds(late)<=3 && strstr(shown(late,kTState),">"));
+        leave_page(late,100u);tick(late);tick(late,120000);open_page(late,100u);settle(late);tick(late);
+        assert(seconds(late)>=120 && seconds(late)<=130);
+        delete late;
+    }
     assert(hmi_test_write_count==0);   // MDPF never writes a model or a property to iDrive
     printf("mdpf page: ok (%u reads, %u starts, %u new filters)\n",n_status,n_start,n_filter);
     return 0;

@@ -1,17 +1,17 @@
-"""MDrive: G-force and dyno in one app (issue #27; design docs/superpowers/specs/2026-12-15-mdrive-design.md). Trip
-and Health were dropped 2026-12-18 (owner): MLaunch and MBoost already show those; Units went with them.
-Engine Health (2026-12-19, owner; docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md): a fourth
+"""MDrive: G-force and dyno in one app (issue #27). Trip
+and Health were dropped 2026-12-18: MLaunch and MBoost already show those; Units went with them.
+Engine Health (2026-12-19): a fourth
 strip view, 103, filled from src/mdrive_health_worker.c's reads.
-Tyres (2026-12-21, owner: "merge MTyres into MDrive"): a fifth strip view, 104, MTyres' car and tyres
-(docs/superpowers/specs/2026-12-15-mtyres-design.md); its button opens Options (below), OPTION's raw view shows the raw words.
+Tyres (2026-12-21, MTyres merged into MDrive): a fifth strip view, 104, MTyres' car and tyres
+- its button opens Options (below), OPTION's raw view shows the raw words.
 Built with tools/tune_app.py the MHybrid way: every page is the plain picture plus real buttons; src/dash_screen.c
 draws it all.
 
-Side strip (2026-12-18, owner; docs/superpowers/specs/2026-12-18-mdrive-side-strip-design.md): ONE iDrive page (100)
+Side strip (2026-12-18): ONE iDrive page (100)
 with G-Force / Dyno / Record buttons on the left, like M Apps. A strip press only switches the view (VIEWS 100-102):
 the plugin shows that view's picture (model M_VIEW), lights its strip button and fills its texts.
 OPTION has "Show car's raw values" and "All back to default".
-Tyres' side readings and Options (2026-12-24, owner): three engine readings down each side of the car (MTyres' six
+Tyres' side readings and Options (2026-12-24): three engine readings down each side of the car (MTyres' six
 slots), and the Tyres button opens Options: view 105, not on the strip, twelve buttons that each step one setting.
 Usage (from native/): python tools/make_mdrive.py [preview dir]"""
 import sys
@@ -33,18 +33,30 @@ PAGES = (100,)
 PARENT = {}
 VIEWS = (100, 101, 102, 103, 104)
 TITLE = {100: "MDrive"}
-VIEW_TITLE = {100: "G-Force", 101: "Dyno", 102: "Record", 103: "Health", 104: "Tyres", 105: "Options"}
+VIEW_TITLE = {100: "G-Force", 101: "Dyno", 102: "Record", 103: "Health", 104: "Tyres", 105: "Options", 106: "Recording",
+              107: "Replay"}
 GOTO = {100: 10}
 # raAction ids (src/mdrive.cpp): strip 41-45; BUTTON 50 is Reset on G-Force / Dyno, Start / Stop on Record, Read
 # again on Health, Options on Tyres and Back on Options.
 DEFAULTS, STRIP0, BUTTON_PRESS, RAW = 47, 41, 50, 53
-TYRE_TEMP, TYRE_COLD, TYRE_HOT = 52, 54, 55   # the user's own tyre limits (owner 2026-12-23): each press is the next step
+TYRE_TEMP, TYRE_COLD, TYRE_HOT = 52, 54, 55   # the user's own tyre limits (2026-12-23): each press is the next step
 OPT0 = 56   # 56-67: Options' twelve buttons, each press is that setting's next step
 OPTIONS_VIEW = 105
 OPTION_NAMES = ["Temperature", "Pressure", "Tyre cold below", "Tyre hot above", "Tyre pressure low below",
                 "Tyre pressure high above", "Left 1", "Left 2", "Left 3", "Right 1", "Right 2", "Right 3"]
 OPT_TILE = [(116 + (i % 4) * 288, 70 + (i // 4) * 132, 274, 118) for i in range(len(OPTION_NAMES))]
-OPT_DIR = 68   # Options' "Change: up / down" beside Back: which way the twelve step (owner 2026-12-25)
+OPT_DIR = 68   # Options' "Change: up / down" beside Back: which way the twelve step (2026-12-25)
+# A recording's summary (2026-12-26): view 106, not on the strip, Record stays lit.
+# No new button, text or picture place: it uses Options' grid. The first place is a button on Record ("View
+# recordings") and on Recording (which one; a press is the next older); the other eleven are plain boxes whose
+# values are Options' texts.
+SUMMARY_VIEW = 106
+SUMMARY_NAMES = ["Length", "Top speed", "Peak power", "Peak torque", "Peak left", "Peak right", "Peak accel", "Peak brake",
+                 "Engine speed", "Boost", "Oil temp"]
+# Replay (2026-12-26): Recording's second place is a button too, "Replay"; the recording's length, which had
+# that box, is the value on it. It opens view 107 (not on the strip, Record stays lit): the Dyno's picture, graph
+# and texts under the name "Replay", filled from the recording's rows. No new button, text or picture place.
+REPLAY_VIEW = 107
 OPTIONS = [("Show car's raw values", ("ra", RAW)), ("Tyres: change C / F", ("ra", TYRE_TEMP)), ("Tyres: change cold limit", ("ra", TYRE_COLD)),
            ("Tyres: change hot limit", ("ra", TYRE_HOT)), ("All back to default", ("ra", DEFAULTS))]
 
@@ -62,7 +74,7 @@ TILE_SIZE = {k: 17 for k in range(len(VIEWS))}
 LIT = set(range(len(VIEWS)))
 GREYABLE = set()
 
-# The pages' style (owner 2026-12-22, from the owner's own picture of the Tyres page): values in corner brackets with
+# The pages' style (2026-12-22): values in corner brackets with
 # a small unit beside them and a thin line under them, faint rings behind, an icon on each strip button, the status
 # under the view's name. Units are drawn (or, where they change, are their own text / picture), so the plugin's
 # texts are the numbers alone.
@@ -76,19 +88,23 @@ DOT_R = 13
 GHOSTS, GHOST_R, MARK_W = 6, 5, 18
 G_LIVE = [(560, 66, 330, 104), (916, 66, 330, 104)]
 G_PEAK = [(560 + (i % 3) * 232, 196 + (i // 3) * 104, 218, 90) for i in range(5)]
-# Dyno (2026-12-23, owner: a live power graph, later "the lambo style": one smooth filled outline, not steps): the
+# Dyno (2026-12-23: a live power graph, one smooth filled outline, not steps): the
 # power of the last 12 seconds, newest on the right, 60 columns. A column's top slopes from the height before it to
 # its own, so the columns join into one line: (COL_STEPS + 1)^2 pictures. Full height = the highest power seen.
 GX, GY, COL_W, GH, COLS, COL_STEPS = 716, 84, 9, 290, 60, 20
 SAND, SAND_EDGE = (226, 196, 132), (255, 238, 190)   # the graph's own warm colour, never recoloured by an accent
 D_POWER, D_TORQUE, D_RPM, D_PEAKS = (116, 66, 250, 104), (382, 66, 250, 104), (116, 186, 516, 96), [(116 + i * 176, 298, 164, 104) for i in range(3)]
-# Record: the state, and the kept recordings' sizes (oldest first).
-REC_BOX, REC_SLOTS = (380, 96, 612, 150), [(380 + i * 126, 284, 108, 62) for i in range(5)]
+# Record: the state, and the kept recordings' sizes (oldest first). The state's box starts right of "View
+# recordings" (Options' first place and its knob ring); the rest stays centred where it was (REC_MID).
+REC_BOX, REC_SLOTS, REC_MID = (410, 96, 582, 150), [(380 + i * 126, 284, 108, 62) for i in range(5)], 686
 
 # Image models over the backgrounds (tools/tune_app.py EXTRA): 700 page, 710-713 tiles, 770-773 rings.
 # M_VIEW: the shown view's picture (I_VIEW0 + view - 100), under the dot, the bars and the tiles.
 M_VIEW, M_GHOST0, M_DOT, M_MARK0, M_COL0 = 810, 811, 820, 821, 830
 I_VIEW0, I_COL0, I_MARK0, I_DOT0, I_GHOST0 = 57280, 61000, 57800, 58000, 58700
+# Options' first place as a button of Record (+0, its words are a text) and of Recording (+1); its second place
+# as Recording's Replay button (+2)
+I_REC_TILE0 = 57290
 # Health: one bar per band (M_HBAR0 + n) and a box for each cylinder's misfires (M_MIS0 + c; its picture carries the
 # cylinder's number: I_MIS0 + c, with misfires I_MISBAD0 + c).
 M_HBAR0, M_MIS0, M_MISN0 = 900, 920, 930
@@ -105,13 +121,13 @@ BAND_NAMES = [("Coolant", ["below 98", "98-112", "113-120", "121-125", "above 12
 BAND_ROW_Y, BAND_ROW_GAP, BAND_X0, BAND_CELL = 204, 86, 270, 196
 HBAR_W, HBAR_H, HBAR_STEPS = 170, 6, 20
 MIS_X0, MIS_Y, MIS_CELL, MIS_W, MIS_H = 116, 92, 128, 112, 62
-# More than 6 cylinders (V8 / V12, owner 2026-12-19): a narrower row of 12 boxes, texts 102-113.
+# More than 6 cylinders (V8 / V12, 2026-12-19): a narrower row of 12 boxes, texts 102-113.
 T_MISN0, MISN_CELL, MISN_W = 102, 95, 85
 BAND_CELLS = [(g, i) for g, (_, names) in enumerate(BAND_NAMES) for i in range(len(names))]
 # Tyres: the car in the middle, a tyre's pressure and temperature in a box beside each wheel with a line to it, a red
 # frame (M_CORNER0 + w) when the car flags that wheel. Texts 114-117 pressures, 118-121 temperatures; the pressure's
 # unit is a picture (M_TUNIT: bar or psi beside all four at once, one model; a look needs the room, tools/fs_pack.py).
-CAR_FILE = Path(__file__).resolve().parents[1] / "art" / "mdrive" / "tyres_car.png"   # the owner's picture, no badges
+CAR_FILE = Path(__file__).resolve().parents[1] / "art" / "mdrive" / "tyres_car.png"   # the car picture, no badges
 CAR = (593, 62, 194, 400)
 WHEEL_AT = [(31, 121), (211, 121), (31, 373), (211, 373)]   # FL FR RL RR centres in the 242 px wide picture
 TYRE_BOX = [(372, 100, 160, 96), (848, 100, 160, 96), (372, 302, 160, 96), (848, 302, 160, 96)]
@@ -127,7 +143,7 @@ T_PRESS0, T_TEMP0, T_SLOT0 = 114, 118, 122
 # A second line, under the pressure, takes its colour from the user's pressure limits: none, good, low, high.
 M_PBAND0, I_PBAND0, RED = 990, 57720, (230, 40, 40)
 PBAND = (14, 57, -28, 3)   # in the box: x, y, width against the box, height
-# Three readings down each side of the car (owner 2026-12-24): name, value and unit are texts, they follow the
+# Three readings down each side of the car (2026-12-24): name, value and unit are texts, they follow the
 # reading chosen in Options. Options' twelve values are texts on its buttons.
 SIDE_BOX = [(118, 72 + 114 * i, 232, 96) for i in range(3)] + [(1028, 72 + 114 * i, 222, 96) for i in range(3)]
 T_SNAME0, T_SVALUE0, T_SUNIT0, T_OPT0, T_OPT_DIR = 127, 133, 139, 145, 157
@@ -140,7 +156,7 @@ TEXTS = ([(T_STATUS, 204, 37, 790, "note", 0), (T_RAW, 110, 468, 1150, "line", 0
          [(T_KW, D_POWER[0] + 14, D_POWER[1] + 62, 110, "huge", RIGHT), (T_NM, D_TORQUE[0] + 14, D_TORQUE[1] + 62, 110, "huge", RIGHT),
           (T_RPM, D_RPM[0] + 14, D_RPM[1] + 58, 130, "value", RIGHT),
           *[(t, x + 6, y + 62, 92, "huge", RIGHT) for t, (x, y, _w, _h) in zip((T_PEAK_KW, T_PEAK_NM, T_RUNS), D_PEAKS)]] +
-         [(T_REC_STATE, REC_BOX[0] + 120, REC_BOX[1] + 75, 470, "value", 0), (T_REC_FILES, 150, 262, 1072, "text", 1)] +
+         [(T_REC_STATE, REC_BOX[0] + 120, REC_BOX[1] + 75, 440, "value", 0), (T_REC_FILES, 150, 262, 1072, "text", 1)] +
          [(T_SLOT0 + i, x + 4, y + 43, w - 8, "button", 1) for i, (x, y, w, _h) in enumerate(REC_SLOTS)] +
          [(T_MIL, 746, 76, 500, "text", RIGHT)] +
          [(T_MIS0 + c, MIS_X0 + c * MIS_CELL + 40, MIS_Y + 31, MIS_W - 54, "detail", RIGHT) for c in range(6)] +
@@ -166,6 +182,12 @@ EXAMPLE = {(100, T_BUTTON): "Reset peaks", (100, T_GLAT): "0.42", (100, T_GLON):
            (104, T_STATUS): "Waiting for the car"}
 for _i, _v in enumerate(["1.8 MB", "2.0 MB", "0.4 MB", "empty", "empty"]):
     EXAMPLE[(102, T_SLOT0 + _i)] = _v
+EXAMPLE[(102, T_OPT0)], EXAMPLE[(SUMMARY_VIEW, T_BUTTON)] = "View recordings", "Back"
+EXAMPLE.update({(REPLAY_VIEW, _m): _v for (_p, _m), _v in list(EXAMPLE.items()) if _p == 101})
+EXAMPLE[(REPLAY_VIEW, T_BUTTON)], EXAMPLE[(REPLAY_VIEW, T_STATUS)] = "Stop", "drive-7.csv  0:12"
+for _i, _v in enumerate(["drive-7   1 / 5", "12:40", "187 km/h", "302 hp", "410 Nm", "0.97 g", "0.92 g", "0.44 g", "1.02 g",
+                         "6,850 rpm", "1.4 bar", "112°C"]):
+    EXAMPLE[(SUMMARY_VIEW, T_OPT0 + _i)] = _v
 for _c, _v in enumerate([0, 0, 2, 0, 0, 0]):
     EXAMPLE[(103, T_MIS0 + _c)] = str(_v)
 for _n, (_g, _i) in enumerate(BAND_CELLS):
@@ -270,11 +292,11 @@ def view(page, strip=True):
             a.box(box, name, "g", (172, 70, 23))
         for box, name in zip(G_PEAK, G_PEAKS):
             a.box(box, "Peak " + name.lower(), "g", (110, 62, 15), BLUE)
-    elif page == 101:
-        a.box(D_POWER, "Power", "hp", (132, 70, 23), name_size=21)   # owner 2026-12-23: names and scale readable from the seat
+    elif page in (101, REPLAY_VIEW):
+        a.box(D_POWER, "Power", "hp", (132, 70, 23), name_size=21)   # 2026-12-23: names and scale readable from the seat
         a.box(D_TORQUE, "Torque", "Nm", (132, 70, 23), name_size=21)
         a.box(D_RPM, "Engine speed", "rpm", (152, 64, 23), BLUE, name_size=21)
-        for box, name, unit in zip(D_PEAKS, ("Peak power", "Peak torque", "Last run"), ("hp", "Nm", "hp")):   # owner 2026-12-23: boxes like the live values
+        for box, name, unit in zip(D_PEAKS, ("Peak power", "Peak torque", "Last run"), ("hp", "Nm", "hp")):   # 2026-12-23: boxes like the live values
             a.box(box, name, unit, (106, 70, 20), BLUE, name_size=21)
         wide = COLS * COL_W
         a.brackets(GX - 74, GY - 22, wide + 88, GH + 44)
@@ -285,15 +307,18 @@ def view(page, strip=True):
             a.line([(GX + k * COL_W, GY), (GX + k * COL_W, GY + GH)], DIM, 1, 34)
     elif page == 102:
         x, y, w, h = REC_BOX
-        a.rings(x + w // 2, 262)
+        a.rings(REC_MID, 262)
         a.brackets(x, y, w, h, 14)
         a.circle(x + 66, y + 75, 30, DIM, 1.5, 170)
         a.circle(x + 66, y + 75, 15, (234, 56, 48), fill=True)
         for i, (sx, sy, sw, sh) in enumerate(REC_SLOTS):
             a.brackets(sx, sy, sw, sh, 8)
             a.text(sx + sw // 2, sy + 19, f"Recording {i + 1}", 13, anchor="mm", room=sw - 12)
-        a.text(x + w // 2, 384, "Records the live values 5 times a second while on, whatever page is shown.", 15, anchor="mm", room=900)
-        a.text(x + w // 2, 408, "Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first.", 15, anchor="mm", room=900)
+        a.text(REC_MID, 384, "Records the live values 5 times a second while on, whatever page is shown.", 15, anchor="mm", room=900)
+        a.text(REC_MID, 408, "Up to 5 recordings are kept (2 MB, about 1.5 hours, each); the oldest goes first.", 15, anchor="mm", room=900)
+    elif page == SUMMARY_VIEW:
+        for box, name in zip(OPT_TILE[2:], SUMMARY_NAMES[1:]):   # the length is the value on the Replay button
+            a.box(box, name, line=BLUE, name_size=17)
     elif page == 104:
         cx, cy = CAR[0] + CAR[2] // 2, CAR[1] + CAR[3] // 2
         a.rings(cx, cy)
@@ -322,6 +347,18 @@ def view(page, strip=True):
             for i, band in enumerate(names):
                 a.text(BAND_X0 + i * BAND_CELL, y + 22, band, 15, room=100)
     return a.picture()
+
+
+def rec_tile(name):
+    """Options' first button place on Record and on Recording, and its second on Recording (Replay): a plain button,
+    its name along the top as Options'."""
+    w, h = OPT_TILE[0][2:]
+    im = tune_page.tile(KIND, w, h, "")
+    a = Art(w, h)
+    if name:
+        a.text(w / 2, 26, name, 17, anchor="mm", room=w - 12)
+    im.alpha_composite(a.picture())
+    return im
 
 
 def corner_red(w, h):
@@ -435,7 +472,9 @@ mis = {**{I_MIS0 + c: mis_box(c, False) for c in range(6)}, **{I_MISBAD0 + c: mi
 misn = {**{I_MISN0 + c: mis_box(c, False, MISN_W) for c in range(12)},
         **{I_MISNBAD0 + c: mis_box(c, True, MISN_W) for c in range(12)}}
 units = {I_UNIT_BAR: unit_word("bar"), I_UNIT_PSI: unit_word("psi")}
-EXTRA = ([(M_VIEW, 0, 0, W, H, {I_VIEW0 + v - 100: view(v) for v in VIEWS + (OPTIONS_VIEW,)})] +
+EXTRA = ([(M_VIEW, 0, 0, W, H, {**{I_VIEW0 + v - 100: view(v) for v in VIEWS + (OPTIONS_VIEW, SUMMARY_VIEW, REPLAY_VIEW)},
+                                  I_REC_TILE0: rec_tile(None), I_REC_TILE0 + 1: rec_tile(VIEW_TITLE[SUMMARY_VIEW]),
+                                  I_REC_TILE0 + 2: rec_tile(VIEW_TITLE[REPLAY_VIEW])})] +
          [(M_GHOST0 + k, *CIRCLE, ghosts) for k in range(GHOSTS)] +
          [(M_MARK0 + side, *mark_box(side), marks[side]) for side in range(4)] + [(M_DOT, *CIRCLE, dots)] +
          [(M_COL0 + k, GX + k * COL_W, GY, COL_W, GH, columns) for k in range(COLS)] +
@@ -525,6 +564,9 @@ def extra_header(path=HEADER_FILE, strip=len(VIEWS)):
                 f"kSlots = {len(SIDE_BOX)}u;\n"
                 f"static const unsigned kOptionsView = {OPTIONS_VIEW}u, kOpt0 = {OPT0}u, kOptPlace0 = {strip + 1}u, "
                 f"kOptCount = {len(OPTION_NAMES)}u, kTOpt0 = {T_OPT0}u, kOptDir = {OPT_DIR}u, kTOptDir = {T_OPT_DIR}u;\n")
+        if strip:   # MDrive alone: MTyres' header stays as it was
+            f.write(f"static const unsigned kSummaryView = {SUMMARY_VIEW}u, kRecTile0 = {I_REC_TILE0}u, "
+                    f"kReplayView = {REPLAY_VIEW}u;\n")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 button's selectAction tells us the knob moved the highlight onto it, its action means it was pushed.
 
 All 9 controls on one page (today they are spread over 3 iDrive pages): Maps 1-4 on top, Exhaust OEM / Force Open /
-Force Closed and Max Cooling On / Off below, the "last accepted by DME" line at the bottom. Top left: the owner's MHD Tuning logo (tools/art). Tiles are our existing
+Force Closed and Max Cooling On / Off below, the "last accepted by DME" line at the bottom. Top left: the MHD Tuning logo (tools/art). Tiles are our existing
 MHDLive art (tools/make_drive_apps.py strips, 192 px tiles) shown at 150 px. "Active" (orange frame + badge, from the
 art) = what the DME has; the knob highlight = a blue ring around the tile.
 
@@ -64,7 +64,7 @@ def layout():
 def frame(focus, active, status):
     """focus: knob index 0-8 (or None); active: {"map": i, "exhaust": i, "cooling": i}."""
     img = Image.new("RGBA", (W, H), BG + (255,))
-    img.alpha_composite(fs_header.header_for("MHDLive", None), (0, 0))   # owner's MHD Tuning logo
+    img.alpha_composite(fs_header.header_for("MHDLive", None), (0, 0))   # MHD Tuning logo
     d = ImageDraw.Draw(img)
     small = ImageFont.truetype(FONT, 15)
     tiles, caps = layout()

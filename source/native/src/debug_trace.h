@@ -111,7 +111,7 @@ private:
 #endif
 
 // Every updateModel() of every app goes through here, so the freeze rescue (HMI_RESCUE builds) sees how
-// long each one takes. See hmi_rescue.h and Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md.
+// long each one takes. See hmi_rescue.h.
 template <class Value>
 static inline void trace_update(bmw::PluginApp* instance,const char* app,unsigned model,const Value& value) {
     HmiTraceCall call(app,"model",instance,model);

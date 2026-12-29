@@ -1,6 +1,6 @@
 package main
 
-// The app list (apps.json, docs/superpowers/specs/2026-12-14-app-list-in-download-design.md): the built-in list
+// The app list (apps.json): the built-in list
 // gives today's apps, and a downloaded pack's list can add apps, checked entry by entry.
 
 import (
@@ -27,7 +27,7 @@ func TestTheAppListFileGivesTodaysApps(t *testing.T) {
 	}
 	mtools := appNamed(t, "MTools")
 	if mtools.worker != "mtools-snow-qnx" || mtools.connector != "204" || !slices.Equal(mtools.extras,
-		[]string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx"}) {
+		[]string{"mtools-picture-qnx", "dash-screen-qnx", "MTools_screen.pak", "mtools-accent-qnx", "accent-apps.map", "mtools-theme-qnx", "mtools-look-qnx"}) {
 		t.Fatalf("MTools = %+v", mtools)
 	}
 	if !slices.Equal(appExtraFiles["MShift"], []string{"MShift-shift-light", "MShift-shift-rpm", "MShift-speed-unit", "MShift-speed-source"}) {

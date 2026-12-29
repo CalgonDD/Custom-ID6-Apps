@@ -1,4 +1,4 @@
-/* mxdrive-qnx: the MxDrive worker (docs/superpowers/specs/2026-12-15-mxdrive-design.md). One job per run; result lines on
+/* mxdrive-qnx: the MxDrive worker. One job per run; result lines on
  * stdout (read by src/mxdrive.cpp); every request and reply goes to stderr as "S ecu > hex" / "S ecu < hex".
  *
  *   mxdrive-qnx [--host H] [--port P] [--most] [--accepted FILE] (--status | --rear | --xdrive)
@@ -84,7 +84,7 @@ static long module_index(unsigned ecu) {
 
 /* 1 xDrive, 0 rear-wheel drive, -1 unknown (no reply, engine off, standby...).
  * 28 is "open the clutch fast" and 70 "no target": the car also orders them for a moment by itself while xDrive is
- * set (tester 2026-12-25: the page flipped to rear-wheel drive while driving), so they only mean rear-wheel drive
+ * set (seen 2026-12-25: the page flipped to rear-wheel drive while driving), so they only mean rear-wheel drive
  * when the brake module's own setting (22 DBE1) is not on. */
 static int drive_mode(void) {
     unsigned char r[64], set[8];
@@ -134,7 +134,7 @@ static void print_index(const char *name, long index) {
     else printf("I %s -\n", name);
 }
 
-/* The brake module's stored faults go into the log (stderr), for the stability warning a tester's car shows in
+/* The brake module's stored faults go into the log (stderr), for the stability warning one car shows in
    rear-wheel drive. Read only, after the result is printed: nothing depends on the answer. */
 static void log_faults(void) {
     static const unsigned char req[] = {0x19, 0x02, 0x0C};

@@ -1,4 +1,4 @@
-/* mhybrid-qnx: MHybrid's data worker (design docs/superpowers/specs/2026-12-10-mhybrid-design.md 5.2-5.5).
+/* mhybrid-qnx: MHybrid's data worker.
  *
  *   mhybrid-qnx --host H [--port P] [--most] [--cycles N]     loop: a frame to HYB_FRAME_PORT after every cycle
  *   mhybrid-qnx --host H [--port P] [--most] --probe          one pass, one line per request, then ROUTE

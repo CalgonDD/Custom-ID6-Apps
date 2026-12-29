@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,23 +37,31 @@ func unzipped(t *testing.T, data []byte) (all []byte) {
 	return all
 }
 
-// Owner 2026-12-21: M branding switched off and then on again must bring every M back. Every app is installed on the
+// 2026-12-21: M branding switched off and then on again must bring every M back. Every app is installed on the
 // same car without M branding and then with it, in the current look and in Clean; after the second install each file on
 // the car is the original one.
 func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 	old := bundled
 	t.Cleanup(func() { bundled = old })
 	bundled = realPayload{old}
+	// A car runs one tune (oneTuneApps), so the three tune apps are never in one install: MHDLive goes with the rest,
+	// BM3 and MGFlasher each get a car of their own. Every app is still in exactly one selection.
 	var five, rest []string
+	sets := [][]string{nil, nil}
 	for _, app := range apps {
 		if app.name == "MApps" {
 			five = append(five, app.name)
+		} else if slices.Contains(tuneApps, app.name) {
+			sets = append(sets, []string{app.name})
 		} else {
 			rest = append(rest, app.name)
 		}
 	}
+	sets[0], sets[1] = rest, five
 	screen := panel{1280, 480}
-	for _, names := range [][]string{rest, five} {
+	covered := 0
+	for _, names := range sets {
+		covered += len(names)
 		selected, err := selectedApps(names)
 		if err != nil {
 			t.Fatal(err)
@@ -86,7 +95,7 @@ func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 							t.Errorf("look %q: %s still has its M pictures with M branding off", look, app.name)
 						}
 						if noM && strings.HasSuffix(name, "_ALL_Texts.zip") {
-							// MTools' My Vehicle name is in here, not in its xml (owner's car, 2026-12-21).
+							// MTools' My Vehicle name is in here, not in its xml (seen on a car, 2026-12-21).
 							if left := mBrandedName.Find(unzipped(t, installedFile(t, dir, app.name, name))); left != nil {
 								t.Errorf("look %q: %s still says %s with M branding off", look, name, left)
 							}
@@ -104,6 +113,9 @@ func TestMBrandingOffThenOnPutsEveryOriginalFileBack(t *testing.T) {
 				}
 			}
 		}
+	}
+	if covered != len(apps) {
+		t.Errorf("%d of the %d apps were installed", covered, len(apps))
 	}
 }
 

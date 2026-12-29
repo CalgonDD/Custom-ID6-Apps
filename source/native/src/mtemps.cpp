@@ -2,7 +2,7 @@
 // MTemps' iDrive page;
 // data from mtemp-qnx (src/warm_worker.c) as warm_frame datagrams on WARM_PORT, once a second.
 //
-// Rewritten on this project's freeze rules (Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md);
+// Rewritten on this project's freeze rules;
 // writing from the visibility event (calling tick() there) or from onInit() is avoided:
 //  - only tick() writes; show/hide and focus events change state only; onInit() writes nothing;
 //  - nothing until kSettleMs after the page appears or focus returns, then one write per tick for kRampMs;
@@ -47,7 +47,7 @@ const unsigned kDashTickMs = 100u;        // visible, full-screen: the program h
 // Trace flood (car pull 2026-11-27 14:30: 5 apps ticking every 200 ms while hidden filled the trace in ~80 s): hidden
 // ticks only while full-screen still has something to do; opening the page posts a tick itself.
 const unsigned kHiddenDashPollMs = 200u;  // hidden while the full-screen program still runs / is up
-// Full-screen (2026-11-27, step 2 of FULLSCREEN_DESIGN_2026-11-26.md): src/dash_screen.c draws the page; the iDrive
+// Full-screen (2026-11-27): src/dash_screen.c draws the page; the iDrive
 // page is the plain page and never written. Without the program and pack, nothing is shown full-screen.
 #ifndef MTEMPS_DASH_PROGRAM   // host tests point these at files that exist
 #define MTEMPS_DASH_PROGRAM "/var/opt/hmi/data/ID5/Plugins/MTemps/dash-screen-qnx"
@@ -65,7 +65,7 @@ const uint64_t kWorkerRetryMs = 2000u;
 const uint64_t kIdleGraceMs = 600000u;
 // Option C (OEM thermal dial trio, 2026-11-23; art from tools/make_mtemps_art.py). Every default below is the
 // layout's own, so an empty page needs no writes.
-// The big reading (centred 2026-12-09; owner: "102" sat left of the dial and touched the ring): four cells per fluid
+// The big reading (centred 2026-12-09: "102" sat left of the dial and touched the ring): four cells per fluid
 // (models 70-72 and 79 oil, 73-75 and 82 coolant, 76-78 and 85 gearbox) hold the digits AND the unit, centred as one
 // group: an even count of symbols uses whole cells (58700 + g), an odd count the same pictures drawn half a cell to
 // the right (58720 + g); g = 0-9, 10 '-', 11 blank, 12 degC, 13 degF (tools/make_mtemps_art.py). One shared set
@@ -89,7 +89,7 @@ const unsigned kQuietMs = 400u;           // no writes this long after a button 
 enum { UNIT_C = 0, UNIT_F = 1 };
 // Each dial: steps 0-14 run up to the target mark, 15-19 the green zone up to the warning temperature, 20 red.
 const double kWarmWarn[WARM_COUNT] = {130, 110, 115};
-// Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md; art and pages from
+// Target temperatures (2026-12-07; art and pages from
 // tools/make_mtemps_art.py): OPTIONS > "Target temperatures" (page 102, label model 56) > one page per fluid
 // (103-105) with a button per value, 5 °C steps. The highest choice stays 10° under the red zone. Saved as
 // "oil coolant gearbox\n" in °C; a missing or damaged file means the defaults (85 / 75 / 40).

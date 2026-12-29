@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// MHDLive's look (owner 2026-12-11): "V2" swaps in the V2 page and pack; Classic ("" or "Classic") is MHDLive as built.
+// MHDLive's look (2026-12-11): "V2" swaps in the V2 page and pack; Classic ("" or "Classic") is MHDLive as built.
 
 func TestMHDLiveV2FilesAreStagedAndDiffer(t *testing.T) {
 	for _, name := range []string{"MHDLive.xml", "MHDLive_screen.pak"} {

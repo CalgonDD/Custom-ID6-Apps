@@ -50,7 +50,7 @@ are absent (checked at least every five seconds while idle). It deliberately
 has no parent-death guard. Existing diagnostic modes keep their previous
 lifecycle guards and deadlines. Installing a replacement binary does not
 replace an already running trace sink; after future sink protocol changes a
-controlled owner-run restart/relaunch strategy must be considered.
+controlled manual restart/relaunch strategy must be considered.
 
 Callbacks send best-effort nonblocking datagrams instead of writing trace
 files. Records include wall-clock epoch seconds, monotonic milliseconds,
@@ -66,7 +66,7 @@ instance framework contract.
 The sink keeps `HMI-apps-trace.txt` and `HMI-apps-trace.previous.txt`, up to
 256 KiB each. Diagnostics capture both. Sequence discontinuities and unmatched
 entries require core/watchdog correlation; UDP acceptance does not guarantee
-persistence. To inspect an owner-provided capture **offline**, from `source/`:
+persistence. To inspect a captured report **offline**, from `source/`:
 
 ```sh
 python tools/analyze_hmi_trace.py /path/to/report.txt
@@ -84,14 +84,14 @@ the current changes and target checks still required.
 1. Put the authorized reference framework pair in private `native/frameworks`: `libAppFramework.A.so` and `libCoreFramework.A.so`. Do not redistribute them. Set `NBTEVO_FRAMEWORKS_DIR` to use another private location.
 2. Set `QNX_HOST`, `QNX_TARGET` and `QNX_CONFIGURATION` if the default SDP installation differs. The Python builder supports Windows and Linux SDP host tools and passes linker arguments directly, including the comma-containing QNX options.
 
-   The Win32 QNX linker also rejects absolute framework arguments containing spaces. The builder copies the private framework pair into ignored `native/out/link-inputs` and passes relative names. It therefore supports the actual `BMW APP DEV` folder and space-containing framework overrides without relocating the project. These private copies are not staged or embedded in the installer.
+   The Win32 QNX linker also rejects absolute framework arguments containing spaces. The builder copies the private framework pair into ignored `native/out/link-inputs` and passes relative names. It therefore supports project folders and framework overrides with spaces in their paths without relocating the project. These private copies are not staged or embedded in the installer.
 3. If required, set `NBTEVO_RUNTIME_DIR` to the captured reference runtime directory containing `libm.so.2`, `libsocket.so.3` and `libstdc++.so.6`. These are private link inputs, not installer payload files.
-4. After layout/artwork changes regenerate resources with Python/Pillow. Preserve the owner's `native/art` images and bundled fonts.
+4. After layout/artwork changes regenerate resources with Python/Pillow. Preserve the `native/art` images and bundled fonts.
 
 ```sh
 python3 native/tools/make_bars.py
 python3 native/tools/make_drive_apps.py
-# copy native/ (without build, out, build_host_mtools_accent) to C:/qnxbuild/<dir>, run "sh build.sh" there with
+# copy native/ (without build, out, build_host_mtools_accent) to a folder with no spaces in its path, run "sh build.sh" there with
 # QNX_HOST, QNX_TARGET, QNX_CONFIGURATION set and C:/QNX650/host/win32/x86/usr/bin first on PATH, then copy its
 # out/* back into native/out
 python3 tools/stage_payload.py
@@ -193,6 +193,8 @@ With the ARM outputs staged and checked, run:
 ```sh
 python3 tools/build_release.py
 ```
+
+`--offline zh-Hans "Chinese Simplified" PACKS` only builds `ID6 App Installer Chinese Simplified Offline.exe`: the same installer with that language's signed download (`ID6-Lang-zh-Hans.zip`, `.json` and `.json.sig` from the folder PACKS) inside, for people who cannot reach GitHub.
 
 An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. With `ID6_RELEASE_TAG` and `ID6_PACK_KEY` set it also writes `ID6-Installer-Windows.json` and `ID6-Installer-Windows.json.sig` (the exe's version, size and SHA-256, signed with the app files' key): upload both with every release, together with `ID6 App Installer.exe` exactly as built in that run (GitHub shows it as `ID6.App.Installer.exe`). Installers from this version on read them to offer "Update installer" (`selfupdate.go`); an exe rebuilt or changed after signing is refused by every installer as damaged. A normal Go build works on Windows only after `python3 tools/stage_payload.py` has run: the installer embeds `payload.zip`, which that step writes and git does not keep, so `go build` fails on a fresh clone. Use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
 

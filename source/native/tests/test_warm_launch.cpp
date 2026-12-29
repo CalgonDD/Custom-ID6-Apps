@@ -158,7 +158,7 @@ int main(){
     warm(app,opened+9000,41,36,21);
     assert(max_per_instant(before)<=3);
     assert(count(0,70)>=1 && count(0,73)>=1 && count(0,76)>=1 && count(0,60)>=1 && count(0,53)>=1);
-    // Centred readings (2026-12-09, owner: "102" sat left of the dial and touched the ring): four cells per fluid
+    // Centred readings (2026-12-09: "102" sat left of the dial and touched the ring): four cells per fluid
     // (models 70-72 and 79 oil, 73-75 and 82 coolant, 76-78 and 85 gearbox), the digits AND the unit centred as one
     // group: an even count of symbols in whole cells (58700+g), an odd one in the half-cell-shifted set (58720+g);
     // g = digit, 10 '-', 11 blank, 12 degC, 13 degF. 41/36/21 C = 3 symbols each: shifted set, cells 0-2.
@@ -214,7 +214,7 @@ int main(){
     assert(!strcmp(shown_status,"GEARBOX TEMPERATURE UNAVAILABLE"));
     warm(app,hmi_test_now+12000,90,70,40);
     assert(last(0,65)==58150);
-    // Three digits, one digit and a minus (the owner's photo: 102 C): 102 C = 4 symbols in whole cells; 8 C =
+    // Three digits, one digit and a minus (seen in a photo: 102 C): 102 C = 4 symbols in whole cells; 8 C =
     // 2 symbols in cells 1-2; -5 C = 3 symbols, shifted.
     warm(app,hmi_test_now+12000,102,8,-5);
     assert(cell(0,70)==58701 && cell(0,71)==58700 && cell(0,72)==58702 && cell(0,79)==58712);
@@ -275,7 +275,7 @@ int main(){
     warm(app,hmi_test_now+6000,90,70,40);
     assert(last(0,65)==58150);
     assert(worker_starts>starts && !strstr(worker_args,"--third"));
-    // Lost connection (owner 2026-12-21): a restarted worker has read nothing yet; the values stay until 10.5 s old.
+    // Lost connection (2026-12-21): a restarted worker has read nothing yet; the values stay until 10.5 s old.
     warm(app,hmi_test_now+3000,90,70,40);
     warm_empty(app,hmi_test_now+8000);
     assert(cell(0,70)==58729 && cell(0,71)==58720 && cell(0,73)==58727 && cell(0,76)==58724);
@@ -420,7 +420,7 @@ int main(int argc,char** argv){
     }
     assert(shown_image(kMMode)==kPMode0+LT_0_60);                         // the tile push was ignored
     assert(!strncmp(shown_text(kTSplit),"0-30 ",5) && !strncmp(shown_text(kTPeak),"PEAK ",5));
-    // The 0-100 km/h mode's split is 0-50 km/h (owner 2026-12-09); 0-60 mph keeps 0-30 mph. A steady 10 km/h per
+    // The 0-100 km/h mode's split is 0-50 km/h (2026-12-09); 0-60 mph keeps 0-30 mph. A steady 10 km/h per
     // 100 ms from 0 crosses 50 km/h 0.5 s after the start, 30 mph (48.28 km/h) 0.4828 s after it.
     {
         launch_timer k,m;

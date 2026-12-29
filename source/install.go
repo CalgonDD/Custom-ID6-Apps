@@ -332,7 +332,7 @@ for f in ` + root + `/MCodes-flap-mode ` + root + `/MCodes-flap-variant ` + root
 done
 echo
 `},
-	// MService (2026-12-08, owner: "Make sure the relevant diagnostics are added"): what its worker did (each request
+	// MService (2026-12-08): what its worker did (each request
 	// and reply in hex, the history before and after), the files it keeps, the history itself and its trace lines.
 	// The history holds the workshop number: notes and documents mask it.
 	{"mserviceapp", "MService: its log, the service history, its copies and any unfinished job", `echo '=== MService: worker log (each job: requests, replies and the history in hex) ==='
@@ -447,6 +447,10 @@ else
 fi
 f="` + root + `/MDrive-tyre-units"
 if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-tyre-units: $v"; else echo "MDrive-tyre-units: (not present)"; fi
+f="` + root + `/MDrive-sport"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport: $v"; else echo "MDrive-sport: (not present)"; fi
+f="` + root + `/MDrive-sport-top"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport-top: $v"; else echo "MDrive-sport-top: (not present)"; fi
 f="` + root + `/MTyres-units"
 if test -f "$f"; then v=; read -r v < "$f"; echo "MTyres-units: $v"; else echo "MTyres-units: (not present)"; fi
 pidin 2>&1 | grep -i -e mtyres-qnx
@@ -485,8 +489,8 @@ done
 test $n -gt 1 || echo "(no older recordings)"
 echo
 `},
-	// MxDrive (2026-12-15, issue 32): reads only (--status), over OBD and over MOST, then its log. A tester sends this
-	// before anyone tries the switch (docs/superpowers/specs/2026-12-15-mxdrive-design.md).
+	// MxDrive (2026-12-15, issue 32): reads only (--status), over OBD and over MOST, then its log. Send this
+	// before anyone tries the switch.
 	{"mxdrive", "MxDrive: xDrive modules (read-only)", `echo '=== MxDrive: xDrive modules (read-only reads, no writes) ==='
 dir="` + root + `/Plugins/MxDrive"
 worker="$dir/mxdrive-qnx"
@@ -598,7 +602,7 @@ fi
 echo
 `},
 	// The Vehicle data the V850 copies from CAN onto MOST (05.00.621 speed, 05.00.CD0 probably engine speed, ...;
-	// owner's findings 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening only (nothing sent on MOST).
+	// found 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening only (nothing sent on MOST).
 	// Never --subscribe: its Notification Set rebooted an M car (issue 24). Engine speed is read over OBD once a
 	// second for comparison. The DSI client's guard keeps every other request and message from being sent.
 	{"vehicle", "MOST vehicle data probe (engine running, rev it gently; about 20 s)", `echo '=== MOST vehicle data probe (FBlock 05.00 from the V850; listen only) ==='
@@ -617,7 +621,7 @@ else
 fi
 echo
 `},
-	// Steering-wheel button step 1 (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md): which presses
+	// Steering-wheel button step 1: which presses
 	// reach our process. mcodes-qnx --wheel-probe lists the MOST registry and every message but Vehicle 05.00 for
 	// 40 s; it sends nothing. Installer only (not in saveDiagPass2): someone has to press the buttons.
 	{"wheel", "Steering-wheel buttons (car on, parked; about 40 s): press volume up, volume down, skip forward, skip back, phone, voice and the diamond button, each once, a few seconds apart; then hold the diamond button 2 s", `echo '=== Steering-wheel buttons on MOST (every message but 05.00; listen only) ==='
@@ -961,14 +965,16 @@ func deleteBackups(r remote) ([]string, error) {
 type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
-	MStrobeCar                                                              string            // mstrobeCars; "" = default
-	MShiftRevTop                                                            int               // mshiftRevRanges; 0 = 8000
-	MHDLiveLook                                                             string            // mhdliveLooks; "" = Classic
-	Looks                                                                   map[string]string // app -> look (appLooks)
-	NoMBranding                                                             bool              // every app without M branding
-	TuneConfirmed                                                           bool              // the BM3 / MGFlasher warning ticked
-	BM3MapNames                                                             []string          // bm3MapNamesFile
-	Language                                                                appLanguage       // the apps' language; zero = English
+	MStrobeCar                                                              string              // mstrobeCars; "" = default
+	MShiftRevTop                                                            int                 // mshiftRevRanges; 0 = 8000
+	MHDLiveLook                                                             string              // mhdliveLooks; "" = Classic
+	Looks                                                                   map[string]string   // app -> look (appLooks)
+	NoMBranding                                                             bool                // every app without M branding
+	TuneConfirmed                                                           bool                // the BM3 / MGFlasher warning ticked
+	MapNames                                                                map[string]mapNames // map_names.go
+	Language                                                                appLanguage         // the apps' language; zero = English
+	StoreLooks                                                              bool                // the page's App themes switch (app_themes.go)
+	looksProgress                                                           func(done, total int64)
 }
 
 type inspection struct {
@@ -988,6 +994,16 @@ type inspection struct {
 	CarLanguage string
 	// FreeMB, TotalMB: free and total space where the apps go, for the bar under My car; 0 = unknown.
 	FreeMB, TotalMB int64
+	// HddFreeMB, HddTotalMB: the same for the car's hard disk, where the iDrive themes go (themes.go).
+	HddFreeMB, HddTotalMB int64
+	// ThemesMade: this iDrive version gets iDrive themes; ThemesOnCar: those on the hard disk already (themes.go).
+	ThemesMade  bool
+	ThemesOnCar []string
+	// LooksStored: the apps whose themes this install stored on the hard disk (app_themes.go). LooksProblem, LooksResult:
+	// why not, when the switch was on and they were not (the apps themselves are installed); LooksNote: the hard disk
+	// stayed writable.
+	LooksStored                            []string
+	LooksProblem, LooksResult, LooksNote   string
 	// Problem: why it failed, as a code the page has plain texts for; Vars fill the blanks (problem.go).
 	Problem string
 	Vars    map[string]string
@@ -1018,8 +1034,8 @@ func installedApps(r remoteRunner) []string {
 	return names
 }
 
-// carLanguageCheck prints the first line of the apps' language file; English has no file.
-const carLanguageCheck = "if test -f " + root + "/ID6-lang.bin; then sed -n 1p " + root + "/ID6-lang.bin | head -c 40; else echo 'ID6LANG1 en'; fi"
+// carLanguageCheck prints the first line of the apps' language file; English has no file. The car has no head.
+const carLanguageCheck = "if test -f " + root + "/ID6-lang.bin; then sed -n 1p " + root + "/ID6-lang.bin; else echo 'ID6LANG1 en'; fi"
 
 // carLanguage is the language code of the apps on the car; "" if it could not be read.
 func carLanguage(r remoteRunner) string {
@@ -1184,10 +1200,11 @@ func (r remote) run(cmd string, input []byte, limit int) ([]byte, error) {
 	return r.runDeadline(cmd, input, limit, commandTimeout(len(input), limit))
 }
 
-// commandTimeout: 8 s, plus 1 s per 128 KiB sent or read back. A flat 8 s cut off the 10 MB MTools screen pack on
+// commandTimeout: 8 s, plus 1 s per 32 KiB sent or read back. A flat 8 s cut off the 10 MB MTools screen pack on
 // a slower link (2026-12-11), which SSH reports as "remote command exited without exit status or exit signal".
+// 1 s per 128 KiB still cut off a phone's link at about 60 KB/s on a 1 MB read-back, shown as a lost car (2026-12-25).
 func commandTimeout(input, limit int) time.Duration {
-	return 8*time.Second + time.Duration((input+limit)/(128*1024))*time.Second
+	return 8*time.Second + time.Duration((input+limit)/(32*1024))*time.Second
 }
 
 // runLong is for commands that legitimately take longer than the normal
@@ -1263,12 +1280,21 @@ func (r remote) runDeadline(cmd string, input []byte, limit int, timeout time.Du
 		// What failed, how long it ran and with how much data: enough to tell a dropped link from a car-side error.
 		logAction("CAR COMMAND FAILED after %d ms of %d s%s, %d bytes sent, %d read: %q: %v; car said: %q",
 			took.Milliseconds(), int(timeout.Seconds()), limitHit, len(input), out.data.Len(), firstLine([]byte(cmd)), err, detail)
+		err = timeLimitError(err, limitHit != "", out.data.Len())
 		if detail != "" {
 			return out.data.Bytes(), fmt.Errorf("%w: %s", err, detail)
 		}
 		return out.data.Bytes(), err
 	}
 	return out.data.Bytes(), nil
+}
+
+// timeLimitError: the time ran out while the car was still sending, so the link is slow, not gone (2026-12-25).
+func timeLimitError(err error, limitHit bool, read int) error {
+	if limitHit && read > 0 {
+		return because("slowlink", err)
+	}
+	return err
 }
 
 // firstLine is the first line of b, at most 160 characters, for logs and messages.
@@ -1293,7 +1319,7 @@ type remoteRunner interface {
 
 // j5Refusal: the head unit has two QNX 6.5.0 ARM processors. iDrive and its files are on the main one (hu-omap,
 // usually 169.254.199.119); the J5 co-processor (hu-jacinto, 169.254.199.99) has none of them. Two reports on
-// 2026-12-09 (Y21432J, Q18491I) had the installer on the J5, and the owner's car gives the same error on .99. Every
+// 2026-12-09 (Y21432J, Q18491I) had the installer on the J5, and a test car gives the same error on .99. Every
 // action except Pull diagnostics stops here on the J5, before anything (even the remount) is done.
 // j5Address is the J5 co-processor on the car's 169.254 network: never the gateway (issue 66, a saved gateway-ip.txt held it).
 const j5Address = "169.254.199.99"
@@ -1461,6 +1487,8 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	result.NewerApps = recordedApps(r)
 	result.CarLanguage = carLanguage(r)
 	result.FreeMB, result.TotalMB = carSpace(r)
+	result.HddFreeMB, result.HddTotalMB = spaceOf(r, hddSpaceScript)
+	result.ThemesMade, result.ThemesOnCar = slices.Contains(themeIDrives, result.Version), themesOnCar(r)
 	// Full review M3a: a leftover lock is shown at Check, not only after Install is pressed.
 	if lock, err := r.run(installLockCheck, nil, 512); err == nil && strings.TrimSpace(string(lock)) == "locked" {
 		if state, report, err := inspectInstallLock(r, ""); err == nil {
@@ -1481,35 +1509,54 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 
 func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
 
-// mAppsMembers are the apps M Apps holds. The car has M Apps or any of these, never both (owner, 2026-12-07):
+// mAppsMembers are the apps M Apps holds. The car has M Apps or any of these, never both (2026-12-07):
 // installing one side moves the other side's plugin folders aside in the same publication (displacedApps). Their
 // settings files (appExtraFiles) are the same paths for both sides, so they stay where they are.
 var mAppsMembers = []string{"MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"}
 
-// tuneApps change a tune's live settings: a car runs one tune, so installing one moves the other's plugin folder
-// aside (displacedApps), and both together are refused. They are installed only when the user ticked the warning
+// tuneApps change a tune's live settings: a car runs one tune, so installing one moves the other tune apps' plugin
+// folders aside (displacedApps, oneTuneApps), and two together are refused. They are installed only when the user ticked the warning
 // "Needs a bootmod3 CustomROM / MG Flasher Custom Code 7.3-7.3.4..." (design 5.5).
 var tuneApps = []string{"BM3", "MGFlasher"}
 
-// tuneAppsAllowed refuses BM3 and MGFlasher together, and either of them without the confirmation tick.
-func tuneAppsAllowed(selected []plugin, confirmed bool) error {
+// oneTuneApps are each for another tune (2026-12-27): MHDLive joins the "one per car" half of the rule above.
+// Not the warning tick, whose text is about bootmod3 and MG Flasher, and not "Install everything", which keeps MHDLive.
+var oneTuneApps = []string{"MHDLive", "BM3", "MGFlasher"}
+
+// oneTuneApp refuses more than one of oneTuneApps, naming them, and returns the one chosen ("" = none).
+func oneTuneApp(selected []plugin) (string, error) {
 	var chosen []string
 	for _, app := range selected {
-		if slices.Contains(tuneApps, app.name) {
+		if slices.Contains(oneTuneApps, app.name) {
 			chosen = append(chosen, app.name)
 		}
 	}
-	switch {
-	case len(chosen) > 1:
-		return errors.New("BM3 and MGFlasher can't both be installed: a car runs one tune. Choose the app for your car's tune")
-	case len(chosen) == 1 && !confirmed:
-		return errors.New(chosen[0] + " needs the tune warning ticked to confirm: it is only for a car with that tune")
+	switch len(chosen) {
+	case 0:
+		return "", nil
+	case 1:
+		return chosen[0], nil
+	case 2:
+		return "", errors.New(chosen[0] + " and " + chosen[1] + " can't both be installed: a car runs one tune. Choose the app for your car's tune")
+	}
+	return "", errors.New(strings.Join(chosen[:len(chosen)-1], ", ") + " and " + chosen[len(chosen)-1] +
+		" can't all be installed: a car runs one tune. Choose the app for your car's tune")
+}
+
+// tuneAppsAllowed refuses more than one of oneTuneApps, and BM3 or MGFlasher without the confirmation tick.
+func tuneAppsAllowed(selected []plugin, confirmed bool) error {
+	chosen, err := oneTuneApp(selected)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(tuneApps, chosen) && !confirmed {
+		return errors.New(chosen + " needs the tune warning ticked to confirm: it is only for a car with that tune")
 	}
 	return nil
 }
 
 // displacedApps are the installed plugin folders an install of selected replaces: the five for M Apps, M Apps for
-// any of the five. Choosing M Apps together with any of the five is refused.
+// any of the five, the other two of oneTuneApps for one of them. Choosing both sides is refused.
 func displacedApps(selected []plugin) ([]string, error) {
 	mapps, member := false, false
 	for _, app := range selected {
@@ -1528,12 +1575,14 @@ func displacedApps(selected []plugin) ([]string, error) {
 	case member:
 		displaced = append(displaced, "MApps")
 	}
-	// A car runs one tune: BM3 moves MGFlasher aside and MGFlasher moves BM3 aside (tuneAppsAllowed refuses both).
-	for _, app := range selected {
-		for i, name := range tuneApps {
-			if app.name == name {
-				displaced = append(displaced, tuneApps[1-i])
-			}
+	// A car runs one tune: installing one of oneTuneApps moves the other two aside.
+	chosen, err := oneTuneApp(selected)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range oneTuneApps {
+		if chosen != "" && name != chosen {
+			displaced = append(displaced, name)
 		}
 	}
 	return displaced, nil
@@ -1568,8 +1617,11 @@ func checkConnectors(r remoteRunner, selected []plugin) error {
 			return because("damagedapp", fmt.Errorf("the app file %s on the car is damaged or not an app manifest (%v). Nothing was changed; "+
 				"remove that app with Uninstall everything, or pull diagnostics and send them", path, err), "other", strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".manifest"))
 		}
+		if slices.ContainsFunc(selected, func(a plugin) bool { return m.Name == a.name && path == root+"/Plugins/"+a.name+"/"+a.name+".manifest" }) {
+			continue // this install replaces it, and with it its slot
+		}
 		for _, app := range selected {
-			if strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
+			if strings.TrimSpace(m.Connector) == app.connector {
 				return because("clash", fmt.Errorf("%s cannot be installed: another app on the car (%s, name %q) already uses its iDrive "+
 					"slot %s. Uninstall that app first, then install %s again", displayName(app.name), path, m.Name,
 					app.connector, displayName(app.name)), "app", displayName(app.name), "other", m.Name)
@@ -1582,7 +1634,7 @@ func checkConnectors(r remoteRunner, selected []plugin) error {
 // selectedApps filters the known app list down to the names the user
 // checked in the UI. An empty selection means "all apps" (keeps old
 // clients and the recover flow, which never sends Apps, working as before);
-// that is the five separate apps, not M Apps (owner, 2026-12-07).
+// that is the five separate apps, not M Apps (2026-12-07).
 func selectedApps(names []string) ([]plugin, error) {
 	if len(names) == 0 {
 		var all []plugin
@@ -1671,7 +1723,7 @@ rm -r "$lock"`, nil, 512)
 
 // mtoolsBusyCheck prints "busy" while one of MTools' tools that change iDrive's files runs (Restart's check too).
 const mtoolsBusyCheck = "if pidin 2>/dev/null | grep -qE '" + mtoolsToolsPattern + "'; then echo busy; fi"
-const mtoolsToolsPattern = "mtools-picture-qnx|mtools-accent-qnx|mtools-theme-qnx"
+const mtoolsToolsPattern = "mtools-picture-qnx|mtools-accent-qnx|mtools-theme-qnx|mtools-look-qnx"
 
 // runLonger is for the uninstall script: MTools' three restore tools can outrun runLong's 45 s (full review S3).
 func runLonger(r remoteRunner, command string, input []byte, limit int) ([]byte, error) {
@@ -1740,7 +1792,9 @@ done
 
 // freeSpaceScript prints the free and the total KB where the apps go, or nothing. QNX df, as savediag reads it: one
 // line in 512-byte blocks ending total, used, available, capacity, mount.
-const freeSpaceScript = `set -- $(df ` + root + ` 2>/dev/null)
+const freeSpaceScript = `set -- $(df ` + root + spaceScriptTail
+
+const spaceScriptTail = ` 2>/dev/null)
 test $# -ge 5 || exit 0
 while test $# -gt 5; do shift; done
 case "$1$3" in ''|*[!0-9]*) exit 0;; esac
@@ -1748,8 +1802,11 @@ echo $(($3 / 2)) $(($1 / 2))
 `
 
 // carSpace is the car's free and total MB for the page's bar under My car; 0, 0 when df can't be read.
-func carSpace(r remoteRunner) (freeMB, totalMB int64) {
-	out, err := r.run(freeSpaceScript, nil, 128)
+func carSpace(r remoteRunner) (freeMB, totalMB int64) { return spaceOf(r, freeSpaceScript) }
+
+// spaceOf runs freeSpaceScript or the hard disk's (themes.go hddSpaceScript).
+func spaceOf(r remoteRunner, script string) (freeMB, totalMB int64) {
+	out, err := r.run(script, nil, 128)
 	f := strings.Fields(string(out))
 	if err != nil || len(f) != 2 {
 		return 0, 0
@@ -1795,8 +1852,8 @@ func pruneBackups(r remoteRunner, tx string, selected []plugin) {
 	_, _ = runMutation(r, "/bin/sh -s", backupRetentionScript(tx, selected), 2048)
 }
 
-// mstrobeCars are the car pictures MStrobe can draw (owner 2026-12-09: "create an options so users can change the
-// picture depending on what car they have, but the current M240i picture will stay as the default"). The default is
+// mstrobeCars are the car pictures MStrobe can draw (2026-12-09): users can change the
+// picture depending on what car they have, but the M240i picture stays as the default. The default is
 // MStrobe as built; each other car has its own three files in payload/mstrobe-cars/<car>/
 // (native/tools/make_mstrobe_cars.py), swapped in for MStrobe's and M Apps' own.
 var mstrobeCars = []string{"M240i", "M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition",
@@ -1862,14 +1919,14 @@ func mstrobeCarFiles(app, car, look string, noM bool, files map[string][]byte) e
 	return nil
 }
 
-// mhdliveLooks are MHDLive's full-screen looks (owner 2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md):
+// mhdliveLooks are MHDLive's full-screen looks (2026-12-11):
 // Classic is MHDLive as built; V2 swaps in its page and picture pack from payload/mhdlive-v2/
 // (native/tools/make_mhd_v2.py) before the page is scaled.
 var mhdliveLooks = []string{"Classic", "V2"}
 
 const mhdliveV2Dir = "payload/mhdlive-v2"
 
-// Looks for every app (owner 2026-12-20): payload/looks/<App>/<Look>/ holds the files a look swaps in
+// Looks for every app (2026-12-20): payload/looks/<App>/<Look>/ holds the files a look swaps in
 // (native/tools/make_design_pack.py), and <Look>-noM/ the same without M branding; Current-noM/ is the app as built
 // without the M logo (native/tools/make_nom_current.py). appLooks is what the installer offers: "Current" first.
 const looksDir = "payload/looks/"
@@ -2033,38 +2090,13 @@ func installWithLanguage(r remoteRunner, gateway string, screen panel, recoverLo
 	return installWithNames(r, gateway, screen, recoverLock, selected, car, looks, noM, revTop, lang, nil)
 }
 
-// bm3MapNamesFile is BM3-map-names, the owner's own names for BM3's Map 1-4 buttons (2026-12-23; native/src/bm3.cpp
-// reads it beside the app): one line each, empty = "Map 1"...; nil when none is named. A name is at most 10 of the
-// letters the car's screen font has (space to ~): more doesn't fit a button.
-func bm3MapNamesFile(names []string) ([]byte, error) {
-	if len(names) > 4 {
-		return nil, errors.New("BM3 has four map buttons")
-	}
-	var out []byte
-	named := false
-	for i := 0; i < 4; i++ {
-		name := ""
-		if i < len(names) {
-			name = strings.TrimSpace(names[i])
-		}
-		if len(name) > 10 || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r > '~' }) {
-			return nil, fmt.Errorf("BM3 map name %q: use at most 10 English letters, numbers or signs", name)
-		}
-		named = named || name != ""
-		out = append(out, name+"\n"...)
-	}
-	if !named {
-		return nil, nil
-	}
-	return out, nil
-}
-
-// installWithNames is installWithLanguage with the owner's names for BM3's map buttons (bm3MapNamesFile).
+// installWithNames is installWithLanguage with the user's names for the tune apps' map buttons (map_names.go).
 func installWithNames(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
-	car string, looks map[string]string, noM bool, revTop int, lang appLanguage, mapNames []string) (string, error) {
-	mapNamesFile, err := bm3MapNamesFile(mapNames)
-	if err != nil {
-		return "", err
+	car string, looks map[string]string, noM bool, revTop int, lang appLanguage, names map[string]mapNames) (string, error) {
+	for app, in := range names { // a bad name stops the install before anything is touched
+		if _, err := mapNamesFile(app, in); err != nil {
+			return "", err
+		}
 	}
 	if revTop != 0 && !slices.Contains(mshiftRevRanges, revTop) {
 		return "", fmt.Errorf("unknown MShift rev range: %d (this installer has %v)", revTop, mshiftRevRanges)
@@ -2176,8 +2208,8 @@ func installWithNames(r remoteRunner, gateway string, screen panel, recoverLock 
 		if err != nil {
 			return tx, err
 		}
-		if app.name == "BM3" && mapNamesFile != nil {
-			filesData["BM3-map-names"] = mapNamesFile
+		if err := mapNamesFiles(app.name, looks[app.name], names, filesData); err != nil {
+			return tx, because("badinstaller", err, "app", displayName(app.name))
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
@@ -2653,7 +2685,7 @@ done_ok=1
 // selected touches only those apps' own folder and stray files, leaving
 // the rest of the install untouched.
 func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
-	// Uninstall always works, whatever lock is on the car (owner, 2026-12-09, issue #7: a car with every app
+	// Uninstall always works, whatever lock is on the car (2026-12-09, issue #7: a car with every app
 	// installed could neither reinstall nor uninstall). An existing lock is not deleted: it is moved into this
 	// uninstall's backup folder as stale-lock, next to the plugin folders it removes, and a fresh lock is taken.
 	lock, err := r.run(installLockCheck, nil, 512)
@@ -2809,8 +2841,9 @@ case " $apps " in
         # BEFORE removing the app, or nothing would be left to undo it (review 2026-11-27). Only if MTools ever
         # saved a factory copy (it does so before its first write). 0 = restored or already factory,
         # 17 = restored but the partition stayed writable (a restart fixes it). The backup folder is kept.
+        # Without the app itself only its kept folder is left: nothing to put back, never a reason to stop.
         tool="$root/Plugins/MTools/mtools-picture-qnx"
-        if test -d "$root/MTools-picture"; then
+        if test -d "$root/MTools-picture" && test -d "$root/Plugins/MTools"; then
             test -x "$tool" || fail 'MTools changed the car picture but its picture tool is missing; MTools was kept installed.'
             LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --restore --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
@@ -2822,8 +2855,9 @@ case " $apps " in
         # The same for the accent colour: factory orange back on iDrive's own files and our apps' buttons before
         # the colour tool goes. 0 = done or already factory, 17 = done, partition stayed writable.
         accent="$root/Plugins/MTools/mtools-accent-qnx"
-        if test -d "$root/MTools-accent"; then
+        if test -d "$root/MTools-accent" && test -d "$root/Plugins/MTools"; then
             test -x "$accent" || fail 'MTools changed the accent colour but its colour tool is missing; MTools was kept installed.'
+            rm -f "$root/MTools-accent/gauge"   # the Sport displays' own colour goes too: --restore would keep it
             LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$accent" --restore --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
             case $code in
@@ -2834,14 +2868,27 @@ case " $apps " in
         # And the normal iDrive theme: also the way back from the laptop if the screen stays blank with the M theme.
         # 0 = done, 4 = already normal, 17 = done, partition stayed writable, 18 = a software update replaced it.
         theme="$root/Plugins/MTools/mtools-theme-qnx"
-        if test -d "$root/MTools-theme"; then
+        if test -d "$root/MTools-theme" && test -d "$root/Plugins/MTools"; then
             test -x "$theme" || fail 'MTools changed the iDrive theme but its theme tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
+            # --purge: the unpacked theme (2026-12-26) goes too once the normal theme is back; an older tool says 2
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --purge --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
+            if test $code = 2; then
+                LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
+                code=$?
+            fi
             case $code in
                 0|4|17|18) ;;
                 *) fail "MTools could not put the normal iDrive theme back (code $code); MTools was kept installed. Choose iDrive theme > BMW in MTools, then uninstall again." ;;
             esac
+        fi
+        # The theme packs on the hard disk (themes.go) go with the app that uses them. BMW keeps that drive read-only:
+        # writable only for the delete, and only if it was not. Never a reason to keep MTools.
+        if test -d ` + themesDir + `; then
+            hdd_rw=0
+            if ! test -w ` + hddMount + `; then mount -u -o rw ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1 && hdd_rw=1; fi
+            rm -r ` + themesDir + ` >>"$tx/mtools-tools.log" 2>&1
+            if test $hdd_rw = 1; then mount -u -o ro ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1; fi
         fi
         ;;
 esac
@@ -2858,8 +2905,8 @@ done
 	for _, app := range clean {
 		fmt.Fprintf(&script, "mkdir \"$tx/settings-%s\" || fail 'Could not back up settings.'\n", app.name)
 		for _, name := range appExtraFiles[app.name] {
-			// MLaunch's saved times stay when chosen apps are removed (owner 2026-12-23: a look changed by removing
-			// and adding again reset someone's times); "Remove all apps" takes them like every setting.
+			// MLaunch's saved times stay when chosen apps are removed (2026-12-23: a look changed by removing
+			// and adding again reset the times); "Remove all apps" takes them like every setting.
 			if len(selected) != 0 && strings.HasPrefix(name, "MLaunch.") && name != "MLaunch.mode" {
 				continue
 			}
@@ -2876,6 +2923,26 @@ fi
     fi
 done
 done_ok=1
+# The app themes stored on the hard disk (app_themes.go) go with their app, and all of them with MTools, the app that
+# switches them; the notes on the app flash too. Writable only for the delete, and only if it was not.
+looks=` + looksStore + `
+notes="` + lookNotes + `"
+looks_all=0
+case " $apps " in *" MTools "*) looks_all=1;; esac
+if test -d "$notes" && test ! -L "$notes"; then
+    if test $looks_all = 1; then rm -rf "$notes"; else for app in $apps; do rm -f "$notes/$app.look" "$notes/$app.pending"; done; fi
+fi
+if test -d $looks; then
+    looks_gone=""
+    for app in $apps; do if test -d "$looks/$app"; then looks_gone="$looks_gone $app"; fi; done
+    if test $looks_all = 1 || test -n "$looks_gone"; then
+        hdd_rw=0
+        if ! test -w ` + hddMount + `; then mount -u -o rw ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1 && hdd_rw=1; fi
+        if test $looks_all = 1; then rm -r $looks >>"$tx/mtools-tools.log" 2>&1
+        else for app in $looks_gone; do rm -r "$looks/$app" >>"$tx/mtools-tools.log" 2>&1; done; fi
+        if test $hdd_rw = 1; then mount -u -o ro ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1; fi
+    fi
+fi
 # The removed apps leave installedRecord, so a folder of that name another installer makes later is never taken for ours.
 installed="` + installedRecord + `"
 if test -f "$installed" && test ! -L "$installed"; then

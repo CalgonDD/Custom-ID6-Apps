@@ -8,7 +8,7 @@ import (
 	"testing/fstest"
 )
 
-// Two testers, 24 Dec: the v2.1.0 installer with the v2.1.1 apps showed 24 looks as grey cards, because the look
+// 24 Dec: the v2.1.0 installer with the v2.1.1 apps showed 24 looks as grey cards, because the look
 // list comes from the app files but the pictures were only inside the installer. The app files now carry the
 // pictures (payload/look-previews, tools/packkey), and the page gets from there what the installer does not have.
 func TestALookPictureTheInstallerLacksComesFromTheAppFiles(t *testing.T) {

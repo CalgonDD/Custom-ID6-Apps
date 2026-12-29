@@ -1,4 +1,4 @@
-"""MTemps "Option C" (OEM thermal dial trio, owner's reference 2026-11-23): draws every MTemps image and lays out
+"""MTemps "Option C" (OEM thermal dial trio, from a reference picture, 2026-11-23): draws every MTemps image and lays out
 page 100 of plugin/MTemps.xml.
 
 Images (plugin/MTemps_ALL_Images.zip, rewritten whole):
@@ -9,19 +9,19 @@ Images (plugin/MTemps_ALL_Images.zip, rewritten whole):
                    steps 0-14 run from cold up to the target mark (blue to white), 15-19 the green zone past the
                    target, 20 the red zone (overheat). src/mtemps.cpp maps each fluid onto these steps.
   58700 + g        the reading's cell pictures, g = 0-9, '-' (10), blank (11), "°C" (12), "°F" (13). Centred
-                   2026-12-09 (owner: "102" sat left of the dial and touched the ring): each reading is four cells
+                   2026-12-09 ("102" sat left of the dial and touched the ring): each reading is four cells
                    (models 70-72 + 79 oil, 73-75 + 82 coolant, 76-78 + 85 gearbox) holding the digits AND the unit,
                    centred as one group; an even count of symbols uses these, an odd count
   58720 + g        the same pictures drawn half a cell to the right. No reading shows "--°C" (the XML default).
                    One shared set keeps the image file small for the head unit.
   58160 / 58161 / 58162   rev guide: blank / "WARM-UP GUIDE 2500 RPM" / "... 3500 RPM" in orange (model 54)
 The status line (model 53) stays a text label.
-Temperature units (2026-11-26, owner approved FULLSCREEN_DESIGN_2026-11-26.md), OPTIONS > "Temperature units":
+Temperature units (2026-11-26), OPTIONS > "Temperature units":
   58151            the page for Fahrenheit (model 65 shows 58150 or 58151; since 2026-12-09 the same picture:
                    the unit is in the reading's cells, "°F" = 13)
   58152            the page with the third dial named DIFFERENTIAL, for a manual M car (issue 52)
   page 101         label (model 55) and two buttons: °C (action 41), °F (action 42)
-Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md), OPTIONS > "Target temperatures":
+Target temperatures (2026-12-07), OPTIONS > "Target temperatures":
   58740 + (t-30)/5 the target label "t°" next to each dial's mark, t = 30-120 °C in 5° steps (models 88-90)
   58760 + (t-30)/5 the same target in Fahrenheit ("185°" for 85 °C); the page no longer prints the targets
   page 102         label (model 56: the targets in use), Engine oil / Coolant / Gearbox (hmiActions 44-46 to pages

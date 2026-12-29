@@ -1,5 +1,5 @@
-"""MHybrid: a plug-in hybrid's high-voltage battery, live (design docs/superpowers/specs/2026-12-10-mhybrid-design.md;
-owner-approved look D:/BMW APP DEV/Previews/MHybrid_2026-12-10). Built with tools/tune_app.py, the MGFlasher way: every
+"""MHybrid: a plug-in hybrid's high-voltage battery, live. Built with
+tools/tune_app.py, the MGFlasher way: every
 page is the plain picture plus real buttons at the tile places; src/dash_screen.c draws everything.
 
 Pages: 100 the battery (8 tiles chosen in OPTION, the power dial), 103 Battery detail (drawn by the plugin as page 100;
@@ -44,7 +44,7 @@ LIT = set(range(1, 27))
 GREYABLE = set()
 TILE_SIZE = {k: 19 for k in range(9, 25)}
 
-# The main view: 4 + 4 tiles and the dial; the detail view: 4 + 4 + 2 tiles (owner-approved previews 1 and 3).
+# The main view: 4 + 4 tiles and the dial; the detail view: 4 + 4 + 2 tiles.
 TILE_W, TILE_H = 228, 168
 MAIN = [(24 + (i % 4) * 242, 66 + (i // 4) * 180) for i in range(8)]
 DIAL_BOX = (992, 66, 264, 348)

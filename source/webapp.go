@@ -99,6 +99,7 @@ type appInfo struct {
 	Name, Display string
 	Needs         string   // the installer version this app needs, when newer than this one (greyed out)
 	Looks         []string // the looks to pick from, first is the default; empty when the app has one look
+	ThemesKB      [2]int64 // what storing all its looks on the car takes (app_themes.go), with and without M branding
 }
 
 type bootstrapData struct {
@@ -120,12 +121,14 @@ const bavarianPassword = "ts&SK412"
 func (a *app) bootstrap() (bootstrapData, error) {
 	// #50: the main processor is 169.254.199.119 on every car seen so far; people mistyped it (.199.199, .99).
 	// The Bavarian app's temporary root password (public in both guides) works for most people; it can be changed.
-	data := bootstrapData{Theme: "dark", Head: mainHead, Password: bavarianPassword}
+	data := bootstrapData{Theme: "dark", Language: offlineLanguage, Head: mainHead, Password: bavarianPassword}
 	if saved, ok := loadSavedConnection(); ok {
 		if saved.Theme != "" {
 			data.Theme = saved.Theme
 		}
-		data.Language = saved.Language
+		if saved.Language != "" {
+			data.Language = saved.Language
+		}
 		data.AppLanguage = saved.AppLanguage
 		data.Agreed = saved.AgreedVersion == disclaimerMark()
 		if saved.Remembered {
@@ -148,6 +151,7 @@ func (a *app) bootstrap() (bootstrapData, error) {
 	for _, p := range apps {
 		info := appInfo{Name: p.name, Display: appLabel(p, data.Language)}
 		info.Looks = appLooks(p.name)
+		info.ThemesKB = [2]int64{(lookStoreBytes(p, false) + 1023) / 1024, (lookStoreBytes(p, true) + 1023) / 1024}
 		if p.needsNewerInstaller() {
 			info.Needs = p.needs
 		}
@@ -185,14 +189,16 @@ type actionInput struct {
 	Width, Height                                        int
 	Remember                                             bool
 	Remount                                              bool
-	MStrobeCar                                           string            // MStrobe's car picture (install.go mstrobeCars)
-	MShiftRevTop                                         int               // MShift's rev range (mshift_range.go; 0 = 8000)
-	MHDLiveLook                                          string            // MHDLive's look (install.go mhdliveLooks)
-	Looks                                                map[string]string // each app's look (install.go appLooks)
-	NoMBranding                                          bool              // the M branding switch off
-	TuneConfirmed                                        bool              // the BM3 / MGFlasher warning ticked (install.go tuneApps)
-	BM3MapNames                                          []string          // the owner's names for BM3's map buttons (install.go bm3MapNamesFile)
-	AppLanguage                                          string            // the apps' language (applang_pack.go); "" = English
+	MStrobeCar                                           string              // MStrobe's car picture (install.go mstrobeCars)
+	MShiftRevTop                                         int                 // MShift's rev range (mshift_range.go; 0 = 8000)
+	MHDLiveLook                                          string              // MHDLive's look (install.go mhdliveLooks)
+	Looks                                                map[string]string   // each app's look (install.go appLooks)
+	NoMBranding                                          bool                // the M branding switch off
+	TuneConfirmed                                        bool                // the BM3 / MGFlasher warning ticked (install.go tuneApps)
+	MapNames                                             map[string]mapNames // the user's names for the tune apps' map buttons (map_names.go)
+	AppLanguage                                          string              // the apps' language (applang_pack.go); "" = English
+	IDriveTheme                                          string              // the theme "themeadd" / "themeremove" is for (themes.go)
+	StoreLooks                                           bool                // the App themes switch (app_themes.go)
 }
 
 // buildVehicleInput mirrors the old ui.buildInput(): validates, fills in the
@@ -217,7 +223,8 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		Looks:         in.Looks,
 		NoMBranding:   in.NoMBranding,
 		TuneConfirmed: in.TuneConfirmed,
-		BM3MapNames:   in.BM3MapNames,
+		MapNames:      in.MapNames,
+		StoreLooks:    in.StoreLooks,
 	}
 	out.DisplayResolution = in.Display
 	if in.Display == "custom" {
@@ -277,7 +284,7 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 	if action == "applanguage" { // picked on the Apps page: no car involved (a binding of its own would need the Android shim)
 		return a.pickAppLanguage(in.AppLanguage)
 	}
-	if action == "agree" { // the use-at-your-own-risk box shown first (owner 2026-12-22)
+	if action == "agree" { // the use-at-your-own-risk box shown first (2026-12-22)
 		return "", saveAgreed()
 	}
 	if action == "releasenotes" { // "What's new", once per version after the box above; no text: no box
@@ -302,6 +309,18 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 	if errCode != "" {
 		return errCode, nil
 	}
+	if action == "linkspeed" { // how fast this connection sends, for the App themes switch's time (app_themes.go)
+		if !a.withCar(func() { a.emit(action, map[string]int64{"KBps": linkSpeed(vin)}) }) {
+			return "err_car_busy", nil
+		}
+		return "", nil
+	}
+	if action == "themes" || action == "themeadd" || action == "themeremove" { // the iDrive themes sheet (themes.go)
+		if !a.withCar(func() { a.emit(action, a.themeAction(action, vin, in.IDriveTheme)) }) {
+			return "err_car_busy", nil
+		}
+		return "", nil
+	}
 	started := a.withCar(func() {
 		if installs && !a.recheckApps() {
 			a.emit(action, inspection{Problem: "baddownload", Result: "Nothing was installed: the downloaded apps failed their check. " +
@@ -317,6 +336,13 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 				return
 			}
 			vin.Language = lang
+			last := int64(-1)
+			vin.looksProgress = func(done, total int64) { // the page's status line, once per MB
+				if mb := done >> 20; mb != last && total > 0 {
+					last = mb
+					a.emit("looksprogress", map[string]int64{"DoneMB": mb, "TotalMB": (total + 1<<20 - 1) >> 20})
+				}
+			}
 		}
 		result := doVehicleAction(action, vin, in.Remount)
 		a.noteCarResult(result)

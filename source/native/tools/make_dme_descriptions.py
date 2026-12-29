@@ -1,10 +1,10 @@
 """Generate native/private/dme_descriptions.h (BMW's titles, not published) for MCodes from the project's own DME fault-code reference.
 
-Source: Reference/DME_fault_code_reference/dme8ff_r_b58_faultcodes_official_en.json in the BMW APP DEV
-folder - official BMW English titles (ISTA's DiagDocDb, en-GB) for this car's DME variant, dme8ff_r
-(3,809 codes). The text is BMW's; it is built into the app for the owner's own car.
+Source: dme8ff_r_b58_faultcodes_official_en.json from the project's DME fault-code
+reference - official BMW English titles (ISTA's DiagDocDb, en-GB) for this car's DME variant, dme8ff_r
+(3,809 codes). The text is BMW's; it is built into the app for private use.
 
-Only codes that can occur on this car's B58 engine are kept (owner's request, 2026-11-18, with MCodes
+Only codes that can occur on this car's B58 engine are kept (2026-11-18, with MCodes
 reading the DME only): dme8ff_r is shared by B38/B48/B58/N63/N74, and 143 of its codes name cylinders
 7-12 (the reference's engines_inferred leaves B58 out of exactly those). The one info-memory entry
 (datatype "I") is left out too - MCodes reads the fault memory (19 02) only.

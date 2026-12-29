@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The "What's new" box (owner 2026-12-25): the text of this installer's own release on GitHub, nothing else.
+// The "What's new" box (2026-12-25): the text of this installer's own release on GitHub, nothing else.
 func TestReleaseNotesAreThisVersionsPublishedText(t *testing.T) {
 	list := `[{"tag_name":"v2.1.3","draft":true,"body":"not out yet"},
 	          {"tag_name":"v2.1.2","body":"**New app**\n\n- Tyres"},

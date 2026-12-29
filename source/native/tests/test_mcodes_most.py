@@ -58,7 +58,7 @@ class MCodesMostTest(unittest.TestCase):
                 watch.kill()
 
     def test_a_wheel_listener_that_gets_no_client_id_says_how_far_it_got(self):
-        """Issues 61/95: on testers' cars the listener never gets its MOST client id; the line must show whether the
+        """Issues 61/95: on some cars the listener never gets its MOST client id; the line must show whether the
         server connected, answered anything, or refused the registration."""
         env = dict(os.environ, ID6_FAKE_MOST="silent")
         out = subprocess.run([BUILD / "mcodes-most", "--wheel-learn"], capture_output=True, text=True, timeout=30, env=env)

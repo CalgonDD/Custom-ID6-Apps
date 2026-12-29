@@ -20,22 +20,22 @@ APPS = (
     ("MStrobe", "mstrobe-qnx", "201"),
     ("MTemps", "mtemp-qnx", "227"),
     ("MLaunch", "mlaunch-qnx", "228"),
-    # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
+    # Our MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
     ("MTools", "mtools-snow-qnx", "204"),
     # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).
     ("Airplay", "airplay-receiver-qnx", "205"),
     # M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one (native/tools/make_mapps.py); MShift's
     # worker is its worker, the other four workers and the full-screen window program are extras.
     ("MApps", "mshift-qnx", "206"),
-    # BM3 and MGFlasher (2026-12-09, docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only.
+    # BM3 and MGFlasher (2026-12-09): full-screen only.
     ("BM3", "bm3-qnx", "251"),
     ("MGFlasher", "mgflasher-qnx", "252"),
-    ("MHybrid", "mhybrid-qnx", "202"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
-    ("SaveDiag", "savediag-snapshot.sh", "203"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
+    ("MHybrid", "mhybrid-qnx", "202"),   # 2026-12-10
+    ("SaveDiag", "savediag-snapshot.sh", "203"),   # 2026-12-12
     # 2026-12-21: the new apps, on connector IDs clear of iDriveDeck's and our own (coexist_test.go).
-    ("MDrive", "mboost-collector-qnx", "207"),   # docs/superpowers/specs/2026-12-15-mdrive-design.md: its own copy of MBoost's collector
-    ("MxDrive", "mxdrive-qnx", "208"),   # docs/superpowers/specs/2026-12-15-mxdrive-design.md
-    ("MDPF", "mdpf-qnx", "209"),   # docs/superpowers/specs/2026-12-16-mdpf-design.md
+    ("MDrive", "mboost-collector-qnx", "207"),   # its own copy of MBoost's collector
+    ("MxDrive", "mxdrive-qnx", "208"),
+    ("MDPF", "mdpf-qnx", "209"),
     ("MTyres", "mboost-collector-qnx", "211"),   # 2026-12-25: MDrive's Tyres view as an app of its own; its own copy of the collector (210 is Android Auto's)
 )
 
@@ -92,7 +92,7 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MTemps": (("out", "dash-screen-qnx"), ("plugin", "MTemps_screen.pak")),
           "MBoost": (("out", "dash-screen-qnx"), ("plugin", "MBoost_screen.pak")),
           "MLaunch": (("out", "dash-screen-qnx"), ("plugin", "MLaunch_screen.pak")),
-          # 2026-11-27: MStrobe full-screen (approved Previews/Fullscreen_four_2026-11-27)
+          # 2026-11-27: MStrobe full-screen
           "MCodes": (("out", "dash-screen-qnx"), ("plugin", "MCodes_screen.pak")),
           "MService": (("out", "dash-screen-qnx"), ("plugin", "MService_screen.pak")),   # 2026-12-08
           "BM3": (("out", "dash-screen-qnx"), ("plugin", "BM3_screen.pak")),               # 2026-12-09
@@ -104,11 +104,12 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MDPF": (("out", "dash-screen-qnx"), ("plugin", "MDPF_screen.pak")),         # 2026-12-16
           "MTyres": (("out", "dash-screen-qnx"), ("plugin", "MTyres_screen.pak"), ("out", "mtyres-qnx")),   # 2026-12-25
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
-          # the car-picture tool (owner's app); full-screen too (2026-11-27)
+          # the car-picture tool (our app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
           "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak"),
                      ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map"),
-                     ("out", "mtools-theme-qnx")),   # the iDrive theme (2026-12-16)
+                     ("out", "mtools-theme-qnx"),    # the iDrive theme (2026-12-16)
+                     ("out", "mtools-look-qnx")),    # app themes from the hard disk (2026-12-27)
           # the full-screen waiting page the receiver shows while no iPhone mirrors
           "Airplay": (("plugin", "Airplay_screen.pak"),),
           # 2026-12-07 M Apps: the five apps' own workers, v2's one full-screen window program, one pack per app.
@@ -119,12 +120,12 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
                     ("plugin", "MApps_MTemps_screen.pak"), ("plugin", "MApps_MLaunch_screen.pak"),
                     ("plugin", "MApps_MStrobe_screen.pak"))}
 PACK_MAGIC = b"MSP1"
-# MStrobe car pictures (owner 2026-12-09; native/tools/make_mstrobe_cars.py): payload/mstrobe-cars/<car>/ holds the
+# MStrobe car pictures (2026-12-09; native/tools/make_mstrobe_cars.py): payload/mstrobe-cars/<car>/ holds the
 # three files the installer swaps in when another car than the default M240i is chosen (install.go mstrobeCarFiles).
 CARS_DIR = "mstrobe-cars"
 CAR_FILES = ("MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak")
 CARS = ("M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
-# MHDLive's V2 look (owner 2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
+# MHDLive's V2 look (2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
 # installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
 V2_DIR = "mhdlive-v2"
 V2_FILES = ("MHDLive.xml", "MHDLive_screen.pak")
@@ -134,7 +135,7 @@ LOOKS_DIR = "looks"
 
 
 def source_of(native, folder, name):
-    """The folder a built file comes from: native/private/<folder> when the owner's private build has it there
+    """The folder a built file comes from: native/private/<folder> when a private build has it there
     (MHDLive's pack with MHD Tuning's logo, 2026-11-30: not published), else native/<folder>."""
     private = native / "private" / folder
     return private if (private / name).is_file() else native / folder
@@ -192,7 +193,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="verify the staged payload")
     args = parser.parse_args()
-    # Owner rule (2026-11-27): the apps in alphabetical order in the iDrive list (native/tools/set_list_order.py).
+    # Rule (2026-11-27): the apps in alphabetical order in the iDrive list (native/tools/set_list_order.py).
     order = subprocess.run([sys.executable, "-B", str(ROOT / "native" / "tools" / "set_list_order.py"), "--check"],
                            capture_output=True, text=True)
     if order.returncode != 0:
@@ -206,8 +207,8 @@ def main():
         binary = destination if args.check else native / "out"
         manifest = plugin / f"{app}.manifest"
         description = plugin / f"{app}.xml"
-        # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries the owner's
-        # MG Flasher logo (native/private/plugin), the public source a text-only one.
+        # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries a private
+        # copy of the MG Flasher logo (native/private/plugin), the public source a text-only one.
         images = (plugin if args.check else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
         texts = plugin / f"{app}_ALL_Texts.zip"
         library = binary / f"lib{app}.so"

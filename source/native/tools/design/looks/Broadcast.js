@@ -1,4 +1,4 @@
-// Broadcast (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks5.js): a TV timing
+// Broadcast (2026-12-22): a TV timing
 // graphic. Red bands over dark tiles, a numbered timing tower, a bottom pill with the gear, white / red blocks.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Broadcast, RB = "#E10600", OFF = "#1E2330", FILL = "#151922";

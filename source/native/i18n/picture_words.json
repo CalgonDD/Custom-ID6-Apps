@@ -43,6 +43,10 @@
   "ALERT": [
    "tools/design"
   ],
+  "APPS": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
   "Abort": [
    "tools/design"
   ],
@@ -80,7 +84,15 @@
    "tools/make_mgflasher.py"
   ],
   "App": [
-   "tools/make_mgflasher.py"
+   "tools/make_mgflasher.py",
+   "tools/design"
+  ],
+  "App themes": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Apps": [
+   "tools/design"
   ],
   "Ash": [
    "tools/make_mdpf.py"
@@ -106,6 +118,10 @@
   ],
   "BM3 changes your bootmod3 CustomROM's map, exhaust flap, Active Sound and burbles.": [
    "tools/make_bm3.py"
+  ],
+  "BMW's": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
   ],
   "BRAKE": [
    "tools/make_mdrive.py"
@@ -522,6 +538,9 @@
   "Left 3": [
    "tools/make_mdrive.py"
   ],
+  "Length": [
+   "tools/make_mdrive.py"
+  ],
   "MAIN MENU": [
    "tools/design"
   ],
@@ -599,6 +618,10 @@
   ],
   "Newest": [
    "tools/design"
+  ],
+  "Next page": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
   ],
   "Next time you connect the laptop, Get diagnostics in the installer collects the snapshots.": [
    "tools/make_savediag.py",
@@ -718,7 +741,7 @@
   "Press it straight after a problem": [
    "tools/design"
   ],
-  "Press the knob on a colour: it is set and iDrive restarts by itself.": [
+  "Press the knob on a colour: it is set and iDrive will be restarted.": [
    "tools/make_mtools_fullscreen.py",
    "tools/menu_look.py"
   ],
@@ -730,6 +753,10 @@
   ],
   "Previous": [
    "tools/design"
+  ],
+  "Previous page": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
   ],
   "Push an item to add it, push again to take it off.  Every entry is saved as done on time.": [
    "tools/make_mservice.py",
@@ -808,6 +835,9 @@
   ],
   "Regeneration": [
    "tools/make_mdpf.py"
+  ],
+  "Replay": [
+   "tools/make_mdrive.py"
   ],
   "Reset": [
    "tools/make_mservice.py",
@@ -910,6 +940,10 @@
    "tools/make_mtools_fullscreen.py",
    "tools/menu_look.py"
   ],
+  "Same as": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
   "Saved snapshots": [
    "tools/make_savediag.py",
    "tools/menu_look.py"
@@ -973,6 +1007,10 @@
   ],
   "Speed": [
    "tools/design"
+  ],
+  "Sport displays": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
   ],
   "Start regeneration": [
    "tools/make_mdpf.py"
@@ -1053,6 +1091,17 @@
   ],
   "Too hot": [
    "tools/design"
+  ],
+  "Top hp": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "Top speed": [
+   "tools/make_mdrive.py"
+  ],
+  "Top torque": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
   ],
   "Torque": [
    "tools/make_mdrive.py"
@@ -1216,6 +1265,10 @@
   "above 129": [
    "tools/make_mdrive.py"
   ],
+  "accent": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
   "all wheels, the normal mode": [
    "tools/make_mxdrive.py"
   ],
@@ -1239,6 +1292,10 @@
   "colour": [
    "tools/design"
   ],
+  "colour, Dyno figures": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
   "coming soon": [
    "tools/make_mcodes_fullscreen.py",
    "tools/menu_look.py"
@@ -1246,6 +1303,9 @@
   "day.month.year": [
    "tools/make_mservice.py",
    "tools/menu_look.py"
+  ],
+  "each app": [
+   "tools/design"
   ],
   "fault codes": [
    "tools/make_mcodes_fullscreen.py",
@@ -1314,7 +1374,32 @@
   "no data": [
    "tools/design"
   ],
+  "no themes": [
+   "tools/design"
+  ],
+  "no themes on": [
+   "tools/design"
+  ],
+  "no themes on this car": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "not on this car": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
   "now": [
+   "tools/design"
+  ],
+  "off": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "on": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "on this car": [
    "tools/design"
   ],
   "only before it starts": [
@@ -1328,6 +1413,10 @@
    "tools/menu_look.py"
   ],
   "outline close": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
+  "own": [
    "tools/make_mtools_fullscreen.py",
    "tools/menu_look.py"
   ],
@@ -1378,6 +1467,13 @@
    "tools/make_mtools_fullscreen.py",
    "tools/menu_look.py"
   ],
+  "the look of": [
+   "tools/design"
+  ],
+  "the look of each app": [
+   "tools/make_mtools_fullscreen.py",
+   "tools/menu_look.py"
+  ],
   "the normal iDrive look": [
    "tools/make_mtools_fullscreen.py",
    "tools/menu_look.py"
@@ -1386,6 +1482,12 @@
    "tools/design"
   ],
   "theme": [
+   "tools/design"
+  ],
+  "themes": [
+   "tools/design"
+  ],
+  "this car": [
    "tools/design"
   ],
   "warm %d°": [

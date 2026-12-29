@@ -10,7 +10,7 @@ import (
 )
 
 // The apps this installer carries (the Android app carries none: android_noapps.go), compressed: payload.zip is the
-// staged payload folder as tools/stage_payload.py packs it (owner 2026-12-22: with M Apps in every look the folder
+// staged payload folder as tools/stage_payload.py packs it (2026-12-22: with M Apps in every look the folder
 // is 519 MB). A file is unpacked each time it is read.
 //
 //go:embed payload.zip

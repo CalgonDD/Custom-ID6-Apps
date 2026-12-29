@@ -149,7 +149,8 @@
       "MTools_screen.pak",
       "mtools-accent-qnx",
       "accent-apps.map",
-      "mtools-theme-qnx"
+      "mtools-theme-qnx",
+      "mtools-look-qnx"
     ],
     "display": {
       "en": "MTools (screen effects, car picture, restart iDrive)"
@@ -169,7 +170,11 @@
       "MTools-confetti.on",
       "MTools-lights.on",
       "MTools-bats.on",
-      "MTools-effect-level"
+      "MTools-effect-level",
+      "MDrive-sport",
+      "MDrive-sport-top",
+      "MDrive-sport-top.tmp",
+      "MDrive-sport.tmp"
     ],
     "accent": true
   },
@@ -298,6 +303,10 @@
     "settings": [
       "MDrive-units",
       "MDrive-units.tmp",
+      "MDrive-sport",
+      "MDrive-sport-top",
+      "MDrive-sport-top.tmp",
+      "MDrive-sport.tmp",
       "MDrive-tyre-units",
       "MDrive-tyre-units.tmp",
       "MDrive-health-log.txt",

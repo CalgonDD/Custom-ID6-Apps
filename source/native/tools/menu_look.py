@@ -1,4 +1,4 @@
-"""The extra looks (owner 2026-12-21: "Do the menu apps") for the menu apps: MCodes, MTools, MService, MHybrid, MStrobe
+"""The extra looks (2026-12-21) for the menu apps: MCodes, MTools, MService, MHybrid, MStrobe
 and SaveDiag. Each app's own page maker runs again with the look's colours, letters and button style; the models and
 picture numbers stay (checked against src/dash_models_<App>.h), so the plugins and iDrive pages are shared. The main
 pages of MTools, MHybrid and SaveDiag have a layout of their own in every look: export them first, as for the gauge apps
@@ -13,7 +13,6 @@ pages of MTools, MHybrid and SaveDiag have a layout of their own in every look: 
   python tools/menu_look.py <Look> stills  for every app's <Look> (run last): <Look>[-noM]/<App>_stills.zip, what
                                            iDrive's own pages show while the screen comes up (tools/page_stills.py)
 source/look_pictures.go puts the patches and stills in while installing. None of these files are kept in git.
-The colours and shapes are the approved drawings' (Previews/Looks_for_everyone_2026-12-21/source/looks.js, looks2.js).
 Letters: Google Fonts (open licence), the ones tools/design uses; fetched once into build/fonts, only drawn here."""
 import inspect
 import io
@@ -119,7 +118,7 @@ LOOKS = {
         btn=("slant", (14, 1 / 4), ("131E26",), ("4B6270", 1.5), "EAF2F7", "9FB3BF"),
         on=("slant", (14, 1 / 4), ("C6FF3D",), ("EFFFC4", 1.5), "0F1A00", "2C4200"),
         card=("round", (0, 1), ("101A21D1",), None)),
-    # Studio and Chrome (owner 2026-12-22, Previews/Looks_Studio_Chrome_2026-12-22/source/looks3.js)
+    # Studio and Chrome (2026-12-22)
     "Studio": dict(
         fonts=(("Jost", 400), ("Jost", 500)), k=1.02,
         c=dict(bg="101317", line="1F2328", line2="2C3138", off="22262C", text="F2F4F6", label="A3AAB3", dim="80878F",
@@ -134,7 +133,7 @@ LOOKS = {
         btn=("round", (20, 1 / 2), ("14171C",), (CHROME, 2), "E4E8EC", "8C949E"),
         on=("round", (20, 1 / 2), ("F2F4F6", "B4BAC1"), (CHROME, 2), "0A0C0F", "2E343C"),
         card=("round", (14, 1 / 3), ("12151A",), (CHROME, 2))),
-    # The looks of 2026-12-22 (design kit looks5.js, looks7.js: owner "Approve all ten")
+    # The looks of 2026-12-22
     "Carbon": dict(
         fonts=(("Titillium Web", 600), ("Titillium Web", 700)), k=1.0,
         c=dict(bg="0E0F11", line="26282D", line2="3A3D44", off="24262B", text="FFFFFF", label="B8BCC4", dim="8C919B",
@@ -205,7 +204,7 @@ LOOKS = {
         btn=("round", (0, 1), ("0B0B0B",), ("3A3A3A", 1.5), "FFFFFF", "929292"),
         on=("round", (0, 1), ("FFFFFF",), None, "000000", "333333"),
         card=("round", (0, 1), ("0B0B0B",), ("262626", 1))),
-    # The owner's five reference looks and Telemetry (design kit looks10.js, looks4.js)
+    # The five reference looks and Telemetry
     "Pop": dict(
         fonts=(("Bangers", 400), ("Bangers", 400)), k=1.05,
         c=dict(bg="161A20", line="000000", line2="3A4048", off="2A2F37", text="FFFFFF", label="FFFFFF", dim="B4BAC4",
@@ -404,7 +403,9 @@ def fit_styles(app, texts, styles):
         a = arial(size, bold)
         boxes = {row[3] for row in texts if row[4] == number and row[0] not in SHORT.get(app, ())}
         today = [(m, w) for m in messages(app) for w in boxes if sum(round(a.getlength(c)) for c in m) <= w]
-        for less in range(size // 5 + 1):
+        peaks = app == "MDrive" and size == 50   # Dyno's: three digits in their box (cut off in nine looks until 2026-12-29)
+        today += [("888", 92)] * peaks
+        for less in range(size // (4 if peaks else 5) + 1):
             SMALLER[style] = less
             step = advances(font(size - less, bold))
             if all(sum(step.get(c, 0) for c in m) <= w for m, w in today):
@@ -714,12 +715,12 @@ def use(look):
     exhaust_art.tile = flap_tile
     real = fs_pack.write_pack
 
-    def write_pack(path, background, comps, defaults, images, models, texts, styles, *rest):
+    def write_pack(path, background, comps, defaults, images, models, texts, styles, *rest, **graphs):
         app = path.name.split("_")[0]
         comps, images, texts, styles = main_page(app, comps, images, models, texts, styles)
         fit_styles(app, texts, styles)
         return real(path, background, [(BEHIND, 0, 0, W, H)] + comps, {**defaults, BEHIND: BEHIND_IMAGE},
-                    {**images, BEHIND_IMAGE: back}, list(models) + [BEHIND], texts, styles, *rest)
+                    {**images, BEHIND_IMAGE: back}, list(models) + [BEHIND], texts, styles, *rest, **graphs)
     fs_pack.write_pack = write_pack
 
 

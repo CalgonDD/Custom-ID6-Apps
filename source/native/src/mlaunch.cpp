@@ -3,7 +3,7 @@
 // launch_timer.c. Speed comes from mlaunch-qnx = the MShift worker with --speed-only (OBD PID 0D every 40 ms), as
 // drive_frame datagrams on LAUNCH_PORT.
 //
-// Full-screen "Split Stealth" (owner-approved 2026-11-30, tools/make_mlaunch_fullscreen.py): src/dash_screen.c draws
+// Full-screen "Split Stealth" (2026-11-30, tools/make_mlaunch_fullscreen.py): src/dash_screen.c draws
 // the whole page from the models and texts this plugin sets (src/dash_models_MLaunch.h); the iDrive page is the plain
 // picture with the four mode tiles as real buttons and is never written. Without the program and pack nothing is
 // shown, like MCodes and MTools.

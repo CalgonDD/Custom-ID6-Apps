@@ -1,12 +1,14 @@
-/* mtools-theme-qnx: the BMW M iDrive theme on a car without it, and back (owner approved 2026-12-16; findings
- * MTOOLS_M_THEME_ACCENT_FINDINGS_2026-12-16 sections 4 and 5; shown on the emulator, not yet on a car).
+/* mtools-theme-qnx: the BMW M iDrive theme on a car without it, and back (2026-12-16;
+ * shown on the emulator, not yet on a car).
  *
  *   mtools-theme-qnx --on        BMW M theme        mtools-theme-qnx --off       the normal theme
  *   mtools-theme-qnx --status    which theme is on; changes nothing
  *   mtools-theme-qnx --started   iDrive started: the status, and the probation below
- *   mtools-theme-qnx --opened    the owner opened MTools: the screen works, the theme stays
+ *   mtools-theme-qnx --opened    the user opened MTools: the screen works, the theme stays
  *   mtools-theme-qnx --long      this start has run for five minutes
- *   mtools-theme-qnx --used      as --long, and the owner used iDrive's controls meanwhile
+ *   mtools-theme-qnx --used      as --long, and the user used iDrive's controls meanwhile
+ *   mtools-theme-qnx --theme <pack>   a theme of our own from its pack file (below)
+ *   mtools-theme-qnx --off --purge    the normal theme, then the unpacked theme folder deleted
  *   options: --brand <HMI_BRAND> the car's coded brand: 00 BMW (default), 04 BMW M (has the theme already)
  *
  * Two files, never the accent colour's:
@@ -19,10 +21,10 @@
  * every other is refused. The originals are saved first; without those copies they can still be made from the changed
  * files. Copies an iDrive update left behind are of another version: never used.
  *
- * Probation: opening MTools after the change ends it, and so do two starts in which the owner used iDrive. Otherwise the
- * normal theme goes back by itself, so a blank screen ends if iDrive still loads MTools: at the third start after two
- * short ones, at the fifth after four long ones (car 2026-12-20: a healthy theme went back after two good drives). The
- * controls alone in one start are no proof: people also turn the knob of a black screen. Over SSH --off works without one.
+ * Probation: opening MTools after the change ends it, and so do two good starts: iDrive showed a menu item and ran for a
+ * minute. Otherwise the normal theme goes back by itself, so a blank screen ends if iDrive still loads MTools: at the
+ * third start after two short ones, at the fifth after four long ones without a menu item. Cars 2026-12-20 and 2026-12-27:
+ * healthy themes went back while this still asked for the knob to be used. Over SSH --off works without a probation.
  *
  * Exit codes:
  *   0 done (--long, --used: no probation any more)   1 --long, --used: counted, still on probation   2 bad arguments        4 already so, nothing written
@@ -33,12 +35,29 @@
  *   18 --off: the library is another version, not ours: nothing changed
  *   20 --started: the normal theme was put back automatically       21 as 20, partition stayed writable
  *   40 normal theme   41 M theme set by MTools   42 a car with its own M theme   43 not a version MTools can change
- *   44 another theme, set by another MTools build: --off and --on work as from the normal theme */
+ *   44 a theme of our own (--theme), or one set by another MTools build: --off and --on work as from the normal theme
+ *
+ * A theme of our own: iDrive's unused brand 1 reads its own folder ro/bmwi. It is built on the car from the car's own
+ * ro/bmwm and the pack (magic MTTHEME; the installer copies packs to the hard disk, only the chosen one is unpacked):
+ *   - every bmwm file is checked against the pack before anything is written (BMW's file: the live one, the update
+ *     repository's copy or the colour tool's saved copy), the pack's own files too;
+ *   - it is written to ro/bmwi.new, the car body list as for BMW M, every file read back and checked, then renamed to
+ *     bmwi. If another theme of ours is showing, the library goes back to BMW's FIRST: brand 1 without a whole bmwi
+ *     hangs iDrive before it draws anything, so the library is never brand 1 while the folder is being replaced;
+ *   - only then the library takes brand 1 (the same nine words, one value differs). bmwi stays when the theme goes
+ *     back; --purge (the installer's uninstall) deletes it after the normal theme is back.
+ *   31 --theme: the car's bmwm is not the one the pack was made for     32 the pack is missing or damaged
+ *   33 --theme: under 200 MB free on the system partition: nothing changed */
 #include "system_file.h"
 #include "picture_guard.h"
+#ifdef ACCENT_HOST_TEST
+#define sync() ((void)0)   /* the PC test's Windows has none */
+#endif
+#include <dirent.h>
+#include <errno.h>
 
-/* A start costs THEME_START, a long one gives back half of it, a used one clears it (guard_state.pending). */
-enum { THEME_START = 2, THEME_LIMIT = 4, THEME_USED_STARTS = 2 };
+/* A start costs THEME_START, a long one gives back half of it, a good one clears it (guard_state.pending). */
+enum { THEME_START = 2, THEME_LIMIT = 4, THEME_USED_STARTS = 2, BRAND_BMW = 0, BRAND_OURS = 1, BRAND_M = 4, THEME_SPACE_MB = 200 };
 #define REG7 "cf50f93b6b0cb201260c0834ec64941a4956e389d47c1eb545c466ce6c82c78f", 14160, 0   /* every 007 version's */
 /* The iDrive versions MTools can change (source/theme_files.go has them too). To add one: theme_version_facts.py of
  * Handoffs/2026-12-17_MTools_M_theme_versions_ANSWERS on its library and both lists, then start it on the emulator.
@@ -77,7 +96,7 @@ static const version kVersions[] = {
     {"c277c899eab070f23b2b4448353157def7c2e5e4eaceb27d7ccd10d1a33747c9",   /* NBTevo_Y23236I, 007_049_001 */
      "0ab04e3af6abe8fe4e80b83b9b5e69876e9a428ee2da934afba67829d7dbe051",
      "dd1d5e3bebaf77d2d4c84c644effa2b31d6f8977fe532c98f98d5af0b9755e6b", 0x66434u, 0xebff8086u, REG7},
-    /* the 006 versions: emulator 2026-12-22 (Diagnostics/2026-12-22_emulator_M_theme_versions_results.zip) */
+    /* the 006 versions: emulator 2026-12-22 */
     {"4e00308960a8dfc4f22d6d978ec97ac8761a8eb39d2da3390379e1aed089e8ce",   /* NBTevo_M17345I, 006_006_006 */
      "709af418db8824d9be5603eb140a213bdf33b23387e9af5d75b9bbf16bcaeafe",
      "c6bc4d94b79ab3c635793841befa24cbae472d406ee1242a434221a5f3106f65", 0x64ba0u, 0xebff83cbu,
@@ -100,13 +119,14 @@ static const unsigned kWords[9][3] = {
 
 typedef struct { unsigned char* p; long n; } blob;
 static char kLib[360], kLibSeen[360], kReg[360], kNormalReg[360], kDir[300], kFactory[340], kLibSaved[400], kRegSaved[400],
-    kProbation[340], kAutoRestored[340];
+    kProbation[340], kAutoRestored[340], kRo[340], kRepoRo[340], kAccFactory[340], kBmwi[360], kBmwiNew[360], kChosen[340];
+static const char* kPack = "";
 
 static blob load(const char* path) { blob b; b.n = 0; b.p = read_alloc(path, &b.n); return b; }
 static int known(blob b, const char* sha) { return b.p && sha_is(b.p, b.n, sha); }
 
-/* The library with the other set of words (to_m: 1 stock -> M, 0 M -> stock). The caller checks the sha256. */
-static blob swap_words(blob from, int to_m) {
+/* The library with another brand's words (0: BMW's own words back). The caller checks the result. */
+static blob swap_words(blob from, int brand) {
     blob b;
     int i, k;
     b.n = from.n;
@@ -116,8 +136,9 @@ static blob swap_words(blob from, int to_m) {
     for (i = 0; i < 9; ++i) {
         /* near: the two jumps to the reader are shorter, the jump back from it and its place too */
         const unsigned at = V->at + kWords[i][0] - (i == 8 ? 4 * V->near : 0);
-        const unsigned word = !to_m ? kWords[i][1] ? kWords[i][1] : V->was
-                              : kWords[i][2] + (i == 8 ? V->near : 0) - (i == 1 || i == 7 ? V->near : 0);
+        const unsigned word = !brand ? kWords[i][1] ? kWords[i][1] : V->was
+                              : (i == 5 ? 0xe3811000u | (unsigned)brand << 2 : kWords[i][2]) + (i == 8 ? V->near : 0) -
+                                    (i == 1 || i == 7 ? V->near : 0);
         if ((long)at + 4 > b.n) { free(b.p); b.p = 0; return b; }
         for (k = 0; k < 4; ++k) b.p[at + k] = (unsigned char)(word >> (8 * k));
     }
@@ -169,7 +190,21 @@ static int put(const char* path, blob b) {
     if (!file_is(path, b.p, b.n)) { fprintf(stderr, "%s: did not read back\n", path); return 16; }
     return 0;
 }
+/* The flash that holds the apps and our saved originals has no room for them (emulator 2026-12-26: every app on a
+   500 MB flash, 8 KB free, answered 13 with no reason). */
+static int flash_full(void) {
+#ifdef ACCENT_HOST_TEST
+    return getenv("THEME_TEST_FLASH_FULL") != 0;
+#else
+    struct statvfs s;
+    return statvfs(kDir, &s) == 0 && (double)s.f_bavail * (double)s.f_frsize < 2.0 * 1048576.0;
+#endif
+}
+
 static int save(const char* path, blob b) {
+#ifdef ACCENT_HOST_TEST
+    if (getenv("THEME_TEST_FLASH_FULL")) return 0;
+#endif
     return file_is(path, b.p, b.n) || (replace_file(path, b.p, b.n, 0) == 0 && file_is(path, b.p, b.n));
 }
 
@@ -182,7 +217,7 @@ static blob original(blob live, const char* saved, const char* sha, int library)
     free(b.p);
     b.p = 0;
     if (!live.p) return b;
-    if (library) return swap_words(live, 0);
+    if (library) return swap_words(live, BRAND_BMW);
     if (live.n < V->regN) return b;
     b.p = live.p;
     b.n = V->regN;
@@ -194,10 +229,274 @@ static int is_other(blob lib) {
     blob b;
     int yes;
     if (!lib.p || known(lib, V->lib) || known(lib, V->libM)) return 0;
-    b = swap_words(lib, 0);
+    b = swap_words(lib, BRAND_BMW);
     yes = known(b, V->lib);
     free(b.p);
     return yes;
+}
+
+/* The library showing a theme of our own (BMW's library with brand 1). */
+static int is_ours(blob lib) {
+    blob s, g;
+    int yes;
+    if (!lib.p) return 0;
+    s = swap_words(lib, BRAND_BMW);
+    yes = known(s, V->lib);
+    if (yes) {
+        g = swap_words(s, BRAND_OURS);
+        yes = g.p && g.n == lib.n && memcmp(g.p, lib.p, (size_t)lib.n) == 0;
+        free(g.p);
+    }
+    free(s.p);
+    return yes;
+}
+
+/* ---------- a theme pack: 'M' bmwm files, 'D' the theme's own files, 'F' the finished bmwi, 'E' the end ---------- */
+/* The next record: type, path below the theme folder, sha256 hex, the data length ('D', read or skipped by the caller).
+ * 0 when the pack is damaged. */
+static int next_rec(FILE* f, char* type, char* rel, size_t cap, char* sha, long* n) {
+    unsigned char h[4];
+    size_t len;
+    const int c = fgetc(f);
+    *n = 0;
+    if (c == 'E') { *type = 'E'; return 1; }
+    if (c != 'M' && c != 'D' && c != 'F') return 0;
+    *type = (char)c;
+    if (fread(h, 1, 2, f) != 2) return 0;
+    len = (size_t)h[0] | (size_t)h[1] << 8;
+    if (len == 0 || len >= cap || fread(rel, 1, len, f) != len) return 0;
+    rel[len] = 0;
+    if (rel[0] == '/' || strstr(rel, "..") || strchr(rel, '\\')) return 0;
+    if (fread(sha, 1, 64, f) != 64) return 0;
+    sha[64] = 0;
+    if (c != 'D') return 1;
+    if (fread(h, 1, 4, f) != 4) return 0;
+    *n = (long)h[0] | (long)h[1] << 8 | (long)h[2] << 16 | (long)h[3] << 24;
+    return *n > 0 && *n <= ACC_APP_MAX_FILE;
+}
+static FILE* open_pack(void) {
+    char magic[8];
+    FILE* f = fopen(kPack, "rb");
+    if (f && (fread(magic, 1, 8, f) != 8 || memcmp(magic, "MTTHEME\x01", 8) != 0)) { fclose(f); f = 0; }
+    if (!f) fprintf(stderr, "%s: missing or not a theme pack\n", kPack);
+    return f;
+}
+static blob read_data(FILE* f, long n, const char* sha) {
+    blob b;
+    b.n = n;
+    b.p = (unsigned char*)malloc((size_t)n);
+    if (b.p && (fread(b.p, 1, (size_t)n, f) != (size_t)n || !known(b, sha))) { free(b.p); b.p = 0; }
+    return b;
+}
+
+/* BMW's bytes of bmwm/<rel>: the live file, the update repository's copy, else the colour tool's saved copy
+ * (MTools-accent/factory/bmwm__<folders with _>__<name>, accent_core.h). 0 if none is that file. */
+static blob bmwm_file(const char* rel, const char* sha) {
+    static const char kWa[] = "id6l/widgetasset/";
+    char p[800], flat[500];
+    blob b;
+    int s;
+    for (s = 0; s < 3; ++s) {
+        if (s < 2) snprintf(p, sizeof p, "%s/bmwm/%s", s ? kRepoRo : kRo, rel);
+        else {
+            const char *r = rel + sizeof kWa - 1, *slash = strrchr(rel, '/');
+            size_t k, o = 0;
+            if (strncmp(rel, kWa, sizeof kWa - 1) != 0 || slash < r) break;
+            o = (size_t)snprintf(flat, sizeof flat, "bmwm__");
+            for (k = 0; r + k < slash && o + 1 < sizeof flat; ++k) flat[o++] = r[k] == '/' ? '_' : r[k];
+            snprintf(flat + o, sizeof flat - o, "__%s", slash + 1);
+            snprintf(p, sizeof p, "%s/%s", kAccFactory, flat);
+        }
+        b = load(p);
+        if (known(b, sha)) return b;
+        free(b.p);
+    }
+    b.p = 0;
+    b.n = 0;
+    return b;
+}
+
+/* Every folder above the file path. */
+static int make_dirs(const char* path) {
+    char d[800];
+    char* s;
+    struct stat st;
+    snprintf(d, sizeof d, "%s", path);
+    for (s = strchr(d + 1, '/'); s; s = strchr(s + 1, '/')) {
+        *s = 0;
+        if (mkdir(d, 0755) != 0 && !(stat(d, &st) == 0 && S_ISDIR(st.st_mode))) return -1;
+        *s = '/';
+    }
+    return 0;
+}
+/* A folder and all in it (only bmwi and bmwi.new are ever given). 0 also when it is not there. */
+static int remove_tree(const char* path) {
+    char p[800];
+    struct stat st;
+    struct dirent* e;
+    int bad = 0;
+    DIR* d = opendir(path);
+    if (!d) return remove(path) == 0 || errno == ENOENT ? 0 : -1;
+    while ((e = readdir(d)) != 0) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        snprintf(p, sizeof p, "%s/%s", path, e->d_name);
+        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) bad |= remove_tree(p);
+        else if (remove(p) != 0) bad = -1;
+    }
+    closedir(d);
+    return rmdir(path) == 0 && !bad ? 0 : -1;
+}
+
+/* 1 when <dir> is the whole finished theme of this pack: every 'F' file and the body list. */
+static int bmwi_complete(const char* dir, blob list) {
+    char t = 0, rel[400], sha[65], p[800];
+    long n;
+    int ok = 1;
+    FILE* f = open_pack();
+    if (!f || !list.p) { if (f) fclose(f); return 0; }
+    snprintf(p, sizeof p, "%s/widget/variantregistry.pbvar", dir);
+    ok = file_is(p, list.p, list.n);
+    while (ok && next_rec(f, &t, rel, sizeof rel, sha, &n) && t != 'E') {
+        blob b;
+        if (t == 'D') { ok = fseek(f, n, SEEK_CUR) == 0; continue; }
+        if (t != 'F') continue;
+        snprintf(p, sizeof p, "%s/%s", dir, rel);
+        b = load(p);
+        ok = known(b, sha);
+        free(b.p);
+    }
+    ok = ok && t == 'E';
+    fclose(f);
+    return ok;
+}
+
+/* Before anything is written: every bmwm file is BMW's and every pack file whole. 0, 31 or 32. */
+static int pack_check(void) {
+    char t = 0, rel[400], sha[65];
+    long n;
+    int result = 0;
+    FILE* f = open_pack();
+    if (!f) return 32;
+    while (!result && next_rec(f, &t, rel, sizeof rel, sha, &n) && t != 'E') {
+        blob b;
+        if (t == 'F') continue;
+        b = t == 'M' ? bmwm_file(rel, sha) : read_data(f, n, sha);
+        if (!b.p) {
+            result = t == 'M' ? 31 : 32;
+            fprintf(stderr, t == 'M' ? "bmwm/%s is not the file the theme pack was made for\n" : "theme pack: %s damaged\n", rel);
+        }
+        free(b.p);
+    }
+    if (!result && t != 'E') { result = 32; fprintf(stderr, "theme pack: damaged or cut short\n"); }
+    fclose(f);
+    return result;
+}
+
+/* Deletes the old ro/bmwi (another theme's: two do not fit on a full disk), writes ro/bmwi.new, reads it all back, then
+ * renames it to ro/bmwi. The partition is writable and the library is NOT brand 1 (the caller saw to it), so no restart
+ * reads the folder meanwhile. 0, 15, 16, 33 or 31/32. */
+static int pack_build(blob list) {
+    char t = 0, rel[400], sha[65], p[800];
+    long n;
+    int result = 0;
+    FILE* f;
+    sync();   /* the library write before this must be on the disk before the folder goes */
+    if (remove_tree(kBmwiNew) != 0 || remove_tree(kBmwi) != 0) { fprintf(stderr, "%s: could not clear (%s)\n", kBmwi, strerror(errno)); return 15; }
+    sync();   /* its room is free only now */
+#ifdef ACCENT_HOST_TEST
+    if (getenv("THEME_TEST_BUILD_NO_SPACE")) return 33;
+#endif
+    snprintf(p, sizeof p, "%s/widget/variantregistry.pbvar", kBmwiNew);
+    if (make_dirs(p) != 0 || replace_file(p, list.p, list.n, 0) != 0) result = 15;
+    f = result ? 0 : open_pack();
+    if (!result && !f) result = 32;
+    while (!result && next_rec(f, &t, rel, sizeof rel, sha, &n) && t != 'E') {
+        blob b;
+        if (t == 'F') break;   /* every file is written: the check is below */
+        b = t == 'M' ? bmwm_file(rel, sha) : read_data(f, n, sha);
+        snprintf(p, sizeof p, "%s/%s", kBmwiNew, rel);
+        if (!b.p) result = t == 'M' ? 31 : 32;
+        else if (make_dirs(p) != 0 || replace_file(p, b.p, b.n, 0) != 0) { result = errno == ENOSPC ? 33 : 15; fprintf(stderr, "%s: write failed (%s)\n", p, strerror(errno)); }
+        free(b.p);
+    }
+    if (f) fclose(f);
+    if (!result && t != 'F') result = 32;
+    if (!result && !bmwi_complete(kBmwiNew, list)) { fprintf(stderr, "%s did not read back\n", kBmwiNew); result = 16; }
+    if (!result && rename(kBmwiNew, kBmwi) != 0) { fprintf(stderr, "%s: rename failed (%s)\n", kBmwi, strerror(errno)); result = 15; }
+    if (result) remove_tree(kBmwiNew);
+    return result;
+}
+
+static int space_ok(void) {
+#ifdef ACCENT_HOST_TEST
+    return !getenv("THEME_TEST_NO_SPACE");
+#else
+    struct statvfs s;
+    return statvfs("/fs/sda0", &s) == 0 && (double)s.f_bavail * (double)s.f_frsize >= THEME_SPACE_MB * 1048576.0;
+#endif
+}
+
+/* A theme of our own on: the folder first (whole and checked), then the library. */
+static int theme_pack(blob lib, blob reg) {
+    const blob normal = load(kNormalReg);
+    const blob lib0 = original(lib, kLibSaved, V->lib, 1), reg0 = original(reg, kRegSaved, V->reg, 0);
+    blob list, libo, now = lib;
+    guard_state guard;
+    int result = 0, was_ro, have;
+    FILE* f;
+    if (!(known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) || !known(lib0, V->lib) || !known(reg0, V->reg)) return 30;
+    list = long_list(reg0, normal);
+    libo = swap_words(lib0, BRAND_OURS);
+    if (!known(list, V->regM)) { fprintf(stderr, "the normal theme's car list is another version\n"); return 30; }
+    if (!libo.p) return 30;
+    have = bmwi_complete(kBmwi, list);
+    if (have && is_ours(lib)) return 4;
+    if ((result = pack_check()) != 0) return result;   /* also with the folder there: it may be from before an iDrive update */
+    if (!have && !space_ok()) return 33;
+    mkdir(kDir, 0755);
+    mkdir(kFactory, 0755);
+    if (!save(kLibSaved, lib0)) return flash_full() ? 36 : 13;
+    guard.pending = guard.healthy = 0;   /* before the first write: never on the car without the way back behind it */
+    if (guard_write(kProbation, &guard) != 0) return 22;
+    remove(kAutoRestored);
+    was_ro = partition_read_only();
+    if (was_ro && run_mount("-uw") != 0) { if (known(lib, V->lib)) remove(kProbation); return 14; }
+    if (have) remove_tree(kBmwiNew);   /* a power cut's leftover; never read by iDrive */
+    else {
+        /* brand 1 reads bmwi: BMW's library first, so a power cut while the folder is replaced leaves the normal theme */
+        if (!known(lib, V->lib) && !known(lib, V->libM)) {
+            if ((result = put(kLib, lib0)) == 0) now = lib0;
+            else if (put(kLib, lib) != 0) result = 19;   /* else as it was */
+        }
+        if (!result) result = pack_build(list);
+    }
+    if (!result && (result = put(kLib, libo)) != 0 && put(kLib, now) != 0) result = 19;   /* else as it was */
+    if (result && result != 19 && known(now, V->lib)) remove(kProbation);
+    /* one of our themes was showing and its folder is gone: say so (34 no room, 35 another write fault) */
+    if ((result == 15 || result == 16 || result == 33) && now.p == lib0.p && now.p != lib.p) result = result == 33 ? 34 : 35;
+    if (!result && (f = fopen(kChosen, "w")) != 0) { fprintf(f, "%s\n", kPack); fclose(f); }
+    if (was_ro && run_mount("-ur") != 0 && result == 0) result = 17;
+    return result;
+}
+
+/* --purge: after the normal theme is back, ro/bmwi goes (never while iDrive could still read it). */
+static int theme_purge(int off) {
+    struct stat st;
+    blob lib;
+    int was_ro, result = 0, stock;
+    if (off != 0 && off != 4 && off != 17) return off;
+    lib = load(kLib);
+    stock = known(lib, V->lib);
+    free(lib.p);
+    if (!stock || (stat(kBmwi, &st) != 0 && stat(kBmwiNew, &st) != 0)) return off;
+    was_ro = partition_read_only();
+    if (was_ro && run_mount("-uw") != 0) { fprintf(stderr, "the unpacked theme could not be cleared (14); the normal theme is on\n"); return off; }
+    sync();   /* the normal library must be on the disk before the folder goes */
+    if (remove_tree(kBmwiNew) != 0 || remove_tree(kBmwi) != 0) { fprintf(stderr, "%s: could not delete\n", kBmwi); result = 15; }
+    else remove(kChosen);
+    if (was_ro && run_mount("-ur") != 0 && result == 0) result = 17;
+    if (result) fprintf(stderr, "the unpacked theme could not be cleared (%d); the normal theme is on\n", result);
+    return off;   /* the normal theme is back either way: never a reason to keep MTools */
 }
 
 static int theme_on(blob lib, blob reg) {
@@ -209,12 +508,12 @@ static int theme_on(blob lib, blob reg) {
     if (!(known(lib, V->lib) || known(lib, V->libM) || is_other(lib)) || !(known(reg, V->reg) || known(reg, V->regM)) ||
         !known(lib0, V->lib) || !known(reg0, V->reg)) return 30;
     if (known(lib, V->libM) && known(reg, V->regM)) return 4;
-    libm = swap_words(lib0, 1);
+    libm = swap_words(lib0, BRAND_M);
     regm = long_list(reg0, normal);
     if (!known(libm, V->libM) || !known(regm, V->regM)) { fprintf(stderr, "the normal theme's car list is another version\n"); return 30; }
     mkdir(kDir, 0755);
     mkdir(kFactory, 0755);
-    if (!save(kLibSaved, lib0) || !save(kRegSaved, reg0)) return 13;
+    if (!save(kLibSaved, lib0) || !save(kRegSaved, reg0)) return flash_full() ? 36 : 13;
     guard.pending = guard.healthy = 0;   /* before the first write: never on the car without the way back behind it */
     if (guard_write(kProbation, &guard) != 0) return 22;
     remove(kAutoRestored);
@@ -253,7 +552,7 @@ static int theme_off(blob lib, blob reg) {
 
 int main(int argc, char** argv) {
     const char *mode = 0, *brand = "00", *ro = "/fs/sda0/opt/hmi/ID5", *seen = "/opt/hmi/ID5";
-    int i, status, result;
+    int i, status, result, purge = 0;
     guard_state guard;
     blob lib, reg;
     snprintf(kDir, sizeof kDir, "%s", "/var/opt/hmi/data/ID5/MTools-theme");
@@ -264,7 +563,13 @@ int main(int argc, char** argv) {
     snprintf(kDir, sizeof kDir, "%s/var", ro);
     snprintf(kReg, sizeof kReg, "%s/ro/bmwm/widget/variantregistry.pbvar", ro);
     snprintf(kNormalReg, sizeof kNormalReg, "%s/ro/bmw/widget/variantregistry.pbvar", ro);
+    snprintf(kRo, sizeof kRo, "%s/ro", ro);
+    snprintf(kRepoRo, sizeof kRepoRo, "%s/repo/ro", ro);
+    snprintf(kAccFactory, sizeof kAccFactory, "%s/accent-factory", ro);
 #else
+    snprintf(kRo, sizeof kRo, "%s/data/ro", ro);
+    snprintf(kRepoRo, sizeof kRepoRo, "%s", "/fs/sda0/repository/istep/opt/hmi/ID5/data/ro");
+    snprintf(kAccFactory, sizeof kAccFactory, "%s", "/var/opt/hmi/data/ID5/MTools-accent/factory");
     snprintf(kReg, sizeof kReg, "%s/data/ro/bmwm/widget/variantregistry.pbvar", ro);
     snprintf(kNormalReg, sizeof kNormalReg, "%s/data/ro/bmw/widget/variantregistry.pbvar", ro);
 #endif
@@ -275,11 +580,16 @@ int main(int argc, char** argv) {
     snprintf(kRegSaved, sizeof kRegSaved, "%s/variantregistry.pbvar", kFactory);
     snprintf(kProbation, sizeof kProbation, "%s/probation", kDir);
     snprintf(kAutoRestored, sizeof kAutoRestored, "%s/auto-restored", kDir);
+    snprintf(kChosen, sizeof kChosen, "%s/chosen-pack", kDir);
+    snprintf(kBmwi, sizeof kBmwi, "%s/bmwi", kRo);
+    snprintf(kBmwiNew, sizeof kBmwiNew, "%s/bmwi.new", kRo);
 
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--on") || !strcmp(argv[i], "--off") || !strcmp(argv[i], "--status") ||
             !strcmp(argv[i], "--started") || !strcmp(argv[i], "--opened") || !strcmp(argv[i], "--long") ||
             !strcmp(argv[i], "--used")) mode = argv[i];
+        else if (!strcmp(argv[i], "--theme") && i + 1 < argc) { mode = argv[i]; kPack = argv[++i]; }
+        else if (!strcmp(argv[i], "--purge")) purge = 1;
         else if (!strcmp(argv[i], "--brand") && i + 1 < argc) brand = argv[++i];
         else return 2;
     }
@@ -304,7 +614,8 @@ int main(int argc, char** argv) {
     }
     if (i == (int)(sizeof kVersions / sizeof *kVersions)) V = kVersions;
     if (!strcmp(mode, "--on")) return strcmp(brand, "00") != 0 ? 12 : theme_on(lib, reg);
-    if (!strcmp(mode, "--off")) return theme_off(lib, reg);
+    if (!strcmp(mode, "--theme")) return strcmp(brand, "00") != 0 ? 12 : theme_pack(lib, reg);
+    if (!strcmp(mode, "--off")) return purge ? theme_purge(theme_off(lib, reg)) : theme_off(lib, reg);
 
     /* a car coded to the M theme shows it on every iDrive version, also one MTools can't change */
     status = known(lib, V->libM) ? 41 : is_other(lib) ? 44 : !strcmp(brand, "04") ? 42 : !known(lib, V->lib) || strcmp(brand, "00") ? 43 : 40;
@@ -315,7 +626,7 @@ int main(int argc, char** argv) {
             guard_write(kProbation, &guard);
             return status;
         }
-        fprintf(stderr, "MTools not opened and iDrive hardly used since the theme was set: the normal theme goes back\n");
+        fprintf(stderr, "MTools not opened and no good start since the theme was set: the normal theme goes back\n");
         result = theme_off(lib, reg);
         if (result != 0 && result != 17) return result;
         {

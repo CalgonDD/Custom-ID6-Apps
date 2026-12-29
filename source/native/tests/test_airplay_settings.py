@@ -1,4 +1,4 @@
-"""The Airplay app's Settings page (2026-12-22, owner approved): OPTION > Settings on the main page opens state 101
+"""The Airplay app's Settings page (2026-12-22): OPTION > Settings on the main page opens state 101
 with the delay and receiver-name labels and four buttons. The page file, the tool that writes it and the plugin's
 handlers must agree, or a button does nothing on the car.
 Usage: python -B tests/test_airplay_settings.py"""

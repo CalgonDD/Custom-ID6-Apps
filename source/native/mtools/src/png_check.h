@@ -6,7 +6,7 @@
 #include <string.h>
 #include <zlib.h>
 
-enum { PIC_W = 378, PIC_H = 243 };   /* the car's 34 factory pictures are 378x243 (owner, 2026-11-27) */
+enum { PIC_W = 378, PIC_H = 243 };   /* the car's 34 factory pictures are 378x243 (2026-11-27) */
 
 static unsigned be32(const unsigned char* p) {
     return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3];
@@ -65,8 +65,8 @@ static int valid_picture(const unsigned char* b, long n) {
     return 0;
 }
 
-/* The picture rewritten into the factory picture's own layout (owner 2026-11-30: prevent a picture that iDrive
- * starts but cannot show, which could stop it at every start). The car's factory id6hero_f22.png (owner,
+/* The picture rewritten into the factory picture's own layout (2026-11-30: prevent a picture that iDrive
+ * starts but cannot show, which could stop it at every start). The car's factory id6hero_f22.png (read
  * 2026-11-30) is: signature, IHDR (378x243, 8-bit RGBA, no interlace), pHYs, cHRM, ONE IDAT compressed at zlib
  * level 9 (header 78 DA), IEND; its rows use filters 0, 1, 2 and 4. This writes exactly that, with the factory
  * file's own pHYs and cHRM values. Nothing else from the user's file is kept: colour profiles, gamma, text,

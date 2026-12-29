@@ -1,4 +1,4 @@
-"""Build MStrobe's 17 layer PNGs (1056 x 252) from the owner's front (9.jpg) and rear (8.jpg) drawings.
+"""Build MStrobe's 17 layer PNGs (1056 x 252) from the front (9.jpg) and rear (8.jpg) drawings.
 
 Coordinates below are in SOURCE pixels (2000 x 1116 drawings), measured on gridded crops. The drawings are
 mirror-symmetric about x = 1000, so each right-hand lamp is the left one mirrored. Front view: the car's LEFT is

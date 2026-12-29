@@ -1,5 +1,5 @@
-// MHybrid: a plug-in hybrid's high-voltage battery, live (design docs/superpowers/specs/2026-12-10-mhybrid-design.md;
-// owner-approved look D:/BMW APP DEV/Previews/MHybrid_2026-12-10). Every diagnostic request is made by mhybrid-qnx
+// MHybrid: a plug-in hybrid's high-voltage battery, live.
+// Every diagnostic request is made by mhybrid-qnx
 // (src/mhybrid_worker.c), which reads what MHybrid-poll lists and sends a hybrid_frame on HYB_FRAME_PORT each cycle.
 //
 // Full-screen only, the MGFlasher way (tools/make_mhybrid.py, tools/tune_app.py): every page is the plain picture plus

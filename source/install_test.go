@@ -325,7 +325,7 @@ func TestVersionAndResolutionAreRequired(t *testing.T) {
 }
 
 // The installer fills in what the car reports: the version from nbt_version.txt and one of the three tested
-// screen sizes, so nobody has to type them (owner 2026-12-20). A typed version still has to match the car.
+// screen sizes, so nobody has to type them (2026-12-20). A typed version still has to match the car.
 func TestVersionAndScreenAreDetected(t *testing.T) {
 	pair := profiles["NBTevo_N18092I"]
 	fixture := compatibilityFixture{app: []byte("n18 app"), core: []byte("n18 core"), display: "- original size: x=1280, y=480\n"}
@@ -337,6 +337,9 @@ func TestVersionAndScreenAreDetected(t *testing.T) {
 	got := inspect(fixture, in, reportsHead)
 	if !got.Ready || got.Version != "NBTevo_N18092I" || got.screen != (panel{1280, 480}) || got.Resolution != "1280x480" {
 		t.Fatalf("not detected: %+v", got)
+	}
+	if got.ThemesMade || !slices.Equal(got.ThemesOnCar, []string{"vice"}) { // no themes are made for N18092I
+		t.Fatalf("iDrive themes not read: %+v", got)
 	}
 	in.Version = "NBTevo_M17345I"
 	if got := inspect(fixture, in, reportsHead); got.Ready || !strings.Contains(got.Result, "differs from the version reported") {
@@ -367,7 +370,7 @@ type shellFixture struct {
 
 func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 	// Simulate the head unit with real local shell/filesystem semantics.
-	const missingUtilities = "printf() { return 126; }\nls() { return 126; }\nrmdir() { echo 'rmdir: cannot execute - No such file or directory' >&2; return 126; }\nmv() { return 126; }\n"
+	const missingUtilities = "printf() { return 126; }\nls() { return 126; }\nrmdir() { echo 'rmdir: cannot execute - No such file or directory' >&2; return 126; }\nmv() { return 126; }\nhead() { echo 'head: cannot execute - No such file or directory' >&2; return 126; }\n"
 	shellDir := testShellPath(f.dir)
 	cmd := strings.ReplaceAll(command, root, shellDir)
 	if f.failStageMkdir && strings.HasPrefix(command, "umask 022 && mkdir ") && strings.HasSuffix(command, "/new-MBoost") {
@@ -502,7 +505,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 	}
 }
 
-// The car's install message says why the read-back failed (owner's car 2026-12-19: no reason was shown).
+// The car's install message says why the read-back failed (one car, 2026-12-19: no reason was shown).
 func TestUploadVerificationSaysWhy(t *testing.T) {
 	for _, c := range []struct {
 		fixture shellFixture
@@ -759,7 +762,10 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 	if strings.HasPrefix(cmd, "for f in ") {
 		return []byte("#Coded is: def,1180_480,touch_screen\n"), nil
 	}
-	if cmd == writableCheck || cmd == installedCheck() || cmd == carLanguageCheck || cmd == installLockCheck || cmd == freeSpaceScript || cmd == recordedAppsCheck {
+	if strings.Contains(cmd, themesDir) {
+		return []byte("vice\n"), nil
+	}
+	if cmd == writableCheck || cmd == installedCheck() || cmd == carLanguageCheck || cmd == installLockCheck || cmd == freeSpaceScript || cmd == hddSpaceScript || cmd == recordedAppsCheck {
 		return nil, nil
 	}
 	r.t.Fatalf("unexpected check: %s", cmd)
@@ -767,7 +773,7 @@ func (r compatibilityFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
 }
 
 // GitHub issue 6 (2017 F13 M6, 2026-12-09 report): "get screen 0" gave no properties, so the installer asked for
-// a size and the owner chose 1280x480, but iDrive draws on a 1440x540 layer (every layer's "original size"). The
+// a size and the user chose 1280x480, but iDrive draws on a 1440x540 layer (every layer's "original size"). The
 // layer's size is then the car's size, as the full-screen programs and MTools' snow already read it.
 func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
 	const version = "NBTevo_V20153I"
@@ -793,7 +799,7 @@ func TestUnreadableScreenUsesTheIDriveLayerSize(t *testing.T) {
 	fixture.display = "LayerManagerService returned: resource was not found\n"
 	input.DisplayResolution = "1280x480"
 	if got := inspect(fixture, input, reportsHead); !got.Ready || got.screen != (panel{1280, 480}) {
-		t.Fatal("neither size known: the owner's choice stands", got)
+		t.Fatal("neither size known: the user's choice stands", got)
 	}
 }
 
@@ -864,7 +870,7 @@ func TestInspectionRequiresMatchingFrameworksAndActivePanel(t *testing.T) {
 	}
 }
 
-// The page's free-space bar under My car (owner 2026-12-21): free and total MB from the car's df (QNX: 512-byte
+// The page's free-space bar under My car (2026-12-21): free and total MB from the car's df (QNX: 512-byte
 // blocks; total, used, available, capacity, mount at the end of the line); unknown (0, 0) when df can't be read.
 func TestCarSpaceReadsFreeAndTotal(t *testing.T) {
 	free, total := carSpace(shellFixture{dir: t.TempDir(), df: "/dev/hd0t177 277192672 96717032 180475640 35% /mnt/data/"})

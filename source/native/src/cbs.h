@@ -1,9 +1,8 @@
-/* Copied from Projects/ID6_App_Installer native/src/cbs_read.h (2026-12-10) and extended for MService resets
- * (design docs/superpowers/specs/2026-12-12-mservice-service-reset-design.md).
- * Service intervals (BMW CBS), read-only probe (owner-approved 2026-12-10, design
- * SERVICE_RESET_DESIGN_V2_2026-12-10.md). Pure helpers: no I/O, so tests/test_cbs_read.c can check them.
+/* Copied from the installer's cbs_read.h (2026-12-10) and extended for MService resets.
+ * Service intervals (BMW CBS), read-only probe (2026-12-10).
+ * Pure helpers: no I/O, so tests/test_cbs_read.c can check them.
  *
- * Facts (SERVICE_RESET_FACTS_2026-12-10.md, from BMW's compiled jobs; ids and codes only):
+ * Facts (from BMW's compiled jobs; ids and codes only):
  *   read  22 10 01 at the cluster 0x60, engine 0x12 and DSC 0x29 -> 62 10 01 + 12 bytes per item, no count byte
  *   item  0 number | 1-2 remaining (big-endian) | 3 low nibble unit (0 %, 1 x10 km, 2 days, F invalid), high
  *         nibble status | 4 service count (low 5 bits) | 5 availability % (FF invalid) | 6 forecast x1000 km
@@ -164,7 +163,7 @@ static inline int cbs_offered(unsigned id) {
     return 0;
 }
 
-/* The default reset of an item: 2E 10 01 01 <id> 64 1F 80 00 0F FF <month> <year> FF 00, month/year the owner
+/* The default reset of an item: 2E 10 01 01 <id> 64 1F 80 00 0F FF <month> <year> FF 00, month/year the
  * version's "no change" (CBS 6 0F 3F, CBS 5 FF FF). 15, or 0 when the version is not 5/6 or the item not offered. */
 static inline int cbs_reset_request(unsigned id, int version, unsigned char out[15]) {
     static const unsigned char head[] = {0x2E, 0x10, 0x01, 0x01, 0x00, 0x64, 0x1F, 0x80, 0x00, 0x0F, 0xFF};

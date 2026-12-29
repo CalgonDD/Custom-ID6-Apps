@@ -1,6 +1,6 @@
-/* accent_apps.h: the accent colour on OUR apps' buttons (2026-12-07, design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md
- * 0.12; owner: "the gauges themselves can be excluded from the accents. Just buttons" / "or even just the outline of
- * buttons in our custom apps"). Plain C on top of accent_core.h, no file access (src/accent_tool.c does that), so it
+/* accent_apps.h: the accent colour on OUR apps' buttons (2026-12-07).
+ * The gauges themselves are excluded from the accents: just buttons, or even just the outline of
+ * buttons in our custom apps. Plain C on top of accent_core.h, no file access (src/accent_tool.c does that), so it
  * is tested on the PC (tests/test_accent_apps.c).
  *
  * What changes is listed, picture by picture, in accent-apps.map (tools/make_accent_maps.py, shipped with MTools):

@@ -30,6 +30,13 @@ var appLanguageNames = map[string]string{
 // errLangVersion: the release has this language, but made for other app files than the ones in use.
 var errLangVersion = errors.New("the language download was made for other app files")
 
+// The offline installer (lang_offline.go) carries one language's signed download for its own app files: the code and
+// the three files. Empty in the normal installer.
+var (
+	offlineLanguage string
+	offlineFiles    fs.FS
+)
+
 type langPack struct {
 	Format    int               `json:"format"`
 	Version   string            `json:"version"`

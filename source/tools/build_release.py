@@ -21,6 +21,23 @@ def add_apk(dest, apk, hashes):
     hashes[out.name] = hashlib.sha256(out.read_bytes()).hexdigest()
 
 
+def build_exe(binary, ldflags, *more):
+    subprocess.run(["go", "build", "-mod=vendor", "-trimpath", *more, "-ldflags=" + ldflags, "-o", str(binary), "."], check=True)
+
+
+def build_offline(binary, ldflags, code, packs):
+    """The same installer with one language's signed download inside (lang_offline.go). Nothing else is written."""
+    inside = ROOT / "offline"
+    shutil.rmtree(inside, ignore_errors=True)
+    inside.mkdir()
+    try:
+        for end in (".zip", ".json", ".json.sig"):
+            shutil.copyfile(packs / f"ID6-Lang-{code}{end}", inside / f"ID6-Lang-{code}{end}")
+        build_exe(binary, ldflags, "-tags=offlinelang")
+    finally:
+        shutil.rmtree(inside)
+
+
 def launcher_info(binary, tag):
     """The list the installer checks before it updates itself (selfupdate.go): the new exe's version, size and hash."""
     data = binary.read_bytes()
@@ -32,6 +49,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", nargs="?", type=Path, help="output folder (default: dist)")
     parser.add_argument("--apk", type=Path, help="signed Android app to add to the release")
+    parser.add_argument("--offline", nargs=3, metavar=("CODE", "NAME", "PACKS"),
+                        help="only build the offline installer for one language, from the folder with its signed download")
     args = parser.parse_args()
     os.chdir(ROOT)
     subprocess.run([sys.executable, "tools/stage_payload.py", "--check"], check=True)
@@ -59,7 +78,13 @@ def main():
         if os.environ.get(env):
             ldflags += f" -X 'main.{var}={os.environ[env]}'"
     binary = dest / f"{name}.exe"
-    subprocess.run(["go", "build", "-mod=vendor", "-trimpath", "-ldflags=" + ldflags, "-o", str(binary), "."], check=True)
+    if args.offline:
+        code, language, packs = args.offline
+        binary = dest / f"{name} {language} Offline.exe"
+        build_offline(binary, ldflags, code, Path(packs).resolve())
+        print("Built", binary)
+        return
+    build_exe(binary, ldflags)
     archive = dest / (name.replace(" - ", "-").replace(" ", "-") + "-Windows-x64.zip" if label else "ID6-App-Installer-Windows-x64.zip")
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(binary, binary.name)
@@ -72,7 +97,7 @@ def main():
     hashes = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     hashes[binary.name] = hashlib.sha256(binary.read_bytes()).hexdigest()
     hashes[archive.name] = hashlib.sha256(archive.read_bytes()).hexdigest()
-    # The signed app files the installer downloads (ID6-App-Files.zip/.json/.json.sig), when the owner's key
+    # The signed app files the installer downloads (ID6-App-Files.zip/.json/.json.sig), when the signing key
     # file is named in ID6_PACK_KEY.
     if tag and os.environ.get("ID6_PACK_KEY"):
         env = {k: v for k, v in os.environ.items() if k not in ("GOOS", "GOARCH")}
@@ -85,6 +110,14 @@ def main():
             info.write_text(launcher_info(binary, tag), newline="\n")
             subprocess.run(["go", "run", "-mod=vendor", "./tools/packkey", "sign", str(info)], check=True, env=env)
             packs += [info.name, info.name + ".sig"]
+        # The iDrive themes (themes.go): the privately made packs, named in ID6_THEME_PACKS, under their release names
+        # with one signed list per iDrive version. BMW-derived: they only ever go into a release, never into git.
+        if os.environ.get("ID6_THEME_PACKS"):
+            subprocess.run([sys.executable, "tools/make_theme_lists.py", os.environ["ID6_THEME_PACKS"], str(dest)], check=True)
+            for themes in sorted(dest.glob("ID6-Themes-*.json")):
+                subprocess.run(["go", "run", "-mod=vendor", "./tools/packkey", "sign", str(themes)], check=True, env=env)
+                packs += [themes.name, themes.name + ".sig"]
+            packs += [p.name for p in sorted(dest.glob("ID6-Theme-*.pack"))]
         for pack in packs:
             hashes[pack] = hashlib.sha256((dest / pack).read_bytes()).hexdigest()
     if args.apk:

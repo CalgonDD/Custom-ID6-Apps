@@ -8,7 +8,7 @@
  * Rules:
  *  - a read that fails but keeps the link (-3, MOST only) pauses just that signal (gearbox 30 s, others 8 s), so a
  *    module that does not answer through the tunnel never costs the ~2 s wait every round;
- *  - one request per signal every READ_MS (owner 2026-12-17: was every second; a B48 logged CDB404, a missed message
+ *  - one request per signal every READ_MS (2026-12-17: was every second; a B48 logged CDB404, a missed message
  *    from the car's body gateway), every second only while a dial has no first value yet, at most FIRST_ROUNDS times;
  *  - the link is looked after and the lease offered back every CYCLE_MS (session);
  *  - the parent going away, SIGTERM or a lost link ends the worker; the plugin restarts it with back-off. */

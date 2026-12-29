@@ -1,4 +1,4 @@
-"""The gauge workers get their readings back by themselves after the car's gateway was gone for a while (owner 2026-12-21).
+"""The gauge workers get their readings back by themselves after the car's gateway was gone for a while (2026-12-21).
 
 The fake gateway goes away while the worker reads: "gone" (connections closed, new ones refused) or "silent" (it accepts
 but never answers). A worker that exits is started again after 2 s, as the plugins do. Checked: the time from the

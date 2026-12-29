@@ -1,6 +1,6 @@
 package main
 
-// MDrive (design docs/superpowers/specs/2026-12-15-mdrive-design.md): staged like the other full-screen apps, its
+// MDrive (2026-12-15): staged like the other full-screen apps, its
 // own copy of MBoost's collector as its worker, its settings removed on uninstall.
 
 import (
@@ -23,7 +23,7 @@ func TestMDriveStaged(t *testing.T) {
 	if displayName("MDrive") == "MDrive" {
 		t.Fatal("MDrive has no display name")
 	}
-	for _, f := range []string{"MDrive-units", "MDrive-units.tmp", "MDrive-health-log.txt", "MDrive-health-log.txt.previous", "MDrive-logs"} {
+	for _, f := range []string{"MDrive-units", "MDrive-units.tmp", "MDrive-sport", "MDrive-sport.tmp", "MDrive-sport-top", "MDrive-sport-top.tmp", "MDrive-health-log.txt", "MDrive-health-log.txt.previous", "MDrive-logs"} {
 		if !slices.Contains(appExtraFiles["MDrive"], f) {
 			t.Fatalf("MDrive uninstall misses %s: %v", f, appExtraFiles["MDrive"])
 		}
@@ -49,7 +49,7 @@ func TestMDriveDiagnosticsShowRecordings(t *testing.T) {
 	}
 }
 
-// Every kept recording comes back (owner 2026-12-24: two were made, only the newest was in the report). The older
+// Every kept recording comes back (2026-12-24: two were made, only the newest was in the report). The older
 // ones are a section of their own: a slow line that cuts it off still leaves the newest, and Save Diagnostics'
 // 3 MB snapshot does not fill up with them.
 func TestDiagnosticsBringBackTheOlderMDriveRecordings(t *testing.T) {

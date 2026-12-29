@@ -1,5 +1,5 @@
-"""The MTools accent colour pages (owner-approved 2026-12-07: Previews/MTools_Accent_2026-12-07, tools/preview_mtools_accent.py;
-design MTOOLS_ACCENT_COLOUR_DESIGN_2026-12-07.md 0.10-0.12), for tools/make_mtools_fullscreen.py.
+"""The MTools accent colour pages (2026-12-07,
+tools/preview_mtools_accent.py), for tools/make_mtools_fullscreen.py.
 
   place 10       the main page's "Accent colour" tile (current colour bar and name under the title)
   places 11-34   the colours page: Factory colour, 22 named colours, Custom...
@@ -180,7 +180,7 @@ def backgrounds():
                 d.text((x + w / 2, y + h - 12), "outline close", font=font(12), fill=DIM, anchor="mm")
         else:
             im.alpha_composite(colour_tile(w, h, "Custom...", None), (x, y))
-    d.text((TX0, 412), "Press the knob on a colour: it is set and iDrive restarts by itself.", font=font(19), fill=TEXT)
+    d.text((TX0, 412), "Press the knob on a colour: it is set and iDrive will be restarted.", font=font(19), fill=TEXT)
     d.text((TX0, 440), "Navigation, phone and music stop until iDrive is back. Our own apps change with it.",
            font=font(18), fill=DIM)
     out.append(im)

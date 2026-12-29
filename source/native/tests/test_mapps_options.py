@@ -1,12 +1,12 @@
-"""M Apps' one page and its OPTION menu (tools/make_mapps.py; single page 2026-12-08, owner: "it should all be one
-app"; combined OPTION menu 2026-12-07: "pressing options always shows every option"):
+"""M Apps' one page and its OPTION menu (tools/make_mapps.py; single page 2026-12-08: it is all one
+app; combined OPTION menu 2026-12-07: pressing Options always shows every option):
   - ONE M Apps page (src/mapps_ids.h kMAppsState); the five apps' own main pages are gone, and no action, entry or
     page parent points at one of them any more;
   - its strip: five buttons whose actions are plain raActions (kMAppsStripPress0 + button: no page change, so iDrive
     has nothing to preview and no BACK history) with selectActions kMAppsStripSelect0 + button;
   - MLaunch's tiles and MStrobe's buttons on it, after the strip, start hidden and not selectable (MShift first);
   - its OPTION menu: every app's own entries in strip order, each text starting with its app's name and a unit
-    entry saying which units (owner 2026-12-09); a settings entry is a
+    entry saying which units (2026-12-09); a settings entry is a
     combinedAction (its raAction in kMAppsSettingsAlias, then the hmiAction to that settings page); an act-at-once
     entry is a raAction in the alias table (the plugin switches to that app and runs the entry's own action);
   - no <events> (BACK is iDrive's own now).
@@ -21,14 +21,14 @@ APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
 OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe": 9000}
 
 
-# M Apps' OPTION texts, in strip order (owner 2026-12-09: each says its app, and a unit entry its units).
+# M Apps' OPTION texts, in strip order (2026-12-09: each says its app, and a unit entry its units).
 MAPPS_TEXTS = [
     "MShift: Shift light setting", "MShift: Speed units (mph / km/h)",
     "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
     "MTemps: Temperature units (C / F)", "MTemps: Target temperatures", "MTemps: Third dial (gearbox / M differential)",
     "MLaunch: Units mph", "MLaunch: Units km/h",
     "MStrobe: Button 1, choose its pattern", "MStrobe: Button 2, choose its pattern",
-    "MStrobe: Button 3, choose its pattern", "MStrobe: Button 4, choose its pattern",   # the owner's, 2026-12-12
+    "MStrobe: Button 3, choose its pattern", "MStrobe: Button 4, choose its pattern",   # 2026-12-12
     "MStrobe pattern: Wig-wag (high beams L/R)", "MStrobe pattern: Side chase (indicators L/R)",
     "MStrobe pattern: Police (L/R)", "MStrobe pattern: UK Covert", "MStrobe pattern: Rear wig-wag (brake lights L/R)",
     "MStrobe: High beam left/right test", "MStrobe: Rear lamp test (brake/indicator/reverse L/R)",
@@ -98,8 +98,7 @@ class OnePageTest(unittest.TestCase):
         self.assertEqual(len(comps[6:]), 4 + 6 + 17)   # MLaunch's four tiles, MStrobe's six + its patterns view
 
     def test_no_app_option_missing(self):
-        """Every OPTION entry of the five apps, on any of their pages, is in M Apps' menu (owner 2026-12-09: "make
-        sure all the options are in M Apps ... even new options we have added")."""
+        """Every OPTION entry of the five apps, on any of their pages, is in M Apps' menu (2026-12-09)."""
         theirs = []
         for app in APPS:
             pa = ET.parse(NATIVE / "plugin" / f"{app}.xml").getroot().find("pluginApp")
@@ -151,7 +150,7 @@ class OnePageTest(unittest.TestCase):
 
 
 class ActionNumbersTest(unittest.TestCase):
-    """GitHub #20 (Josh, 2026-12-13): MStrobe's actions 50, 51 and 60-63 were also model numbers, and on his car none
+    """GitHub #20 (2026-12-13): MStrobe's actions 50, 51 and 60-63 were also model numbers, and on that car none
     of them ever reached the plugin ("Button N: choose pattern" did nothing). No action number may be a model's too."""
 
     def test_no_action_number_is_also_a_model_number(self):

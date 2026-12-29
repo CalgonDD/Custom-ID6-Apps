@@ -3,7 +3,7 @@
 The fake is an HSFZ server on 127.0.0.1 that does what the car did on 2026-12-08 (MService chat, results/car_write_*):
 ERASE (31 01 A0 80) empties the history file, ADD (31 01 A0 81 + record) appends the record, each answered
 71 01 A0 8x 00. Faults can be injected per request. The worker runs in a temporary folder (its paths are relative in
-the host build). The dealer entry used here is car-shaped with a made-up workshop number (never the owner's).
+the host build). The dealer entry used here is car-shaped with a made-up workshop number (never a real one).
 
 Usage (from native/): python tests/test_mservice_worker.py [path to worker]"""
 import os

@@ -1,6 +1,7 @@
 """Every installed iDrive page file (plugin/*.xml) is whole (2026-12-07):
 - no two actions, models, states or components share an id (duplicate component ids reset the head
-  unit). MBoost's model 126 is both a Richtext and its plain picture since 2026-11-27, car-proven, so it is allowed;
+  unit), and no component has a page's number (2026-12-28, emulator: Tools' picture 300 beside its page 300: no tile
+  opened its page and the knob was dead). MBoost's model 126 is both a Richtext and its plain picture since 2026-11-27, car-proven, so it is allowed;
 - every reference resolves: a component's action / selectAction / model / textModel / imageModel, an hmiAction's
   target, a state's parentId, the entry's action and previewModel, a preview model's previewState (2026-12-07: a
   regenerated MTemps.xml kept its entry's previewModel 950 after the model itself was dropped);
@@ -51,6 +52,7 @@ class PluginXmlTest(unittest.TestCase):
                                    ("state", states, set()), ("component", comps, set())):
             dup = sorted(k for k, n in ids.items() if n > 1 and k not in allowed)
             self.assertEqual(dup, [], f"{app}: duplicate {kind} ids")
+        self.assertEqual(sorted(states.keys() & comps.keys()), [], f"{app}: a component has a page's id")
         bad = []
         for s in pa.find("hmiStates"):
             if s.get("parentId") and s.get("parentId") not in states:

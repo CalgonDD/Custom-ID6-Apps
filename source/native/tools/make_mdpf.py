@@ -1,4 +1,4 @@
-"""MDPF: the diesel particulate filter (design docs/superpowers/specs/2026-12-16-mdpf-design.md). Built with
+"""MDPF: the diesel particulate filter. Built with
 tools/tune_app.py the MxDrive way: the plain picture plus real buttons; src/dash_screen.c draws it all.
 
 Pages: 100 the filter and Start regeneration, 101 New filter fitted.

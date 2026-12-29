@@ -1,4 +1,4 @@
-/* mapps-screen-qnx: M Apps' one full-screen window (2026-12-07, owner-approved MAPPS_V2_DESIGN_2026-12-07.md).
+/* mapps-screen-qnx: M Apps' one full-screen window (2026-12-07).
  *
  * The five M Apps apps (MShift, MBoost, MTemps, MLaunch, MStrobe) each used to start their own full-screen program
  * (mshift-screen-qnx or dash-screen-qnx), so moving along the left strip closed one window and opened another. This

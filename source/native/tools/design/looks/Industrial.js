@@ -1,6 +1,6 @@
-// Industrial (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22/07_Industrial.jpg; drawing: design kit
-// looks5.js + looks6.js): pit-lane utility. Grey plates with a yellow top edge, big digits, stepped bars, hazard stripes.
-// Differences from the drawing, because of what the apps send: MShift's speed stands beside the engine speed (same
+// Industrial (2026-12-22):
+// pit-lane utility. Grey plates with a yellow top edge, big digits, stepped bars, hazard stripes.
+// Limits set by what the apps send: MShift's speed stands beside the engine speed (same
 // digit pictures: one size, one line) and the rev slab below is 32 steps; MBoost's small units are part of the values;
 // the big Boost reading and the Launch time get a thin step bar (the apps send one, the drawing had none).
 const DESIGN_LOOK = (() => {

@@ -1,4 +1,4 @@
-# Build MTools with the QNX SDP 6.5 toolchain. Run from anywhere: powershell -File C:\qnxbuild\MTools\build.ps1
+# Build MTools with the QNX SDP 6.5 toolchain. Run from anywhere: powershell -File <path>\MTools\build.ps1
 # Output: out\MTools\ (the folder to copy to /var/opt/hmi/data/ID5/Plugins/MTools on the car).
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot

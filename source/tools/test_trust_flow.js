@@ -28,7 +28,7 @@ vm.runInContext(`
   buildInput = () => { throw new Error('Trusting the car must not rebuild the current form'); };
   wireCoreActions(); wireUninstallAndBackups(); wireDiagnostics(); wireRestart();
 `, ctx);
-// A car's key is trusted by itself (owner 2026-12-21), and the action goes on with exactly what was asked.
+// A car's key is trusted by itself (2026-12-21), and the action goes on with exactly what was asked.
 const kinds = ["inspect", "install", "recover", "uninstall", "uninstallselected", "deletebackups", "restartidrive", "diagnostics"];
 for (const kind of kinds) {
   vm.runInContext(`
@@ -75,6 +75,8 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
   for (const m of go.matchAll(/(?:because\(|whenLost\(|\bcode = |\bcode, details = |Problem: +|\.Problem = |\.Problem, \w+\.Vars = )"([a-z]+)"/g)) sent.add(m[1]);
   for (const m of go.matchAll(/return "([a-z]+)", (?:nil|details)\r?\n/g)) sent.add(m[1]);
   sent.delete("damaged");   // a download reason (appsErr_), not a problem box
+  const themeReasons = [...sent].filter((c) => c.startsWith("theme"));   // shown in the iDrive themes box (<code>Text), not a problem box
+  for (const c of themeReasons) sent.delete(c);
   assert.deepEqual([...sent].sort(), Object.keys(PROBLEMS).sort());
   const blanks = { version: 1, screen: 1, need: 1, free: 1, app: 1, other: 1, count: 1, reason: 1, raw: 1, language: 1 };
   const dir = path.join(__dirname, "../web/i18n");
@@ -88,6 +90,8 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
       assert.equal(placeholders(text[k]), placeholders(english[k]), file + " " + k);
     }
   }
+  assert.ok(themeReasons.length >= 8);
+  for (const c of themeReasons) assert.ok(english[c + "Text"], c + "Text");
   for (const [code, p] of Object.entries(PROBLEMS)) {
     const keys = ["", "_why", ...(p.car ? ["_car"] : []), ...Array.from({ length: p.tips }, (_, i) => "_" + (i + 1))].map((k) => "p_" + code + k);
     for (const k of keys) assert.ok(english[k], k);
@@ -99,7 +103,7 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
   console.log(Object.keys(PROBLEMS).length + " reasons, each with its texts in every language.");
 }
 
-// Owner 2026-12-21: the M branding switch lines up the apps on the car for an update, or they would keep the old
+// 2026-12-21: the M branding switch lines up the apps on the car for an update, or they would keep the old
 // pictures; switched back, only the ticks it made itself go.
 {
   const boxes = {};
@@ -110,7 +114,7 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
     box = (prefix, name) => boxes[prefix + name];
     onInstallTick = renderRows = updateButtonStates = () => {};
     state.onCar = ["MBoost", "MTemps", "MCodes", "MHDLive", "Airplay"];
-    boxes.installMTemps.checked = true;     // the owner's own tick
+    boxes.installMTemps.checked = true;     // the user's own tick
     boxes.uninstallMCodes.checked = true;   // being removed
     updateForBranding();
   `, ctx);
@@ -130,7 +134,7 @@ console.log("The car's key is trusted by itself, for all eight actions, and a ch
   const store = {};
   let lines = 0;
   ctx.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = v), removeItem: (k) => delete store[k] };
-  ctx.document.createElement = () => ({ querySelector: () => ({}) });
+  ctx.document.createElement = () => ({ querySelector: () => ({}), append() {} });
   node("done-list").appendChild = () => lines++;
   const step = () => vm.runInContext("state.step", ctx);
   const event = (kind, result) => { ctx.result = result; vm.runInContext("window.__ipcEvent('" + kind + "', result)", ctx); };

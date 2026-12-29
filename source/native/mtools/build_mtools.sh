@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds MTools (the owner's app, reviewed and fixed 2026-11-27) for the installer: the same qcc commands as
-# build.ps1, plus -lz for the picture tool's full PNG check. Works in C:/qnxbuild/MTools (no spaces), then copies
+# Builds MTools (reviewed and fixed 2026-11-27) for the installer: the same qcc commands as
+# build.ps1, plus -lz for the picture tool's full PNG check. Works in a folder with no spaces in its path, then copies
 #   libMTools.so, mtools-snow-qnx, mtools-picture-qnx,
-#   mtools-accent-qnx, mtools-theme-qnx                    -> native/out/
+#   mtools-accent-qnx, mtools-theme-qnx, mtools-look-qnx   -> native/out/
 #   MTools.manifest, MTools.xml, MTools_ALL_Texts.zip,
 #   MTools_ALL_Images.zip (one blank picture: the installer's usual seven files; MTools shows no pictures)
 #                                                          -> native/plugin/
@@ -27,10 +27,11 @@ qccr $C src/snow.c out/build_id.o -lm -lsocket -o out/mtools-snow-qnx
 qccr $C src/picture_tool.c out/build_id.o -lz -o out/mtools-picture-qnx
 qccr $C src/accent_tool.c out/build_id.o -lz -lm -o out/mtools-accent-qnx   # the accent colour (2026-12-07)
 qccr $C src/theme_tool.c out/build_id.o -lz -lm -o out/mtools-theme-qnx   # the iDrive theme (2026-12-16)
+qccr $C src/look_tool.c out/build_id.o -o out/mtools-look-qnx   # app themes from the hard disk (2026-12-27)
 qccr -V4.4.2,gcc_ntoarmv7le_gpp -lang-c++ -Wc,-std=gnu++98 -Wall -Wextra -Werror -O2 -fno-exceptions -fPIC -shared \
     -Iinclude src/mtools_plugin.cpp out/build_id.o frameworks/libAppFramework.A.so frameworks/libCoreFramework.A.so \
     -Wl,--allow-shlib-undefined -Wl,-soname,libMTools.so -o out/libMTools.so
-cp out/libMTools.so out/mtools-snow-qnx out/mtools-picture-qnx out/mtools-accent-qnx out/mtools-theme-qnx "$NATIVE/out/"
+cp out/libMTools.so out/mtools-snow-qnx out/mtools-picture-qnx out/mtools-accent-qnx out/mtools-theme-qnx out/mtools-look-qnx "$NATIVE/out/"
 cp "$HERE/package/MTools.manifest" "$HERE/package/MTools.xml" "$NATIVE/plugin/"
 # Texts: the same English texts for every language iDrive may ask for, Latin-1 (as build.ps1). Images: one blank.
 /c/Python315/python.exe -I - "$HERE/package/texts.txt" "$NATIVE/plugin" "$HERE/package/images" <<'PYEOF'

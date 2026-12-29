@@ -1,6 +1,6 @@
-// Telemetry (owner approved 2026-12-22, Previews/Look_Telemetry_2026-12-22; drawing: design kit looks4.js): race-engineer
+// Telemetry (2026-12-22): race-engineer
 // data tiles. Dark blue tiles, a boxed value with a coloured edge, and the car's own "last 8 seconds" graph in each.
-// Differences from the drawing, because of what the apps send: see each page.
+// Limits set by what the apps send: see each page.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Telemetry, DIMBAR = "#1F3A5E", soft = c => c + "38";
   // a graph's fixed part: two dotted lines, the base line and the time words; the car draws the line and fill in [x, y, w, h]

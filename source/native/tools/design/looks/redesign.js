@@ -1,5 +1,5 @@
-// Each look's own layout for MLaunch, MTools, MHybrid and SaveDiag (owner approved 2026-12-21: "they're also meant to be
-// redesigns as well as a different look"; Previews/Looks_redesign_2026-12-21). One function draws the whole screen for
+// Each look's own layout for MLaunch, MTools, MHybrid and SaveDiag (2026-12-21): they are
+// redesigns as well as a different look. One function draws the whole screen for
 // one state S of the app; redesign_parts.js draws it in every state the app can show and splits what changes into the
 // app's pictures. live(): a text the app sends (its place, not its words). FITS: the longest things the app says there.
 {   // a block: many names here are also names in the design kit
@@ -31,7 +31,8 @@ const ico = (i, x, y, s, c, w = 5) => {
     `<path d="M28 -24A37 37 0 1 0 37 6M32 -42V-20H10" ${a}/>`,
     `<path d="${DROP}" ${a}/>`,
     `<path d="M-42 -26H42V20H-42ZM-16 36H16M0 20V36M-42 -10H42M-14 -10V20" ${a}/>`,
-    `<path d="M0 -40V10M-20 -8L0 12L20 -8M-38 14V36H38V14" ${a}/>`][i]);
+    `<path d="M0 -40V10M-20 -8L0 12L20 -8M-38 14V36H38V14" ${a}/>`,
+    `<path d="M-38 -38H-7V-7H-38ZM7 -38H38V-7H7ZM-38 7H-7V38H-38ZM7 7H38V38H7Z" ${a}/>`][i]);
 };
 const vline = (x, y, h, c) => bg(R(x, y, 1.5, h, c || C.line2)), hline = (x, y, w, c) => bg(R(x, y, w, 1.5, c || C.line2));
 const knob = (cx, cy, r, c) => bg(circ(cx, cy, r, grad(0, cy - r, 0, cy + r, [[0, "#55555C"], [.5, "#1E1E21"], [1, "#3A3A40"]])) + circ(cx, cy, r - 7, grad(0, cy - r, 0, cy + r, [[0, "#26262A"], [1, "#101012"]])) + (c ? circ(cx, cy, r - 14, "none", `stroke="${c}" stroke-width="4"`) : ""));
@@ -40,11 +41,24 @@ const oval = (cx, cy, rx, ry, c, w, o = "") => `<ellipse cx="${cx}" cy="${cy}" r
 const closed = p => [...p, p[0]];
 const bike = (x, y, c, k = 1) => circ(x + 16 * k, y, 15 * k, "none", `stroke="${c}" stroke-width="${5 * k}"`) + circ(x + 68 * k, y, 15 * k, "none", `stroke="${c}" stroke-width="${5 * k}"`) + line([[4, -20], [36, -31], [64, -22], [76, -12]].map(([a, b]) => [x + a * k, y + b * k]), "#FFFFFF", 5 * k);
 
-// ---- MTools: the five things on its main page. The knob goes 0 to 4, so they read in that order, left to right: with
-// Effects in the middle the knob jumped over it (car 2026-12-21). pick(): where the knob is, with the ring round item i.
-const ITEMS = ["Effects", "Car picture", "Restart iDrive", "Accent colour", "iDrive theme"], SAID = { 1: "from USB or restore", 2: "asks first" }, SENT = { 0: "effect", 3: "accent", 4: "theme" };
+// ---- MTools: the six things on its main page. The knob goes Effects, App themes, Car picture, Restart iDrive, Accent
+// colour, iDrive theme (ORDER), so they read in that order, left to right: with Effects in the middle the knob jumped
+// over it (car 2026-12-21). pick(): where the knob is, with the ring round item i.
+// App themes (item 5, 2026-12-27) is drawn only in the states that show it (apps: 1 lit, 2 "no themes on this
+// car", which redesign_parts.js makes faint): it lands in the app's pictures 55941 / 55942, not in the page.
+const ITEMS = ["Effects", "Car picture", "Restart iDrive", "Accent colour", "iDrive theme", "App themes"], SAID = { 1: "from USB or restore", 2: "asks first", 5: "the look of each app" }, SENT = { 0: "effect", 3: "accent", 4: "theme" };
+const ORDER = [0, 5, 1, 2, 3, 4], NONE = "no themes on this car", pic = i => i === 5 ? 6 : i;
+const said = i => i === 5 && S.apps === 2 ? NONE : SAID[i];
 const name = (i, x, y, z, a = "l", c, w = 600) => t(x, y, ITEMS[i], z, c || C.text, w, a);
-const under = (i, x, y, z, width, a = "l", c = C.dim) => SENT[i] ? live(SENT[i], x, y, z, width, { a, c }) : t(x, y, SAID[i], fitting([SAID[i]], z, 500, width), c, 500, a);
+const under = (i, x, y, z, width, a = "l", c = C.dim) => SENT[i] ? live(SENT[i], x, y, z, width, { a, c }) : t(x, y, said(i), fitting(i === 5 ? [SAID[5], NONE] : [SAID[i]], z, 500, width), c, 500, a);
+const apps = draw => {   // what draw() puts behind the page's parts goes in the picture too, under its other parts
+  if (!S.apps) return;
+  const b = P.bg, s = P.st, n = P.tx.length, r = P.rings;
+  draw(); const behind = P.bg.slice(b.length); P.bg = b; P.st = s; P.tx.length = n; P.rings = r;
+  st(behind); draw(); P.bg = b;
+};
+const each = (i, draw) => i === 5 ? apps(draw) : draw();
+const halves = s => { const w = s.split(" "), k = Math.ceil(w.length / 2); return [w.slice(0, k).join(" "), w.slice(k).join(" ")]; };
 const pick = (i, x, y, draw) => { PLACES["item" + i] = { x, y }; if (S.focus === i) draw(); };
 const boxed = (i, x, y, w, h, r) => pick(i, x, y, () => ring(x, y, w, h, r));
 const round = (i, x, y, r) => pick(i, x, y, () => { P.rings += circ(x, y, r, "none", `stroke="${C.ring}" stroke-width="5"`); });
@@ -101,11 +115,9 @@ const NEW = {
       knob(cx, cy, r, C.amber);
       for (let i = 0; i < 60; i++) bg(seg(cx, cy, r - 32, r - (i % 5 ? 24 : 18), i * 6, i % 5 ? 1.5 : 3, i % 5 ? "#6A6A70" : "#F6F3EE"));
       st(ico(0, cx, cy - 58, 66, C.amber)); name(0, cx, cy + 32, 42, "m"); under(0, cx, cy + 70, 25, 230, "m", C.label); round(0, cx, cy, r + 9);
-      for (let i = 1; i < 5; i++) {
-        const x = 500 + (i - 1) % 2 * 384, y = 78 + (i > 2) * 194;
-        plate(i, x, y, 370, 178); st(circ(x + 74, y + 89, 48, "#0E0E10", 'stroke="#4A4A50" stroke-width="3"') + ico(i, x + 74, y + 89, 56, C.text));
-        name(i, x + 142, y + 84, 31); under(i, x + 142, y + 118, 22, 212);
-      }
+      const at = (i, x, y, w, h) => { const m = y + h / 2; plate(i, x, y, w, h); st(circ(x + 64, m, 40, "#0E0E10", 'stroke="#4A4A50" stroke-width="3"') + ico(pic(i), x + 64, m, 46, C.text)); name(i, x + 122, m - 3, 29); under(i, x + 122, m + 27, 21, w - 140); };
+      apps(() => at(5, 500, 78, 754, 112));
+      for (let i = 1; i < 5; i++) at(i, 500 + (i - 1) % 2 * 384, 202 + (i > 2) * 124, 370, 116);
     },
     MHybrid() {
       const cx = 640, cy = 246, r = 186, a = v => 150 + 240 * v;
@@ -140,7 +152,7 @@ const NEW = {
   Track: {
     MTools() {
       st(R(24, 56, 500, 408, C.amber) + ico(0, 274, 182, 170, "#000000", 7)); name(0, 274, 350, 84, "m", "#000000"); under(0, 274, 404, 40, 460, "m", "#000000"); boxed(0, 24, 56, 500, 408, 2);
-      for (let i = 1; i < 5; i++) { const y = 56 + (i - 1) * 104; bg(R(548, y, 708, 96, "#1E2023") + R(548, y, 96, 96, "#33363B")); st(ico(i, 596, y + 48, 58, "#FFFFFF", 6)); name(i, 668, y + 64, 46); under(i, 1236, y + 62, 30, 280, "r"); boxed(i, 548, y, 708, 96, 2); }
+      ORDER.slice(1).forEach((i, k) => each(i, () => { const y = 56 + k * 83; bg(R(548, y, 708, 76, "#1E2023") + R(548, y, 76, 76, "#33363B")); st(ico(pic(i), 586, y + 38, 46, "#FFFFFF", 6)); name(i, 646, y + 52, 38); under(i, 1236, y + 49, 26, 280, "r"); boxed(i, 548, y, 708, 76, 2); }));
     },
     MHybrid() {
       const X = v => 24 + 860 * v;
@@ -166,11 +178,10 @@ const NEW = {
   // ============================================================== EASY READ: few things, very large
   Easy_Read: {
     MTools() {
-      [[24, 58, 814, 196], [854, 58, 400, 196], [24, 270, 400, 196], [438, 270, 400, 196], [854, 270, 400, 196]].forEach(([x, y, w, h], i) => {
-        B(x, y, w, h, "", {}); boxed(i, x, y, w, h, 16);
-        if (!i) { st(ico(0, x + 130, y + 98, 130, C.cyan, 7)); name(0, x + 240, y + 98, 72); under(0, x + 240, y + 148, 36, 540, "l", C.label); }
-        else { st(ico(i, x + w / 2, y + 66, 84, C.text, 7)); name(i, x + w / 2, y + 162, 46, "m"); }
-      });
+      const cell = (i, x, y, w, h) => { B(x, y, w, h, "", {}); boxed(i, x, y, w, h, 16); };
+      cell(0, 24, 58, 814, 196); st(ico(0, 154, 156, 130, C.cyan, 7)); name(0, 264, 156, 72); under(0, 264, 206, 36, 540, "l", C.label);
+      apps(() => { cell(5, 854, 58, 402, 196); st(ico(6, 1055, 112, 76, C.text, 7)); name(5, 1055, 196, 44, "m"); under(5, 1055, 234, 26, 378, "m", C.label); });
+      for (let i = 1; i < 5; i++) { const x = 24 + (i - 1) * 311; cell(i, x, 270, 299, 196); st(ico(i, x + 149.5, 336, 84, C.text, 7)); name(i, x + 149.5, 430, 36, "m"); }
     },
     MHybrid() {
       [0, 1, 2, 3].forEach(i => {
@@ -197,8 +208,8 @@ const NEW = {
   Retro: {
     MTools() {
       tile(24, 56, 1232, 410, 4); t(48, 94, "MAIN MENU", 26, C.label); hline(48, 108, 1184);
-      ITEMS.forEach((s, i) => { const y = 124 + i * 66; t(66, y + 40, i + 1 + "", 30, C.text, 600); st(ico(i, 130, y + 29, 34, C.text, 7)); t(170, y + 40, s.toUpperCase(), 32, C.text, 600); let d = ""; for (let x = 520; x < 780; x += 16) d += R(x, y + 36, 4, 4, C.dim); st(d); under(i, 1216, y + 40, 30, 410, "r", C.text);
-        pick(i, 40, y, () => { P.rings += R(40, y, 1200, 58, C.amber, `fill-opacity=".28" rx="3" stroke="${C.ring}" stroke-width="4"`) + R(40, y, 14, 58, C.ring); }); });
+      ORDER.forEach((i, k) => each(i, () => { const y = 116 + k * 57; t(66, y + 35, k + 1 + "", 28, C.text, 600); st(ico(pic(i), 130, y + 25, 30, C.text, 7)); t(170, y + 35, ITEMS[i].toUpperCase(), 30, C.text, 600); let d = ""; for (let x = 520; x < 780; x += 16) d += R(x, y + 31, 4, 4, C.dim); st(d); under(i, 1216, y + 35, 28, 410, "r", C.text);
+        pick(i, 40, y, () => { P.rings += R(40, y, 1200, 50, C.amber, `fill-opacity=".28" rx="3" stroke="${C.ring}" stroke-width="4"`) + R(40, y, 14, 50, C.ring); }); }));
     },
     MHybrid() {
       EIGHT.forEach(i => { const x = 24 + i % 4 * 233, y = 56 + (i >> 2) * 180; tile(x, y, 225, 172, 3);
@@ -227,12 +238,12 @@ const NEW = {
   // ============================================================== NEON: light over a dark horizon, arches and tubes
   Neon: {
     MTools() {
-      bg(line([[150, 216], [412, 190], [648, 172], [884, 190], [1140, 262]], C.line2, 4)); for (let i = -8; i <= 8; i++) bg(`<line x1="${640 + i * 50}" y1="430" x2="${640 + i * 190}" y2="480" stroke="#4A2E8C" stroke-opacity=".5"/>`); [430, 438, 451, 468].forEach(y => bg(R(0, y, 1280, 1, "#4A2E8C")));
-      [[150, 216, 116], [412, 190, 84], [648, 172, 84], [884, 190, 84], [1140, 262, 84]].forEach(([x, y, r], i) => {
-        const c = i ? "#7C5CFF" : "#FF3DA5"; st(circ(x, y, r, "#0D0820") + circ(x, y, r, "none", `stroke="${c}" stroke-width="13" stroke-opacity=".2"`) + circ(x, y, r, "none", `stroke="${c}" stroke-width="4"`) + ico(i, x, y - (i ? 6 : 26), 88, i ? "#D9CCFF" : "#FFFFFF"));
-        round(i, x, y, r + 12); if (i) name(i, x, y + r + 38, 28, "m"); else name(0, x, y + 58, 38, "m");
-      });
-      under(0, 150, 374, 28, 270, "m", "#FF8CCB"); under(3, 884, 342, 22, 236, "m", C.label); under(4, 1140, 414, 22, 210, "m", C.label); t(640, 414, "Turn to choose, press to open", 24, C.label, 500, "m");
+      bg(line([[140, 216], [356, 196], [548, 176], [740, 170], [932, 184], [1136, 250]], C.line2, 4)); for (let i = -8; i <= 8; i++) bg(`<line x1="${640 + i * 50}" y1="430" x2="${640 + i * 190}" y2="480" stroke="#4A2E8C" stroke-opacity=".5"/>`); [430, 438, 451, 468].forEach(y => bg(R(0, y, 1280, 1, "#4A2E8C")));
+      [[140, 216, 110], [548, 176, 74], [740, 170, 74], [932, 184, 74], [1136, 250, 74], [356, 196, 74]].forEach(([x, y, r], i) => each(i, () => {
+        const c = i ? "#7C5CFF" : "#FF3DA5"; st(circ(x, y, r, "#0D0820") + circ(x, y, r, "none", `stroke="${c}" stroke-width="13" stroke-opacity=".2"`) + circ(x, y, r, "none", `stroke="${c}" stroke-width="4"`) + ico(pic(i), x, y - (i ? 0 : 26), i ? 76 : 88, i ? "#D9CCFF" : "#FFFFFF"));
+        round(i, x, y, r + 12); if (i) name(i, x, y + r + 36, 24, "m"); else name(0, x, y + 58, 38, "m"); if (i === 5) under(5, x, y + r + 60, 19, 190, "m", C.label);
+      }));
+      under(0, 140, 370, 26, 262, "m", "#FF8CCB"); under(3, 932, 320, 20, 186, "m", C.label); under(4, 1136, 386, 20, 186, "m", C.label); t(640, 420, "Turn to choose, press to open", 24, C.label, 500, "m");
     },
     MHybrid() {
       const cx = 640, cy = 236, r = 158, A = v => 135 + 270 * v; bg(arc(cx, cy, r, 135, 405, 24, C.off) + seg(cx, cy, r - 24, r + 24, A(P0), 4, "#FFFFFF"));
@@ -259,9 +270,10 @@ const NEW = {
   // ============================================================== ELEGANT: type and hairlines, no boxes
   Elegant: {
     MTools() {
-      ITEMS.forEach((s, i) => { const x = 24 + i * 246, cx = x + 123; if (i) vline(x, 96, 300); st(ico(i, cx, 172, 84, C.label, 2.5)); name(i, cx, 288, 34, "m", C.text, 500); under(i, cx, 330, 23, 226, "m");
-        pick(i, x, 408, () => { P.rings += R(x, 407, 246, 5, C.amber) + R(x + 1, 96, 245, 310, C.amber, 'fill-opacity=".10"'); }); });
-      hline(24, 410, 1232); t(640, 454, "Turn to choose, press to open", 24, C.dim, 500, "m");
+      for (let k = 1; k < 6; k++) vline(24 + k * 205, 96, 300);
+      ORDER.forEach((i, k) => each(i, () => { const x = 24 + k * 205, cx = x + 102.5; st(ico(pic(i), cx, 172, 76, C.label, 2.5)); name(i, cx, 286, 28, "m", C.text, 500); under(i, cx, 326, 21, 190, "m");
+        pick(i, x, 408, () => { P.rings += R(x, 407, 205, 5, C.amber) + R(x + 1, 96, 204, 310, C.amber, 'fill-opacity=".10"'); }); }));
+      hline(24, 410, 1230); t(640, 454, "Turn to choose, press to open", 24, C.dim, 500, "m");
     },
     MHybrid() {
       const X = v => 24 + 1232 * v; t(640, 82, "POWER", 24, C.dim, 500, "m"); power(640, 178, 100, 280, { a: "m", w: 500 }); t(640, 216, "kilowatts", 24, C.dim, 500, "m"); hline(24, 246, 1232); bg(R(X(P0) - 1, 234, 2, 24, C.text)); t(24, 224, "charging", 24, C.dim); t(1256, 224, "using", 24, C.dim, 500, "r");
@@ -284,9 +296,11 @@ const NEW = {
   // ============================================================== DUSK: a phone-like home screen, dark enough for the night
   Dusk: {
     MTools() {
-      const cs = ["#1D6FE8", "#1E9E72", "#E8703F", "#DDE4EC", "#7159E0"];
+      const cs = ["#1D6FE8", "#1E9E72", "#E8703F", "#DDE4EC", "#7159E0", "#0F9AA8"];
       tile(24, 58, 452, 406, 26); bg(R(48, 82, 404, 190, cs[0], 'rx="20"')); st(ico(0, 250, 177, 140, "#FFFFFF", 6)); name(0, 48, 334, 50); under(0, 48, 384, 32, 400, "l", C.label); t(48, 432, "Press to change", 25, C.dim); boxed(0, 24, 58, 452, 406, 26);
-      for (let i = 1; i < 5; i++) { const x = 500 + (i - 1) % 2 * 384, y = 58 + (i > 2) * 209; tile(x, y, 372, 197, 26); bg(R(x + 22, y + 22, 92, 92, cs[i], 'rx="24"')); st(ico(i, x + 68, y + 68, 60, i === 3 ? "#16202B" : "#FFFFFF", 6)); name(i, x + 22, y + 156, 31); under(i, x + 22, y + 184, 21, 330); boxed(i, x, y, 372, 197, 26); }
+      const card = (i, x, y, w, h) => { tile(x, y, w, h, 26); bg(R(x + 20, y + 24, 80, 80, cs[i], 'rx="22"')); st(ico(pic(i), x + 60, y + 64, 52, i === 3 ? "#16202B" : "#FFFFFF", 6)); name(i, x + 120, y + 62, 30); under(i, x + 120, y + 92, 20, w - 140); boxed(i, x, y, w, h, 26); };
+      apps(() => card(5, 500, 58, 756, 128));
+      for (let i = 1; i < 5; i++) card(i, 500 + (i - 1) % 2 * 384, 197 + (i > 2) * 139, 372, 128);
     },
     MHybrid() {
       EIGHT.forEach(i => { const x = 24 + i % 4 * 311, y = 58 + (i >> 2) * 136, cx = x + 54, cy = y + 52; tile(x, y, 299, 126, 20); level(i, (f, c) => { bg(circ(cx, cy, 32, "none", `stroke="${C.off}" stroke-width="11"`)); if (f) st(arc(cx, cy, 32, -90, -90 + 359.9 * f, 11, c)); }, "#3CC47C"); value(i, x + 232, y + 68, 42, 132, { a: "r" }); unit(i, x + 240, y + 70, 22, 54); label(i, x + 22, y + 112, 20, 260); });
@@ -309,7 +323,9 @@ const NEW = {
   Light_Grid: {
     MTools() {
       const h = hexp(230, 256, 192);
-      [[694, 144], [1084, 144], [694, 372], [1084, 372]].forEach(([x, y], k) => { const i = k + 1, l = x > 900, v = y < 256 ? 200 : 312, q = cut(x - 172, y - 82, 344, 164, 24); st(lit(l ? [[866, y], [912, y]] : [[522, y], [450, y], [396, v]], C.cyan, 3) + shape(q, "#03161C") + line(q, "#12687C", 2) + ico(i, x - 112, y, 74, C.cyan, 4)); name(i, x - 60, y + 4, 28); under(i, x - 60, y + 38, 20, 222); boxed(i, x - 172, y - 82, 344, 164, 8); });
+      const box = (i, x, y, w, hh, trail) => { const q = cut(x, y, w, hh, 20), m = y + hh / 2; st(lit(trail, C.cyan, 3) + shape(q, "#03161C") + line(q, "#12687C", 2) + ico(pic(i), x + 54, m, 60, C.cyan, 4)); name(i, x + 104, m + 2, 27); under(i, x + 104, m + 33, 19, w - 122); boxed(i, x, y, w, hh, 8); };
+      apps(() => box(5, 522, 62, 734, 116, [[522, 120], [450, 120], [396, 200]]));
+      [[522, 192], [912, 192], [522, 322], [912, 322]].forEach(([x, y], k) => box(k + 1, x, y, 344, 116, x > 600 ? [[866, y + 58], [912, y + 58]] : k ? [[522, 380], [450, 380], [396, 312]] : [[522, 250], [396, 250]]));
       st(shape(h, "#06252E") + lit(h, C.cyan, 4) + ico(0, 230, 180, 104, "#FFFFFF")); name(0, 230, 302, 50, "m"); under(0, 230, 346, 28, 300, "m", C.cyan); pick(0, 230, 256, () => { P.rings += line(hexp(230, 256, 206), C.ring, 5); });
     },
     MHybrid() {
@@ -335,10 +351,11 @@ const NEW = {
   // ============================================================== GRID RUNNER: the floor, the light walls, the bikes
   Grid_Runner: {
     MTools() {
-      [[[24, 70], [444, 70], [444, 410], [24, 410]], [[462, 78], [644, 87], [644, 393], [462, 402]], [[662, 88], [844, 97], [844, 383], [662, 392]], [[862, 98], [1044, 107], [1044, 373], [862, 382]], [[1062, 108], [1244, 117], [1244, 363], [1062, 372]]].forEach((p, i) => {
-        const cx = (p[0][0] + p[1][0]) / 2, q = closed(p); st(shape(p, "#031519", 'fill-opacity=".92"') + line(q, C.cyan, 8, 'stroke-opacity=".16"') + line(q, C.cyan, i ? 2.5 : 4) + ico(i, cx, i ? 206 : 184, i ? 82 : 140, i ? C.cyan : "#FFFFFF", i ? 5 : 4));
-        if (i) { ITEMS[i].split(" ").forEach((s, k) => t(cx, 292 + 32 * k, s, 25, C.text, 600, "m")); boxed(i, cx - 86, 124, 172, 226, 2); } else { name(0, cx, 318, 52, "m"); under(0, cx, 364, 28, 390, "m", C.cyan); boxed(0, 24, 70, 420, 340, 2); }
-      });
+      const top = x => 78 + (x - 462) * .05;   // the wall's top edge falls away to the right
+      [[[24, 70], [444, 70], [444, 410], [24, 410]], ...[0, 1, 2, 3, 4].map(k => { const x = 462 + k * 159, e = x + 146; return [[x, top(x)], [e, top(e)], [e, 480 - top(e)], [x, 480 - top(x)]]; })].forEach((p, k) => { const i = ORDER[k]; each(i, () => {
+        const cx = (p[0][0] + p[1][0]) / 2, q = closed(p); st(shape(p, "#031519", 'fill-opacity=".92"') + line(q, C.cyan, 8, 'stroke-opacity=".16"') + line(q, C.cyan, i ? 2.5 : 4) + ico(pic(i), cx, i ? 190 : 184, i ? 68 : 140, i ? C.cyan : "#FFFFFF", i ? 5 : 4));
+        if (i) { ITEMS[i].split(" ").forEach((s, n) => t(cx, 268 + 29 * n, s, 22, C.text, 600, "m")); if (i === 5) halves(said(5)).forEach((s, n) => t(cx, 334 + 20 * n, s, 18, C.label, 500, "m")); boxed(i, cx - 66, 120, 132, 250, 2); } else { name(0, cx, 318, 52, "m"); under(0, cx, 364, 28, 390, "m", C.cyan); boxed(0, 24, 70, 420, 340, 2); }
+      }); });
       t(640, 456, "Turn to look along the wall", 23, C.label, 500, "m");
     },
     MHybrid() {
@@ -366,7 +383,9 @@ const NEW = {
   Future: {
     MTools() {
       const cx = 250; bg(shape([[166, 390], [334, 390], [410, 70], [90, 70]], grad(0, 390, 0, 70, [[0, "#C6FF3D", .34], [1, "#C6FF3D", 0]]))); st([[108, 25, 3, 1], [150, 36, 2, .5], [196, 48, 1.5, .3]].map(([a, b, w, o]) => oval(cx, 394, a, b, "#C6FF3D", w, `stroke-opacity="${o}"`)).join("") + ico(0, cx, 146, 160, "#FFFFFF", 3)); name(0, cx, 286, 54, "m"); under(0, cx, 328, 30, 320, "m", "#C6FF3D"); pick(0, cx, 394, () => { P.rings += oval(cx, 394, 122, 32, C.ring, 7) + oval(cx, 394, 206, 54, C.ring, 4); });
-      [[486, 78], [876, 78], [486, 268], [876, 268]].forEach(([x, y], k) => { const i = k + 1, p = slope(x, y, 370, 158, 26); st(shape(p, "#0E1A20", 'fill-opacity=".9"') + line(closed(p), "#3C5662", 2) + ico(i, x + 74, y + 79, 72, "#C6FF3D", 3.5)); name(i, x + 128, y + 76, 30); under(i, x + 128, y + 110, 21, 222); boxed(i, x, y, 370, 158, 6); });
+      const pane = (i, x, y, w, h) => { const p = slope(x, y, w, h, 20), m = y + h / 2; st(shape(p, "#0E1A20", 'fill-opacity=".9"') + line(closed(p), "#3C5662", 2) + ico(pic(i), x + 66, m, 56, "#C6FF3D", 3.5)); name(i, x + 114, m - 2, 28); under(i, x + 114, m + 28, 20, w - 150); boxed(i, x, y, w, h, 6); };
+      apps(() => pane(5, 486, 70, 760, 112));
+      [[486, 196], [876, 196], [486, 322], [876, 322]].forEach(([x, y], k) => pane(k + 1, x, y, 370, 112));
     },
     MHybrid() {
       EIGHT.forEach(i => { const x = 24 + i % 4 * 311, y = 56 + (i >> 2) * 112, p = slope(x, y, 299, 102, 18); bg(shape(p, "#0E1A20", 'fill-opacity=".8"') + line([p[0], [p[0][0] + 60, y]], "#C6FF3D", 3)); label(i, x + 30, y + 32, 20, 250); value(i, x + 204, y + 82, 46, 176, { a: "r" }); unit(i, x + 214, y + 82, 24, 64); level(i, (f, c) => { if (f) st(R(x + 24, y + 93, 230 * f, 4, c)); }); });
@@ -388,8 +407,9 @@ const NEW = {
 
 // ============================================================== STUDIO and CHROME: one layout, plain tiles and a ring (looks3.js)
 NEW.Studio = NEW.Chrome = {
-  MTools() {   // as approved: plain tiles, no drawings; the accent colour in use is a short bar
-    t(24, 84, "Screen effects", 20, C.label); B(24, 100, 1232, 130, "", {}); boxed(0, 24, 100, 1232, 130, 14); name(0, 640, 158, 30, "m"); under(0, 640, 202, 22, 600, "m", C.cyan);
+  MTools() {   // as approved: plain tiles, no drawings; the accent colour in use is a short bar. App themes stands above iDrive theme.
+    t(24, 84, "Screen effects", 20, C.label); B(24, 100, 921, 130, "", {}); boxed(0, 24, 100, 921, 130, 14); name(0, 484, 158, 30, "m"); under(0, 484, 202, 22, 600, "m", C.cyan);
+    t(957, 84, "Apps", 20, C.label); apps(() => { B(957, 100, 299, 130, "", {}); boxed(5, 957, 100, 299, 130, 14); name(5, 1107, 162, 26, "m"); under(5, 1107, 194, 18, 270, "m"); });
     t(24, 278, "Car", 20, C.label);
     for (let i = 1; i < 5; i++) { const x = 24 + (i - 1) * 311, cx = x + 150; B(x, 292, 299, 130, "", {}); boxed(i, x, 292, 299, 130, 14); name(i, cx, i === 3 ? 339 : 354, 26, "m"); under(i, cx, i === 3 ? 402 : 386, 18, 270, "m"); }
     PLACES.drop = [`<rect x="736" y="358" width="120" height="14" rx="3"/>`, `<rect x="736" y="358" width="120" height="14" rx="3" fill="none"/>`];
@@ -432,7 +452,9 @@ globalThis.REDESIGN = {
     S = s; PLACES = {};
     start(app + look, "r" + Object.entries(s).flat().map(v => typeof v === "object" ? Object.values(v).join("") : v).join("_"));
     const parts = [];   // each lit part on its own, to see which ones a state changes
-    Object.defineProperty(P, "st", { get: () => parts.join(""), set(v) { const now = parts.join(""); if (v.startsWith(now)) parts.push(v.slice(now.length)); else parts.splice(0, parts.length, v); } });
+    Object.defineProperty(P, "st", { get: () => parts.join(""), set(v) { const now = parts.join(""); if (v.startsWith(now)) return void parts.push(v.slice(now.length));
+      while (parts.length && parts.join("").length > v.length) parts.pop();   // back to an earlier part (apps())
+      if (parts.join("") !== v) parts.splice(0, parts.length, v); } });
     if (app === "MLaunch") head("Launch", ""); else if (LK.head) LK.head(); else bg(R(0, 0, 1280, 480, C.bg));   // the others: the car draws the title
     NEW[look][app]();
     return { page: P, parts: parts.filter(Boolean), places: PLACES };

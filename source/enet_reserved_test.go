@@ -33,7 +33,7 @@ func TestReservedLinkLocalRangesAreOrdinaryCableAddresses(t *testing.T) {
 	}
 }
 
-// A tester's VXSCAN Wi-Fi ENET adapter (2026-12-23, v2.1.0 refused it): everything in 169.254.255.x with mask
+// A VXSCAN Wi-Fi ENET adapter (2026-12-23, v2.1.0 refused it): everything in 169.254.255.x with mask
 // 255.255.255.0 - router .1, head unit .101, gateway .102, phone .104.
 func TestWiFiAdapterIn169254255IsFound(t *testing.T) {
 	onNetworks(t, "169.254.255.104/24")

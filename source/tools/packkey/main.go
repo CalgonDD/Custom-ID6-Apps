@@ -1,5 +1,4 @@
-// packkey makes the owner's app-files signing key and the signed app files for a release (app downloads,
-// docs/superpowers/specs/2026-12-14-app-downloads-design.md).
+// packkey makes the app-files signing key and the signed app files for a release (app downloads).
 //
 //	go run ./tools/packkey new KEYFILE      once: writes the private key (keep it outside git, never share it)
 //	                                        and prints the line for appfiles_key.go

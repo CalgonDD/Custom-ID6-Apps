@@ -151,3 +151,115 @@ void md_health_finish(md_health *h) {
 int md_health_bad_band(unsigned group, unsigned band) {
     return (group == MD_COOLANT && band == 4) || (group == MD_OIL && band == 3);
 }
+
+void md_rec_start(md_rec *r, int number) {
+    int i;
+    memset(r, 0, sizeof *r);
+    r->p.number = number;
+    for (i = MD_REC_SPEED; i < MD_REC_VALUES; ++i) r->p.v[i] = MD_NONE;
+}
+static void top(double *peak, double v) { if (md_has(v) && v > *peak) *peak = v; }   /* MD_NONE is below every value */
+void md_rec_row(md_rec *r, const md_rec_in *in) {
+    double *v = r->p.v;
+    if (r->rows == MD_REC_BACK + 1) memmove(r->row, r->row + 1, MD_REC_BACK * sizeof *r->row);
+    else ++r->rows;
+    r->row[r->rows - 1] = in->offset;         /* row[0]: MD_REC_BACK rows back, or the recording's first row */
+    top(&v[MD_REC_LENGTH], in->seconds);
+    top(&v[MD_REC_SPEED], in->speed);
+    top(&v[MD_REC_RPM], in->rpm);
+    top(&v[MD_REC_BOOST], in->boost);
+    top(&v[MD_REC_OIL], in->oil);
+    if (md_has(in->g_lat) && md_has(in->g_lon)) {
+        md_g_sample(&r->g, in->g_lat * MD_G, in->g_lon * MD_G);
+        v[MD_REC_LEFT] = r->g.peak_left; v[MD_REC_RIGHT] = r->g.peak_right;
+        v[MD_REC_ACCEL] = r->g.peak_accel; v[MD_REC_BRAKE] = r->g.peak_brake;
+    }
+    if (md_has(in->nm) && md_has(in->rpm)) {
+        if (!md_has(in->speed) || in->speed >= 0.5) {   /* standing still: the engine's few Nm are not power */
+            const double best = r->d.best.peak_kw;
+            const long at = r->run_at;
+            md_dyno_sample(&r->d, (int)(in->rpm + 0.5), in->nm, md_has(in->speed) ? in->speed : 0);
+            if (r->d.best.peak_kw != best) r->p.offset = at;   /* a run ended as the best one: Replay starts before its peak */
+            if (!r->d.run_on) r->run_kw = 0;
+            else if (r->d.run.peak_kw != r->run_kw) { r->run_kw = r->d.run.peak_kw; r->run_at = r->row[0]; }
+        }
+        v[MD_REC_KW] = r->d.peak_kw; v[MD_REC_NM] = r->d.peak_torque;
+    }
+}
+
+int md_rec_line(const md_rec_peaks *p, char *out, unsigned room) {
+    char line[MD_REC_LINE];
+    int n, i;
+    if (p->number < 1 || p->number > 999999) return 0;
+    n = snprintf(line, sizeof line, "%d", p->number);
+    for (i = 0; i < MD_REC_VALUES; ++i) {   /* a value no car gives (or not a number) is written as not known */
+        const double v = p->v[i];
+        if (v > -999.995 && v < 99999.995) n += snprintf(line + n, sizeof line - n, " %.2f", v);
+        else n += snprintf(line + n, sizeof line - n, " -");
+    }
+    n += snprintf(line + n, sizeof line - n, " %ld\n", p->offset > 0 && p->offset <= 9999999 ? p->offset : 0L);
+    if ((unsigned)n >= room) return 0;
+    memcpy(out, line, (size_t)n + 1);
+    return n;
+}
+
+/* One value at s: "-" or digits with an optional minus and decimals, at most 9 bytes; where it ends, 0 when not that. */
+static const char *rec_value(const char *s, double *v) {
+    const char *t = s;
+    int digits = 0, decimals = 0;
+    if (s[0] == '-' && (s[1] == ' ' || s[1] == '\n')) { *v = MD_NONE; return s + 1; }
+    if (*t == '-') ++t;
+    for (; *t >= '0' && *t <= '9'; ++t) ++digits;
+    if (*t == '.') {
+        for (++t; *t >= '0' && *t <= '9'; ++t) ++decimals;
+        if (!decimals) return 0;
+    }
+    if (!digits || t - s > 9) return 0;
+    *v = strtod(s, 0);
+    return *v > -1000 && *v < 100000 ? t : 0;
+}
+
+int md_rec_load(const char *text, md_rec_peaks *out, int room) {
+    const char *s = text;
+    int count = 0;
+    while (*s) {
+        md_rec_peaks p;
+        int i, digits = 0;
+        if (count == room || *s < '1' || *s > '9') return -1;
+        for (p.number = 0; *s >= '0' && *s <= '9'; ++s) {
+            if (++digits > 6) return -1;
+            p.number = p.number * 10 + (*s - '0');
+        }
+        for (i = 0; i < MD_REC_VALUES; ++i) {
+            if (*s++ != ' ') return -1;
+            s = rec_value(s, &p.v[i]);
+            if (!s) return -1;
+        }
+        if (*s++ != ' ' || *s < '0' || *s > '9' || (*s == '0' && s[1] != '\n')) return -1;   /* Replay's start: 0 to 9999999 */
+        for (p.offset = 0, digits = 0; *s >= '0' && *s <= '9'; ++s) {
+            if (++digits > 7) return -1;
+            p.offset = p.offset * 10 + (*s - '0');
+        }
+        if (*s++ != '\n') return -1;
+        for (i = 0; i < count; ++i) if (out[i].number == p.number) return -1;
+        out[count++] = p;
+    }
+    return count;
+}
+
+int md_replay_row(const char *line, md_rec_in *out) {
+    double v[6];
+    const char *s = line;
+    int i, commas = 6;
+    for (i = 0; i < 6; ++i) {                 /* each: empty, or a number as rec_value takes it, then a comma */
+        if (*s == ',') v[i] = MD_NONE;
+        else if (!(s = rec_value(s, &v[i]))) return 0;
+        if (*s++ != ',') return 0;
+    }
+    for (; *s; ++s) commas += *s == ',';
+    if (commas != 15 || !md_has(v[0])) return 0;   /* sixteen cells, and its time */
+    out->seconds = v[0]; out->g_lat = v[1]; out->g_lon = v[2]; out->nm = v[3]; out->rpm = v[4]; out->speed = v[5];
+    out->boost = out->oil = MD_NONE;
+    out->offset = 0;
+    return 1;
+}

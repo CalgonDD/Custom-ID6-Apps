@@ -128,7 +128,7 @@ int main(void) {
     assert(g.sent_ms==1234567890123ULL);
     assert(bd_is_fresh(&g,0,2499)); assert(!bd_is_fresh(&g,0,2500));
     g.age_ms[0]=2000; assert(bd_is_fresh(&g,0,499)); assert(!bd_is_fresh(&g,0,500));
-    /* A lost connection (owner 2026-12-21): the last value stays 5 s, a temperature 10 s, then it goes. */
+    /* A lost connection (2026-12-21): the last value stays 5 s, a temperature 10 s, then it goes. */
     { bd_frame old=g, next; memset(&next,0,sizeof next); next.sent_ms=old.sent_ms+1000;
       old.valid=BD_BIT(BD_BOOST)|BD_BIT(BD_IAT)|BD_BIT(BD_TIMING); old.age_ms[BD_BOOST]=500; old.age_ms[BD_IAT]=0; old.age_ms[BD_TIMING]=0;
       next.valid=BD_BIT(BD_TIMING); next.value[BD_TIMING]=7;   /* a new worker's first frame has only this one */

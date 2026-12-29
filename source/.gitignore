@@ -3,6 +3,7 @@
 # Every app folder and the tools folder under payload/; payload/README.md stays.
 /payload/*/
 /payload.zip
+/offline/
 /native/out/
 /native/build/
 /native/build_host_mtools_accent/
@@ -29,5 +30,5 @@
 __pycache__/
 .venv/
 .DS_Store
-# Owner-only build inputs (BMW fault titles, MHD logo): never published.
+# Private build inputs (BMW fault titles, MHD logo): never published.
 /native/private/

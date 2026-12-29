@@ -1,5 +1,5 @@
-"""MDPF's worker (src/mdpf_worker.c) against fake DDE7 and DDE8 diesels, over HSFZ and the simulated MOST tunnel
-(docs/superpowers/specs/2026-12-16-mdpf-design.md): the exact bytes of both commands, and nothing sent after any missing
+"""MDPF's worker (src/mdpf_worker.c) against fake DDE7 and DDE8 diesels, over HSFZ and the simulated MOST tunnel:
+the exact bytes of both commands, and nothing sent after any missing
 or wrong check, nor twice."""
 from pathlib import Path
 import os

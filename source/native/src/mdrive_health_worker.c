@@ -1,4 +1,4 @@
-/* mdrive-health-qnx: MDrive's Engine Health reads (docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md).
+/* mdrive-health-qnx: MDrive's Engine Health reads.
  * Read-only: only 22 reads of the ids below from the engine computer (0x12; misfires also from a V8/V12's second
  * one, 0x13, as src/collector.c's exhaust flap), each once per run. Result lines on stdout
  * (read by src/mdrive.cpp, parsed by md_health_line in src/mdrive_core.c); every request and reply goes to stderr
@@ -10,7 +10,7 @@
  * the engine gave no usable answer; last OK. Only "ERROR no reply" when the first read got no answer at all.
  * Ids and maths from BMW's own SGBDs (dme_bx8, dme8ff_r, mevd172y, mevd1724, mevd1725, s55): misfires 2 bytes;
  * 4AB3 4 bytes x 0.01 km; bands 2 bytes x 100/65536 %. 4AF4 (oil > 150 C) is never read: on diesels it is lambda.
- * Cylinders (owner 2026-12-19, "yes" to V8/V12): the files list up to 12 records whatever the engine (DME8 serves the
+ * Cylinders (2026-12-19, V8/V12 included): the files list up to 12 records whatever the engine (DME8 serves the
  * B38 to the V12), so the count comes from 4502 (1 byte; DME8, Bx8, dme98) when the engine has it. Otherwise: a second
  * computer means a V8, or a V12 when cylinders 9-12 show misfires; no second computer, 6 (an older N20/N13 four then
  * shows cylinders 5 and 6 too). With two computers each cylinder shows the higher count, so none is counted twice. */

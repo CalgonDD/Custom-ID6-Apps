@@ -1,6 +1,6 @@
-// MDrive: G-force and dyno in one app (issue #27; design docs/superpowers/specs/2026-12-15-mdrive-design.md). Trip
-// and Health were dropped 2026-12-18 (owner): MLaunch and MBoost already show those; Units went with them.
-// Engine Health (2026-12-19, owner; docs/superpowers/specs/2026-12-19-mdrive-engine-health-design.md) is another
+// MDrive: G-force and dyno in one app (issue #27). Trip
+// and Health were dropped 2026-12-18: MLaunch and MBoost already show those; Units went with them.
+// Engine Health (2026-12-19) is another
 // thing: the engine computer's own misfire counts, engine-light km and temperature shares, read on demand by our
 // read-only helper (src/mdrive_health_worker.c).
 //
@@ -10,17 +10,24 @@
 // is traced (at most once a second per property). A recording adds the engine values from our own copy of MBoost's
 // collector, run only while recording.
 // Full-screen only, the MHybrid way (tools/make_mdrive.py, tools/tune_app.py):
-//   ONE iDrive page (100) with a strip on the left like M Apps (2026-12-18, owner;
-//   docs/superpowers/specs/2026-12-18-mdrive-side-strip-design.md): its buttons switch the view_ (100 G-Force,
+//   ONE iDrive page (100) with a strip on the left like M Apps (2026-12-18):
+//   its buttons switch the view_ (100 G-Force,
 //   101 Dyno, 102 Record, 103 Health, 104 Tyres) without a page change; the top-right button's job follows the view.
-// Tyres (2026-12-21, owner: "merge MTyres into MDrive"; docs/superpowers/specs/2026-12-15-mtyres-design.md): the head
+// Recording (2026-12-26, summary screen): Record's "View recordings" opens view 106 (not on the
+// strip), a recording's peaks in Options' grid. They are kept while its rows are written (src/mdrive_core.h md_rec)
+// and saved as one line per recording in MDrive-logs/summaries.txt; the summary never reads a recording file.
+// Replay (2026-12-26): Recording's second button plays that recording back on the Dyno's picture (view 107,
+// not on the strip): its file is read from the tick, one row every 200 ms with one small read at most, from 5 s
+// before its best run. The replay has a dyno and a graph of its own: the live Dyno, its graph and the live
+// G-force never get a replayed value, and go on taking the live ones meanwhile.
+// Tyres (2026-12-21, MTyres merged into MDrive): the head
 // unit's own tyre values, read by mtyres-qnx (src/mtyres_worker.c, plain MOST Gets, never a Notification Set) only
-// while the Tyres view is shown. Three engine readings stand down each side of the car (2026-12-24, owner: MTyres'
+// while the Tyres view is shown. Three engine readings stand down each side of the car (2026-12-24: MTyres'
 // six slots), from the collector while Tyres is shown. The button opens Options (view 105, not on the strip): twelve
 // buttons, each press is that setting's next step.
 // Rules (MHybrid's): handlers only note presses or store values; tick() acts and is the only place files are
 // written; a value not received for kStaleMs shows "--". Nothing is written to iDrive or the car.
-// MTyres (2026-12-25, owner: "As well as it being in MDrive I want a individual MTyres app"): src/mtyres.cpp is this
+// MTyres (2026-12-25, an individual MTyres app as well as the view in MDrive): src/mtyres.cpp is this
 // file with MTYRES_APP set. Then it is the Tyres view and its Options alone, under its own name, folder, ports and
 // settings file: no strip, and nothing of G-Force, Dyno, Record or Health is listened for, run or drawn.
 #ifdef MTYRES_APP
@@ -47,6 +54,9 @@
 #include "dash_models_MDrive.h"
 #endif
 #include "dash_ctl.h"
+#ifndef MTYRES_APP
+#include "sport_gauge.h"
+#endif
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
@@ -71,7 +81,7 @@ const uint64_t kWorkerRetryMs = 2000u, kStaleMs = 5000u, kTraceEveryMs = 1000u;
 // kGraphMs (kCols of them: 12 s). Tyres: colder than kTyreColdC or hotter than kTyreHotC changes the line's colour.
 const uint64_t kPairMs = 1000u, kShowMs = 250u, kGraphMs = 200u;
 const double kGraphMinHp = 50.0;
-// The user's own tyre limits (owner 2026-12-23; these ranges 2026-12-25, for very different cars): lowest, highest,
+// The user's own tyre limits (2026-12-23; these ranges 2026-12-25, for very different cars): lowest, highest,
 // step and default. Temperatures in C; pressures in tenths of a bar (below the low one the line under the pressure
 // is amber, above the high one red). Cold stays below hot and low below high: stepLimit passes over the rest.
 struct Limit { int lo, hi, by, def; };
@@ -122,16 +132,27 @@ void detailLine(char* out, size_t size, const char* a, const char* b, const char
     if (strlen(line) >= size) snprintf(line, sizeof line, "%s   %s", a, b);
     lang_copy(out, size, line);
 }
-// Recording (#46, docs/superpowers/specs/2026-12-15-group3-design.md): the collector's wider set while on.
+// Recording (#46): the collector's wider set while on.
 const unsigned kRecordSignals[] = {BD_BOOST, BD_RPM, BD_SPEED, BD_IAT, BD_COOLANT, BD_OIL_TEMP, BD_THROTTLE, BD_TIMING,
                                    BD_AFR, BD_BATTERY};
 const unsigned kRecordSignalCount = sizeof kRecordSignals / sizeof *kRecordSignals;
 const unsigned kRecordMask = (1u << BD_BATTERY) | (1u << BD_BOOST) | (1u << BD_OIL_TEMP) | (1u << BD_COOLANT) | (1u << BD_RPM) | (1u << BD_SPEED) | (1u << BD_IAT) | (1u << BD_THROTTLE) |
                              (1u << BD_TIMING) | (1u << BD_AFR);
+const char kSportFile[] = MDRIVE_DATA_DIR "/MDrive-sport", kSportTopFile[] = MDRIVE_DATA_DIR "/MDrive-sport-top";
 const char kLogDir[] = MDRIVE_DATA_DIR "/MDrive-logs";
 const uint64_t kRowMs = 200u;
 const long kLogMaxBytes = 2L * 1024 * 1024;   // about 1.5 h at 5 rows a second; 5 files = 10 MB of flash at most
 const unsigned kLogsKept = 5u;
+#ifndef MTYRES_APP
+// A recording's summary (2026-12-26, summary screen): its peaks, one short line per kept
+// recording (src/mdrive_core.h md_rec_line), under 1 KB in all. Written (.tmp first) from the tick only: when a
+// recording starts or stops and once a minute while it runs; never from shutdown(). No recording is read for it.
+const char kSummaryFile[] = MDRIVE_DATA_DIR "/MDrive-logs/summaries.txt";
+const uint64_t kSummaryEveryMs = 60000u;
+// Replay: a row every kRowMs, as it was recorded. After a slow tick kReplayRows rows at most are shown in one tick
+// (the replay is later by the rest: no catching up), and a tick reads once at most, as much as MDrive::rpBuf_ holds.
+const unsigned kReplayRows = 3u;
+#endif
 // raAction ids and text models (tools/make_mdrive.py)
 enum { kStrip0 = 41u, kDefaults = 47u, kButton = 50u, kTyreTemp = 52u, kRaw = 53u, kTyreCold = 54u, kTyreHot = 55u, kPressIds = 69u };   // 56-67: kOpt0, Options' buttons; 68: kOptDir
 enum { kTStatus = 60u, kTButton = 61u, kTRaw = 62u, kTGLat = 64u, kTGLon = 65u, kTGPeak0 = 66u, kTKw = 71u,
@@ -168,6 +189,9 @@ class MDrive : public bmw::PluginApp {
     int trail_[kGhosts];         // the dot's grid places before this one, newest first (-1 none)
     int trailNow_;
     float graph_[kCols];         // hp, oldest first
+    float nmEase_, rpNmEase_;    // the torque that goes with the newest column (live, replay): it eases down as the line does
+    // A value that falls comes down a quarter a column instead of dropping off a cliff, and ends at nothing.
+    static float ease(float now, float before) { const float e = before * 0.75f; return now > e ? now : e < 1.0f ? 0 : e; }
     uint64_t graphAt_;
     bool raw_;
     FILE* log_;
@@ -177,6 +201,26 @@ class MDrive : public bmw::PluginApp {
     long recBytes_[kRecSlots];
     int recNumber_[kRecSlots];
     uint64_t logStart_, logNextRow_;
+#ifndef MTYRES_APP
+    md_rec rec_;                      // the peaks of the recording that runs (or ran last)
+    md_rec_peaks sums_[kLogsKept];    // the summaries file's lines
+    unsigned sumCount_;
+    bool sumLoaded_;
+    uint64_t sumSavedAt_;
+    unsigned shownRec_;               // Recording (view 106) shows this one: 0 the newest
+    // Replay (view 107)
+    int rp_;                          // the recording file being replayed, -1 none
+    int rpNumber_;                    // drive-<number>.csv
+    char rpBuf_[512];                 // what is read of it and not shown yet: the longest row is under 200 bytes
+    size_t rpUsed_;
+    bool rpSkip_;                     // up to the next line end is not a row (where the seek landed, a line too long)
+    uint64_t rpNext_;                 // when the next row is due
+    md_dyno rpDyno_;                  // its own peaks and runs
+    float rpGraph_[kCols];            // its own graph: hp, oldest first
+    bool rpPair_;                     // the shown row has torque and engine speed
+    double rpNm_, rpRpm_, rpSeconds_; // the shown row: torque as the Dyno shows it (0 standing still or on overrun)
+    const char* rpNote_;              // why Replay did not start, for Recording's one line; 0 none
+#endif
 
     int tyreSocket_;
     pid_t tyreChild_;
@@ -184,7 +228,14 @@ class MDrive : public bmw::PluginApp {
     uint64_t tyreRetryAt_;
     tyre_frame tyre_;
     uint64_t tyreAt_;            // when the last tyre frame came, 0 none
+#ifndef MTYRES_APP
+    SgTrial sport_;             // Sport displays with the Dyno's figures: the setting and its trial
+    unsigned sportTaken_;
+    uint64_t sportRead_;        // when the full scales chosen in Tools were last read
+#endif
     bool fahrenheit_, psi_, unitsDirty_;
+    bool unitsChosen_;          // Options were saved once: bar / psi is the user's, no longer the car's (issue 84)
+    bool carPsi_;               // the car is set to psi, so its tyre pressures come in tenths of a psi (tyre_frame.h)
     int tyreCold_, tyreHot_;    // C, within kColdLimit / kHotLimit
     int tyreLow_, tyreHigh_;    // tenths of a bar, within kLowLimit / kHighLimit
     bool optDown_;              // Options' "Change: down": its buttons step backwards; up again at every visit, not saved
@@ -255,7 +306,42 @@ class MDrive : public bmw::PluginApp {
         if (i == kAccel) md_g_sample(&g_, v, lon);
         else if ((i == kTorque || i == kRpm) && within(kTorque, now, kPairMs) && within(kRpm, now, kPairMs) && !standing(now))
             md_dyno_sample(&dyno_, static_cast<int>(cdsValue_[kRpm] + 0.5), cdsValue_[kTorque], fresh(kSpeed, now) ? cdsValue_[kSpeed] : 0);
+#ifndef MTYRES_APP
+        sportLive();   // the Dyno has taken this value too
+#endif
     }
+#ifndef MTYRES_APP
+    // BMW's Sport displays page shows the Dyno's figures (2026-12-27; src/sport_gauge.h): what it may show now.
+    void sportLive() {
+        const uint64_t older = cdsAt_[kTorque] < cdsAt_[kRpm] ? cdsAt_[kTorque] : cdsAt_[kRpm];
+        sg::live.nm = cdsValue_[kTorque] > 0 && !standing(nowMs()) ? static_cast<uint32_t>(cdsValue_[kTorque] + 0.5) : 0u;
+        sg::live.rpm = cdsValue_[kRpm] > 0 ? static_cast<uint32_t>(cdsValue_[kRpm] + 0.5) : 0u;
+        sg::live.topHp = static_cast<uint32_t>(md_kw_to_hp(dyno_.peak_kw) + 0.5);
+        sg::live.topNm = static_cast<uint32_t>(dyno_.peak_torque + 0.5);
+        sg::live.at = static_cast<uint32_t>(older);
+        sg::live.valid = older ? 1u : 0u;
+    }
+    // From the tick: the trial, and whether BMW's page may be refreshed.
+    bool sportOn() const { return sport_.on() && sg::running(); }
+    void sportTick(uint64_t now) {
+        if (!sportOn()) return;
+        if (sportTaken_ != sg::state.taken) { sportTaken_ = sg::state.taken; trace("sport taken %u", sportTaken_); }
+        const bool shown = sport_.armed();
+        sport_.tick(now, sg::state.taken != 0, sg::state.open != 0);
+        // Tools may have changed them. Not only as the page opens: BMW's page counts as open from iDrive's start on,
+        // on screen or not, so there is no later opening (emulator V20153I 2026-12-28).
+        if (sport_.armed() && (!shown || now - sportRead_ >= 1000u)) { sportRead_ = now; sg_read_set(kSportTopFile, &sg::live); }
+        sg::state.armed = sport_.armed() ? 1u : 0u;
+        if (!sport_.on()) sg::want(false);   // switched off in Tools
+    }
+    void sportStart() {
+        sport_.load();
+        const bool ready = sg::init();
+        if (sport_.on() && !ready) sport_.switchOff(kSgNotHere);
+        const bool started = sport_.on() && sport_.begin(kSgTake, nowMs()) && sg::start();
+        trace("sport build=%s on=%u started=%u tripped=%u", sg::build_name(), sport_.on() ? 1u : 0u, started ? 1u : 0u, sport_.tripped() ? 1u : 0u);
+    }
+#endif
     bool within(unsigned i, uint64_t now, uint64_t ms) const { return cdsAt_[i] && now - cdsAt_[i] < ms; }
     bool fresh(unsigned i, uint64_t now) const { return within(i, now, kStaleMs); }
     // Standing still (Park, a red light): the engine's few Nm at idle are not power at the wheels, so the Dyno shows 0.
@@ -347,9 +433,10 @@ class MDrive : public bmw::PluginApp {
     }
     // Everything Options sets, as new; true when that changed something.
     bool defaultUnits() {
-        bool changed = fahrenheit_ || psi_ || tyreCold_ != kColdLimit.def || tyreHot_ != kHotLimit.def ||
+        bool changed = fahrenheit_ || psi_ != carPsi_ || tyreCold_ != kColdLimit.def || tyreHot_ != kHotLimit.def ||
                        tyreLow_ != kLowLimit.def || tyreHigh_ != kHighLimit.def;
-        fahrenheit_ = psi_ = false;
+        fahrenheit_ = false;
+        psi_ = carPsi_;   // as the car is set
         tyreCold_ = kColdLimit.def;
         tyreHot_ = kHotLimit.def;
         tyreLow_ = kLowLimit.def;
@@ -368,6 +455,7 @@ class MDrive : public bmw::PluginApp {
         if (fgets(line, sizeof line, f) && (line[0] == '0' || line[0] == '1') && line[1] == ' ' && (line[2] == '0' || line[2] == '1')) {
             fahrenheit_ = line[0] == '1';
             psi_ = line[2] == '1';
+            unitsChosen_ = true;
             int cold = 0, hot = 0, low = 0, high = 0;   // an older file ends sooner: the defaults stay for the rest
             unsigned slot[kSlots];
             const int n = sscanf(line + 3, "%d %d %d %d %u %u %u %u %u %u", &cold, &hot, &low, &high, &slot[0], &slot[1],
@@ -383,6 +471,7 @@ class MDrive : public bmw::PluginApp {
     }
     void saveUnits() {   // from the tick only; written to a .tmp first so a power cut never leaves half a file
         if (!unitsDirty_) return;
+        unitsChosen_ = true;
         unitsDirty_ = false;   // one attempt: a write that fails is not tried again at every tick
         char tmp[160];
         snprintf(tmp, sizeof tmp, "%s.tmp", kTyreUnitsFile);
@@ -409,7 +498,7 @@ class MDrive : public bmw::PluginApp {
     // The line under a tyre's pressure: nothing without a pressure, then good, low (amber), high (red).
     unsigned tyrePressImage(unsigned w, uint64_t now) const {
         if (!tyresFresh(now) || tyre_.have_press != 1 || !tyre_word_ok(tyre_.press[w], 1) || tyreEmpty(w)) return kFsBlank;
-        const int tenths = tyre_press_tenths(tyre_.press[w]);
+        const double tenths = tyre_press_bar(tyre_.press[w], carPsi_) * 10.0;
         return kTyrePressBand0 + (tenths < tyreLow_ ? 1u : tenths > tyreHigh_ ? 2u : 0u);
     }
     // A limit as the user reads it: "25\xb0C" / "77\xb0F", "1.8 bar" / "26 psi".
@@ -470,8 +559,8 @@ class MDrive : public bmw::PluginApp {
             if (f && tyreEmpty(w)) { put(kTPress0 + w, "%s", "--"); put(kTTemp0 + w, "%s", "--"); continue; }
             if (!f || tyre_.have_press != 1 || !tyre_word_ok(tyre_.press[w], 1)) put(kTPress0 + w, "%s", "--");
             else if (raw_) put(kTPress0 + w, "%u", tyre_.press[w]);
-            else if (psi_) put(kTPress0 + w, "%.0f", tyre_press_tenths(tyre_.press[w]) * kTyrePressBarPerRaw * 14.5037738);
-            else put(kTPress0 + w, "%.1f", tyre_press_tenths(tyre_.press[w]) * kTyrePressBarPerRaw);
+            else if (psi_) put(kTPress0 + w, "%.0f", tyre_press_bar(tyre_.press[w], carPsi_) * 14.5037738);
+            else put(kTPress0 + w, "%.1f", tyre_press_bar(tyre_.press[w], carPsi_));
             if (!f || tyre_.have_temp != 1 || !tyre_word_ok(tyre_.temp[w], 0)) put(kTTemp0 + w, "%s", "--");
             else if (raw_) put(kTTemp0 + w, "%u", tyre_.temp[w]);
             else {
@@ -722,6 +811,12 @@ class MDrive : public bmw::PluginApp {
     void startLog(uint64_t now) {
         mkdir(kLogDir, 0755);
         const int next = pruneLogs(kLogsKept - 1u) + 1;
+#ifndef MTYRES_APP
+        struct stat replayed;
+        char replayPath[160];
+        snprintf(replayPath, sizeof replayPath, "%s/drive-%d.csv", kLogDir, rpNumber_);
+        if (rp_ >= 0 && stat(replayPath, &replayed) != 0) stopReplay();   // the recording being replayed was the oldest: gone
+#endif
         snprintf(logName_, sizeof logName_, "drive-%d.csv", next);
         char path[160];
         snprintf(path, sizeof path, "%s/%s", kLogDir, logName_);
@@ -748,6 +843,10 @@ class MDrive : public bmw::PluginApp {
         logNote_[0] = 0;
         trace("record_start %s", logName_);
         scanLogs();
+#ifndef MTYRES_APP
+        md_rec_start(&rec_, next);
+        saveSummaries(now);
+#endif
     }
     void stopLog(const char* why) {
         if (!log_) return;
@@ -756,7 +855,236 @@ class MDrive : public bmw::PluginApp {
         snprintf(logNote_, sizeof logNote_, "%s %s", logName_, tr(why));
         trace("record_stop %s %s", logName_, why);
         scanLogs();
+#ifndef MTYRES_APP
+        // Not from shutdown() (it clears tickRunning_ first; every other caller is the tick): iDrive is closing the
+        // app then, no file is written, and the copy of the last minute stands.
+        if (tickRunning_) saveSummaries(nowMs());
+#endif
     }
+#ifndef MTYRES_APP
+    // ---- a recording's summary (2026-12-26, summary screen): view 106 "Recording" ----
+    unsigned recCount() const {   // the kept recordings (scanLogs: oldest first)
+        unsigned n = 0;
+        while (n < kRecSlots && recBytes_[n] >= 0) ++n;
+        return n;
+    }
+    // The file, once, from the tick. Anything in it that is not exactly ours: damaged, and nothing of it is used.
+    void loadSummaries() {
+        if (sumLoaded_) return;
+        sumLoaded_ = true;
+        char text[1024];
+        FILE* f = fopen(kSummaryFile, "r");
+        if (!f) return;
+        const size_t n = fread(text, 1, sizeof text, f);
+        fclose(f);
+        if (n == sizeof text) { trace("summaries_damaged"); return; }   // ours never gets that long
+        text[n] = 0;
+        const int count = strlen(text) == n ? md_rec_load(text, sums_, kLogsKept) : -1;
+        if (count < 0) { trace("summaries_damaged"); return; }
+        sumCount_ = static_cast<unsigned>(count);
+    }
+    // The file again, with the running recording's peaks as they are now and without the lines of recordings that
+    // are gone (scanLogs has just run where one came or went: a new one removes the oldest). From the tick only;
+    // written to a .tmp first so a power cut never leaves half a file; one attempt, as saveUnits.
+    void saveSummaries(uint64_t now) {
+        loadSummaries();
+        sumSavedAt_ = now;
+        unsigned kept = 0;
+        for (unsigned i = 0; i < sumCount_; ++i) {
+            bool there = false;
+            for (unsigned s = 0; s < recCount(); ++s) there = there || recNumber_[s] == sums_[i].number;
+            if (there && sums_[i].number != rec_.p.number) sums_[kept++] = sums_[i];
+        }
+        sumCount_ = kept;
+        if (rec_.p.number > 0 && sumCount_ < kLogsKept) sums_[sumCount_++] = rec_.p;
+        char text[kLogsKept * MD_REC_LINE], tmp[160];
+        unsigned n = 0;
+        for (unsigned i = 0; i < sumCount_; ++i) n += static_cast<unsigned>(md_rec_line(&sums_[i], text + n, sizeof text - n));
+        snprintf(tmp, sizeof tmp, "%s.tmp", kSummaryFile);
+        FILE* f = fopen(tmp, "w");
+        if (!f) { trace("summaries_not_saved"); return; }
+        const bool ok = fwrite(text, 1, n, f) == n;
+        if (fclose(f) != 0 || !ok || rename(tmp, kSummaryFile) != 0) { remove(tmp); trace("summaries_not_saved"); }
+    }
+    // The row just written, for the peaks: the same values, power only from a torque and engine speed pair (kPairMs,
+    // as the Dyno). Road and engine speed are iDrive's, or the collector's when iDrive gives none. `at`: where the
+    // row starts in the file, for Replay's start (src/mdrive_core.h).
+    void summaryRow(uint64_t now, long at) {
+        md_rec_in in;
+        in.offset = at;
+        double v;
+        const bool g = fresh(kAccel, now), pair = within(kTorque, now, kPairMs) && within(kRpm, now, kPairMs);
+        in.seconds = (now - logStart_) / 1000.0;
+        in.g_lat = g ? g_.lat : MD_NONE;
+        in.g_lon = g ? g_.lon : MD_NONE;
+        in.nm = pair ? cdsValue_[kTorque] : MD_NONE;
+        in.rpm = fresh(kRpm, now) ? cdsValue_[kRpm] : sideFresh(BD_RPM, v) ? bd_display_selected(BD_RPM, v, 1u) : MD_NONE;
+        in.speed = fresh(kSpeed, now) ? cdsValue_[kSpeed] : sideFresh(BD_SPEED, v) ? bd_display_selected(BD_SPEED, v, 1u) : MD_NONE;
+        in.boost = sideFresh(BD_BOOST, v) ? bd_display_selected(BD_BOOST, v, 1u) : MD_NONE;
+        in.oil = sideFresh(BD_OIL_TEMP, v) ? bd_display_selected(BD_OIL_TEMP, v, 1u) : MD_NONE;
+        md_rec_row(&rec_, &in);
+        if (now - sumSavedAt_ >= kSummaryEveryMs) saveSummaries(now);   // a power cut loses a minute of it at most
+    }
+    // A recording's peaks: from memory while it runs, else its line; 0 when it has none (made before this).
+    const md_rec_peaks* summaryOf(int number) const {
+        if (log_ && number == rec_.p.number) return &rec_.p;
+        for (unsigned i = 0; i < sumCount_; ++i) if (sums_[i].number == number) return &sums_[i];
+        return 0;
+    }
+    // One value as the box shows it, in the Dyno's units; "--" when the recording never had it.
+    static void summaryValue(char* out, size_t room, unsigned i, double v) {
+        char n[24];
+        if (!md_has(v)) snprintf(out, room, "--");
+        else if (i == MD_REC_LENGTH) snprintf(out, room, "%u:%02u", static_cast<unsigned>(v) / 60u, static_cast<unsigned>(v) % 60u);
+        else if (i == MD_REC_SPEED) snprintf(out, room, "%.0f km/h", v);
+        else if (i == MD_REC_KW) snprintf(out, room, "%.0f hp", md_kw_to_hp(v));
+        else if (i == MD_REC_NM) snprintf(out, room, "%.0f Nm", v);
+        else if (i == MD_REC_RPM) { thousands(n, sizeof n, v); snprintf(out, room, "%s rpm", n); }
+        else if (i == MD_REC_BOOST) snprintf(out, room, "%.1f bar", v);
+        else if (i == MD_REC_OIL) snprintf(out, room, "%.0f\xb0" "C", v);
+        else snprintf(out, room, "%.2f g", v);
+    }
+    // Options' twelve texts: which recording on the button, then its eleven values (their names are drawn,
+    // tools/make_mdrive.py SUMMARY_NAMES, in md_rec_peaks' order).
+    void summaryTexts() {
+        put(kTButton, "%s", N_("Back"));
+        const unsigned count = recCount();
+        const md_rec_peaks* p = 0;
+        if (count) {
+            const unsigned i = shownRec_ < count ? shownRec_ : 0u;
+            const int number = recNumber_[count - 1u - i];
+            put(kTOpt0, "drive-%d   %u / %u", number, i + 1u, count);
+            p = summaryOf(number);
+            if (!p) put(kTRaw, "%s", N_("No summary for this recording"));
+        } else put(kTOpt0, "--   0 / 0");
+        for (unsigned i = 0; i < MD_REC_VALUES; ++i) {
+            char value[32];
+            summaryValue(value, sizeof value, i, p ? p->v[i] : MD_NONE);
+            put(kTOpt0 + 1u + i, "%s", value);
+        }
+        if (rpNote_) put(kTRaw, "%s", rpNote_);
+    }
+    // ---- Replay (2026-12-26): view 107, the shown recording played back on the Dyno's picture ----
+    // Its file is opened in startReplay and read in runReplay, both from the tick only. Nothing of it goes to
+    // dyno_, graph_ or g_, and nothing live comes in here.
+    void stopReplay() {
+        if (rp_ >= 0) { close(rp_); rp_ = -1; trace("replay_stop drive-%d", rpNumber_); }
+        if (view_ == kReplayView) { view_ = kSummaryView; trace("view %u", view_); }
+    }
+    void startReplay(uint64_t now) {
+        const unsigned count = recCount();
+        rpNote_ = N_("Could not open this recording");
+        if (!count) return;
+        rpNumber_ = recNumber_[count - 1u - (shownRec_ < count ? shownRec_ : 0u)];
+        if (log_ && rpNumber_ == rec_.p.number) fflush(log_);   // the one being written: its rows so far, then it ends
+        char path[160];
+        snprintf(path, sizeof path, "%s/drive-%d.csv", kLogDir, rpNumber_);
+        // From the line end before the row its summary names (the best run's peak less 5 s), or from the names'
+        // line: runReplay passes over what is left of that line, so a start that is not a row's start does no harm.
+        const md_rec_peaks* p = summaryOf(rpNumber_);
+        long at = p && p->offset > 0 ? p->offset - 1 : 0;
+        struct stat st;
+        rp_ = open(path, O_RDONLY | O_NONBLOCK);
+        if (rp_ >= 0 && fstat(rp_, &st) == 0 && st.st_size <= at) at = 0;   // shorter than its summary says (a power cut)
+        if (rp_ >= 0 && (fcntl(rp_, F_SETFD, FD_CLOEXEC) < 0 || lseek(rp_, at, SEEK_SET) < 0)) { close(rp_); rp_ = -1; }
+        if (rp_ < 0) { trace("replay_open_failed drive-%d", rpNumber_); return; }
+        rpNote_ = 0;
+        md_dyno_reset(&rpDyno_);
+        memset(rpGraph_, 0, sizeof rpGraph_);
+        rpNmEase_ = 0;
+        rpUsed_ = 0;
+        rpSkip_ = true;
+        rpPair_ = false;
+        rpNm_ = rpRpm_ = rpSeconds_ = 0;
+        rpNext_ = now;
+        view_ = kReplayView;
+        trace("replay_start drive-%d at=%ld", rpNumber_, at);
+        trace("view %u", view_);
+    }
+    // One row, by the live Dyno's rules (cdsValue, fillTexts, followPower) on the row's own torque, engine speed and
+    // road speed. An empty cell is a value that did not come: no sample, "--". Standing still or on overrun: 0.
+    void replayRow(const md_rec_in& in) {
+        const bool still = md_has(in.speed) && in.speed < 0.5;
+        rpPair_ = md_has(in.nm) && md_has(in.rpm);
+        rpSeconds_ = in.seconds;
+        rpRpm_ = rpPair_ ? in.rpm : 0;
+        rpNm_ = rpPair_ && in.nm > 0 && !still ? in.nm : 0;
+        if (rpPair_ && !still) md_dyno_sample(&rpDyno_, static_cast<int>(in.rpm + 0.5), in.nm, md_has(in.speed) ? in.speed : 0);
+        memmove(rpGraph_, rpGraph_ + 1, (kCols - 1u) * sizeof *rpGraph_);
+        const float hp = static_cast<float>(md_kw_to_hp(md_power_kw(rpNm_, static_cast<int>(rpRpm_ + 0.5))));
+        rpGraph_[kCols - 1u] = ease(hp, rpGraph_[kCols - 2u]);
+        rpNmEase_ = ease(static_cast<float>(rpNm_), rpNmEase_);
+    }
+    // From the tick: the rows that are due, kReplayRows at most, with one read of sizeof rpBuf_ at most. A line that
+    // is not a whole row of ours is left out; at the file's end (a half-written last row is never shown) the replay
+    // stops. Another view, or the app left: it stops too.
+    void runReplay(uint64_t now) {
+        if (rp_ < 0) return;
+        if (view_ != kReplayView || !visibleMask_) { stopReplay(); return; }
+        if (now < rpNext_) return;
+        unsigned rows = 1u + static_cast<unsigned>((now - rpNext_) / kRowMs);
+        if (rows > kReplayRows) rows = kReplayRows;
+        rpNext_ = now + kRowMs;
+        bool haveRead = false;
+        while (rows) {
+            char* end = static_cast<char*>(memchr(rpBuf_, '\n', rpUsed_));
+            if (!end) {
+                if (haveRead) return;
+                haveRead = true;
+                if (rpUsed_ == sizeof rpBuf_) { rpUsed_ = 0; rpSkip_ = true; }   // longer than any row: not ours
+                const ssize_t n = read(rp_, rpBuf_ + rpUsed_, sizeof rpBuf_ - rpUsed_);
+                if (n < 0 && (errno == EINTR || errno == EAGAIN)) return;
+                if (n <= 0) { stopReplay(); return; }
+                rpUsed_ += static_cast<size_t>(n);
+                continue;
+            }
+            *end = 0;
+            md_rec_in in;
+            if (rpSkip_) rpSkip_ = false;   // not a row's time either
+            else {
+                if (md_replay_row(rpBuf_, &in)) replayRow(in);
+                --rows;
+            }
+            const size_t used = static_cast<size_t>(end + 1 - rpBuf_);
+            memmove(rpBuf_, end + 1, rpUsed_ - used);
+            rpUsed_ -= used;
+        }
+    }
+    // columnStep and columnImage, of the replay's own graph and peak.
+    unsigned replayColumnStep(unsigned k) const {
+        double top = md_kw_to_hp(rpDyno_.peak_kw);
+        for (unsigned i = 0; i < kCols; ++i) if (rpGraph_[i] > top) top = rpGraph_[i];
+        if (top < kGraphMinHp) top = kGraphMinHp;
+        const unsigned step = static_cast<unsigned>(rpGraph_[k] / top * kColSteps + 0.5);
+        return step || rpGraph_[k] <= 0 ? step : 1u;
+    }
+    unsigned replayColumnImage(unsigned k) const { return kCol0 + replayColumnStep(k ? k - 1u : 0u) * (kColSteps + 1u) + replayColumnStep(k); }
+    // The Dyno's texts (fillTexts) from the replay's own values; under the name: which recording, and how far in.
+    void replayTexts() {
+        char n[24], detail[3][96] = {"", "", ""};
+        put(kTButton, "%s", N_("Stop"));
+        put(kTStatus, "drive-%d.csv  %u:%02u", rpNumber_, static_cast<unsigned>(rpSeconds_) / 60u, static_cast<unsigned>(rpSeconds_) % 60u);
+        if (rpPair_) {
+            put(kTKw, "%.0f", static_cast<double>(rpGraph_[kCols - 1u]));   // the newest column: the row's power, or the line easing down
+            put(kTNm, "%.0f", rpNm_ > rpNmEase_ ? rpNm_ : rpNmEase_);
+            thousands(n, sizeof n, rpRpm_);
+            put(kTRpm, "%s", n);
+        } else { put(kTKw, "--"); put(kTNm, "--"); put(kTRpm, "--"); }
+        if (rpDyno_.peak_kw > 0) {
+            put(kTPeakKw, "%.0f", md_kw_to_hp(rpDyno_.peak_kw));
+            put(kTPeakNm, "%.0f", rpDyno_.peak_torque);
+            thousands(n, sizeof n, rpDyno_.peak_kw_rpm);
+            snprintf(detail[0], sizeof detail[0], tr("Peak %.0f hp (%.0f kW) at %s rpm"), md_kw_to_hp(rpDyno_.peak_kw), rpDyno_.peak_kw, n);
+            thousands(n, sizeof n, rpDyno_.peak_torque_rpm);
+            snprintf(detail[1], sizeof detail[1], tr("Peak %.0f Nm at %s rpm"), rpDyno_.peak_torque, n);
+        } else { put(kTPeakKw, "--"); put(kTPeakNm, "--"); }
+        if (rpDyno_.runs) {
+            put(kTRuns, "%.0f", md_kw_to_hp(rpDyno_.last.peak_kw));
+            snprintf(detail[2], sizeof detail[2], tr("Last run %.0f hp, best run %.0f hp"), md_kw_to_hp(rpDyno_.last.peak_kw), md_kw_to_hp(rpDyno_.best.peak_kw));
+        } else put(kTRuns, "--");
+        detailLine(text_[kTRaw - kFirstText], kTextSize, detail[0], detail[1], detail[2]);
+    }
+#endif
     // The engine turns or the car moves, by iDrive's values or the collector's.
     bool driving(uint64_t now) const {
         double v;
@@ -784,6 +1112,9 @@ class MDrive : public bmw::PluginApp {
         n += snprintf(row + n, sizeof row - n, "\n");
         if (fputs(row, log_) < 0) { stopLog(N_("stopped: could not write")); return; }
         logBytes_ += n;
+#ifndef MTYRES_APP
+        summaryRow(now, logBytes_ - n);
+#endif
         if (logBytes_ >= kLogMaxBytes) stopLog(N_("full (2 MB) - stopped"));
     }
 
@@ -793,6 +1124,10 @@ class MDrive : public bmw::PluginApp {
         firstPress_ = 0;
         memset(presses_, 0, sizeof presses_);
         if (!id) return;
+#ifndef MTYRES_APP
+        const bool grid = (id >= kOpt0 && id < kOpt0 + kOptCount) || id == kOptDir;   // one of Options' places
+        rpNote_ = 0;
+#endif
         if (id >= kStrip0 && id < kStrip0 + kStripPlaces) {
             if (!(focusMask_ & 1u)) return;   // OPTION open over the page
             const unsigned was = view_;
@@ -801,15 +1136,39 @@ class MDrive : public bmw::PluginApp {
             trace("view %u", view_);
             if (view_ == 103u && was != 103u) startHealth(nowMs());
             if (view_ == 104u && was != 104u && was != kOptionsView) { tyreBackoff_.reset(); tyreRetryAt_ = 0; sideBackoff_.reset(); sideRetryAt_ = 0; }   // the side readings at once too
+#ifndef MTYRES_APP
+        } else if (view_ == kReplayView && (id == kButton || grid)) {   // Replay's Stop: the ring is on it for every place after it
+            if (!(focusMask_ & 1u)) return;
+            stopReplay();
+        } else if (view_ == kSummaryView && grid && id != kOpt0) {   // Recording's Replay, and every place after it
+            if (!(focusMask_ & 1u)) return;
+            startReplay(nowMs());
+        } else if (id == kButton && view_ == kSummaryView) {   // Recording's Back
+            if (!(focusMask_ & 1u)) return;
+            view_ = 102u;
+            scanLogs();
+            trace("view %u", view_);
+        } else if (recView() && ((id >= kOpt0 && id < kOpt0 + kOptCount) || id == kOptDir)) {
+            // Record's "View recordings" (every Options place is that one button there: the knob's ring is drawn
+            // on it for all of them, ringPlace); Recording's first place: the next older one, round again after the oldest.
+            if (!(focusMask_ & 1u)) return;
+            shownRec_ = view_ == kSummaryView && recCount() ? (shownRec_ + 1u) % recCount() : 0u;
+            if (view_ == 102u) {
+                scanLogs();
+                loadSummaries();
+                view_ = kSummaryView;
+                trace("view %u", view_);
+            }
+#endif
         } else if (id == kButton && view_ == 103u) {   // Health's Read again
             if (!(focusMask_ & 1u)) return;
             startHealth(nowMs());
-        } else if (id == kButton && (view_ == 104u || view_ == kOptionsView)) {   // Tyres: Options; there: Back (owner 2026-12-24)
+        } else if (id == kButton && (view_ == 104u || view_ == kOptionsView)) {   // Tyres: Options; there: Back (2026-12-24)
             if (!(focusMask_ & 1u)) return;
             view_ = view_ == 104u ? kOptionsView : 104u;
             optDown_ = false;
             trace("view %u", view_);
-        } else if (id == kOptDir) {   // Options' "Change: up / down" (owner 2026-12-25): which way its twelve buttons step
+        } else if (id == kOptDir) {   // Options' "Change: up / down" (2026-12-25): which way its twelve buttons step
             if (view_ != kOptionsView || !(focusMask_ & 1u)) return;
             optDown_ = !optDown_;
         } else if (id >= kOpt0 && id < kOpt0 + kOptCount) {   // an Options button: its setting's next step, round again after the last
@@ -872,8 +1231,15 @@ class MDrive : public bmw::PluginApp {
         if (page == 103u) { healthTexts(); return; }
         if (page == 104u) { tyreTexts(); return; }
         if (page == kOptionsView) { optionTexts(); return; }
+#ifndef MTYRES_APP
+        if (page == kSummaryView) { summaryTexts(); return; }
+        if (page == kReplayView) { replayTexts(); return; }
+#endif
         if (page == 102u) {
             put(kTButton, "%s", log_ ? N_("Stop recording") : N_("Start recording"));
+#ifndef MTYRES_APP
+            put(kTOpt0, "%s", N_("View recordings"));
+#endif
             for (unsigned s = 0; s < kRecSlots; ++s) {
                 const bool live = log_ && recNumber_[s] == logNumber(logName_);   // the one being written keeps growing
                 if (recBytes_[s] < 0) put(kTRecSlot0 + s, N_("empty"));
@@ -904,12 +1270,14 @@ class MDrive : public bmw::PluginApp {
             char n[24];
             if (f) {
                 const double nm = shown_[2] > 0 && !standing(now) ? shown_[2] : 0;   // overrun / idle: 0, not minus
-                put(kTKw, "%.0f", md_kw_to_hp(md_power_kw(nm, static_cast<int>(shown_[3] + 0.5))));
-                put(kTNm, "%.0f", nm);
+                // falling, the two numbers come down with the graph's line (2026-12-27)
+                const double hp = md_kw_to_hp(md_power_kw(nm, static_cast<int>(shown_[3] + 0.5)));
+                put(kTKw, "%.0f", hp > graph_[kCols - 1u] ? hp : graph_[kCols - 1u]);
+                put(kTNm, "%.0f", nm > nmEase_ ? nm : nmEase_);
                 thousands(n, sizeof n, shown_[3]);
                 put(kTRpm, "%s", n);
             } else { put(kTKw, "--"); put(kTNm, "--"); put(kTRpm, "--"); }
-            // The peaks and the last run as big numbers in their own boxes (owner 2026-12-23); where each peak was,
+            // The peaks and the last run as big numbers in their own boxes (2026-12-23); where each peak was,
             // the kW and the best run on the small line along the bottom.
             char detail[3][96] = {"", "", ""};
             if (dyno_.peak_kw > 0) {
@@ -937,7 +1305,7 @@ class MDrive : public bmw::PluginApp {
         const double total = sqrt(lat * lat + lon * lon);
         if (total > kDotMaxG) { lat *= kDotMaxG / total; lon *= kDotMaxG / total; }
         const double step = kDotMaxG / half;
-        return (half + nearest(lon / step)) * static_cast<int>(kDotSteps) + half + nearest(lat / step);   // accelerating = down, braking = up (owner, 2026-12-18)
+        return (half + nearest(lon / step)) * static_cast<int>(kDotSteps) + half + nearest(lat / step);   // accelerating = down, braking = up (2026-12-18)
     }
     unsigned dotImage(uint64_t now) const { return fresh(kAccel, now) ? kDot0 + static_cast<unsigned>(dotCell()) : kFsBlank; }
     // The trail: the places the dot left, newest first. Followed from the tick while the screen is up.
@@ -965,16 +1333,16 @@ class MDrive : public bmw::PluginApp {
         return view_ == 100u && n > 0 ? kMark0 + side * static_cast<unsigned>(half) + static_cast<unsigned>(n - 1) : kFsBlank;
     }
     // The power graph: one column every kGraphMs, the newest on the right. Without a reading or on overrun the
-    // power is 0, but the line eases down (a quarter less each column) instead of falling off a cliff (owner 2026-12-23).
+    // power is 0, but the line eases down (a quarter less each column) instead of falling off a cliff (2026-12-23).
     void followPower(uint64_t now) {
         if (graphAt_ && now - graphAt_ < kGraphMs) return;
-        if (!graphAt_ || now - graphAt_ > 5u * kGraphMs) memset(graph_, 0, sizeof graph_);   // the screen was away
+        if (!graphAt_ || now - graphAt_ > 5u * kGraphMs) { memset(graph_, 0, sizeof graph_); nmEase_ = 0; }   // the screen was away
         graphAt_ = now ? now : 1u;
         memmove(graph_, graph_ + 1, (kCols - 1u) * sizeof *graph_);
         const bool f = fresh(kTorque, now) && fresh(kRpm, now) && cdsValue_[kTorque] > 0 && !standing(now);
         const float hp = f ? static_cast<float>(md_kw_to_hp(md_power_kw(cdsValue_[kTorque], static_cast<int>(cdsValue_[kRpm] + 0.5)))) : 0;
-        const float eased = graph_[kCols - 2u] * 0.75f;
-        graph_[kCols - 1u] = hp > eased ? hp : eased < 1.0f ? 0 : eased;
+        graph_[kCols - 1u] = ease(hp, graph_[kCols - 2u]);
+        nmEase_ = ease(f ? static_cast<float>(cdsValue_[kTorque]) : 0, nmEase_);
     }
     // Full height = the highest power seen (the peak, or what is on the graph), never less than kGraphMinHp.
     unsigned columnStep(unsigned k) const {
@@ -988,11 +1356,27 @@ class MDrive : public bmw::PluginApp {
     unsigned columnImage(unsigned k) const { return kCol0 + columnStep(k ? k - 1u : 0u) * (kColSteps + 1u) + columnStep(k); }
     // The strip's button for the shown view is lit (places 0-4 are the strip, tools/make_mdrive.py); Options keeps
     // Tyres lit. Options' own buttons (places kOptPlace0 on) are drawn on Options only, and so is the knob's ring on them.
+#ifndef MTYRES_APP
+    // Record and Recording (view 106, 2026-12-26) use Options' first place as a button of their own ("View
+    // recordings" / which recording) with their own pictures, and Recording its second place too (Replay). The knob
+    // can go on to Options' other places, which are not drawn there: its ring then stays on the last button that
+    // is drawn, and a press there is that button's (applyPresses). On Replay (view 107) that is the top-right
+    // button, Stop.
+    bool recView() const { return view_ == 102u || view_ == kSummaryView; }
+    unsigned recPlaces() const { return view_ == 102u ? kOptPlace0 + 1u : view_ == kSummaryView ? kOptPlace0 + 2u : kOptPlace0; }
+    bool placeShown(unsigned k) const { return view_ == kOptionsView || k < recPlaces(); }
+    unsigned ringPlace() const { return (recView() || view_ == kReplayView) && knob_ >= recPlaces() ? recPlaces() - 1u : knob_; }
+#else
     bool placeShown(unsigned k) const { return k < kOptPlace0 || view_ == kOptionsView; }   // the last place is "Change: up / down"
+#endif
     // The car's compiler (GCC 4.4, -Werror) rejects "k < kStripPlaces" where an app has no strip (MTyres: 0).
     static bool below(unsigned a, unsigned b) { return a < b; }
     unsigned tileImage(unsigned k) const {
         if (!placeShown(k)) return kFsBlank;
+#ifndef MTYRES_APP
+        if (k >= kOptPlace0 && recView()) return kRecTile0 + (k - kOptPlace0) + (view_ == kSummaryView ? 1u : 0u);
+        if (view_ == kSummaryView || view_ == kReplayView) return k == 2u ? kFsOnImage0 + k : kFsTileImage0 + k;   // Record stays lit
+#endif
         return below(k, kStripPlaces) && k == (view_ == kOptionsView ? 104u : view_) - 100u ? kFsOnImage0 + k : kFsTileImage0 + k;
     }
     unsigned dotImageShown() const { return view_ == 100u ? dotImage(nowMs()) : kFsBlank; }
@@ -1003,7 +1387,8 @@ class MDrive : public bmw::PluginApp {
         dash_.image(kDotModel, dotImageShown());
         for (unsigned k = 0; k < kGhosts; ++k) dash_.image(kGhostModel0 + k, ghostImage(k));
         for (unsigned side = 0; side < 4u; ++side) dash_.image(kMarkModel0 + side, markImage(side));
-        for (unsigned k = 0; k < kCols; ++k) dash_.image(kColModel0 + k, view_ == 101u ? columnImage(k) : kFsBlank);
+        for (unsigned k = 0; k < kCols; ++k)
+            dash_.image(kColModel0 + k, view_ == 101u ? columnImage(k) : view_ == kReplayView ? replayColumnImage(k) : kFsBlank);
         for (unsigned n = 0; n < kHealthBands; ++n) dash_.image(kHealthBarModel0 + n, view_ == 103u ? healthBarImage(n) : kFsBlank);
         for (unsigned c = 0; c < kMisWide; ++c) dash_.image(kMisModel0 + c, view_ == 103u && !misNarrow() ? misImage(c) : kFsBlank);
         for (unsigned c = 0; c < MD_CYL; ++c) dash_.image(kMisNModel0 + c, view_ == 103u && misNarrow() ? misImage(c) : kFsBlank);
@@ -1014,7 +1399,11 @@ class MDrive : public bmw::PluginApp {
         for (unsigned w = 0; w < 4u; ++w) dash_.image(kTyrePressBandModel0 + w, view_ == 104u ? tyrePressImage(w, nowMs()) : kFsBlank);
         for (unsigned k = 0; k < kFsPlaces; ++k) {
             dash_.image(kFsTileModel0 + k, tileImage(k));
+#ifndef MTYRES_APP
+            dash_.image(kFsRingModel0 + k, k == ringPlace() && placeShown(k) ? kFsRingImage[k] : kFsBlank);
+#else
             dash_.image(kFsRingModel0 + k, k == knob_ && placeShown(k) ? kFsRingImage[k] : kFsBlank);
+#endif
         }
         fillTexts(view_, true);
         for (unsigned i = 0; i < kTextModelCount; ++i) dash_.text(kTextModels[i], text_[kTextModels[i] - kFirstText]);
@@ -1040,6 +1429,15 @@ class MDrive : public bmw::PluginApp {
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
     bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    // iDrive's own unit choices: {"units":{...,"airPressure":3,...}}. Only the tyre pressure's unit is used.
+    void carUnits(const char* t) {
+        const char* p = strstr(t, "\"airPressure\":");
+        const bool psi = p && atoi(p + 14) == 3;
+        if (psi != carPsi_) trace("car_pressure_unit %s", psi ? "psi" : "other");
+        carPsi_ = psi;
+        if (!unitsChosen_ && !unitsDirty_) psi_ = psi;   // until Options are saved the page shows the car's unit
+    }
+    bool onUnits(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); carUnits(t); return true; }
     typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
     template <unsigned I> void listen(Cds& d) {
         bmw::BasicString<char> name(kCdsName[I]);
@@ -1058,6 +1456,9 @@ class MDrive : public bmw::PluginApp {
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MDrive, &MDrive::onContext>;
         cds_subscribe(this, MDRIVE_NAME, context, d);
+        bmw::BasicString<char> units("vehicle.units");
+        d.m_exec = &Cds::execImpl<MDrive, &MDrive::onUnits>;
+        cds_subscribe(this, MDRIVE_NAME, units, d);
 #ifndef MTYRES_APP
         listen<kAccel>(d);
         listen<kTorque>(d);
@@ -1080,7 +1481,11 @@ class MDrive : public bmw::PluginApp {
     }
     // A recording keeps the tick fast with the screen away: then nothing is built (64 texts and 150 pictures ten
     // times a second for nobody, 2026-12-23).
+#ifndef MTYRES_APP
+    bool builds() const { return dashVisible_ || visibleMask_ || !(log_ || sportOn()); }
+#else
     bool builds() const { return dashVisible_ || visibleMask_ || !log_; }
+#endif
     void ensureTick(unsigned delay = kTickMs) {
         if (tickRunning_) return;
         tickRunning_ = true;
@@ -1096,6 +1501,11 @@ class MDrive : public bmw::PluginApp {
         reapTyres();
         const uint64_t now = nowMs();
         applyPresses();
+#ifndef MTYRES_APP
+        runReplay(now);
+        // The app left with Recording up: it comes back on Record, never on a page whose Back the knob may not reach.
+        if (!visibleMask_ && view_ == kSummaryView) { view_ = 102u; trace("view %u", view_); }
+#endif
         saveUnits();
         if (driving(now)) use_.used(now);
         runTyres(now);
@@ -1104,6 +1514,12 @@ class MDrive : public bmw::PluginApp {
         runCollector(now);
         readFrames();
         writeRow(now);
+#ifndef MTYRES_APP
+        sportTick(now);
+        const bool sport = sportOn();
+#else
+        const bool sport = false;
+#endif
         if (!cdsRegistered_ && dash_.available()) registerCarData();
         dashPages(now);
 #ifndef MTYRES_APP
@@ -1112,7 +1528,7 @@ class MDrive : public bmw::PluginApp {
         if (dash_.available()) { if (builds()) dashValues(); dash_.tick(); }
         tickRunning_ = false;
         if (dashVisible_ || dash_.wantsFastTick() || log_) ensureTick(kDashTickMs);
-        else if (sideChild_ > 0 || tyreChild_ > 0 || healthBusy() || visibleMask_ || firstPress_ || unitsDirty_ ||
+        else if (sideChild_ > 0 || tyreChild_ > 0 || healthBusy() || visibleMask_ || firstPress_ || unitsDirty_ || sport ||
                  (!cdsRegistered_ && dash_.available()))   // without the screen program nothing ever subscribes
             ensureTick();
     }
@@ -1121,6 +1537,11 @@ class MDrive : public bmw::PluginApp {
         tickRunning_ = false;
         visibleMask_ = 0;
         stopLog(N_("saved"));
+#ifndef MTYRES_APP
+        stopReplay();
+        sg::end();
+        sport_.done();
+#endif
         stopCollector();
         sideChild_ = -1;
         stopHealth();
@@ -1152,8 +1573,11 @@ public:
     MDrive(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned min,
            bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : PluginApp(d, name, maj, min, version, cfg, res), sideSocket_(-1), sideChild_(-1), generation_(0),
-          sideRetryAt_(0), sideSent_(0), sideMask_(0), sideRestart_(false), shownAt_(0), graphAt_(0), raw_(false), log_(0), logBytes_(0), logStart_(0), logNextRow_(0), tyreSocket_(-1), tyreChild_(-1), tyreRetryAt_(0), tyreAt_(0),
-          fahrenheit_(false), psi_(false), unitsDirty_(false), tyreCold_(kColdLimit.def), tyreHot_(kHotLimit.def),
+          sideRetryAt_(0), sideSent_(0), sideMask_(0), sideRestart_(false), shownAt_(0), nmEase_(0), rpNmEase_(0), graphAt_(0), raw_(false), log_(0), logBytes_(0), logStart_(0), logNextRow_(0), tyreSocket_(-1), tyreChild_(-1), tyreRetryAt_(0), tyreAt_(0),
+#ifndef MTYRES_APP
+          sport_(kSportFile), sportTaken_(0), sportRead_(0),
+#endif
+          fahrenheit_(false), psi_(false), unitsDirty_(false), unitsChosen_(false), carPsi_(false), tyreCold_(kColdLimit.def), tyreHot_(kHotLimit.def),
           tyreLow_(kLowLimit.def), tyreHigh_(kHighLimit.def), optDown_(false),
           healthChild_(-1), healthPipe_(-1), healthUsed_(0), healthStart_(0), healthRead_(false), firstPress_(0),
           tickRunning_(false), cdsRegistered_(false), dashVisible_(false), dashFocused_(true), visibleMask_(0),
@@ -1177,6 +1601,22 @@ public:
         md_health_clear(&health_);
         healthNote_[0] = healthTime_[0] = 0;
         for (unsigned i = 0; i < kFsPages; ++i) pageKnob_[i] = kFsFirstPlace[i];
+#ifndef MTYRES_APP
+        shownRec_ = sumCount_ = 0;
+        rp_ = -1;
+        rpNumber_ = 0;
+        rpUsed_ = 0;
+        rpSkip_ = rpPair_ = false;
+        rpNext_ = 0;
+        rpNm_ = rpRpm_ = rpSeconds_ = 0;
+        rpNote_ = 0;
+        md_dyno_reset(&rpDyno_);
+        memset(rpGraph_, 0, sizeof rpGraph_);
+        rpNmEase_ = 0;
+        sumLoaded_ = false;
+        sumSavedAt_ = 0;
+        md_rec_start(&rec_, 0);
+#endif
     }
     virtual ~MDrive() {
 #ifdef HMI_RESCUE
@@ -1201,6 +1641,9 @@ public:
         sideSocket_ = bindLoopback(kSidePort);
         tyreSocket_ = bindLoopback(kTyrePort);
         loadUnits();
+#ifndef MTYRES_APP
+        sportStart();
+#endif
         Action action;
         action.m_obj = this;
         addPress<kDefaults>(action);

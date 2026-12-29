@@ -1,4 +1,4 @@
-"""MLaunch "Drag-Tree Staging" (owner's reference, 2026-11-23): draws every MLaunch image and lays out page 100 of
+"""MLaunch "Drag-Tree Staging" (from a reference picture, 2026-11-23): draws every MLaunch image and lays out page 100 of
 plugin/MLaunch.xml in three matte charcoal columns using the full page (the head unit draws the title above it).
 
 Images (plugin/MLaunch_ALL_Images.zip, rewritten whole):

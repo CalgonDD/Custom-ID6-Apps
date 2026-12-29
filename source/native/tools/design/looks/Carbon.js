@@ -1,4 +1,4 @@
-// Carbon Wheel (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks7.js): a race
+// Carbon Wheel (2026-12-22): a race
 // steering-wheel display. Carbon weave tiles, an arc of 15 lamps over the page, orange needles and bars.
 const DESIGN_LOOK = (() => {
   const K = LOOKS.Carbon, OR = "#FF6A00", OFF = "#24262B";

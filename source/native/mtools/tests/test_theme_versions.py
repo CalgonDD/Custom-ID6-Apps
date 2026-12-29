@@ -1,7 +1,7 @@
 """PC test of mtools-theme-qnx on every iDrive version it knows (built as for test_theme_tool.py), and after an iDrive update.
 usage: python -I test_theme_versions.py TOOL_EXE CAR_LIB Y24073J_LIB VERSIONS_DIR WORK_DIR
-All inputs are private BMW files: CAR_LIB V20153I's libhmicoding.so, Y24073J_LIB a tester's, VERSIONS_DIR what
-Firmware_Analysis/Theme_files_versions/tools/extract_theme.py saved from PSdZData."""
+All inputs are private BMW files: CAR_LIB V20153I's libhmicoding.so, Y24073J_LIB that of a Y24073J car, VERSIONS_DIR what
+extract_theme.py saved from PSdZData."""
 import hashlib, os, shutil, subprocess, sys
 exe, car, y24, vdir, work = sys.argv[1:6]
 rd = lambda *p: open(os.path.join(*p), "rb").read()

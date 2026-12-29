@@ -1,6 +1,6 @@
-// MStrobe's plugin (src/mstrobe.cpp) on the host: the patterns view and the owner's own buttons (plan
-// 2026-12-12-mstrobe-patterns Task 6; owner 2026-12-12: "you press option you can change "button 1" and select whatever
-// pattern out of the list"). The real class with a stand-in worker launch. The patterns view is a second set of
+// MStrobe's plugin (src/mstrobe.cpp) on the host: the patterns view and the user's own buttons
+// (2026-12-12: from OPTION you can change "button 1" and select any
+// pattern out of the list). The real class with a stand-in worker launch. The patterns view is a second set of
 // buttons on page 100, shown / hidden from the tick (setProperty), so it works the same inside M Apps' one page.
 #include "bmw_list.h"
 #include <errno.h>
@@ -171,7 +171,7 @@ int main() {
     assert(kills == 1);
     end_run();
 
-    // no_dots_in_new_tile_names, and every name fits the owner's list
+    // no_dots_in_new_tile_names, and every name fits the user's list
     for (unsigned id = 0; id < kPatternCount; ++id) {
         assert(kPatternName[id][0] && !strstr(kPatternName[id], "...") && kPatternTab[id] < kTabCount);
     }
@@ -229,7 +229,7 @@ int main() {
     assert(app->tab_ == 2);
     back(app);
 
-    // patterns_tile_opens_page_101 (emulator v17, owner: PATTERNS then knob-left / BACK closed the whole app): the
+    // patterns_tile_opens_page_101 (emulator v17: PATTERNS then knob-left / BACK closed the whole app): the
     // PATTERNS button's action also opens page 101, so BACK comes back to the main page. A tile there starts its
     // pattern and the page stays; BACK keeps it running.
     {
@@ -284,7 +284,7 @@ int main() {
         open(app);
     }
 
-    // the owner's buttons: OPTION > "Button 2" opens the pattern page (101, issue 58: a page of its own closes the OPTION
+    // the user's buttons: OPTION > "Button 2" opens the pattern page (101, issue 58: a page of its own closes the OPTION
     // menu). Nothing plays; the choice is saved for next time. iDrive keeps page 100 "shown" under it.
     unsigned before = launches;
     press(app, kMainAction[0]);   // something is playing: it stops

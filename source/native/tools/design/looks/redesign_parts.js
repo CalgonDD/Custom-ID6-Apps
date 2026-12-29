@@ -18,8 +18,16 @@ async function redesigned(X, look, app) {
     return { page, places, items, keys: new Set(items.map(i => i.key)) };
   };
   const base = see({}), at = base.places, always = new Set(base.keys);
-  // The pictures of one thing that changes: [[picture id, state]...]. Returns their shared box.
-  const pictures = async (list, rings) => {
+  const faded = (canvas, alpha) => {   // the same picture, faint (a thing that cannot be used now): mixed with the page's colour, as solid as it was
+    if (!alpha) return canvas;
+    const c = document.createElement("canvas");
+    c.width = canvas.width; c.height = canvas.height;
+    const x = c.getContext("2d"); x.drawImage(canvas, 0, 0);
+    x.globalCompositeOperation = "source-atop"; x.globalAlpha = 1 - alpha; x.fillStyle = C.bg; x.fillRect(0, 0, c.width, c.height);
+    return c;
+  };
+  // The pictures of one thing that changes: [[picture id, state]...]. Returns their shared box. faint: {picture id: alpha}.
+  const pictures = async (list, rings, faint = {}) => {
     const seen = list.map(([id, s]) => [id, see(s)]), same = key => base.keys.has(key) && seen.every(([, v]) => v.keys.has(key));
     if (!rings) base.keys.forEach(k => same(k) || always.delete(k));
     if (LANG?.measuring) { seen.forEach(([, v]) => LANG.see(v.page, FULL, "page")); return FULL; }
@@ -30,7 +38,7 @@ async function redesigned(X, look, app) {
         if (!own.some(i => i.tx && LANG.words({ tx: [i.tx] }))) continue;
         await LANG.plan(v.page, FULL, true);
         const canvas = await raster(own.map(i => i.svg).join(""), v.page.defs), [x, y, w, h] = inked(canvas);
-        await LANG.canvas(id, crop(canvas, [x, y, w, h]), x - fixed[0], y - fixed[1]);   // a word may be longer than the English: the car draws the whole page each time
+        await LANG.canvas(id, faded(crop(canvas, [x, y, w, h]), faint[id]), x - fixed[0], y - fixed[1]);   // a word may be longer than the English: the car draws the whole page each time
       }
       return fixed;
     }
@@ -44,7 +52,7 @@ async function redesigned(X, look, app) {
     const x = Math.min(...boxes.map(b => b[0])), y = Math.min(...boxes.map(b => b[1]));
     const all = [x, y, Math.max(...boxes.map(b => b[0] + b[2])) - x, Math.max(...boxes.map(b => b[1] + b[3])) - y];
     LANG?.box(list[0][0], all);
-    for (const [id, box, canvas] of cut) box ? await X.canvas(id, crop(canvas, [x - box[0], y - box[1], all[2], all[3]])) : X.blank(id);
+    for (const [id, box, canvas] of cut) box ? await X.canvas(id, faded(crop(canvas, [x - box[0], y - box[1], all[2], all[3]]), faint[id])) : X.blank(id);
     return all;
   };
   const moved = ([x, y, w, h], from, to) => [Math.round(x + to.x - from.x), Math.round(y + to.y - from.y), w, h];
@@ -86,7 +94,10 @@ async function redesigned(X, look, app) {
   if (app === "MTools") {
     X.comp(650, FULL);
     for (const id of [55940, 55946, 55947, 63000, 63022]) X.blank(id);   // the tiles: in the page
+    // App themes (place 1): lit, or faint with "no themes on this car"; its ring is a picture of its own
+    X.comp(661, await pictures([[55941, { apps: 1 }], [55942, { apps: 2 }]], false, { 55942: .45 }));
     X.comp(670, await pictures([[55934, { focus: 0 }]], true));
+    X.comp(671, await pictures([[55930, { focus: 5, apps: 1 }]], true));
     const box = await pictures([[55931, { focus: 1 }]], true);
     [673, 674, 681, 823].forEach((m, k) => X.comp(m, moved(box, at.item1, at["item" + (k + 1)])));
     // the colour in use: the app's 26 x 20 pieces, behind the page and seen through the drop

@@ -1,5 +1,5 @@
-/* weather_fx.h: the snowman and the effects added 2026-12-18 (owner, docs/superpowers/specs/
- * 2026-12-18-mtools-effects-design.md). Included by weather.h after its drawing helpers; plain C, no graphics calls,
+/* weather_fx.h: the snowman and the effects added 2026-12-18.
+ * Included by weather.h after its drawing helpers; plain C, no graphics calls,
  * so tests/test_weather.c runs the very code the car runs.
  *
  *   snowman    snow only, bottom-left (WX_SNOWMAN_X): base, body, head, eyes and buttons, carrot nose, built over a

@@ -1,4 +1,4 @@
-// Pop (owner approved 2026-12-22, Previews/Five_reference_looks_2026-12-22/01_Pop.jpg; drawing: design kit looks10.js):
+// Pop (2026-12-22):
 // comic panels in eight colours with halftone and ink outlines, white label plates, slanted value boxes, plate tags,
 // "last 8 seconds" graphs the car draws itself. No side list (that is M Apps' menu): the tiles use the full width.
 // The kit keeps Pop's plate, value box, tag, graph and status shapes inside refLook(), so they are drawn again here.

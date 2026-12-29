@@ -1,4 +1,4 @@
-/* The steering-wheel button for the exhaust flap (docs/superpowers/specs/2026-12-16-wheel-button-flap-design.md):
+/* The steering-wheel button for the exhaust flap:
  * learning which MOST function a held button changes, then spotting a hold on it. Pure logic, no I/O. */
 #ifndef WHEEL_HOLD_H
 #define WHEEL_HOLD_H

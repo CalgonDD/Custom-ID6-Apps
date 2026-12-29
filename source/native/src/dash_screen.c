@@ -1,5 +1,5 @@
-/* dash-screen-qnx: the full-screen MTemps, MBoost and MLaunch (2026-11-27, step 2 of the owner-approved
- * FULLSCREEN_DESIGN_2026-11-26.md). One program for all three: it draws the app's main page, as designed, over the
+/* dash-screen-qnx: the full-screen MTemps, MBoost and MLaunch (2026-11-27).
+ * One program for all three: it draws the app's main page, as designed, over the
  * whole 1280x480 panel from the app's version-2 pack (tools/make_dash_pack.py: the page's pictures, the full-screen
  * header, the labels' fonts) and the values the plugin sends - the same pictures and texts the plugin used to write
  * to the iDrive page, which now stays a plain picture. It only draws; it talks to no vehicle module.
@@ -186,6 +186,7 @@ static void draw(sl_layer *layer) {
     uint32_t *dst = sl_back(layer);
     sp_compose(&g_pack, g_image, dst, SL_W, SL_W, SL_H);
     dv_graphs(&g_tables, &g_hist, dst, SL_W, SL_W, SL_H);
+    dv_paths(&g_tables, g_text, dst, SL_W, SL_W, SL_H);
     dv_texts(&g_tables, g_image, g_text, dst, SL_W, SL_W, SL_H);
     sl_post(layer);
     g_dirty = 0;

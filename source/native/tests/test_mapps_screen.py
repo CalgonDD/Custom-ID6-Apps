@@ -1,4 +1,4 @@
-"""M Apps v2's one full-screen window (src/mapps_screen.c, owner-approved MAPPS_V2_DESIGN_2026-12-07.md), host build
+"""M Apps v2's one full-screen window (src/mapps_screen.c), host build
 with the Screen / LayerManagerControl stand-ins (src/screen_fake.h) and the real M Apps packs (plugin/MApps_*.pak):
   - a switch keeps the window up: the plugin's "active K" (strip press) draws app K at once, the old page's soft hide
     is ignored, no see-through frame and no "visibility 0" until a real hide; the old app is told DOWN, the new UP;

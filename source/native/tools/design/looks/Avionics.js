@@ -1,4 +1,4 @@
-// Avionics (owner approved 2026-12-22, Previews/Ten_look_ideas_2026-12-22; drawing: design kit looks5.js): cockpit
+// Avionics (2026-12-22): cockpit
 // tapes, a gear reticle, bracketed readouts. A tape's scale moves and its value stands in the middle box. Only the
 // engine-speed tape has printed numbers: the other tapes' pictures cannot know the unit or the reading.
 const DESIGN_LOOK = (() => {
