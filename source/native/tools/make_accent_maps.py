@@ -1,5 +1,5 @@
-"""The accent colour on our apps' buttons (2026-12-07, MTOOLS_ACCENT_COLOUR_DESIGN 0.12; owner: "the gauges themselves
-can be excluded from the accents. Just buttons" / "or even just the outline of buttons in our custom apps").
+"""The accent colour on our apps' buttons (2026-12-07): the gauges themselves
+are excluded from the accents; only buttons, or just their outlines, in our custom apps.
 
 Writes plugin/accent-apps.map (read by src/accent_apps.h in mtools-accent-qnx, shipped with MTools): for each picture
 that is a button outline, which pixels the colour tool changes:
@@ -26,8 +26,8 @@ from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parents[1]
 PLUGIN = NATIVE / "plugin"
-# Option 2 (2026-11-30): the owner's build ships some files from native/private/plugin (MHDLive's pack with MHD's
-# logo, never published). The map must hold the sha256 of the file that is shipped, so the owner's map goes to
+# Option 2 (2026-11-30): the private build ships some files from native/private/plugin (MHDLive's pack with MHD's
+# logo, never published). The map must hold the sha256 of the file that is shipped, so the private map goes to
 # native/private/plugin/accent-apps.map (stage_payload.source_of picks it) and the published map in native/plugin is
 # made from the published files. ID6_PUBLIC=1 makes the published one while the private files are there.
 PRIVATE = NATIVE / "private" / "plugin"
@@ -51,13 +51,13 @@ RING = (96, 170, 236)   # tools/fs_tiles.py RING
 
 # (app, file kind, picture, rule, twin): kind "zip", "pak", or one of M Apps' five packs by its app name; twin = the not-active picture for rule g.
 PICS = []
-for active, twin in ((55941, 55940), (55943, 55942), (55945, 55944)):
-    PICS.append(("MTools", "pak", active, "g", twin))
-for ring in (55930, 55931, 55932, 55933, 63002, 63004, 63005, 63007, 63008, 63009, 63024):
+for k in range(18):   # Effects page (tools/mtools_effects_page.py): chosen tile 63041 + 2k (orange bar) vs 63040 + 2k
+    PICS.append(("MTools", "pak", 63041 + 2 * k, "g", 63040 + 2 * k))
+for ring in (55930, 55931, 55932, 55933, 55934, 63002, 63004, 63005, 63007, 63008, 63009, 63024, 63031, 63081, 63088, 63094, 63095, 63096):
     PICS.append(("MTools", "pak", ring, "r", None))
-for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921)):
+for active, twin in ((56922, 56919), (56923, 56920), (56924, 56921), (56927, 56926)):
     PICS.append(("MCodes", "pak", active, "g", twin))
-for ring in range(56940, 56945):
+for ring in range(56940, 56946):
     PICS.append(("MCodes", "pak", ring, "r", None))
 for active, twin in ((57010, 57011), (57011, 57012), (57012, 57010)):
     PICS.append(("MCodes", "zip", active, "g", twin))
@@ -88,9 +88,19 @@ for app, first, sizes, kind, twin in (("MService", 56980, 11, "r", None), ("MHyb
                                       ("MGFlasher", 57210, 10, "w", None)):
     for k in range(sizes):
         PICS.append((app, "pak", first + k, kind, twin))
-# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs.
+# M Apps (tools/make_mapps.py RING_ON): the ring on the strip at the left, in all five packs, and the strip itself
+# (STRIP_IMAGE: its lit button, issue 60; the rest of the strip is neutral grey, which the ring rule leaves alone).
 for member in ("MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"):
     PICS.append(("MApps", member, 60001, "r", None))
+    PICS.append(("MApps", member, 60002, "r", None))
+# The apps in MHybrid's style (tools/tune_app.py RING_IMAGE0): one knob ring per tile size.
+# (MHybrid and SaveDiag are in the loop above.)
+for app, sizes in (("MDrive", 3), ("MTyres", 2), ("MxDrive", 3), ("MDPF", 2)):   # MDrive: strip, button, Options' buttons (2026-12-24)
+    for k in range(sizes):
+        PICS.append((app, "pak", 57210 + k, "r", None))
+# MDrive's lit strip button (tools/make_mdrive.py on_tile, ON_IMAGE0 + k) against its plain tile (TILE_IMAGE0 + k).
+for k in range(5):   # G-Force, Dyno, Record, Health (2026-12-19), Tyres (2026-12-21)
+    PICS.append(("MDrive", "pak", 57100 + k, "g", 56910 + k))
 
 
 def file_name(app, kind):
@@ -100,7 +110,8 @@ def file_name(app, kind):
 # ---------- pictures ----------
 def pak_images(data):
     """{id: (ox, oy, w, h, {(x, y): (r, g, b, a)} straight colour)} - unpremultiplied round-to-nearest like C."""
-    words = struct.unpack(f"<{len(data) // 4}I", data)
+    import pack_index   # compressed pictures (2026-12-19): walk the plain layout (the listed ones are never compressed)
+    words = pack_index.plain(data)
     assert words[0] == 0x3150534D
     ncomp, nmod, nimg = words[3], words[4], words[5]
     at = 6 + 5 * ncomp + 2 * nmod
@@ -179,10 +190,14 @@ def load(app, kind):
 
 def variants(app, kind):
     """Other versions of an app's file the installer may put on the car instead: MStrobe's pack for each car picture
-    (tools/make_mstrobe_cars.py, owner 2026-12-09). Same name, same listed pictures (only the car differs)."""
+    (tools/make_mstrobe_cars.py, 2026-12-09). Same name, same listed pictures (only the car differs)."""
+    # and the app without M branding (tools/make_nom_current.py: only the title differs), so the accent colour follows
+    # there too (2026-12-23: the orange must match the accent). Other looks have their own colours: never listed.
+    # not M Apps: its listed title picture (60002) is the one that differs without the M
+    nom = [p for p in [PLUGIN / "looks" / app / "Current-noM" / file_name(app, kind)] if app != "MApps" and p.is_file()]
     if (app, kind) not in (("MStrobe", "pak"), ("MApps", "MStrobe")):
-        return []
-    return sorted((PLUGIN / "mstrobe_cars").glob(f"*/{file_name(app, kind)}"))
+        return nom
+    return sorted((PLUGIN / "mstrobe_cars").glob(f"*/{file_name(app, kind)}")) + nom
 
 
 def build_map():

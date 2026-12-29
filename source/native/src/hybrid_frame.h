@@ -7,7 +7,7 @@
 
 enum {
     HYB_FRAME_PORT = 42916,    /* 42909 / 42915 the screen program; 42910-42914 are upstream iDriveDeck's */
-    HYB_STALE_CYCLES = 3,      /* a reading this many cycles old shows "--" */
+    HYB_HOLD_MS = 5000,        /* a reading older than this shows "--" */
     HYB_NO_FRAME_MS = 10000    /* no frame this long: every reading "--" */
 };
 

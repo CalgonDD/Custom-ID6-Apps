@@ -2,7 +2,7 @@
 """Build one separate Windows installer per MShift freeze test build.
 
 Each installer is the normal installer with only libMShift.so swapped for a test variant (built with the
-switches in native/build.sh, see Diagnostics/MShift_test_builds_2026-11-18/README.md). It gets its own
+switches in native/build.sh). It gets its own
 .exe name and a window title naming the variant, so it can never be mistaken for the normal installer.
 
 Output: dist/MShift-test-installers/<variant>/ID6 App Installer - MShift TEST <variant>.exe (+ .zip, sums).
@@ -52,7 +52,7 @@ def main():
             (dest / "WHAT-THIS-IS.txt").write_text(
                 f"MShift TEST build: {variant} - {what}.\n"
                 f"Only libMShift.so differs from the normal installer (sha256 {sha(library)}).\n"
-                "See Diagnostics/MShift_test_builds_2026-11-18/README.md. Reinstall with the normal\n"
+                "Reinstall with the normal\n"
                 "'ID6 App Installer.exe' to go back.\n")
     finally:
         OUT.write_bytes(saved)

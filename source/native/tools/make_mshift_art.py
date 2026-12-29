@@ -10,7 +10,7 @@ adds the status strip (model 69). Every image keeps its ID and model (shift_asse
   55866 + n              shift lights, 0-12 lit, 13 = all red (model 55)
   55701 + target         target label, e.g. "6500" (model 56);  55721 + target: target marker on the wing (model 68)
   55890 + g / 55902 + g  digits 0-9, '-', blank, white / red (models 60-63 RPM, 70-72 speed), centred in their slots
-  55817 + g              the white digits half a slot to the right (2026-12-09; owner: the digits sat off-centre): an
+  55817 + g              the white digits half a slot to the right (2026-12-09: the digits sat off-centre): an
                          odd number of free slots uses these (src/mshift.cpp digits(), src/shift_view.h sv_digits).
                          Every digit picture is DIGIT_PIC_W wide (room for the shift).
   55914 / 55915          SHIFT flag off / on (model 57)
@@ -20,8 +20,8 @@ adds the status strip (model 69). Every image keeps its ID and model (shift_asse
   55760 / 55930          status line "TARGET ____ RPM" / "NO DATA" (model 69; XML default NO DATA)
   55741 + target / 55763 the status line's number "6500" / nothing (model 74, drawn over model 69; default nothing)
   55951 + lit            live speed scale, 0-45 ticks lit, 0-160 mph (model 58, new; XML default 55951 = none)
-Full-screen only (in MShift_screen.pak, not in the image zip, which is near its size limit; owner approved
-2026-11-29, size A):
+Full-screen only (in MShift_screen.pak, not in the image zip, which is near its size limit;
+2026-11-29):
   55764 + g / 55776 + g  gear readout in the centre, g = 0-7 1st-8th, 8 P, 9 R, 10 N, 11 "-"; white / red (model 76)
   55788                  status line "S H I F T" (model 69 at the shift point; the centre SHIFT flag stays off)
 The hover preview 55950 is kept. Shift-light targets (2026-11-26): 5,500-7,000 RPM in 100 RPM steps, target index
@@ -30,20 +30,27 @@ The hover preview 55950 is kept. Shift-light targets (2026-11-26): 5,500-7,000 R
 Usage: python tools/make_mshift_art.py   (from native/)"""
 import io
 import math
+import os
 import re
 import zipfile
 from pathlib import Path
 
 import plain_page
 from png_small import check_size, small_png
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 ZIP = ROOT / "plugin" / "MShift_ALL_Images.zip"
 XML = ROOT / "plugin" / "MShift.xml"
 from system_fonts import FONTS  # Arial installed on this computer (not shipped)
 SS = 3
-TARGETS = tuple(range(5500, 7001, 100))   # src/shift_assets.h kShiftTargetMin/Step/Count
+# The rev range (2026-12-22: chosen in the installer). 8000 is the page, the zip and src/shift_assets.h; with
+# MSHIFT_TOP=5000 / 6000 / 7000 only plugin/MShift_screen_<top>.pak is written. The 32 ticks, their colours and the
+# 16 shift points keep their places on the dial; the same table is in src/shift_view.h (sv_target_min) and
+# tools/design/looks/parts.js (T0).
+RANGES = {5000: 3000, 6000: 4000, 7000: 5000, 8000: 5500}   # top of the dial: the first shift point
+TOP = int(os.environ.get("MSHIFT_TOP", "8000"))
+TARGETS = tuple(range(RANGES[TOP], RANGES[TOP] + 1501, 100))   # src/shift_assets.h kShiftTargetMin/Step/Count
 
 # ---- screen layout (page coordinates) ----
 WING_W, WING_H = 330, 400
@@ -55,9 +62,10 @@ LIGHTS = (380, 37, 460, 72)   # room round the lights for their glow
 FLAG = (460, 189, 300, 90)
 STATUS = (460, 380, 300, 32)
 GLYPH_W, GLYPH_H = 62, 116
-GEAR = (560, 140, 160, 170)   # the gear readout in the centre (full-screen only)
+GEAR = (530, 140, 160, 170)   # the gear readout, in the middle of the centre panel (610) like FLAG and STATUS (full-screen only)
 GEAR_MODEL, GEAR_BASE, GEAR_WARN, STATUS_SHIFT = 76, 55764, 55776, 55788
 GEAR_CHARS = "12345678PRN-"
+SCREEN_DX = 30   # full-screen: the page's middle (610) on the screen's (640) (2026-12-21: there was more black on the right)
 RPM_DIGITS_X, DIGITS_Y = 852, 160
 SPEED_DIGITS_X = 158   # speed is centred in its three slots, over the legend
 DIGIT_HALF = 55817
@@ -167,7 +175,7 @@ TICKS, BAND = 32, 28
 
 
 def tick_polygon(path, k, count, right, band=26, inset=2, lean=0.36, width_frac=0.6):
-    """One tachometer bar, as the owner's screenshot: each side of the bar starts on the outer edge of the track and
+    """One tachometer bar, as the reference screenshot: each side of the bar starts on the outer edge of the track and
     runs inward, leaning to the left on screen (bottom row leans back, top row forward, flat at the point), so the
     bars fan round the corners like the reference instead of all shearing one way along the path."""
     total = length(path)
@@ -222,7 +230,7 @@ def tachometer(lit, first=0, count=TICKS):
 def target_marker(target):
     """A small white wedge just inside the tachometer at the target RPM."""
     big, d = canvas(WING_W, WING_H)
-    p, dirn = at(TACH, length(TACH) * target / 8000.0)
+    p, dirn = at(TACH, length(TACH) * target / float(TOP))
     n = inward(dirn, True)
     tip = (p[0] + n[0] * (SPEED_TRACK + 1), p[1] + n[1] * (SPEED_TRACK + 1))
     back = (p[0] + n[0] * (SPEED_TRACK + 10), p[1] + n[1] * (SPEED_TRACK + 10))
@@ -263,7 +271,7 @@ SPEED_TRACK = 30
 
 
 # The speed gauge's own outline (wing-local, mirrored ">" i.e. "<", running from the bottom end to the top end).
-# As the owner's screenshot: the bottom row is short (ticks end at x 236), the top row long (to the end cap at
+# As the reference screenshot: the bottom row is short (ticks end at x 236), the top row long (to the end cap at
 # x 300); the bezel band stops at x 219 at both ends, where its outer edge steps in (the indent) and carries on as a
 # thin line to the right-hand edge.
 SPEED_POINTS = [(236, 374), (134, 374), (28, 200), (134, 26), (304, 26)]
@@ -274,7 +282,7 @@ BEZEL_IN, BEZEL_OUT = -2.5, -16.5      # the band's inner and outer edges (outwa
 
 
 def speed_wing():
-    """The speed gauge, as the owner's screenshot: a steel-blue bezel band with a light inner rim and a bright outer
+    """The speed gauge, as the reference screenshot: a steel-blue bezel band with a light inner rim and a bright outer
     rim (blue at the top-left, red at the bottom) and a soft glow outside it; at each end the band's outer edge steps
     in and continues as a thin line to the edge. Inside, a black track carries the white scale (long majors, short
     minors, a grey end cap at the top end), and a thin blue-grey inner line frames the digits."""
@@ -370,7 +378,7 @@ def speed_legend(text):
 
 SPEED_TICKS, SPEED_MAX_MPH = 45, 160   # 0-160 mph along the scale, about 3.6 mph a tick
 
-# The RPM wing mirrors the speed wing (owner's close-ups): a short bottom row, a long top row, the bezel band
+# The RPM wing mirrors the speed wing (as the reference close-ups): a short bottom row, a long top row, the bezel band
 # stopping at x 111 at both ends with the same indent, thin lines fading out to the left.
 RPM_POINTS = [(WING_W - x, y) for x, y in SPEED_POINTS]
 RPM_PATH = rounded(RPM_POINTS, 46)                         # bottom end -> point -> top end
@@ -538,7 +546,7 @@ def stroke(d, points, width, colour, alpha=lambda x, y: 1.0, samples=500):
 
 
 def centre_frame(top):
-    """As the owner's screenshot. Under the lights (over SHIFT at the bottom) the tray line runs in from the corners
+    """As the reference screenshot. Under the lights (over SHIFT at the bottom) the tray line runs in from the corners
     on a diagonal and along, blue left of the M stripes and red right of them; just inside it a second, fainter line
     fades out at both ends, and the stripes fill exactly the gap between the two. Either side, a long pointed
     chevron (">" on the left, "<" on the right) fades in beside the tray's diagonal and points in at SHIFT, with a
@@ -641,12 +649,15 @@ def glyph(c, colour, half=False):
 
 
 def gear_picture(c, colour):
-    """The gear readout (size A in the owner's mockup, 2026-11-29): the gear in Arial Narrow Bold 120 px with GEAR
+    """The gear readout (2026-11-29): the gear in Arial Narrow Bold 120 px with GEAR
     under it, like the MPH / RPM legends."""
     w, h = GEAR[2:]
     big, d = canvas(w, h)
     d.text((w / 2 * SS, 74 * SS), "–" if c == "-" else c, font=ImageFont.truetype(str(FONTS / "ARIALNB.TTF"), 120 * SS),
            fill=colour + (255,), anchor="mm")
+    left, _, right, _ = big.getbbox()   # centre what is seen: 1 and R sit off-centre in the font
+    big = ImageChops.offset(big, round((w * SS - left - right) / 2), 0)
+    d = ImageDraw.Draw(big)
     d.text((w / 2 * SS, 150 * SS), "GEAR", font=font(22 * SS, False), fill=DIM + (255,), anchor="mm")
     return done(big, w, h)
 
@@ -701,7 +712,7 @@ def build_images():
         images[55701 + i] = small_text(TARGET_LABEL[2:], str(rpm), (240, 170, 170), 20)
         images[55721 + i] = target_marker(rpm)
         images[55741 + i] = status_part(rpm, True)
-    images[55760] = status_part(6500, False)
+    images[55760] = status_part(TARGETS[10], False)
     images[55930] = small_text(STATUS[2:], "NO DATA", DIM, 17)
     images[55761], images[55762] = speed_legend("MPH"), speed_legend("KM/H")
     images[55763] = Image.new("RGBA", (1, 1), (0, 0, 0, 0))   # nothing (the status number with no data)
@@ -831,8 +842,9 @@ def layout():
     design.write_bytes(t.encode("utf-8"))
 
 
-DEFAULT_TARGET = TARGETS.index(6500)   # src/shift_assets.h kDefaultTarget
+DEFAULT_TARGET = 10   # src/shift_assets.h kDefaultTarget (6,500 of 5,500-7,000)
 TARGET_ACTION, MPH_ACTION, KMH_ACTION, UNITS_PAGE_ACTION = 80, 96, 97, 46
+REAL_ACTION, DIAL_ACTION = 98, 99   # which speed is shown (src/mshift.cpp setDial)
 
 
 def settings(t):
@@ -841,7 +853,7 @@ def settings(t):
     actions = ['<hmiAction id="10" target="100" />', '<hmiAction id="40" target="101" />',
                f'<hmiAction id="{UNITS_PAGE_ACTION}" target="102" />']
     actions += [f'<raAction id="{TARGET_ACTION + i}" />' for i in range(len(TARGETS))]
-    actions += [f'<raAction id="{MPH_ACTION}" />', f'<raAction id="{KMH_ACTION}" />']
+    actions += [f'<raAction id="{a}" />' for a in (MPH_ACTION, KMH_ACTION, REAL_ACTION, DIAL_ACTION)]
     m = re.search(r'\n( *)<actions>.*?</actions>', t, re.S)
     ind = m.group(1)
     t = t[:m.start()] + f"\n{ind}<actions>\n" + "".join(f"{ind}  {a}\n" for a in actions) + f"{ind}</actions>" + t[m.end():]
@@ -858,7 +870,9 @@ def settings(t):
     rows += [f'{ind}    <button id="{301 + i}" action="{TARGET_ACTION + i}" text="{rpm:,} RPM" />'
              for i, rpm in enumerate(TARGETS)]
     units = [f'{ind}    <label id="320" model="75" />', f'{ind}    <button id="321" action="{MPH_ACTION}" text="mph" />',
-             f'{ind}    <button id="322" action="{KMH_ACTION}" text="km/h" />']
+             f'{ind}    <button id="322" action="{KMH_ACTION}" text="km/h" />',
+             f'{ind}    <button id="323" action="{REAL_ACTION}" text="Real speed" />',
+             f'{ind}    <button id="324" action="{DIAL_ACTION}" text="Speed like the dial" />']
     block = (f'\n{ind}<hmiState id="101" parentId="100" text="Shift light setting">\n{ind}  <components>\n' +
              "\n".join(rows) + f'\n{ind}  </components>\n{ind}</hmiState>\n'
              f'{ind}<hmiState id="102" parentId="100" text="Speed units">\n{ind}  <components>\n' +
@@ -882,19 +896,37 @@ def write_assets_header():
     (ROOT / "src" / "shift_assets.h").write_text(text, encoding="utf-8", newline="\n")
 
 
+def range_pack():
+    """Another rev range: the full-screen pack alone, with this range's shift points in place of the 8,000 ones."""
+    imgs = build_images()
+    ids = [b + i for b in (55701, 55721, 55741) for i in range(len(TARGETS))] + [55760]
+    import fs_header
+    import make_screen_pack
+    extra = gear_pictures()
+    gear_none = GEAR_BASE + GEAR_CHARS.index("-")
+    return make_screen_pack.build(
+        "MShift", 0x08090B, pictures={k: v for k, v in extra.items() if k != gear_none},
+        extras=[fs_header.pack_extra("Shift"), (GEAR_MODEL, GEAR[0] + SCREEN_DX) + GEAR[1:] + (gear_none, extra[gear_none])],
+        dx=SCREEN_DX, replace={i: Image.open(io.BytesIO(small_png(imgs[i]))) for i in ids}, suffix=f"_{TOP}")
+
+
 if __name__ == "__main__":
+    if TOP != 8000:
+        pack, count, ncomp = range_pack()
+        raise SystemExit(f"MShift art, 0-{TOP} RPM: {pack.name} {count} pictures")
     imgs = build_images()
     # The plain iDrive page (tools/plain_page.py): full-screen background + header, the only thing page 100 shows.
     imgs[plain_page.IMAGE_ID] = plain_page.picture("MShift", "Shift", 0x08090B)
     write_zip(imgs)
     layout()
     write_assets_header()
-    import fs_header          # full-screen only: the M stripes + "Shift" top left (owner approved 2026-11-26)
+    import fs_header          # full-screen only: the M stripes + "Shift" top left (2026-11-26)
     import make_screen_pack   # the full-screen picture pack is the same page: rebuilt with every art change
     extra = gear_pictures()
     gear_none = GEAR_BASE + GEAR_CHARS.index("-")   # the gear model's default: no gear yet
     pack, count, ncomp = make_screen_pack.build(
         "MShift", 0x08090B, pictures={k: v for k, v in extra.items() if k != gear_none},
-        extras=[fs_header.pack_extra("Shift"), (GEAR_MODEL,) + GEAR + (gear_none, extra[gear_none])])
+        extras=[fs_header.pack_extra("Shift"), (GEAR_MODEL, GEAR[0] + SCREEN_DX) + GEAR[1:] + (gear_none, extra[gear_none])],
+        dx=SCREEN_DX)
     plain_page.write_plugin_xml("MShift")   # installed XML: page 100 = the plain picture, after the pack is built
     print(f"MShift art: {len(imgs)} images, layout updated; target label at {TARGET_LABEL}; {pack.name} {count} pictures")

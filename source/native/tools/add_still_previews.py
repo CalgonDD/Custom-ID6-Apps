@@ -1,13 +1,12 @@
-"""Still hover previews for MBoost, MTemps, MLaunch, MStrobe and Airplay (owner approved 2026-11-27, "Yes, build all";
-Previews/Still_previews_2026-11-27/sheet.png).
+"""Still hover previews for MBoost, MTemps, MLaunch, MStrobe and Airplay (2026-11-27).
 
 Why: without a StatePreview, iDrive renders an app's real page while it is only hovered in the app list, and that
 counts as the page being open - so since these apps went full-screen, hovering them opened full-screen (car,
 2026-11-27 14:30). A StatePreview points at a separate page holding one picture; the real page only opens when the
 app is chosen (tools/preview.py explains it; MShift and MHDLive already work this way).
 
-The pictures are the owner's MShift artwork (native/art/previews/MShift.png: carbon, M logo) with the app's name in
-Arial Black; MBoost's replaces the owner's old "GAUGE" one (kept as MBoost_GAUGE_2026-11-12.png). IDs: model 950
+The pictures are the MShift artwork (native/art/previews/MShift.png: carbon, M logo) with the app's name in
+Arial Black; MBoost's replaces the old "GAUGE" one (kept as MBoost_GAUGE_2026-11-12.png). IDs: model 950
 (StatePreview -> state 196), model 951 (the picture, image 59000), component 960 - free in all four apps (checked).
 Run from native/ after make_dash_pack.py / make_airplay_app.py: python tools/add_still_previews.py [App ...]
 (with app names: only those apps; make_dash_pack.py rewrites an app's XML and zip, so run this for it afterwards)"""
@@ -27,12 +26,12 @@ NATIVE = Path(__file__).resolve().parents[1]
 ART = NATIVE / "art" / "previews"
 PREVIEW_MODEL, PICTURE_MODEL, PREVIEW_STATE, COMPONENT, IMAGE_ID = 950, 951, 196, 960, 59000
 APPS = {"MBoost": "BOOST", "MTemps": "TEMPS", "MLaunch": "LAUNCH", "Airplay": "AIRPLAY",
-        # 2026-11-27: MStrobe goes full-screen too (approved Previews/Fullscreen_four_2026-11-27)
+        # 2026-11-27: MStrobe goes full-screen too
         "MStrobe": "STROBE"}
 # Apps that already had a preview page (model 120 -> state 106, picture 57020 for MCodes) only get the picture
 # replaced (car 2026-11-27 19:28: MCodes' old preview looked like its menu page, not a still picture).
 REPLACE_ONLY = {"MCodes": ("CODES", 57020)}
-# Previews without the M logo (owner 2026-11-30: "remove the M logo from just the Airplay App"): the carbon alone with
+# Previews without the M logo (2026-11-30): the carbon alone with
 # the name in the middle.
 NAME_ONLY = {"Airplay"}
 LOGO_ROWS = (97, 331)     # where the M logo and the name sit in MShift.png (rows with bright pixels)
@@ -41,7 +40,7 @@ FONT = "C:/Windows/Fonts/ariblk.ttf"
 
 
 def artwork(word):
-    """The owner's MShift preview with its name replaced (the carbon patched from a matching strip below)."""
+    """The MShift preview with its name replaced (the carbon patched from a matching strip below)."""
     base = Image.open(ART / "MShift.png").convert("RGB")
     W, H = base.size
     px = base.load()
@@ -69,7 +68,7 @@ def artwork(word):
 
 
 def name_only_artwork(word):
-    """The carbon of the owner's MShift preview with the logo rows refilled from clean carbon a whole number of weave
+    """The carbon of the MShift preview with the logo rows refilled from clean carbon a whole number of weave
     repeats lower, and the name alone in the middle."""
     base = Image.open(ART / "MShift.png").convert("RGB")
     W, H = base.size
@@ -80,12 +79,13 @@ def name_only_artwork(word):
         while y + CARBON_REPEAT * k < bottom:
             k += 1
         out.paste(base.crop((0, y + CARBON_REPEAT * k, W, y + CARBON_REPEAT * k + 1)), (0, y))
-    size = 120
+    size = 120   # a word with "\n" is drawn on several centred lines, sized to the longest
     font = ImageFont.truetype(FONT, size)
-    while font.getlength(word) > W - 60:
+    while max(font.getlength(line) for line in word.split("\n")) > W - 60:
         size -= 1
         font = ImageFont.truetype(FONT, size)
-    ImageDraw.Draw(out).text((W / 2, H / 2), word, font=font, fill=(255, 255, 255), anchor="mm")
+    ImageDraw.Draw(out).multiline_text((W / 2, H / 2), word, font=font, fill=(255, 255, 255), anchor="mm",
+                                       align="center", spacing=size // 5)
     return out
 
 

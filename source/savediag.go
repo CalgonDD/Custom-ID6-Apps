@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Save Diagnostics (docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): the iDrive button runs the
+// Save Diagnostics: the iDrive button runs the
 // pull's own sections on the car and keeps the output as a snapshot, which the next pull collects. The script is
 // built here from diagSections so the two never drift; native/plugin/savediag-snapshot.sh is its checked-in copy
 // (savediag_test.go keeps them equal).
@@ -16,7 +16,7 @@ var saveDiagPass1 = []string{"syslog", "trace", "most", "airplayrx", "processes"
 	"watchdog", "deps", "mcodes", "mserviceapp", "tuneapps"}
 
 // saveDiagPass2 asks the car's modules; it never runs next to another of our workers.
-var saveDiagPass2 = []string{"lighting", "mhybrid", "modules", "vehicle"}
+var saveDiagPass2 = []string{"lighting", "mhybrid", "modules", "vehicle", "mtyres", "mdrive", "mxdrive", "mdpf"}
 
 // saveDiagWorkers are the workers that talk to the car. AirPlay's receiver and MTools' snow don't.
 func saveDiagWorkers() []string {
@@ -28,7 +28,7 @@ func saveDiagWorkers() []string {
 			out = append(out, app.worker)
 		}
 	}
-	return out
+	return append(out, "mtyres-qnx", "mdrive-health-qnx") // MDrive's helpers (its extras) ask the car too
 }
 
 const saveDiagHead = `#!/bin/sh

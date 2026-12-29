@@ -10,7 +10,6 @@ import (
 type panel struct{ width, height int }
 
 var (
-	resolution   = regexp.MustCompile(`(?im)^[^\r\n]*resolution:\s*x\s*=\s*([0-9]{2,4}),\s*y\s*=\s*([0-9]{2,4})\b`)
 	touchCoding  = regexp.MustCompile(`(?im)^#Coded is:[^\r\n]*\btouch_screen\b`)
 	position     = regexp.MustCompile(`<property id="(9|10|20|21)" value="([0-9]+)"`)
 	previewState = regexp.MustCompile(`modelType="StatePreview"[^>]*\bpreviewState="([0-9]+)"`)
@@ -18,22 +17,14 @@ var (
 	originalSize = regexp.MustCompile(`original size:\s*x=([0-9]{3,4}),\s*y=([0-9]{3,4})\b`)
 )
 
-func readPanel(output []byte) panel {
-	match := resolution.FindSubmatch(output)
-	if match == nil {
-		return panel{}
-	}
-	width, _ := strconv.Atoi(string(match[1]))
-	height, _ := strconv.Atoi(string(match[2]))
-	if width == 0 || height == 0 {
-		return panel{}
-	}
-	return panel{width, height}
-}
+// screenCommand asks for the layer iDrive draws on. LayerManagerControl does not start without the library path (every
+// saved report until 2026-12-21: "Could not load library libilmClient.cpp-ne.so.1"). Not "get screen": one car
+// calls its screen 800x480 while iDrive draws at 1280x480.
+const screenCommand = "LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib " +
+	"/opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1"
 
-// readLayerPanel: the size of iDrive's layer ("original size: x=1440, y=540"), used when screen 0 has none; only a
-// size the installer supports counts.
-func readLayerPanel(output []byte) panel {
+// readPanel: the layer's size ("original size: x=1440, y=540"); only a size the installer supports counts.
+func readPanel(output []byte) panel {
 	match := originalSize.FindSubmatch(output)
 	if match == nil {
 		return panel{}
@@ -76,13 +67,15 @@ func manualPanel(value string) panel {
 // preserving the native menu controls, text sizing, model IDs and actions.
 func scaleLayout(xml []byte, name string, p panel) []byte {
 	xScale, yScale := p.width, p.height
-	if name == "MShift" || name == "MHDLive" || name == "MCodes" || name == "MStrobe" {
-		// Fit the bitmap canvas inside the panel without stretching it.
+	if name != "Airplay" {
+		// Every app's screen program puts its picture as large as fits, never stretched, centred (screen_layer.h
+		// sl_fit_region); the pages' touch areas must sit on it. Stretched instead (all but four apps until
+		// 2026-12-23), touch pressed the wrong button on a screen that is not 8:3. Airplay has neither.
 		xScale = min(xScale, p.height*1280/480)
 		yScale = min(yScale, p.width*480/1280)
 	}
 	// The iDrive list's hover preview card (the hmiState a StatePreview model names) is not scaled with the pages.
-	// On every screen it is 0.69 of its size (549x484 -> 379x334): on Josh's 1440x540 750Li about 364 px are left
+	// On every screen it is 0.69 of its size (549x484 -> 379x334): on a 1440x540 750Li about 364 px are left
 	// (GitHub issue 6), on a 440i NBTevo_Y at 1280x480 about 390 px (GitHub issue 19, "STROBE" was cut).
 	keep := map[string]bool{}
 	for _, m := range previewState.FindAllSubmatch(xml, -1) {

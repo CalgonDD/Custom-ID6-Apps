@@ -14,7 +14,7 @@ import unittest
 from test_transport import exact, frame
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
-# The shipped build has no Park/speed gate (MSTROBE_GATES=0, owner request for a track test); the gate
+# The shipped build has no Park/speed gate (MSTROBE_GATES=0, for a track test); the gate
 # logic is still tested on build/mstrobe-gated (MSTROBE_GATES=1), which most tests below use.
 WORKER = str(BUILD / "mstrobe-gated")
 UNGATED = str(BUILD / "mstrobe")
@@ -84,7 +84,7 @@ def flm02(ecu, req, types):
 
 
 def led_module(channels, refuse=None):
-    """An older LED headlight at 0x43 / 0x44 (BMW's fle / fle02 / flm01 / lhm2 files, owner's zip 2026-12-15).
+    """An older LED headlight at 0x43 / 0x44 (BMW's fle / fle02 / flm01 / lhm2 files, 2026-12-15).
     channels: what each LED channel is (22 D63A, the module's own numbering), or "lhm2" (no such list).
     Returns respond(ecu, req); refuse: the NRC it answers to "on"."""
     tail = {7: 12, 10: 14, 12: 14}
@@ -118,7 +118,7 @@ def led_module_car(module):
 
 
 JOSH = ("0f2200", "0f2210")    # the 750Li of issue 20 (module scan 2026-12-14)
-SLOW = ("0f26c0", "0f26d0")    # logs faults when flashed fast (owner's document 2026-12-15): 500 ms per step
+SLOW = ("0f26c0", "0f26d0")    # logs faults when flashed fast (2026-12-15): 500 ms per step
 
 
 def bdc_car(led=False, ff=(), flm=False, tms=False, refuse=(), types=JOSH):
@@ -353,7 +353,7 @@ class MStrobeTest(unittest.TestCase):
         self.assertEqual(family_file(), "none (no supported lighting module answered)")
 
     def test_another_fem_software_version_is_family_a(self):
-        # Multi-car: any FEM that answers is used (the old build only took the owner's F22 version 0F16B0).
+        # Multi-car: any FEM that answers is used (the old build only took one F22's version 0F16B0).
         gw = Gateway(car(identity="62f1500f16b1"))
         result, _ = run_worker(gw.port, "0", worker=UNGATED)
         gw.close()
@@ -844,8 +844,8 @@ class MStrobeTest(unittest.TestCase):
 
 
 class MultiCarTest(unittest.TestCase):
-    """Multi-car (owner 2026-12-09, like MCodes): the lighting family is found by reads, and each family gets its own
-    commands. Only family A is car-proven; B and D follow the owner's lighting pack (BMW description files)."""
+    """Multi-car (2026-12-09, like MCodes): the lighting family is found by reads, and each family gets its own
+    commands. Only family A is car-proven; B and D follow BMW's description files."""
 
     def writes(self, gw, ecu):
         return [(r[4], r[5]) for e, r in gw.requests if e == ecu and r[:4] == bytes.fromhex("2f450103")]
@@ -855,7 +855,7 @@ class MultiCarTest(unittest.TestCase):
         result, _ = run_worker(gw.port, "0", worker=UNGATED)
         gw.close()
         self.assertEqual(result.stdout[-1:], b"D")
-        self.assertEqual(family_file(), "A FEM 0x40 + REM 0x72 (car-proven on the owner's F22)")
+        self.assertEqual(family_file(), "A FEM 0x40 + REM 0x72 (car-proven on an F22)")
         # the detection only reads, before the session
         reqs = [(e, r) for e, r in gw.requests]
         first_write = next(i for i, (_, r) in enumerate(reqs) if r[:1] != b"\x22")
@@ -872,7 +872,7 @@ class MultiCarTest(unittest.TestCase):
         self.assertFalse([r for e, r in gw.requests if e == 0x72 and r[:1] != b"\x22"])
 
     def test_every_job_logs_how_it_ended(self):
-        # GitHub #20 (Josh, 2026-12-13): button patterns 4-9 started and left no line, so his log could not say
+        # GitHub #20 (2026-12-13): button patterns 4-9 started and left no line, so the log could not say
         # whether they played.
         gw = Gateway(bdc_car())
         result, _ = run_worker(gw.port, "4", worker=FAST)
@@ -1021,7 +1021,7 @@ class GoldenTest(unittest.TestCase):
                 continue
             with self.subTest(pattern=pattern, car=kind):
                 # FRM3's tester present runs on a 2 s wall-clock timer: one near a pattern's end comes and goes with
-                # machine speed, so those lines are not pinned (review fix 2026-12-12)
+                # machine speed, so those lines are not pinned (2026-12-12)
                 timer = lambda ls: [line for line in ls if line != "72 3e00"]
                 self.assertEqual(timer(lines), timer(path.read_text(encoding="utf-8").splitlines()))
 
@@ -1126,7 +1126,7 @@ class RoleTest(unittest.TestCase):
                     self.assertTrue(any(r in ("2f450100",) or (r.startswith("2f01") and len(r) == 8) for r in reqs))
 
 class G05Test(unittest.TestCase):
-    """Family G: the BDC_G05 type body module in the last ID6 cars (owner's document 2026-12-15; not car-tested)."""
+    """Family G: the BDC_G05 type body module in the last ID6 cars (2026-12-15; not car-tested)."""
     FORMS = {1: ("2fe3b503%02x01", "2fe3b503%02x00"), 2: ("2fe3b503%02x01ff", "2fe3b503%02x00ff"),
              3: ("2fe3b5%02x01", "2fe3b5%02x00")}
 
@@ -1190,7 +1190,7 @@ class G05Test(unittest.TestCase):
 
 
 class XenonTest(unittest.TestCase):
-    """Per-side high beam on FRM3 cars with xenons (owner, 2026-12-15; not car-tested): one shutter (0D) for both
+    """Per-side high beam on FRM3 cars with xenons (2026-12-15; not car-tested): one shutter (0D) for both
     sides, so it opens while one bulb (04 / 05) is lit."""
 
     def outputs(self, gw):
@@ -1300,7 +1300,7 @@ class LedModuleTest(unittest.TestCase):
         return [(e, r.hex()) for e, r in gw.requests if e in (0x43, 0x44) and r[:3] == bytes.fromhex("2ed6dc")]
 
     def test_bdc_led_headlights_flash_one_high_beam_at_a_time(self):
-        # GitHub #20 (Josh, 750Li): the BDC accepts its per-side high beam outputs but nothing lights. His headlight
+        # GitHub #20 (a 750Li): the BDC accepts its per-side high beam outputs but nothing lights. Its headlight
         # modules (0F2200 / 0F2210) have their own high beam function, one module per side.
         for led in (False, True):
             with self.subTest(led=led):
@@ -1319,7 +1319,7 @@ class LedModuleTest(unittest.TestCase):
                     self.assertIn((ecu, "3e00"), [(e, r.hex()) for e, r in gw.requests])
 
     def test_fault_prone_or_unknown_led_headlights_are_flashed_slowly(self):
-        # Owner 2026-12-15: use them, with the 500 ms minimum other apps keep, instead of leaving them out.
+        # 2026-12-15: use them, with the 500 ms minimum other apps keep, instead of leaving them out.
         for types in (SLOW, ("0f26c8", "0f26d8"), None):
             for pattern in "479":   # Wig-wag, UK Covert X (double flashes), Custom (its own timeline)
                 with self.subTest(types=types, pattern=pattern):
@@ -1377,7 +1377,7 @@ class LedModuleTest(unittest.TestCase):
                 ("fle", (1, 2, 3, 4, 6, 18, 0), "0000" "0000" "3264" "3264" "0000" "0000" "0000"),
                 ("fle02", (1, 2, 3, 4, 5, 7, 16, 0, 0, 0), "0000" * 3 + "3264" * 2 + "0000" * 5),
                 ("flm01", (1, 2, 3, 4, 5, 6, 8, 18, 20, 17, 0, 0), "0000" * 4 + "3264" * 2 + "0000" * 6),
-                # no high beam channel of its own: the dipped beam's (owner 2026-12-15: that rule is gone)
+                # no high beam channel of its own: the dipped beam's (2026-12-15: that rule is gone)
                 ("shared", (1, 2, 6, 18, 0, 0, 0), "3264" * 2 + "0000" * 5)):
             with self.subTest(module=name):
                 gw = Gateway(led_module_car(led_module(channels)))
@@ -1612,6 +1612,19 @@ class MostPatternTest(unittest.TestCase):
     def test_every_pattern_over_most(self):
         self.check("fem", "A", range(40))
         self.check("bdc", "B", range(40))
+
+    def test_a_pattern_longer_than_the_safety_timer_still_finishes(self):
+        """The 60 s SIGALRM that bounds a hung MOST send was restarted only by the gauge loops, so a long pattern
+        (or a slow service reset) over MOST was killed mid-run. Here the timer is 2 s and the pattern takes over 4 s."""
+        import os
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        started = time.monotonic()
+        result = subprocess.run([str(BUILD / "mstrobe-most-watchdog"), "--host", "127.0.0.1", "--port", str(port), "12"],
+                                capture_output=True, timeout=120, env=dict(os.environ, ID6_FAKE_MOST="fem", MSTROBE_SEED="7"))
+        self.assertGreater(time.monotonic() - started, 2.5)
+        self.assertEqual((result.returncode, result.stdout[-1:]), (0, b"D"), result.stderr[-400:])
 
     def test_frm3_and_led_over_most(self):
         self.check("frm3", "D", (4, 18, 24))

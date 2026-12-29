@@ -1,4 +1,4 @@
-// Freeze rescue (Diagnostics/Crash_analysis_work/FREEZE_MITIGATION_PROPOSAL_2026-11-18.md, 3C).
+// Freeze rescue.
 //
 // The 03:38 freeze: one of our updateModel() calls blocked its bmw::Looper in a condvar wait for a reply,
 // the three other Loopers (priority 11) spun on both CPUs, and tHMI_App (priority 10) - presumably the

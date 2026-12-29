@@ -3,7 +3,7 @@
 The fake is an HSFZ server on 127.0.0.1 that does what the car did on 2026-12-08 (MService chat, results/car_write_*):
 ERASE (31 01 A0 80) empties the history file, ADD (31 01 A0 81 + record) appends the record, each answered
 71 01 A0 8x 00. Faults can be injected per request. The worker runs in a temporary folder (its paths are relative in
-the host build). The dealer entry used here is car-shaped with a made-up workshop number (never the owner's).
+the host build). The dealer entry used here is car-shaped with a made-up workshop number (never a real one).
 
 Usage (from native/): python tests/test_mservice_worker.py [path to worker]"""
 import os
@@ -278,7 +278,7 @@ class WorkerTest(unittest.TestCase):
         lock.bind(("127.0.0.1", 42897))
         try:
             lines = self.run_worker("--write", NEW.hex(), port=hu.port)
-            self.assertIn("E another MService job is running; nothing changed", lines)
+            self.assertIn("E another service job is running; nothing changed", lines)
             self.assertIn("J running", self.run_worker("--list"))
         finally:
             lock.close()
@@ -338,7 +338,7 @@ class WorkerTest(unittest.TestCase):
         hu = self.start_hu()
         self.run_worker("--write", NEW.hex(), port=hu.port)
         hu.requests.clear()
-        self.assertIn("E that entry was not added in MService; nothing changed",
+        self.assertIn("E that entry was not added in this app; nothing changed",
                       self.run_worker("--delete", "1", OLD.hex(), port=hu.port))
         self.assertIn("E the history changed since it was shown; nothing changed",
                       self.run_worker("--delete", "0", OLD.hex(), port=hu.port))

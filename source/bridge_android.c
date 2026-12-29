@@ -27,10 +27,6 @@ JNIEXPORT void JNICALL Java_com_calgondd_id6installer_Bridge_setLocalAddrs(JNIEn
     (*env)->ReleaseStringUTFChars(env, csv, v);
 }
 
-JNIEXPORT void JNICALL Java_com_calgondd_id6installer_Bridge_setNetwork(JNIEnv *env, jclass c, jlong handle) {
-    ID6SetNetwork((long long)handle);
-}
-
 JNIEXPORT jstring JNICALL Java_com_calgondd_id6installer_Bridge_call(JNIEnv *env, jclass c, jstring name, jstring args) {
     const char *n, *a;
     char *r = ID6Call(dup_string(env, name, &n), dup_string(env, args, &a));

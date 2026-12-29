@@ -47,12 +47,13 @@ def main():
     env = dict(os.environ, GOOS="android", GOARCH="arm64", CGO_ENABLED="1", CC=str(cc))
     lib = out / "libid6installer.so"
     ldflags = "-s -w -extldflags=-Wl,-z,max-page-size=16384"
-    for env_name, var in (("ID6_RELEASE_TAG", "installerVersion"), ("ID6_RELEASES_URL", "releasesURL"),
+    for env_name, var in (("ID6_RELEASE_TAG", "installerVersion"), ("ID6_BUILD_ID", "buildID"), ("ID6_RELEASES_URL", "releasesURL"),
                           ("ID6_RELEASES_API", "releasesAPI"),
                           ("ID6_PACK_PUBLIC_KEY", "packPublicKey")):  # test builds only
         if os.environ.get(env_name):
             ldflags += f" -X 'main.{var}={os.environ[env_name]}'"
-    subprocess.run(["go", "build", "-mod=vendor", "-trimpath", "-buildmode=c-shared", "-ldflags=" + ldflags,
+    tags = ["-tags=withapps"] if os.environ.get("ID6_WITH_APPS") else []   # a test build: try apps before their release
+    subprocess.run(["go", "build", "-mod=vendor", "-trimpath", "-buildmode=c-shared", *tags, "-ldflags=" + ldflags,
                     "-o", str(lib), "."], cwd=ROOT, env=env, check=True)
     (out / "libid6installer.h").unlink(missing_ok=True)   # c-shared writes a header the app doesn't use
     if not fits_16k_pages(lib.read_bytes()):

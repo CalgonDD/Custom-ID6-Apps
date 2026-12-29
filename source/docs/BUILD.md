@@ -4,7 +4,7 @@ Run commands from `source/`. Native changes require a licensed QNX SDP 6.5 toolc
 
 ## Host tests
 
-The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
+The C workers require a POSIX host C compiler and Python; the plugin state tests also require a C++ compiler. Go installer shell tests require the same POSIX environment. On the build PC this is MSYS2's POSIX toolchain: put `/c/tools/msys64/usr/bin` first on PATH (QNX's make and cc must not come first), then run `make test PYTHON=python` in `native/` and `go test ./...` in `source/` (the full native run takes about 40 minutes). The older notes below describe a Cygwin setup; on Windows, use Cygwin GCC/G++/Make/Python for native tests; use a MinGW Windows compiler for Go's race detector and set `HOST_CC` to Cygwin GCC for the POSIX file-operations test helper. Keep Cygwin's bin directory on PATH so the tests can use `sh` and `cygpath`.
 
 On Windows, `python tools/test_windows.py --posix-bin "C:/path/to/cygwin/bin"` runs the suites below with explicit compiler selection. Install Cygwin `gcc-g++` alongside GCC. An optional `--cxx-prefix "C:/path/to/matching/cc1plus-directory"` (or `ID6_CXX_PREFIX`) lets the existing GCC driver use an isolated matching C++ frontend without modifying the Cygwin installation; the directory must contain `cc1plus.exe`. The MinGW executable is named `x86_64-w64-mingw32-gcc.exe`, not `gcc.exe`; the latter is Cygwin's POSIX compiler. The runner launches continuous-worker tests through Cygwin Bash and Cygwin Python so their parent-process guard sees a valid Cygwin parent. Launching those tests with native Windows Python can make the shift worker exit as an orphan. No production orphan guard is disabled.
 
@@ -50,7 +50,7 @@ are absent (checked at least every five seconds while idle). It deliberately
 has no parent-death guard. Existing diagnostic modes keep their previous
 lifecycle guards and deadlines. Installing a replacement binary does not
 replace an already running trace sink; after future sink protocol changes a
-controlled owner-run restart/relaunch strategy must be considered.
+controlled manual restart/relaunch strategy must be considered.
 
 Callbacks send best-effort nonblocking datagrams instead of writing trace
 files. Records include wall-clock epoch seconds, monotonic milliseconds,
@@ -66,7 +66,7 @@ instance framework contract.
 The sink keeps `HMI-apps-trace.txt` and `HMI-apps-trace.previous.txt`, up to
 256 KiB each. Diagnostics capture both. Sequence discontinuities and unmatched
 entries require core/watchdog correlation; UDP acceptance does not guarantee
-persistence. To inspect an owner-provided capture **offline**, from `source/`:
+persistence. To inspect a captured report **offline**, from `source/`:
 
 ```sh
 python tools/analyze_hmi_trace.py /path/to/report.txt
@@ -84,19 +84,76 @@ the current changes and target checks still required.
 1. Put the authorized reference framework pair in private `native/frameworks`: `libAppFramework.A.so` and `libCoreFramework.A.so`. Do not redistribute them. Set `NBTEVO_FRAMEWORKS_DIR` to use another private location.
 2. Set `QNX_HOST`, `QNX_TARGET` and `QNX_CONFIGURATION` if the default SDP installation differs. The Python builder supports Windows and Linux SDP host tools and passes linker arguments directly, including the comma-containing QNX options.
 
-   The Win32 QNX linker also rejects absolute framework arguments containing spaces. The builder copies the private framework pair into ignored `native/out/link-inputs` and passes relative names. It therefore supports the actual `BMW APP DEV` folder and space-containing framework overrides without relocating the project. These private copies are not staged or embedded in the installer.
+   The Win32 QNX linker also rejects absolute framework arguments containing spaces. The builder copies the private framework pair into ignored `native/out/link-inputs` and passes relative names. It therefore supports project folders and framework overrides with spaces in their paths without relocating the project. These private copies are not staged or embedded in the installer.
 3. If required, set `NBTEVO_RUNTIME_DIR` to the captured reference runtime directory containing `libm.so.2`, `libsocket.so.3` and `libstdc++.so.6`. These are private link inputs, not installer payload files.
-4. After layout/artwork changes regenerate resources with Python/Pillow. Preserve the owner's `native/art` images and bundled fonts.
+4. After layout/artwork changes regenerate resources with Python/Pillow. Preserve the `native/art` images and bundled fonts.
 
 ```sh
 python3 native/tools/make_bars.py
 python3 native/tools/make_drive_apps.py
-python3 tools/build_native.py
+# copy native/ (without build, out, build_host_mtools_accent) to a folder with no spaces in its path, run "sh build.sh" there with
+# QNX_HOST, QNX_TARGET, QNX_CONFIGURATION set and C:/QNX650/host/win32/x86/usr/bin first on PATH, then copy its
+# out/* back into native/out
 python3 tools/stage_payload.py
+python3 native/tools/make_nom_current.py   # every app without M branding (plugin/looks/<App>/Current-noM)
+python3 tools/stage_payload.py             # again: copies plugin/looks to payload/looks
 python3 tools/stage_payload.py --check
 ```
 
-The builder compiles and links four shared libraries, four worker executables and the static file-operations helper with `-Wall -Wextra -Werror`. Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
+## Looks and the M branding switch
+
+The installer offers a look per app ("Current" first) and an M branding switch (install.go `appLooks`, `payloadPath`,
+`noMBrandingXML`). A look is a folder `native/plugin/looks/<App>/<Look>/` with the files it swaps in; `<Look>-noM/`
+is the same without M branding. `Current-noM/` is made by `native/tools/make_nom_current.py` from the staged payload
+(not kept in git). With M branding off the installer also drops the M from our app names in iDrive (MBoost -> Boost).
+
+Looks from a design (the design-to-screen tool):
+
+```sh
+# 1. draw the app with the design kit in a browser (needs the internet for the design font)
+python3 native/tools/design/serve.py <design>/source <export folder>
+#    open http://127.0.0.1:8790/tool/export.html?app=MTemps and again with &nom=1 (the version without M)
+# 2. check against the car's limits and write the screen pack
+python3 native/tools/make_design_pack.py <export folder> MTemps Clean
+python3 native/tools/make_design_pack.py <export folder> MTemps Clean --nom
+# 3. see it as the car draws it (the PC build of the screen program, build/dash-screen.exe)
+python3 native/tools/design/render_pack.py native/plugin/looks/MTemps/Clean/MTemps_screen.pak MTemps out.png '{"texts": {"53": "Ready"}}'
+```
+
+Each app language is a download of its own, built when `payload/` is final:
+
+```sh
+python3 native/tools/make_lang_patches.py de            # word pictures of the apps' own pages (in a scratch copy of source/)
+python3 native/tools/make_lang_themes.py <design> <out folder> de,ru MBoost,MTemps,MLaunch,MShift Clean,Tactical,Neon 14
+python3 native/tools/make_lang_pack.py v2.2.0 dist de   # letters, texts and both kinds of pictures: ID6-Lang-de.zip/.json
+```
+
+The second one redraws the words in the looks of the gauge apps with the design kit (`tools/design/lang.js`, words in
+`native/i18n/<code>.json`, shorter ones for tight places in `tools/design/short_words.json`), 14 browsers at once: about
+15 minutes for every look and language. It says which words have no translation, lists in `<out folder>/report.jsonl` those
+that do not fit, and refuses a look whose design no longer draws what its screen file holds. Every download holds only what a
+word changes in a picture (`lang_pictures.go`); the last step refuses a look that was not redrawn.
+
+What an app shows on the car is in `native/tools/design/apps/<App>.js`: which model ids the app sends and how each
+picture is drawn with the design's own parts. A new design for an app that has such a file only needs a new design
+folder; a new app needs its file. `web/looks/<App>-<Look>[-noM].jpg` is the picture the installer shows for a look.
+
+The menu apps (MCodes, MTools, MService, MHybrid, MStrobe, SaveDiag) are drawn by their own page makers in each look's
+colours, font and buttons; their looks are not kept in git (needs the internet once, for the fonts):
+The main pages of MTools, MHybrid and SaveDiag have a layout of their own in each look (`tools/design/looks/redesign.js`):
+export those three first, as in step 1 above, with `native/build/redesign` as the export folder and `&look=<Look>`
+(the plain export only; menu_look.py makes the version without the M).
+
+```sh
+cd native
+python3 tools/menu_look.py Neon MCodes    # each look, each app: the screen, and a patch with the title without the M
+python3 tools/menu_look.py Neon cars      # each look: MStrobe's other car pictures, as patches
+python3 tools/menu_look.py Neon stills    # each look and Clean, last: iDrive's own pages behind the screen, every app
+```
+
+`look_pictures.go` puts the patches and the page pictures into the look's files while installing.
+
+`native/build.sh` builds every app's library and worker (with the freeze rescue), the static file-operations helper and, through `native/mtools/build_mtools.sh`, MTools' tools, with `-Wall -Wextra -Werror`. The AirPlay receiver is built separately (below). Release builds also need `ID6_RELEASE_TAG` and `ID6_PACK_KEY` (see Windows release). `ID6_BUILD_ID` puts the release's build number in every app, program and installer (unset: `dev`). Staging checks ELF architecture/type, manifests, initial and runtime-selected image IDs, archives and byte equality with the current native outputs. It will reject stale staged binaries or resources.
 
 ## Airplay receiver
 
@@ -116,6 +173,41 @@ python3 native/tools/audit_framework_abi.py --reference-dir /private/reference -
 
 Static similarity does not establish runtime compatibility. Do authorized captures and a parked load/lifecycle check. Keep ECU signal definitions separate and leave unverified values blank.
 
+## The two signing keys: back them up
+
+Two files cannot be replaced. Keep copies of both in two places away from the build PC (for example two USB sticks
+kept apart), and check once a year that the copies still open.
+
+- **The app-files key** (the file named in `ID6_PACK_KEY`). Every installer accepts app files, language packs and its
+  own updates only when they are signed with it. If it is lost, no installer already out there can ever be updated
+  again; everyone would have to download a new one by hand.
+- **The Android signing key** (the keystore the phone build signs with). If it is lost, a new phone app cannot install
+  over the old one; every phone user would have to remove the app first.
+
+Neither file belongs in git (the root `.gitignore` refuses them), in a diagnostics zip or in a chat.
+
+## macOS release
+
+The macOS installer is a universal `x86_64`/`arm64` app that embeds the release payload. Build
+`payload.zip` first on the authorized build host, then copy it to `source/payload.zip` or pass
+`--payload-archive /path/to/payload.zip`:
+
+```sh
+cd source
+python3 tools/stage_payload.py
+python3 tools/stage_payload.py --check
+./build-macos.sh
+```
+
+The builder validates MDrive, MxDrive, MDPF, MTyres, M Apps, MHDLive's alternate look, MStrobe
+car variants, and the full staged payload before packaging. The Mac build does not need the QNX
+SDK or private BMW frameworks. `payload.zip` and individual payload directories are build products
+and must not be committed.
+
+The resulting `dist/ID6-App-Installer-macOS.dmg` is universal. The app binds its loopback server
+to `127.0.0.1`, requires a per-launch key for API requests, and validates the page Host and Origin.
+Allow macOS Local Network access when prompted.
+
 ## Windows release
 
 With the ARM outputs staged and checked, run:
@@ -124,46 +216,8 @@ With the ARM outputs staged and checked, run:
 python3 tools/build_release.py
 ```
 
-An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. A normal Go build still works on Windows; use the release builder for a checked package.
+`--offline zh-Hans "Chinese Simplified" PACKS` only builds `ID6 App Installer Chinese Simplified Offline.exe`: the same installer with that language's signed download (`ID6-Lang-zh-Hans.zip`, `.json` and `.json.sig` from the folder PACKS) inside, for people who cannot reach GitHub.
 
-## macOS release
-
-The desktop installer runs on macOS 11 or later. Its car payload is made of
-QNX ARM binaries, not macOS binaries. Build and stage the complete payload on
-the existing licensed Windows/Linux build host first:
-
-```sh
-python tools/stage_payload.py
-python tools/stage_payload.py --check
-```
-
-Copy the resulting `payload/` directory to the Mac. Alternatively, place the
-repo's release `ID6-App-Installer-payloads.zip` at `source/payload/`; the Mac builder
-recognizes that archive automatically. With Go and Xcode Command Line Tools
-installed, build the desktop app and DMG:
-
-```sh
-./build-macos.sh
-```
-
-The Mac build independently validates the transferred payload's manifests,
-archives, required image IDs, ARM ELF files, and MStrobe car variants; it does
-not require the QNX SDK or private BMW frameworks on the Mac. The SDK and
-authorized framework pair are still required on the Windows/Linux machine
-that produces the payload. An alternate archive path can be supplied with
-`--payload-archive /path/to/ID6-App-Installer-payloads.zip`, or a directory
-with `--payload-dir /path/to/payload`. The installer includes every app in the
-provided archive, including BM3, MGFlasher, MHybrid, and SaveDiag. Updated
-payloads must also include `payload/mhdlive-v2/` for the MHDLive V2 look.
-
-The builder creates a universal Intel/Apple Silicon `ID6 App Installer.app`,
-`dist/ID6-App-Installer-macOS.dmg`, and `SHA256SUMS-macOS.json`. If the
-payload is already in this checkout's `payload/` directory, `--payload-dir`
-can be omitted.
-
-The macOS UI is served only on loopback and opens in the default browser.
-The app requests macOS Local Network access to connect to the vehicle over
-ENET; allow that prompt when it appears. Saved SSH passwords are stored in
-macOS Keychain. No external network service is used.
+An optional argument selects the output directory. `build-release.sh` delegates to the same builder. It creates `ID6 App Installer.exe`, `ID6-App-Installer-Windows-x64.zip` and `SHA256SUMS.json` under `dist/`. The manifest includes each embedded payload file and both desktop deliverables. With `ID6_RELEASE_TAG` and `ID6_PACK_KEY` set it also writes `ID6-Installer-Windows.json` and `ID6-Installer-Windows.json.sig` (the exe's version, size and SHA-256, signed with the app files' key): upload both with every release, together with `ID6 App Installer.exe` exactly as built in that run (GitHub shows it as `ID6.App.Installer.exe`). Installers from this version on read them to offer "Update installer" (`selfupdate.go`); an exe rebuilt or changed after signing is refused by every installer as damaged. A normal Go build works on Windows only after `python3 tools/stage_payload.py` has run: the installer embeds `payload.zip`, which that step writes and git does not keep, so `go build` fails on a fresh clone. Use the release builder for a checked package. The obsolete universal macOS build is no longer advertised.
 
 Use [the installer guide](../README.md#connect-and-install). The live folders are `/var/opt/hmi/data/ID5/Plugins/MBoost`, `MShift`, `MHDLive`, `MCodes` and `MStrobe`. Recovery must use the reported transaction folder and only the affected apps. Do not confuse a successful local build with an installation or an on-car test.

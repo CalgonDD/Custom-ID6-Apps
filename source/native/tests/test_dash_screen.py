@@ -70,7 +70,12 @@ def reference(app, models, texts):
             draw.text((tx, y + (h - size) / 2 - 2), text, font=font, fill=colour)
         else:
             draw.text((x, y + h / 2), text, font=font, fill=colour, anchor="lm")
-    return preview_fs_header.with_header(canvas, cfg["name"], cfg["room"])
+    out = preview_fs_header.with_header(canvas, cfg["name"], cfg["room"]).convert("RGB")
+    if app == "MBoost":   # the page under the band 28 px to the right: as much black left as right
+        rows = out.crop((0, 44, 1252, 480))
+        out.paste((bg >> 16 & 255, bg >> 8 & 255, bg & 255), (0, 44, 1280, 480))
+        out.paste(rows, (28, 44))
+    return out
 
 
 def mlaunch_reference(models, texts):
@@ -155,7 +160,7 @@ def differences(got, want):
 
 
 class DashScreenTest(unittest.TestCase):
-    def start(self, app, layer=None, buttons=None):
+    def start(self, app, layer=None, buttons=None, pack=None, extra=()):
         control, status, surface = PORTS[app]
         self.dir = tempfile.mkdtemp(prefix="dash_screen_")
         self.status = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -163,8 +168,8 @@ class DashScreenTest(unittest.TestCase):
         self.status.settimeout(0.05)
         self.send = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.control = control
-        self.proc = subprocess.Popen([str(BINARY), "--app", app, "--pack", str(NATIVE / "plugin" / f"{app}_screen.pak"),
-                                      "--port", str(control), "--status", str(status), "--surface", str(surface)],
+        self.proc = subprocess.Popen([str(BINARY), "--app", app, "--pack", str(pack or NATIVE / "plugin" / f"{app}_screen.pak"),
+                                      "--port", str(control), "--status", str(status), "--surface", str(surface), *extra],
                                      env=dict(os.environ, SCREEN_FAKE_DIR=self.dir,
                                               **({"SCREEN_FAKE_LAYER": layer} if layer else {}),
                                               **({"ID6_FAKE_BUTTONS": str(buttons)} if buttons else {})))
@@ -208,7 +213,7 @@ class DashScreenTest(unittest.TestCase):
         self.assertLessEqual(worst, worst_max, f"{app}: mean {mean:.2f} worst {worst}")
 
     def test_mlaunch(self):
-        """Split Stealth (owner-approved 2026-11-30): a new best in 0-60 mph, drawn by the program from the pack
+        """Split Stealth (2026-11-30): a new best in 0-60 mph, drawn by the program from the pack
         against the layout tool's own pictures and Arial text (tools/make_mlaunch_fullscreen.py)."""
         import make_mlaunch_fullscreen as ml
         self.start("MLaunch")
@@ -239,6 +244,9 @@ class DashScreenTest(unittest.TestCase):
         m = {320: 55000 + 3 * 16 + 9, 321: 55000 + 3 * 16 + 12}
         self.assertIn((1, 1), self.show(0.8, 1, m, texts))
         self.check("MBoost", m, texts, 255, 3.6)   # text drawn sharp at the scaled size, not shrunk
+        frame = Image.open(Path(self.dir) / "frame.ppm").convert("L").crop((0, 60, 1280, 480))
+        box = frame.point(lambda v: 255 if v > 45 else 0).getbbox()
+        self.assertLessEqual(abs(box[0] - (1280 - box[2])), 4, box)   # as much black left as right (2026-12-21)
         # The alert: banner text in light red while model 68 shows the alert strip.
         m2 = dict(m)
         m2[68] = 58399
@@ -368,6 +376,35 @@ class DashScreenTest(unittest.TestCase):
         log = (Path(self.dir) / "lmc.log").read_text()
         self.assertIn("render order 0x519,0x100", log)
         self.assertTrue(log.rstrip().splitlines()[-1].endswith("set surface 1305 visibility 0 2>&1"))
+
+    # History graphs (2026-12-22, src/dash_view.h): a pack written by tools/fs_pack.py with a graph on a picture's
+    # steps (box 100,300 400x100) and one on a text's number (box 700,300 400x100), drawn by the program.
+    def graphs(self, extra=()):
+        import fs_pack
+        pack = Path(tempfile.mkdtemp(prefix="graph_pack_")) / "MTemps_screen.pak"
+        fs_pack._HEADER.clear()
+        fs_pack.write_pack(pack, 0x05070B, [(60, 0, 0, 1280, 480)], {60: 58100}, {58100: None, 58110: None}, [60, 53], [], {},
+                           graphs=[(60, 0, 58100, 21, 21, 100, 300, 400, 100, 0xFF40E080, 0x40103820),
+                                   (53, 1, 0, 0, 0, 700, 300, 400, 100, 0xFF40E080, 0)])
+        self.start("MTemps", pack=pack, extra=extra)
+        self.assertIn((1, 1), self.show(1.8, 1, {60: 58110}, {53: "-12.5"}))
+        px = self.frame().load()
+        line = [(x, y) for y in range(480) for x in range(1280) if px[x, y] == (0x40, 0xE0, 0x80)]
+        self.assertTrue(all(300 <= y < 400 and (100 <= x < 500 or 700 <= x < 1100) for x, y in line), "drawn outside a box")
+        return [x for x, _ in line if x < 500], [x for x, _ in line if x >= 700]
+
+    def test_history_graphs_fill_from_the_right(self):
+        steps, number = self.graphs()
+        for xs, x0 in ((steps, 100), (number, 700)):   # under 2 s of the 8: the newest at the right edge, the left empty
+            self.assertGreaterEqual(max(xs), x0 + 396)
+            self.assertGreater(min(xs), x0 + 250)
+            self.assertLess(min(xs), x0 + 380)
+
+    def test_demo_history_fills_the_graphs_for_still_previews(self):
+        steps, number = self.graphs(("--demo-history",))
+        for xs, x0 in ((steps, 100), (number, 700)):
+            self.assertLessEqual(min(xs), x0 + 3)
+            self.assertGreaterEqual(max(xs), x0 + 396)
 
 
 if __name__ == "__main__":

@@ -15,8 +15,16 @@ import (
 // it returns how many sockets got that far.
 func onNetworks(t *testing.T, cidrs ...string) *int {
 	t.Helper()
+	shortWaits(t)
 	oldAddrs, oldControl, oldDial := localAddrs, socketControl, dialCar
-	t.Cleanup(func() { localAddrs, socketControl, dialCar = oldAddrs, oldControl, oldDial })
+	oldReady, oldWaiting, oldNoInternet := addressReady, waitingForAddress, noInternet
+	t.Cleanup(func() {
+		localAddrs, socketControl, dialCar = oldAddrs, oldControl, oldDial
+		addressReady, waitingForAddress, noInternet = oldReady, oldWaiting, oldNoInternet
+	})
+	addressReady = func(netip.Addr) bool { return true }
+	waitingForAddress = func() bool { return false }
+	noInternet = func(netip.Addr) bool { return false }
 	dialCar = func(_, _, _ string, _ time.Duration) (net.Conn, error) { return nil, errors.New("no car") }
 	localAddrs = func() ([]net.Addr, error) {
 		var list []net.Addr
@@ -30,7 +38,7 @@ func onNetworks(t *testing.T, cidrs ...string) *int {
 		return list, nil
 	}
 	sockets := new(int)
-	socketControl = func(uintptr) error { *sockets++; return errors.New("stop here") }
+	socketControl = func(uintptr, netip.Addr) error { *sockets++; return errors.New("stop here") }
 	return sockets
 }
 
@@ -63,7 +71,7 @@ func TestDialLeavesOnlyOnANetworkThisDeviceIsOn(t *testing.T) {
 
 func TestFindCarTriesTheCableBeforeOtherNetworks(t *testing.T) {
 	sockets := onNetworks(t, "169.254.1.2/16", "192.168.16.50/24", "25.25.86.174/8", "127.0.0.1/8")
-	if _, err := discover(); err == nil || !strings.HasPrefix(err.Error(), "no ENET gateway replied") {
+	if _, err := discover(); err != errNoReply {
 		t.Fatal(err)
 	}
 	if *sockets != 2 { // the cable, then the private network; never the public address or loopback
@@ -102,6 +110,7 @@ func TestInstallNeverSavesAnAdapterAddress(t *testing.T) {
 		{"", "\n"}, // Find car found no gateway; the head unit address was typed
 		{"169.254.21.3", "169.254.21.3\n"},
 		{"192.168.16.100", "169.254.21.3\n"}, // an address saved over the cable is kept
+		{"169.254.199.99", "169.254.21.3\n"}, // the J5 co-processor is never the gateway (issue 66)
 	} {
 		if _, err := install(shellFixture{dir: dir}, c.gateway, panel{1280, 480}, false, appsNamed(t, "MBoost")); err != nil {
 			t.Fatal(err)

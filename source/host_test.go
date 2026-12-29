@@ -11,16 +11,6 @@ func TestEmitSendsKindAndPayloadToTheHost(t *testing.T) {
 	}
 }
 
-func TestQuitReachesTheHost(t *testing.T) {
-	a := &app{w: newQueueHost()}
-	if ok, err := a.quit(); !ok || err != nil {
-		t.Fatalf("quit = %v, %v", ok, err)
-	}
-	if ev := a.w.(*queueHost).next(); ev.Kind != "quit" {
-		t.Fatalf("got %q, want quit", ev.Kind)
-	}
-}
-
 func TestAFullQueueKeepsTheNewestEvent(t *testing.T) {
 	q := newQueueHost()
 	for i := 0; i < cap(q.events)+5; i++ {

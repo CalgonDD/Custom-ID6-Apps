@@ -7,7 +7,7 @@
 
 #define FAKE_MAX_WRITES 16
 #define FAKE_MAX_REQS   1024
-#define FAKE_WRITE_BYTES 64
+#define FAKE_WRITE_BYTES 160
 
 typedef struct { int size, align; uint8_t bytes[FAKE_WRITE_BYTES]; } fake_write_t;
 typedef struct { uint32_t id, session; int n; fake_write_t w[FAKE_MAX_WRITES]; } fake_req_t;

@@ -1,11 +1,11 @@
-// MBoost: nine configurable gauges (bars or round dials) from 33 signals, coolant / oil temperature / oil
+// MBoost: nine configurable gauges (bars or round dials) from 36 signals, coolant / oil temperature / oil
 // pressure alerts with an optional soft chime, and a settings menu. Petrol only (no diesel profile). Data comes from
 // Look: "Option A" (2026-11-23, tools/make_mboost_art.py): charcoal tiles, 16-segment LED bars, round dials, a
 // bottom status strip; the "Range" colour shows each value as blue/silver/orange/red by its operating range.
 // mboost-collector-qnx (collector.c) as NBG7 frames on BD_UDP_PORT; it reads only the signals on screen and in
 // the alerts (--signals), and keeps our MOST behaviour (gearbox over MOST, failed reads paused, not repeated).
 //
-// Freeze rules (Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md). Polling every
+// Freeze rules. Polling every
 // 25 ms with no write budget and wrote from every handler: a radio-button press re-sent the whole settings menu
 // (about 80 models) and opening a gauge's signal list sent 31 models, all inside the button event. Here:
 //  - ONLY tick() writes. Show/hide, focus, radio buttons and colour choices change state only (a pending change);
@@ -21,10 +21,13 @@
 #endif
 #include "plugin_factory.h"
 #include "gauge_core.h"
+#include "lang.h"   // before dial_scales.h: its colour names are marked N_()
 #include "dial_scales.h"
 #include "boost_prefs.h"
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
+#include "cds_oil.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "dash_models_MBoost.h"
@@ -53,7 +56,7 @@ typedef char bd_delegate_size[(sizeof(bmw::Delegate<bool,const bmw::Parcel&>)==8
 namespace {
 const unsigned kDataUpdateMessage = 0x40000003u;
 const unsigned kPollKey = 0x4244504cu;   // BDPL
-// HMI_FAST_DRAW (default with the rescue, owner 2026-11-20): 100 ms tick; =0 gives 250 ms.
+// HMI_FAST_DRAW (default with the rescue, 2026-11-20): 100 ms tick; =0 gives 250 ms.
 #ifndef HMI_FAST_DRAW
 #ifdef HMI_RESCUE
 #define HMI_FAST_DRAW 1
@@ -70,7 +73,7 @@ const unsigned kDashPollIntervalMs = 100u;      // gauge page open, full-screen:
 // Trace flood (car pull 2026-11-27 14:30: 5 apps ticking every 200 ms while hidden filled the trace in ~80 s): hidden
 // ticks only while full-screen still has something to do; opening the page posts a tick itself.
 const unsigned kHiddenDashPollMs = 200u;        // hidden while the full-screen program still runs / is up
-// Full-screen (2026-11-27, step 2 of FULLSCREEN_DESIGN_2026-11-26.md): src/dash_screen.c draws the gauge page; it is
+// Full-screen (2026-11-27, step 2): src/dash_screen.c draws the gauge page; it is
 // the plain page and never written. The settings pages stay iDrive pages. Without the program and pack, nothing is
 // shown full-screen.
 #ifndef MBOOST_DASH_PROGRAM   // host tests point these at files that exist
@@ -87,12 +90,24 @@ const unsigned kMaxUpdatesPerTick = 3u;
 #endif
 const char kCollector[] = MBOOST_WORKER;
 const uint64_t kCollectorRetryMs = 2000u;
+// Parked (GitHub battery issue: a page left on screen in a locked car, iDrive never says "hidden"): this long
+// without a sign of use, the worker and its requests to the car stop (carInUse, as MCodes' kFlapGraceMs).
+const uint64_t kIdleGraceMs = 600000u;
 const char kPreferences[] = "/var/opt/hmi/data/ID5/MBoost.prefs";
 const char kAssignments[] = "/var/opt/hmi/data/ID5/MBoost.signals";
 const char kOldColorFile[] = "/var/opt/hmi/data/ID5/MBoost-color";   // the pre-2026-11-23 MBoost
 const char kOldUnitsFile[] = "/var/opt/hmi/data/ID5/MBoost-units";
 const unsigned kColorCount = sizeof(kColorNames) / sizeof(kColorNames[0]);
 const unsigned kGauges = 9u, kVerticalSlot = 8u;
+// A caption in capitals. One with an accented or non-Latin letter stays as translated: capitals for the plain
+// letters only gave "KüHLMITTEL" (emulator 2026-12-23).
+// shortcut: such captions are not in capitals; needs a letter table here and those capitals in the screen file's font.
+// With a language loaded no caption is: German showed "GETRIEBETEMP." beside "Öltemp." (seen 2026-12-25).
+void captionCaps(char* s) {
+    if (lang_count_) return;
+    for (const char* c = s; *c; ++c) if (static_cast<unsigned char>(*c) >= 0x80u) return;
+    for (char* c = s; *c; ++c) if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
+}
 const unsigned kVerticalFirst = 56100u, kVerticalSteps = 16u, kBarSteps = 16u, kStripNormal = 55500u;
 const unsigned kVerticalGradient = 8u;   // the vertical bar's blue-silver-orange-red palette
 // The tall tile (slot 8) also has a ")" arc beside its number (bars style only) and its unit as a small picture,
@@ -106,6 +121,9 @@ unsigned unitPicture(const char* unit) {
     return 58400u;   // no unit (AFR, lambda): transparent
 }
 const unsigned kBannerImage = 58399u, kTransparent = 58400u, kDialFirst = 58401u, kCircularSteps = 12u;
+// "Last 20 seconds" of the tall tile, for the looks that draw it (Clean): one column every 417 ms, the newest on the
+// right, each a picture of one of 20 heights (kTrendFirst = nothing). Full-screen only, never written to iDrive.
+const unsigned kTrendModel = 400u, kTrendColumns = 48u, kTrendFirst = 57000u, kTrendHeights = 20u, kTrendMs = 417u;
 const unsigned kChimeGapMs = 12000u;
 // Fresh install (no MBoost.signals): top row oil temp, coolant, gearbox, intake air; bottom row oil pressure, rail
 // pressure, timing, AFR; boost in the tall tile. Slots 0-3 are the top row, 4-7 the bottom row, 8 the tall tile.
@@ -144,7 +162,8 @@ const char* const kCaptions[][2] = {
 #undef SIGNAL
 };
 const char* const kSettingLabels[BOOST_SETTING_COUNT] = {
-    "Pressure", "Speed", "Temperature", "Gauge style", "Alert mode", "Coolant high", "Oil temp high", "Oil pressure low"
+    N_("Pressure"), N_("Speed"), N_("Temperature"), N_("Gauge style"), N_("Alert mode"), N_("Coolant high"),
+    N_("Oil temp high"), N_("Oil pressure low")
 };
 // Our pages (MBoost.xml): 100 gauges; 520 settings, 521-528 its lists, 104 colour, 500 gauge list, 510-518 a gauge.
 const unsigned kPages[] = {100u, 520u, 521u, 522u, 523u, 524u, 525u, 526u, 527u, 528u, 104u, 500u,
@@ -154,10 +173,10 @@ const unsigned kPageCount = sizeof kPages / sizeof kPages[0];
 void settingValue(const BoostPreferences& prefs, unsigned row, unsigned choice, char* text, size_t size) {
     static const char* const values[][3] = {
         {"psi", "bar", "kPa"}, {"mph", "km/h", 0}, {"\260F", "\260C", 0},
-        {"Bars", "Circular dials", 0}, {"Screen + soft chime", "Screen only", 0},
+        {N_("Bars"), N_("Circular dials"), 0}, {N_("Screen + soft chime"), N_("Screen only"), 0},
     };
-    if (row < BOOST_COOLANT_ALERT) { snprintf(text, size, "%s", values[row][choice]); return; }
-    if (!choice) { snprintf(text, size, "Off"); return; }
+    if (row < BOOST_COOLANT_ALERT) { snprintf(text, size, "%s", tr(values[row][choice])); return; }
+    if (!choice) { snprintf(text, size, "%s", tr("Off")); return; }
     const unsigned alarm = row - BOOST_COOLANT_ALERT, signal = kAlertSignals[alarm];
     const unsigned units = prefs.units(signal);
     const double value = bd_display_selected(signal, boostAlertThreshold(alarm, choice), units);
@@ -174,6 +193,7 @@ class MBoost : public bmw::PluginApp {
     pid_t collector_, tone_;
     WorkerBackoff backoff_;
     uint64_t retryAt_, settleUntil_, quietUntil_, lastTone_;
+    uint64_t inUseAt_;            // the last sign of use: answers with the engine turning, a press, a page opened (carInUse)
     unsigned visible_;            // bit per kPages entry
     bool focused_, restartWanted_;
     uint64_t workerMask_;         // the --signals of the running worker
@@ -187,17 +207,23 @@ class MBoost : public bmw::PluginApp {
     // Pending changes from handlers, applied by the tick.
     int pendingColor_, pendingRow_, pendingChoice_, pendingSignal_, pendingSlot_;
     // What the screen shows now (layout defaults until our writes).
-    char value_[kGauges][24], caption_[kGauges][16], name_[kGauges][48];
+    char value_[kGauges][24], caption_[kGauges][48], name_[kGauges][80];
     unsigned bar_[kGauges], dial_[kGauges], bannerImage_, arc_, unit_;
-    char banner_[64], status_[48], colorLabel_[48], rowLabel_[BOOST_SETTING_COUNT][64];
-    char choiceText_[BOOST_SETTING_COUNT][10][24];
+    char banner_[160], status_[48], colorLabel_[80], rowLabel_[BOOST_SETTING_COUNT][96];
+    char choiceText_[BOOST_SETTING_COUNT][10][64];
     bool choiceOn_[BOOST_SETTING_COUNT][10], colorOn_[10], signalOn_[BD_COUNT];
     // Per gauge, kept by the tick (updateGauges): the bar/dial step shown, with hysteresis (a one-step change must
     // hold for two ticks, two steps or more go at once), and the Range zone. -1 = none yet.
     int step_[kGauges], candidate_[kGauges], zone_[kGauges];
     unsigned candidateTicks_[kGauges], stepScale_;
+    unsigned char trend_[kTrendColumns];   // the tall tile's last 20 seconds: 0 no reading, else 1-20
+    unsigned trendSignal_;                 // the reading they are of
+    uint64_t trendAt_;                     // when the next column is due
     DashCtl dash_;            // full-screen (src/dash_ctl.h)
-    bool cdsRegistered_, fuelRegistered_;
+    bool cdsRegistered_, fuelRegistered_, rpmListening_;
+    bool oilCarSet_;              // the car's own oil temperature has come (engine.temperature)
+    double oilCar_;
+    unsigned oilLogged_;
     unsigned fuel_;               // litres in the tank as iDrive shows it, 0 = not known
 
     bool pageVisible(unsigned page) const {
@@ -247,8 +273,8 @@ class MBoost : public bmw::PluginApp {
         for (unsigned i = 0; i < kGauges; ++i) mask |= BD_BIT(signals_[i]);
         for (unsigned i = 0; i < 3; ++i)
             if (prefs_.choice[BOOST_COOLANT_ALERT + i]) mask |= BD_BIT(kAlertSignals[i]);
-        if (prefs_.choice[BOOST_OIL_PRESSURE_ALERT]) mask |= BD_BIT(BD_RPM);   // the oil pressure alert needs RPM
-        return mask;
+        // Always: the oil pressure alert's engine speed; with the road speed it also tells a parked car (carInUse).
+        return mask | BD_BIT(BD_RPM) | BD_BIT(BD_SPEED);
     }
     void loadAssignments() {
         memcpy(signals_, kDefaultSignals, kGauges);
@@ -292,11 +318,18 @@ class MBoost : public bmw::PluginApp {
         if (fd_ >= 0) { close(fd_); fd_ = -1; }
         dash_.shutdown();
     }
-    void postPoll() {
+    bool carInUse(uint64_t now) const { return now - inUseAt_ < kIdleGraceMs; }
+    // State only: safe in every handler. After a stop the worker starts at once, as when the page opens.
+    void used() {
+        const uint64_t now = bd_mono_ms();
+        if (!carInUse(now)) { retryAt_ = 0; backoff_.reset(); }
+        inUseAt_ = now;
+    }
+    void postPoll(bool at_once = false) {   // at_once: a page just opened, its first turn is not a poll later (2026-12-21)
         bmw::Parcel data;
         data.writeUInt32(kPollKey);
         data.writeUInt32(generation_);
-        post(bmw::Message(kDataUpdateMessage, data), pageVisible(100u) && dash_.available() ? kDashPollIntervalMs :
+        post(bmw::Message(kDataUpdateMessage, data), at_once ? 0u : pageVisible(100u) && dash_.available() ? kDashPollIntervalMs :
                                                      visible_ ? kActivePollIntervalMs :
                                                      dash_.wantsFastTick() ? kHiddenDashPollMs : kIdlePollIntervalMs);
     }
@@ -309,6 +342,7 @@ class MBoost : public bmw::PluginApp {
         const unsigned before = visible_;
         visible_ = show ? visible_ | bit : visible_ & ~bit;
         if (show) {
+            used();
             settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs);
             const unsigned page = kPages[index];
             if (page >= 510u && page < 510u + kGauges) editing_ = page - 510u;
@@ -323,8 +357,9 @@ class MBoost : public bmw::PluginApp {
             stopTone();
             received_ = 0;
             memset(&frame_, 0, sizeof frame_);
+            trendSignal_ = BD_COUNT;   // the next opening starts a new graph
         }
-        if (!before && visible_) { ++generation_; postPoll(); }
+        if (!before && visible_) { ++generation_; postPoll(true); }
         return true;
     }
     // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
@@ -349,10 +384,10 @@ class MBoost : public bmw::PluginApp {
         if (!PAGE_BOOL(event, focused)) return true;
         focused_ = focused;
         if (Index == 0) dash_.focus(focused);
-        if (focused) settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs);
+        if (focused) { used(); settleUntil_ = hmi_defer_until(settleUntil_, bd_mono_ms(), kSettleMs); }
         return true;
     }
-    void pressed() { quietUntil_ = hmi_defer_until(quietUntil_, bd_mono_ms(), kQuietMs); }
+    void pressed() { used(); quietUntil_ = hmi_defer_until(quietUntil_, bd_mono_ms(), kQuietMs); }
     template <unsigned Color> bool chooseColor(const bmw::Parcel&) {
         HmiTraceCall scope("MBoost", "color", this, Color);
         pendingColor_ = Color;
@@ -381,20 +416,20 @@ class MBoost : public bmw::PluginApp {
             if (changed.color != prefs_.color) {
                 const bool saved = changed.save(kPreferences);
                 prefs_ = changed;
-                snprintf(status_wanted_, sizeof status_wanted_, "%s", saved ? "" : "Could not save settings");
+                snprintf(status_wanted_, sizeof status_wanted_, "%s", saved ? "" : N_("Could not save settings"));
             }
             pendingColor_ = -1;
         }
         if (pendingRow_ >= 0) {
             const unsigned row = static_cast<unsigned>(pendingRow_), choice = static_cast<unsigned>(pendingChoice_);
-            // Gauge style is no longer offered (owner, 2026-11-23: options change settings, never the look).
+            // Gauge style is no longer offered (2026-11-23: options change settings, never the look).
             if (row < BOOST_SETTING_COUNT && row != BOOST_STYLE && choice < kBoostChoices[row] &&
                 prefs_.choice[row] != choice) {
                 BoostPreferences changed = prefs_;
                 changed.choice[row] = static_cast<unsigned char>(choice);
                 const bool saved = changed.save(kPreferences);
                 prefs_ = changed;
-                snprintf(status_wanted_, sizeof status_wanted_, "%s", saved ? "" : "Could not save settings");
+                snprintf(status_wanted_, sizeof status_wanted_, "%s", saved ? "" : N_("Could not save settings"));
                 if (row >= BOOST_COOLANT_ALERT) { alerts_.reset(row - BOOST_COOLANT_ALERT); restartWanted_ = true; }
             }
             pendingRow_ = -1;
@@ -407,7 +442,7 @@ class MBoost : public bmw::PluginApp {
                 restartWanted_ = true;
                 for (unsigned i = 0; i < 3; ++i) alerts_.reset(i);
                 snprintf(status_wanted_, sizeof status_wanted_, "%s",
-                         saveAssignments() ? "" : "Could not save gauge selection");
+                         saveAssignments() ? "" : N_("Could not save gauge selection"));
             }
             pendingSignal_ = -1;
         }
@@ -419,11 +454,11 @@ class MBoost : public bmw::PluginApp {
         }
         restartWanted_ = false;
     }
-    char status_wanted_[48];
+    char status_wanted_[144];
 
     void startCollector(uint64_t now) {
         // Full-screen: the collector starts with the page, not after the write settle (nothing goes to iDrive).
-        if (!pageVisible(100u) || collector_ > 0 || fd_ < 0 || now < retryAt_ ||
+        if (!pageVisible(100u) || collector_ > 0 || fd_ < 0 || now < retryAt_ || !carInUse(now) ||
             (!dash_.available() && now < settleUntil_)) return;
         char host[16], mask[24];
         if (installed_gateway(kCollector, host)) {
@@ -443,8 +478,14 @@ class MBoost : public bmw::PluginApp {
             bd_frame next;
             if (pageVisible(100u) && bd_parse(data, static_cast<size_t>(k), &next) && next.sent_ms &&
                 next.sent_ms <= bd_mono_ms() && (!received_ || next.sent_ms >= received_)) {
+                if (received_) bd_hold(&next, &frame_);   // a lost connection or a new worker: not blank at once
                 frame_ = next;
                 received_ = next.sent_ms;
+                const bool ecu = (frame_.valid & BD_BIT(BD_OIL_TEMP)) != 0;
+                if (oilCarSet_ && !frame_.demo && cds_oil_use(oilCar_, ecu, frame_.value[BD_OIL_TEMP])) {
+                    frame_.value[BD_OIL_TEMP] = oilCar_;
+                    if (!ecu) { frame_.valid |= BD_BIT(BD_OIL_TEMP); frame_.age_ms[BD_OIL_TEMP] = 0; }
+                }
             }
         }
     }
@@ -459,6 +500,10 @@ class MBoost : public bmw::PluginApp {
                 alerts_.reset(i);   // oil pressure only counts with the engine running
             const bool valid = received_ && bd_is_fresh(&frame_, signal, elapsed) &&
                 (i != 2 || (bd_is_fresh(&frame_, BD_RPM, elapsed) && frame_.value[BD_RPM] >= 600));
+            if ((alertMask_ & (1u << i)) && !bd_is_fresh(&frame_, signal, elapsed) && bd_is_shown(&frame_, signal, elapsed)) {
+                mask |= 1u << i;   // lost connection: a warning stays as long as the value it is about
+                continue;
+            }
             const uint64_t sample = valid && received_ > frame_.age_ms[signal] ? received_ - frame_.age_ms[signal] : 0;
             bool entered = false;
             if (alerts_.evaluate(i, option != 0, sample != 0, frame_.value[signal],
@@ -471,19 +516,23 @@ class MBoost : public bmw::PluginApp {
             chimeWanted_ = true;
     }
     void bannerText(char* out, size_t size, uint64_t elapsed) const {
-        static const char* const text[] = {"COOLANT HOT", "OIL TEMP HIGH", "OIL PRESSURE LOW"};
+        static const char* const text[] = {N_("COOLANT HOT"), N_("OIL TEMP HIGH"), N_("OIL PRESSURE LOW")};
         static const unsigned priority[] = {2, 0, 1};
         out[0] = 0;
-        if (!alertMask_) {   // live data and no alert: the normal strip says so
+        if (!alertMask_) {   // the normal strip: live data, or none after a while
             bool live = false;
             for (unsigned i = 0; i < kGauges && !live; ++i) live = received_ && bd_is_fresh(&frame_, signals_[i], elapsed);
-            if (live) snprintf(out, size, "OK - ALL SYSTEMS NORMAL");
+            bool all = live;   // "normal" needs every reading that has its alarm switched on
+            for (unsigned a = 0; a < 3 && all; ++a)
+                all = !prefs_.choice[BOOST_COOLANT_ALERT + a] || (received_ && bd_is_fresh(&frame_, kAlertSignals[a], elapsed));
+            if (live) snprintf(out, size, "%s", all ? N_("OK - ALL SYSTEMS NORMAL") : N_("WAITING FOR MORE READINGS"));
+            else if (dash_.available() && bd_mono_ms() >= settleUntil_ + 2500u) snprintf(out, size, "%s", N_("WAITING FOR THE CAR"));
             return;
         }
         for (unsigned i = 0; i < 3; ++i) {
             if (!(alertMask_ & (1u << priority[i]))) continue;
             if (out[0]) strncat(out, " | ", size - strlen(out) - 1);
-            strncat(out, text[priority[i]], size - strlen(out) - 1);
+            strncat(out, tr(text[priority[i]]), size - strlen(out) - 1);   // each part: the joined line has no translation
         }
     }
     void gaugeWanted(unsigned i, uint64_t elapsed, char* label, size_t size, unsigned& barImage, unsigned& dialImage) const {
@@ -497,14 +546,14 @@ class MBoost : public bmw::PluginApp {
             drawBar(i, steps, barImage, dialImage);
             return;
         }
-        if (!(received_ && bd_is_fresh(&frame_, signal, elapsed))) { snprintf(label, size, "--"); return; }
+        if (!(received_ && bd_is_shown(&frame_, signal, elapsed))) { snprintf(label, size, "--"); return; }
         const double value = frame_.value[signal];
         const unsigned units = prefs_.units(signal);
         const char* unit = bd_unit_selected(signal, units);
         double reading = bd_display_selected(signal, value, units);
         if (signal == BD_BOOST && fabs(reading) < 0.05) reading = 0;
-        const int decimals = signal == BD_BATTERY || signal == BD_LAMBDA_TARGET ? 2 :
-            signal == BD_RPM || signal == BD_RAIL || signal == BD_ETHANOL ? 0 : 1;
+        const int decimals = signal == BD_BATTERY || signal == BD_LAMBDA_TARGET || signal == BD_DDE_LAMBDA ? 2 :
+            signal == BD_RPM || signal == BD_RAIL || signal == BD_ETHANOL || signal == BD_EGT || signal == BD_TORQUE ? 0 : 1;
         if (vertical) snprintf(label, size, "%.*f", decimals, reading);   // its unit is a picture (unit_)
         else snprintf(label, size, "%.*f%s%s", decimals, reading, *unit && *unit != '%' ? " " : "", unit);
         drawBar(i, steps, barImage, dialImage);
@@ -552,7 +601,7 @@ class MBoost : public bmw::PluginApp {
         if (scale != stepScale_) { stepScale_ = scale; for (unsigned i = 0; i < kGauges; ++i) step_[i] = -1; }
         for (unsigned i = 0; i < kGauges; ++i) {
             const unsigned signal = signals_[i];
-            if (!fromIdrive(signal) && !(received_ && bd_is_fresh(&frame_, signal, elapsed))) {
+            if (!fromIdrive(signal) && !(received_ && bd_is_shown(&frame_, signal, elapsed))) {
                 step_[i] = zone_[i] = -1;
                 continue;
             }
@@ -578,9 +627,28 @@ class MBoost : public bmw::PluginApp {
             zone_[i] = zone;
         }
     }
+    void updateTrend(uint64_t now, uint64_t elapsed) {
+        const unsigned signal = signals_[kVerticalSlot];
+        if (signal != trendSignal_ || now > trendAt_ + kTrendColumns * kTrendMs) {
+            memset(trend_, 0, sizeof trend_);
+            trendSignal_ = signal;
+            trendAt_ = now;
+        }
+        unsigned char height = 0;
+        if (fromIdrive(signal) || (received_ && bd_is_shown(&frame_, signal, elapsed))) {
+            const int bar = bd_bar(signal, fromIdrive(signal) ? fuelBar(fuel_) : frame_.value[signal]);
+            height = static_cast<unsigned char>((bar * static_cast<int>(kTrendHeights) + 500) / 1000);
+            if (!height) height = 1;
+        }
+        for (; now >= trendAt_; trendAt_ += kTrendMs) {
+            memmove(trend_, trend_ + 1, kTrendColumns - 1);
+            trend_[kTrendColumns - 1] = height;
+        }
+        for (unsigned c = 0; c < kTrendColumns; ++c) dash_.image(kTrendModel + c, kTrendFirst + trend_[c]);
+    }
     void flushGauges(uint64_t now, unsigned& budget) {
         const uint64_t elapsed = received_ ? now - received_ : static_cast<uint64_t>(BD_STALE_MS);
-        char banner[64];
+        char banner[160];
         bannerText(banner, sizeof banner, elapsed);
         text(119u, banner_, sizeof banner_, banner, budget);
         image(68u, bannerImage_, alertMask_ ? kBannerImage : kStripNormal, budget);
@@ -589,9 +657,9 @@ class MBoost : public bmw::PluginApp {
             char label[24];
             unsigned barImage, dialImage;
             gaugeWanted(i, elapsed, label, sizeof label, barImage, dialImage);
-            char caption[16];
-            snprintf(caption, sizeof caption, "%s", kCaptions[signals_[i]][i == kVerticalSlot]);
-            for (char* c = caption; *c; ++c) if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
+            char caption[48];   // translated before the upper-casing below, which would hide it from tr()
+            snprintf(caption, sizeof caption, "%s", tr(kCaptions[signals_[i]][i == kVerticalSlot]));
+            captionCaps(caption);
             bool done = text(300u + i, value_[i], sizeof value_[i], label, budget) &&
                         image(320u + i, bar_[i], barImage, budget) &&
                         image(330u + i, dial_[i], dialImage, budget) &&
@@ -606,13 +674,13 @@ class MBoost : public bmw::PluginApp {
         cursor_ = (cursor_ + 1) % kGauges;
     }
     void flushSettings(unsigned& budget) {
-        char line[96], value[32];
+        char line[128], value[64];
         if (!text(118u, status_, sizeof status_, status_wanted_, budget)) return;
-        snprintf(line, sizeof line, "Gauge color: %s", kColorNames[prefs_.color]);
+        snprintf(line, sizeof line, tr("Gauge color: %s"), tr(kColorNames[prefs_.color]));
         if (!text(110u, colorLabel_, sizeof colorLabel_, line, budget)) return;
         for (unsigned row = 0; row < BOOST_SETTING_COUNT; ++row) {
             settingValue(prefs_, row, prefs_.choice[row], value, sizeof value);
-            snprintf(line, sizeof line, "%s: %s", kSettingLabels[row], value);
+            snprintf(line, sizeof line, "%s: %s", tr(kSettingLabels[row]), value);
             if (!text(120u + row, rowLabel_[row], sizeof rowLabel_[row], line, budget)) return;
         }
         for (unsigned color = 0; color < kColorCount; ++color)
@@ -625,7 +693,7 @@ class MBoost : public bmw::PluginApp {
                     return;
             }
         for (unsigned i = 0; i < kGauges; ++i) {
-            snprintf(line, sizeof line, "Gauge %u: %s", i + 1, bd_name(signals_[i]));
+            snprintf(line, sizeof line, tr("Gauge %u: %s"), i + 1, tr(bd_name(signals_[i])));
             if (!text(340u + i, name_[i], sizeof name_[i], line, budget)) return;
         }
         if (editing_ < kGauges)   // the open gauge's list: only the two radio states that change
@@ -637,6 +705,25 @@ class MBoost : public bmw::PluginApp {
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
     bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    // iDrive's own engine speed, {"RPMSpeed":780} (as MCodes' onRpm; not on every car): it only ever resumes.
+    bool onRpm(const bmw::BasicString<unsigned short>& value) {
+        char t[160];
+        dash_narrow(value, t, sizeof t);
+        const char* p = strstr(t, "\"RPMSpeed\"");
+        p = p ? strchr(p, ':') : 0;
+        const int rpm = p ? atoi(p + 1) : 0;
+        if (rpm >= 400 && rpm <= 10000) used();
+        return true;
+    }
+    // Listened to from the first stop on, not before (every extra listener is a call into iDrive); tick only.
+    void listenRpm() {
+        bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> d;
+        d.m_obj = this;
+        d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MBoost, &MBoost::onRpm>;
+        bmw::BasicString<char> name("engine.RPMSpeed");
+        cds_subscribe(this, "MBoost", name, d);
+        rpmListening_ = true;
+    }
     bool onFuel(const bmw::BasicString<unsigned short>& value) {
         char t[160];
         dash_narrow(value, t, sizeof t);
@@ -649,14 +736,31 @@ class MBoost : public bmw::PluginApp {
         fuel_ = litres;
         return true;
     }
+    // The car's own oil temperature (src/cds_oil.h, issue 68): the gauge agrees with the instrument cluster.
+    bool onOil(const bmw::BasicString<unsigned short>& value) {
+        char t[200];
+        dash_narrow(value, t, sizeof t);
+        oilCarSet_ = cds_oil_celsius(t, &oilCar_) != 0;
+        if (oilLogged_ < 8u) {   // its first values: the text's shape is not confirmed on a car
+            char event[300];
+            ++oilLogged_;
+            snprintf(event, sizeof event, "cds engine.temperature='%.150s' oil=%s%.1f ecu=%s", t, oilCarSet_ ? "" : "none ",
+                     oilCarSet_ ? oilCar_ : 0.0, (frame_.valid & BD_BIT(BD_OIL_TEMP)) ? "yes" : "no");
+            trace_event("MBoost", event);
+        }
+        return true;
+    }
     void registerFuel() {
         bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> d;
         d.m_obj = this;
         d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MBoost, &MBoost::onFuel>;
         bmw::BasicString<char> fuel("sensors.fuel");
-        cdsAddPropertyChangedEventHandler(fuel, 0, d);
+        cds_subscribe(this, "MBoost", fuel, d);
+        d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MBoost, &MBoost::onOil>;
+        bmw::BasicString<char> oil("engine.temperature");
+        cds_subscribe(this, "MBoost", oil, d);
         fuelRegistered_ = true;
-        trace_event("MBoost", "cds_registered fuel");
+        trace_event("MBoost", "cds_registered fuel engine.temperature");
     }
     void registerCarData() {
         typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
@@ -664,13 +768,13 @@ class MBoost : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MBoost, &MBoost::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MBoost", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MBoost, &MBoost::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MBoost", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MBoost, &MBoost::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MBoost", context, d);
         cdsRegistered_ = true;
         trace_event("MBoost", "cds_registered gear pdc graphicalContext");
     }
@@ -686,6 +790,17 @@ class MBoost : public bmw::PluginApp {
         startCollector(now);
         drain();
         const uint64_t elapsed = received_ ? now - received_ : static_cast<uint64_t>(BD_STALE_MS);
+        // In use: the car answers, and not with engine speed 0 at a standstill (answers without an engine speed never
+        // stop a gauge; a hybrid drives with the engine off). Both are read every 2 s: their last value counts.
+        bool answers = false;
+        for (unsigned i = 0; received_ && i < BD_COUNT && !answers; ++i) answers = bd_is_fresh(&frame_, i, elapsed) != 0;
+        const bool engineOff = received_ && bd_is_shown(&frame_, BD_RPM, elapsed) && frame_.value[BD_RPM] <= 0;
+        const bool moving = received_ && bd_is_shown(&frame_, BD_SPEED, elapsed) && frame_.value[BD_SPEED] > 0;
+        if (answers && (!engineOff || moving)) inUseAt_ = now;
+        if (!carInUse(now)) {   // parked: no more requests
+            if (!rpmListening_) listenRpm();
+            stopCollector();
+        }
         if (pageVisible(100u)) { evaluateAlerts(now, elapsed); updateGauges(elapsed); }
         if (chimeWanted_ && pageVisible(100u) && tone_ <= 0) {
             const char* args[] = {kCollector, "--alert-tone", 0};
@@ -697,7 +812,7 @@ class MBoost : public bmw::PluginApp {
             // Full-screen: the gauges every tick with no write budget (recorded, nothing goes to iDrive); the
             // settings pages are still iDrive pages, written as before.
             unsigned all = 1000u;
-            if (pageVisible(100u)) flushGauges(now, all);
+            if (pageVisible(100u)) { updateTrend(now, elapsed); flushGauges(now, all); }
             if (focused_ && now >= settleUntil_ && now >= quietUntil_) {
                 unsigned budget = kMaxUpdatesPerTick;
                 flushSettings(budget);
@@ -715,10 +830,11 @@ public:
     MBoost(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned mn,
            bmw::RHMIInterfaceVersion rhmi, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : bmw::PluginApp(d, name, maj, mn, rhmi, cfg, res), fd_(-1), generation_(0), received_(0), collector_(-1),
-          tone_(-1), retryAt_(0), settleUntil_(0), quietUntil_(0), lastTone_(0), visible_(0), focused_(true),
+          tone_(-1), retryAt_(0), settleUntil_(0), quietUntil_(0), lastTone_(0), inUseAt_(0), visible_(0), focused_(true),
           restartWanted_(false), workerMask_(0), alertMask_(0), chimeWanted_(false), editing_(kGauges), cursor_(0),
           pendingColor_(-1), pendingRow_(-1), pendingChoice_(0), pendingSignal_(-1), pendingSlot_(-1), stepScale_(0),
-          cdsRegistered_(false), fuelRegistered_(false), fuel_(0) {
+          trendSignal_(BD_COUNT), trendAt_(0),
+          cdsRegistered_(false), fuelRegistered_(false), rpmListening_(false), oilCarSet_(false), oilCar_(0), oilLogged_(0u), fuel_(0) {
         memset(&frame_, 0, sizeof frame_);
         memset(value_, 0, sizeof value_); memset(caption_, 0, sizeof caption_); memset(name_, 0, sizeof name_);
         memset(banner_, 0, sizeof banner_); memset(status_, 0, sizeof status_); memset(colorLabel_, 0, sizeof colorLabel_);
@@ -736,6 +852,7 @@ public:
         arc_ = kArcFirst;      // MBoost.xml defaults of models 361/362
         unit_ = kTransparent;
     }
+    const char* bannerShown() const { return banner_; }   // host tests
     virtual ~MBoost() {
 #ifdef HMI_RESCUE
         rescue_stop();
@@ -765,7 +882,7 @@ bool MBoost::onInit() {
     rescue_start();
 #endif
     if (!prefs_.load(kPreferences, kColorCount)) prefs_.migrate(kOldColorFile, kOldUnitsFile, kColorCount);
-    // Only the Range look (owner, 2026-11-23): the Gauge color menu is gone and only Range's images are installed,
+    // Only the Range look (2026-11-23): the Gauge color menu is gone and only Range's images are installed,
     // so a colour saved by an earlier version is ignored.
     prefs_.color = kRangeColor;
     prefs_.choice[BOOST_STYLE] = 0;   // bars only: the designed look (no Gauge style option, no dial images)

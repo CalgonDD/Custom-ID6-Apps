@@ -1,5 +1,5 @@
-"""The plain iDrive page of a full-screen app (owner 2026-11-26: "happy to loose the backup. Do this for all our apps we
-are moving to full screen").
+"""The plain iDrive page of a full-screen app (2026-11-26), used by all our apps that
+are moving to full screen, at the cost of iDrive's own page as a backup.
 
 A full-screen app still needs its iDrive page: iDrive opening it is what tells the app to show the full-screen picture,
 and it carries OPTION, the settings pages, the knob and BACK. But the page no longer shows the old live gauge (that

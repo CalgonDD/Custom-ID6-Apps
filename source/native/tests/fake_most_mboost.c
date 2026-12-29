@@ -45,7 +45,10 @@ int most_fake_bind(void)
     const int slot = mode && !strcmp(mode, "dde-slot");
     static const uint8_t ci[] = {0x41, 0x01, 0x00, 0x0F, 0x00, 0x00}, oil[] = {0x62, 0xF3, 0x03, 0x4E, 0x20},
                          boost[] = {0x62, 0xF3, 0x03, 0x33, 0x33}, amb[] = {0x62, 0xF3, 0x03, 0x80, 0x00};
-    if (!mode || (strcmp(mode, "up") && !obd && !eth && !diesel && !slot)) return -1;
+    /* "mshift" (GitHub issue 48): engine speed 3000 rpm and 80 km/h; "mshift-no-speed": the road speed never answers. */
+    static const uint8_t rpm[] = {0x41, 0x0C, 0x2E, 0xE0}, kph[] = {0x41, 0x0D, 0x50};
+    const int shift = mode && !strncmp(mode, "mshift", 6);
+    if (!mode || (strcmp(mode, "up") && !obd && !eth && !diesel && !slot && !shift)) return -1;
     fake_dsi_reset();
     fake_dme_start(FAKE_UP);
     if (diesel) for (i = 0; i < sizeof dde8 / sizeof dde8[0]; ++i) fake_dme_plain(dde8[i].did, dde8[i].v, 2);
@@ -63,6 +66,10 @@ int most_fake_bind(void)
         fake_dme_refuse("224300", 0x31, 0);
         fake_dme_raw("0105", coolant_obd, sizeof coolant_obd);
         fake_dme_raw("015C", oil_obd, sizeof oil_obd);
+    }
+    if (shift) {
+        fake_dme_raw("010C", rpm, sizeof rpm);
+        if (!strcmp(mode, "mshift")) fake_dme_raw("010D", kph, sizeof kph);
     }
     if (eth) { eth_reply[17] = 42; fake_dme_raw("2C8801", eth_reply, sizeof eth_reply); }
     atexit(counts);

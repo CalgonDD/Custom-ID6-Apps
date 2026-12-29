@@ -113,11 +113,11 @@ both). Which job that is has not been identified yet.
 
 ## Car results (2026-11-18): the element IS the table id; status byte N = output N
 
-- **An earlier version of this section said the element was 0-based. That was wrong.** I had labelled
+- **An earlier version of this section said the element was 0-based. That was wrong.** It had labelled
   the `22 45 00` bytes in the job's RESULT order, which is one position off.
 - **How the status reply is indexed:** by output id. Byte N = output N; bytes 0 and 15 are `FF`
   because there is no id `0x00` or `0x0F`.
-- **Proof (the owner watched each step):**
+- **Proof (each step watched on the car):**
   - Element `0x10` lit the **left mirror indicator** and `0x11` the **right** one, which are
     `FRA_Z_L` / `FRA_Z_R` in the table above.
   - In every run, the status byte that went to 1 equals the element sent.
@@ -132,7 +132,7 @@ both). Which job that is has not been identified yet.
 
 ## Car-confirmed per-side map for this F22 M240i (2026-11-18)
 
-The owner watched the six-step test. All of these work over OBD and over MOST, with `2F 45 01 03 <id> <0|1>`.
+The six-step test was watched on the car. All of these work over OBD and over MOST, with `2F 45 01 03 <id> <0|1>`.
 
 | Light | Left | Right |
 | --- | --- | --- |

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include "gateway_selection.h"
 
 // An empty saved address means discovery is required; never guess an endpoint.
 static inline bool installed_gateway(const char* worker, char (&host)[16]) {
@@ -29,10 +30,7 @@ static inline bool installed_gateway(const char* worker, char (&host)[16]) {
     if (!valid) return true;
     line[strcspn(line, "\r\n")] = 0;
     struct in_addr address;
-    if (inet_pton(AF_INET, line, &address) != 1 ||
-        (ntohl(address.s_addr) >> 16) != 0xa9feu ||
-        ((ntohl(address.s_addr) >> 8) & 255u)==0u ||
-        ((ntohl(address.s_addr) >> 8) & 255u)==255u) return true;
+    if (inet_pton(AF_INET, line, &address) != 1 || !gateway_usable(ntohl(address.s_addr))) return true;
     strcpy(host, line);
     return true;
 }

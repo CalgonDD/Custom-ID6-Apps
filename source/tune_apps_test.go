@@ -1,6 +1,6 @@
 package main
 
-// BM3 and MGFlasher (design docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md 5.5): staged like the other
+// BM3 and MGFlasher: staged like the other
 // full-screen apps, only installed with the tune confirmation ticked, never both on one car, their files removed on
 // uninstall, and never part of "Install everything".
 
@@ -65,6 +65,63 @@ func TestBM3AndMGFlasherExclusive(t *testing.T) {
 	displaced, err := displacedApps(appsNamed(t, "MApps", "BM3"))
 	if err != nil || !slices.Contains(displaced, "MGFlasher") || !slices.Contains(displaced, "MShift") {
 		t.Fatalf("M Apps + BM3 moves aside %v (%v)", displaced, err)
+	}
+}
+
+// One tune app only (2026-12-27): MHD, BM3 and MG Flasher are each for another tune, so MHDLive joins the rule.
+// It still needs no warning tick: that warning is about bootmod3 and MG Flasher.
+func TestOneTuneAppOnly(t *testing.T) {
+	for _, names := range [][]string{{"MHDLive", "BM3"}, {"MHDLive", "MGFlasher"}, {"BM3", "MGFlasher"}, {"MHDLive", "BM3", "MGFlasher"},
+		{"MCodes", "MHDLive", "MGFlasher"}} {
+		err := tuneAppsAllowed(appsNamed(t, names...), true)
+		if err == nil || !strings.Contains(err.Error(), "one tune") {
+			t.Fatalf("%v together: %v", names, err)
+		}
+		for _, name := range names {
+			if (name != "MCodes") != strings.Contains(err.Error(), name) {
+				t.Fatalf("%v: the message names the wrong apps: %v", names, err)
+			}
+		}
+	}
+	if err := tuneAppsAllowed(appsNamed(t, "MHDLive"), false); err != nil {
+		t.Fatalf("MHDLive alone needs no tick: %v", err)
+	}
+	for _, c := range []struct{ install, aside string }{{"MHDLive", "BM3 MGFlasher"}, {"BM3", "MHDLive MGFlasher"}, {"MGFlasher", "MHDLive BM3"}} {
+		displaced, err := displacedApps(appsNamed(t, c.install))
+		if err != nil || strings.Join(displaced, " ") != c.aside {
+			t.Fatalf("installing %s moves aside %v (%v), want %s", c.install, displaced, err, c.aside)
+		}
+	}
+	if len(tuneApps) != 2 || slices.Contains(tuneApps, "MHDLive") {
+		t.Fatalf("the warning tick and \"Install everything\" changed: %v", tuneApps)
+	}
+}
+
+// On the car: installing one moves the other two aside, into the backup, and leaves every other app alone.
+func TestInstallingOneTuneAppMovesTheOthersAside(t *testing.T) {
+	for _, c := range []struct{ install, a, b string }{{"MHDLive", "BM3", "MGFlasher"}, {"BM3", "MHDLive", "MGFlasher"}, {"MGFlasher", "MHDLive", "BM3"}} {
+		dir := t.TempDir()
+		for _, name := range []string{c.a, c.b, "MCodes"} {
+			testPlugin(t, dir, name)
+		}
+		tx, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, false, appsNamed(t, c.install))
+		if err != nil {
+			t.Fatal(c.install, err)
+		}
+		requireDir(t, filepath.Join(dir, "Plugins", c.install), true)
+		for _, name := range []string{c.a, c.b} {
+			requireDir(t, filepath.Join(dir, "Plugins", name), false)
+			requireDir(t, filepath.Join(dir, filepath.Base(tx), "old-"+name), true)
+		}
+		requireDir(t, filepath.Join(dir, "Plugins", "MCodes"), true)
+		requireNoInstallLock(t, dir)
+	}
+}
+
+func TestInstallRefusesTwoTuneApps(t *testing.T) {
+	_, err := install(noCarCommands{t}, "169.254.21.3", panel{1280, 480}, false, appsNamed(t, "MHDLive", "BM3"))
+	if err == nil || !strings.Contains(err.Error(), "one tune") {
+		t.Fatal(err)
 	}
 }
 

@@ -21,15 +21,16 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+	"path/filepath"
 	"sync"
-
+	"sync/atomic"
+	"time"
 )
 
 type app struct {
 	w uiHost
 	// carBusy single-flights every action that opens an SSH session to the
-	// head unit (connect/doAction/pullDiagnostics). The JS side already sets
+	// head unit (doAction/pullDiagnostics). The JS side already sets
 	// a "busy" flag to stop a second click, but that only guards the one
 	// button that was clicked - a second tab, a stale retry, or a race
 	// between the JS flag and an in-flight request could still open a
@@ -40,6 +41,19 @@ type app struct {
 	carBusy sync.Mutex
 	// apps: the built-in or downloaded app files installs use (webapp_apps.go).
 	apps appsState
+	// report is the last diagnostics zip's path (a string).
+	report atomic.Value
+	// recoverPending: the car waits for a recovery; the installer is not updated meanwhile (selfupdate.go).
+	recoverPending atomic.Bool
+}
+
+// showDiagnostics shows the last report in its folder, or opens the phone's Share sheet.
+func (a *app) showDiagnostics() (bool, error) {
+	file, ok := a.report.Load().(string)
+	if ok {
+		a.w.showFile(file)
+	}
+	return ok, nil
 }
 
 // withCar runs action only if no other car-touching action is already in
@@ -47,8 +61,13 @@ type app struct {
 // clear "busy" result instead of blocking or silently queueing behind
 // whatever is already using the car's one SSH session.
 func (a *app) withCar(action func()) (ok bool) {
-	if !a.carBusy.TryLock() {
-		return false
+	// The page starts its next step the moment a result arrives, which is just before the action that sent it lets
+	// go of the car: wait that moment out instead of answering "busy".
+	for i := 0; !a.carBusy.TryLock(); i++ {
+		if i == 20 {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	a.w.carState(true)
 	go func() {
@@ -78,12 +97,16 @@ type diagSectionInfo struct {
 
 type appInfo struct {
 	Name, Display string
-	Needs         string // the installer version this app needs, when newer than this one (greyed out)
+	Needs         string   // the installer version this app needs, when newer than this one (greyed out)
+	Looks         []string // the looks to pick from, first is the default; empty when the app has one look
+	ThemesKB      [2]int64 // what storing all its looks on the car takes (app_themes.go), with and without M branding
 }
 
 type bootstrapData struct {
 	Theme, Language        string
+	AppLanguage            string // the language picked for the apps; "" = never picked (the page uses its own)
 	Remembered             bool
+	Agreed                 bool // this version's use-at-your-own-risk box was agreed to; false: the page shows it first
 	Head, Gateway, Version string
 	Password               string
 	Display                string
@@ -93,14 +116,21 @@ type bootstrapData struct {
 	AppsVersion            string // the app files installs use (built in or downloaded), "" when unstamped
 }
 
+const bavarianPassword = "ts&SK412"
+
 func (a *app) bootstrap() (bootstrapData, error) {
 	// #50: the main processor is 169.254.199.119 on every car seen so far; people mistyped it (.199.199, .99).
-	data := bootstrapData{Theme: "dark", Head: mainHead}
+	// The Bavarian app's temporary root password (public in both guides) works for most people; it can be changed.
+	data := bootstrapData{Theme: "dark", Language: offlineLanguage, Head: mainHead, Password: bavarianPassword}
 	if saved, ok := loadSavedConnection(); ok {
 		if saved.Theme != "" {
 			data.Theme = saved.Theme
 		}
-		data.Language = saved.Language
+		if saved.Language != "" {
+			data.Language = saved.Language
+		}
+		data.AppLanguage = saved.AppLanguage
+		data.Agreed = saved.AgreedVersion == disclaimerMark()
 		if saved.Remembered {
 			data.Remembered = true
 			if saved.Head != "" {
@@ -120,6 +150,8 @@ func (a *app) bootstrap() (bootstrapData, error) {
 	a.apps.mu.Lock()
 	for _, p := range apps {
 		info := appInfo{Name: p.name, Display: appLabel(p, data.Language)}
+		info.Looks = appLooks(p.name)
+		info.ThemesKB = [2]int64{(lookStoreBytes(p, false) + 1023) / 1024, (lookStoreBytes(p, true) + 1023) / 1024}
 		if p.needsNewerInstaller() {
 			info.Needs = p.needs
 		}
@@ -148,11 +180,6 @@ func (a *app) clearRemembered() (bool, error) {
 	return true, nil
 }
 
-func (a *app) quit() (bool, error) {
-	a.w.quit()
-	return true, nil
-}
-
 // ---- shared input shape for every action that talks to the car ----
 
 type actionInput struct {
@@ -162,9 +189,16 @@ type actionInput struct {
 	Width, Height                                        int
 	Remember                                             bool
 	Remount                                              bool
-	MStrobeCar                                           string // MStrobe's car picture (install.go mstrobeCars)
-	MHDLiveLook                                          string // MHDLive's look (install.go mhdliveLooks)
-	TuneConfirmed                                        bool   // the BM3 / MGFlasher warning ticked (install.go tuneApps)
+	MStrobeCar                                           string              // MStrobe's car picture (install.go mstrobeCars)
+	MShiftRevTop                                         int                 // MShift's rev range (mshift_range.go; 0 = 8000)
+	MHDLiveLook                                          string              // MHDLive's look (install.go mhdliveLooks)
+	Looks                                                map[string]string   // each app's look (install.go appLooks)
+	NoMBranding                                          bool                // the M branding switch off
+	TuneConfirmed                                        bool                // the BM3 / MGFlasher warning ticked (install.go tuneApps)
+	MapNames                                             map[string]mapNames // the user's names for the tune apps' map buttons (map_names.go)
+	AppLanguage                                          string              // the apps' language (applang_pack.go); "" = English
+	IDriveTheme                                          string              // the theme "themeadd" / "themeremove" is for (themes.go)
+	StoreLooks                                           bool                // the App themes switch (app_themes.go)
 }
 
 // buildVehicleInput mirrors the old ui.buildInput(): validates, fills in the
@@ -184,8 +218,13 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 		Apps:          in.Apps,
 		UninstallApps: in.UninstallApps,
 		MStrobeCar:    in.MStrobeCar,
+		MShiftRevTop:  in.MShiftRevTop,
 		MHDLiveLook:   in.MHDLiveLook,
+		Looks:         in.Looks,
+		NoMBranding:   in.NoMBranding,
 		TuneConfirmed: in.TuneConfirmed,
+		MapNames:      in.MapNames,
+		StoreLooks:    in.StoreLooks,
 	}
 	out.DisplayResolution = in.Display
 	if in.Display == "custom" {
@@ -206,9 +245,12 @@ func buildVehicleInput(in actionInput) (vehicleInput, string) {
 
 // ---- Find car ----
 
-type findCarItem struct{ Gateway, Head, Local string }
+type findCarItem struct {
+	Gateway, Head, Local string
+	NoSSH                bool // the car answered but its SSH is off
+}
 type findCarResult struct {
-	Error string
+	Error string // a text's key, or the system's own words
 	Items []findCarItem
 }
 
@@ -216,44 +258,20 @@ func (a *app) findCar() (string, error) {
 	go func() {
 		items, err := discover()
 		result := findCarResult{}
-		if err != nil {
-			result.Error = err.Error()
-		} else {
+		switch err {
+		case nil:
 			for _, it := range items {
-				result.Items = append(result.Items, findCarItem{Gateway: it.Gateway, Head: it.Head, Local: it.Local})
+				result.Items = append(result.Items, findCarItem(it))
 			}
+		case errNoLink:
+			result.Error = "statusNoLink"
+		case errNoReply:
+			result.Error = "statusNoGateway"
+		default:
+			result.Error = err.Error()
 		}
 		a.emit("findcar", result)
 	}()
-	return "", nil
-}
-
-// ---- Connect (plain SSH reachability check, no inspection) ----
-
-type connectResult struct {
-	Ok          bool
-	Result      string
-	Fingerprint string
-}
-
-func (a *app) connect(in actionInput) (string, error) {
-	logActionStart("connect", in)
-	vin, errCode := buildVehicleInput(in)
-	if errCode != "" {
-		return errCode, nil
-	}
-	started := a.withCar(func() {
-		target, trust, ok := connectToCar(vin)
-		if !ok {
-			a.emit("connect", connectResult{Ok: false, Result: trust.Result, Fingerprint: trust.Fingerprint})
-			return
-		}
-		target.client.Close()
-		a.emit("connect", connectResult{Ok: true, Result: "Connected. SSH is reachable and the host key is trusted."})
-	})
-	if !started {
-		return "err_car_busy", nil
-	}
 	return "", nil
 }
 
@@ -263,20 +281,71 @@ func (a *app) connect(in actionInput) (string, error) {
 
 func (a *app) doAction(action string, in actionInput) (string, error) {
 	logActionStart(action, in)
-	if action == "install" && !carriesApps && !a.hasApps() {
+	if action == "applanguage" { // picked on the Apps page: no car involved (a binding of its own would need the Android shim)
+		return a.pickAppLanguage(in.AppLanguage)
+	}
+	if action == "agree" { // the use-at-your-own-risk box shown first (2026-12-22)
+		return "", saveAgreed()
+	}
+	if action == "releasenotes" { // "What's new", once per version after the box above; no text: no box
+		return myReleaseNotes(), nil
+	}
+	if action == "disagree" { // not agreed: the installer closes (the phone app closes on "quit")
+		a.w.send("quit", []byte("null"))
+		quitLauncher()
+		return "", nil
+	}
+	if action == "launcherupdate" { // the same way: the installer itself (selfupdate.go)
+		return a.updateLauncherNow()
+	}
+	installs := action == "install" || action == "recover" // "Clean up and install" installs too
+	if installs && !carriesApps && !a.hasApps() {
 		return "err_no_apps", nil
+	}
+	if installs && len(in.Apps) == 0 { // an empty list means every app further down
+		return "err_no_apps_chosen", nil
 	}
 	vin, errCode := buildVehicleInput(in)
 	if errCode != "" {
 		return errCode, nil
 	}
+	if action == "linkspeed" { // how fast this connection sends, for the App themes switch's time (app_themes.go)
+		if !a.withCar(func() { a.emit(action, map[string]int64{"KBps": linkSpeed(vin)}) }) {
+			return "err_car_busy", nil
+		}
+		return "", nil
+	}
+	if action == "themes" || action == "themeadd" || action == "themeremove" { // the iDrive themes sheet (themes.go)
+		if !a.withCar(func() { a.emit(action, a.themeAction(action, vin, in.IDriveTheme)) }) {
+			return "err_car_busy", nil
+		}
+		return "", nil
+	}
 	started := a.withCar(func() {
-		if action == "install" && !a.recheckApps() {
-			a.emit(action, inspection{Result: "Nothing was installed: the downloaded apps failed their check. " +
-				"Get them again with File > Check for app updates."})
+		if installs && !a.recheckApps() {
+			a.emit(action, inspection{Problem: "baddownload", Result: "Nothing was installed: the downloaded apps failed their check. " +
+				"Get them again with Check for updates."})
 			return
 		}
+		if installs {
+			lang, code := a.prepareLanguage(in.AppLanguage)
+			if code != "" {
+				name := appLanguageNames[in.AppLanguage]
+				a.emit(action, inspection{Problem: "langfail", Vars: map[string]string{"language": name, "langerr": code},
+					Result: "Nothing was installed: could not get " + name + " for the apps (" + code + ")."})
+				return
+			}
+			vin.Language = lang
+			last := int64(-1)
+			vin.looksProgress = func(done, total int64) { // the page's status line, once per MB
+				if mb := done >> 20; mb != last && total > 0 {
+					last = mb
+					a.emit("looksprogress", map[string]int64{"DoneMB": mb, "TotalMB": (total + 1<<20 - 1) >> 20})
+				}
+			}
+		}
 		result := doVehicleAction(action, vin, in.Remount)
+		a.noteCarResult(result)
 		a.emit(action, result)
 	})
 	if !started {
@@ -289,7 +358,10 @@ func (a *app) doAction(action string, in actionInput) (string, error) {
 
 type diagnosticsResult struct {
 	Error       string
-	Text        string
+	Problem     string // the page's code for Error, with Vars for its blanks (problem.go)
+	Vars        map[string]string
+	Text        string // what is in the report
+	File        string // the zip's name
 	Fingerprint string
 }
 
@@ -309,7 +381,7 @@ func (a *app) pullDiagnostics(in actionInput, sections map[string]bool, crashDum
 	started := a.withCar(func() {
 		target, trust, ok := connectToCar(vin)
 		if !ok {
-			a.emit("diagnostics", diagnosticsResult{Error: trust.Result, Fingerprint: trust.Fingerprint})
+			a.emit("diagnostics", diagnosticsResult{Error: trust.Result, Problem: trust.Problem, Vars: trust.Vars, Fingerprint: trust.Fingerprint})
 			return
 		}
 		progress := func(text string) { a.emit("progress", map[string]string{"Text": text}) }
@@ -320,36 +392,20 @@ func (a *app) pullDiagnostics(in actionInput, sections map[string]bool, crashDum
 			return next, ok
 		}}
 		defer link.close()
-		summary, report, err := gatherDiagnostics(link, diagChoice{sections: sections, crashDump: crashDump, libraries: libraries}, progress)
+		file, summary, err := gatherDiagnostics(link, diagChoice{sections: sections, crashDump: crashDump, libraries: libraries}, progress)
 		if err != nil {
-			a.emit("diagnostics", diagnosticsResult{Error: err.Error()})
+			code, details := problemOf(err)
+			if code != "diaglost" { // every other way to fail is saving on this device
+				code, details = "diagsave", vars("reason", err.Error())
+			}
+			a.emit("diagnostics", diagnosticsResult{Error: err.Error(), Problem: code, Vars: details})
 			return
 		}
-		a.emit("diagnostics", diagnosticsResult{Text: windowReport(summary, report)})
+		a.report.Store(file)
+		a.emit("diagnostics", diagnosticsResult{Text: summary, File: filepath.Base(file)})
 	})
 	if !started {
 		return "err_car_busy", nil
 	}
 	return "", nil
-}
-
-// diagnosticsWindowLimit caps how much of a pull's report goes to the window. A full pull is 500-700 KB, and
-// that whole string went through one webview Eval; the owner saw the window stay on "Collecting the selected
-// diagnostics..." twice although the pull had finished and its folder was complete (2026-11-18). The full
-// report is always in report.txt in the saved folder, which the summary names.
-const diagnosticsWindowLimit = 60000
-
-// windowReport is the summary plus as much of the report as fits, cut at a line break.
-func windowReport(summary, report string) string {
-	// The summary's first line ("Saved to ...") is repeated last: the text box ends scrolled to the bottom.
-	where := strings.SplitN(summary, "\n", 2)[0]
-	if len(report) <= diagnosticsWindowLimit {
-		return summary + "\n\n" + report + "\n\n" + where
-	}
-	cut := strings.LastIndex(report[:diagnosticsWindowLimit], "\n")
-	if cut < 0 {
-		cut = diagnosticsWindowLimit
-	}
-	return fmt.Sprintf("%s\n\n%s\n\n... (%d more characters not shown here: the full report is report.txt in the folder above)\n\n%s",
-		summary, report[:cut], len(report)-cut, where)
 }

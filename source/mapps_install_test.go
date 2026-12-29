@@ -1,6 +1,6 @@
 package main
 
-// M Apps or its five apps, never both (owner, 2026-12-07).
+// M Apps or its five apps, never both (2026-12-07).
 
 import (
 	"os"
@@ -62,8 +62,9 @@ func TestDisplacedApps(t *testing.T) {
 		{[]string{"MApps"}, "MShift MBoost MTemps MLaunch MStrobe"},
 		{[]string{"MApps", "MCodes", "MTools"}, "MShift MBoost MTemps MLaunch MStrobe"},
 		{[]string{"MShift"}, "MApps"},
-		{[]string{"MTemps", "MStrobe", "MHDLive"}, "MApps"},
-		{[]string{"MCodes", "MHDLive", "MTools", "Airplay"}, ""},
+		{[]string{"MTemps", "MStrobe", "MHDLive"}, "MApps BM3 MGFlasher"}, // one tune app only (2026-12-27)
+		{[]string{"MCodes", "MHDLive", "MTools", "Airplay"}, "BM3 MGFlasher"},
+		{[]string{"MCodes", "MTools", "Airplay"}, ""},
 	} {
 		got, err := displacedApps(appsNamed(t, c.names...))
 		if err != nil || strings.Join(got, " ") != c.want {
@@ -212,14 +213,15 @@ func TestUninstallingMAppsAloneTakesTheSharedSettings(t *testing.T) {
 type installedFixture string
 
 func (r installedFixture) run(cmd string, _ []byte, _ int) ([]byte, error) {
-	if cmd != installedCheck {
+	if cmd != installedCheck() {
 		return nil, os.ErrInvalid
 	}
 	return []byte(r), nil
 }
 
 func TestInstalledApps(t *testing.T) {
-	if got := installedApps(installedFixture("MApps\nMShift\nMCodes\n")); strings.Join(got, " ") != "MApps MShift" {
+	// Every app on the car is listed (the new look's "On your car"), only names from the app list.
+	if got := installedApps(installedFixture("MApps\nMShift\nMCodes\nNotAnApp\n")); strings.Join(got, " ") != "MApps MShift MCodes" {
 		t.Fatal(got)
 	}
 	if got := installedApps(installedFixture("")); got == nil || len(got) != 0 {
@@ -228,7 +230,7 @@ func TestInstalledApps(t *testing.T) {
 	dir := t.TempDir()
 	testPlugin(t, dir, "MTemps")
 	testPlugin(t, dir, "MCodes")
-	if got := installedApps(shellFixture{dir: dir}); strings.Join(got, " ") != "MTemps" {
+	if got := installedApps(shellFixture{dir: dir}); !slices.Contains(got, "MTemps") || !slices.Contains(got, "MCodes") || len(got) != 2 {
 		t.Fatal(got)
 	}
 }

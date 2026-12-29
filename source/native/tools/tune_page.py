@@ -1,10 +1,10 @@
-"""The look of the two tune apps, BM3 and MGFlasher (owner-approved previews, 2026-12-09:
-Previews/BM3_MGFlasher_2026-12-09/v3): each in the colours of the tune maker's own phone app, with OUR title
+"""The look of the two tune apps, BM3 and MGFlasher (2026-12-09),
+each in the colours of the tune maker's own phone app, with OUR title
 "Live Control" leading top left and the tune maker's logo apart, top right, as "works with" (bootmod3's brand rules;
-owner: "whatever won't legally get us in trouble"). The logos are used as they are, only scaled.
+kept legally safe). The logos are used as they are, only scaled.
 
   bootmod3: its published brand kit's white wordmark (art/brand/), public.
-  MG Flasher: the owner's copy of its logo (native/private/art/mgflasher_logo.png), never published; without it, or
+  MG Flasher: a private copy of its logo (native/private/art/mgflasher_logo.png), never published; without it, or
               with ID6_PUBLIC=1, the header says "works with MG Flasher" in text.
 
     THEME[kind]             colours ("bm3" or "mg")
@@ -25,7 +25,7 @@ W, BAND = 1280, 44
 RING_PAD = fs_tiles.RING_PAD
 BM3_MARK = NATIVE / "art" / "brand" / "bootmod3-wordmark-white.png"
 MG_LOGO = NATIVE / "private" / "art" / "mgflasher_logo.png"
-APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid", "SaveDiag": "hybrid"}
+APP_KIND = {"BM3": "bm3", "MGFlasher": "mg", "MHybrid": "hybrid", "MDrive": "hybrid", "MTyres": "hybrid", "MxDrive": "hybrid", "MDPF": "hybrid", "SaveDiag": "hybrid"}
 TITLE = "Live Control"
 
 THEME = {
@@ -35,10 +35,11 @@ THEME = {
     "bm3": dict(bg=0x0B0B0B, card=(24, 24, 26), tile=(38, 38, 42), on=(253, 151, 0), on_text=(11, 11, 11),
                 text=(245, 245, 247), dim=(150, 150, 156), ring=(253, 151, 0), off_text=(235, 235, 238),
                 grey_text=(95, 95, 100)),
-    # MHybrid (2026-12-10, owner-approved Previews/MHybrid_2026-12-10): MTemps' dark tiles, green on, blue ring.
+    # MHybrid (2026-12-10): MTemps' dark tiles, green on, blue ring.
     "hybrid": dict(bg=0x0B0E13, card=(28, 33, 41), tile=(40, 46, 56), on=(70, 200, 110), on_text=(11, 14, 19),
                    text=(236, 240, 244), dim=(150, 158, 170), ring=fs_tiles.RING, off_text=(236, 240, 244),
-                   grey_text=(95, 95, 100), warn=(240, 170, 40)),
+                   grey_text=(95, 95, 100), warn=(240, 170, 40), blue=(90, 160, 230),
+                   off=(55, 62, 72), line=(45, 52, 62)),
 }
 # Text styles some kinds add to tools/tune_app.py's four: (size, bold, colour, anchor).
 EXTRA_STYLES = {"hybrid": {"value": (40, True, THEME["hybrid"]["text"], "lm"),
@@ -52,6 +53,16 @@ EXTRA_STYLES = {"hybrid": {"value": (40, True, THEME["hybrid"]["text"], "lm"),
 def rgb(kind):
     v = THEME[kind]["bg"]
     return ((v >> 16) & 255, (v >> 8) & 255, v & 255)
+
+
+def page(kind):
+    """An empty page: the background colour."""
+    return Image.new("RGBA", (W, 480), rgb(kind) + (255,))
+
+
+def box(im, x, y, w, h):
+    """A value's box on a page background (MHybrid)."""
+    ImageDraw.Draw(im).rounded_rectangle([x, y, x + w - 1, y + h - 1], 10, fill=THEME["hybrid"]["card"], outline=(70, 78, 90))
 
 
 def mg_logo_available():

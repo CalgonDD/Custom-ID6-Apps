@@ -1,4 +1,4 @@
-/* mhdlive-screen-qnx: MHDLive full-screen (2026-11-27, owner-approved FULLSCREEN_MHD_DESIGN_2026-11-26.md). Draws
+/* mhdlive-screen-qnx: MHDLive full-screen (2026-11-27). Draws
  * all nine MHD controls on one page over the whole 1280x480 panel, from MHDLive_screen.pak
  * (tools/make_mhd_fullscreen.py): the MHD Tuning logo, the tiles with the DME's "Active" ones, the knob's blue ring
  * and the status line. It only draws: the plugin does every MHD request, on the knob push, exactly as before.
@@ -36,8 +36,10 @@
 #include "screen_layer.h"
 #include "screen_pack.h"
 #include "mhd_view.h"
+#include "map_names.h"
 
 #define DEFAULT_PACK "/var/opt/hmi/data/ID5/Plugins/MHDLive/MHDLive_screen.pak"
+#define DEFAULT_NAMES "/var/opt/hmi/data/ID5/Plugins/MHDLive/MHDLive-map-names"   /* the installer writes it (V2 look) */
 
 static volatile sig_atomic_t g_stop = 0;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -166,18 +168,21 @@ static int stop_check(void *arg) {
 /* Everything the picture depends on, to post only when something changed. */
 typedef struct { unsigned focus, map, exhaust, cooling; char text[MV_TEXT_MAX + 1], readings[MV_TEXT_MAX + 1]; } drawn;
 
+static char g_names[MV_MAPS][MV_NAME_MAX + 1];   /* the user's map names (V2 look), read once at start */
+
 static void draw(const sp_pack *pack, const control *c, sl_layer *layer) {
     uint32_t image[SP_MAX_MODEL];
     uint32_t *dst = sl_back(layer);
     memcpy(image, pack->defaults, sizeof image);
     mv_models(image, c->focus, c->map, c->exhaust, c->cooling, sp_find(pack, MV_RING + 1) != 0);
     sp_compose(pack, image, dst, SL_W, SL_W, SL_H);
+    mv_names(pack, g_names[0], dst, SL_W, SL_W, SL_H);
     mv_text(pack, c->text, c->readings, dst, SL_W, SL_W, SL_H);
     sl_post(layer);
 }
 
 int main(int argc, char **argv) {
-    const char *pack_path = DEFAULT_PACK;
+    const char *pack_path = DEFAULT_PACK, *names_path = DEFAULT_NAMES;
     sl_api api;
     sl_layer layer;
     memory_buttons buttons;
@@ -190,6 +195,7 @@ int main(int argc, char **argv) {
 
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--pack") && i + 1 < argc) pack_path = argv[++i];
+        else if (!strcmp(argv[i], "--names") && i + 1 < argc) names_path = argv[++i];
         else if (!strcmp(argv[i], "--restore")) restore_only = 1;
         else return 64;
     }
@@ -222,6 +228,13 @@ int main(int argc, char **argv) {
         logf_("fail step=pack rc=%d path=%s", rc, pack_path);
         send_status(SCREEN_FAILED, 0);
         return 4;
+    }
+    if (mv_load_letters(&pack) != 0) logf_("letters ignored: the screen file's letters are damaged");   /* English still draws */
+    /* Map names: only a pack with the name letters (the V2 look) gets them. One small local read; a missing or
+     * damaged file leaves every name empty, and the page is drawn as before. */
+    if (sp_find(&pack, MV_NAME_GLYPH + 'A')) {
+        map_names_load(names_path, g_names[0], MV_MAPS, MV_NAME_MAX + 1, MV_NAME_MAX);
+        logf_("names 1=%d 2=%d 3=%d 4=%d", g_names[0][0] != 0, g_names[1][0] != 0, g_names[2][0] != 0, g_names[3][0] != 0);
     }
 #ifdef __QNX__
     rc = sl_bind(&api);

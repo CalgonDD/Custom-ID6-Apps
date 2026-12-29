@@ -1,4 +1,4 @@
-"""Design preview (2026-11-26, not built): the full-screen apps with the owner's M logo (stripes + M) and the rest of the name
+"""Design preview (2026-11-26, not built): the full-screen apps with the M logo (stripes + M) and the rest of the name
 after them ("Shift", "Temps", "Boost", "Launch") top left. Full-screen covers iDrive's own title bar, so the name is
 not shown twice. MShift and MTemps have room above their content; MBoost and MLaunch start near the top edge, so
 their content is scaled down evenly (about 6 %) under a 44 px band.
@@ -16,7 +16,7 @@ BAND = 44
 
 
 def header(name, background):
-    """The same header the full-screen packs get (tools/fs_header.py): the owner's M logo, then the name."""
+    """The same header the full-screen packs get (tools/fs_header.py): the M logo, then the name."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fs_header
     return fs_header.header(name)

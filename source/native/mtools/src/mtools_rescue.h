@@ -2,7 +2,7 @@
 //
 // Why: the 2026-11-27 12:52 iDrive freeze. Its core shows one of iDrive's Looper threads inside
 // MTools::invokeDataUpdate, waiting in bmw::PluginApp::updateModel(3, ...) - the Snow on screen checkbox write -
-// straight after the owner switched snow on. updateModel blocks until the HMI thread takes the update; the rescue
+// straight after snow was switched on. updateModel blocks until the HMI thread takes the update; the rescue
 // watches each of our writes and, if one is still running after 50 ms, briefly raises tHMI_App above the Loopers
 // so it can take it (car test 2026-11-18: every stuck write freed). Logged to the shared HMI trace as "MTools ...".
 #ifndef MTOOLS_RESCUE_H

@@ -158,7 +158,7 @@ class MgfWorkerTest(unittest.TestCase):
         self.assertEqual(lines[-1], "REFUSED The radiator flap is Gen 2 only")
         self.assertEqual(reqs, [])
 
-    # MOST (2026-12-09, owner "Yes"): MGFlasher uses the MOST tunnel like BM3 (tests/fake_most_mgf.c, a Gen 2 DME
+    # MOST (2026-12-09): MGFlasher uses the MOST tunnel like BM3 (tests/fake_most_mgf.c, a Gen 2 DME
     # on map 2). --most, and no network address at all, both go through the tunnel.
     def run_most(self, *args):
         (BUILD / "state").mkdir(parents=True, exist_ok=True)

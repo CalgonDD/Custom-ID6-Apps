@@ -1,4 +1,4 @@
-"""Full-screen MHDLive (2026-11-27, owner approved FULLSCREEN_MHD_DESIGN_2026-11-26.md; previews drawn by
+"""Full-screen MHDLive (2026-11-27; previews drawn by
 tools/preview_fs_mhd.py). Writes:
 
   plugin/MHDLive.xml               page 100 becomes the plain page: one picture (tools/plain_page.py: background +

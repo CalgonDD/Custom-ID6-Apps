@@ -1,6 +1,6 @@
 /* Host MService worker only (build/mservice-most): the fake DSI for service status and reset over the MOST UDS
  * tunnel, no OBD. ID6_FAKE_MOST:
- *   "mixed"   the owner's car: cluster 0x60 0F163A (CBS 6), engine 0x12 0F2428 (CBS 6), DSC 0x29 0F1860 (CBS 5),
+ *   "mixed"   one car: cluster 0x60 0F163A (CBS 6), engine 0x12 0F2428 (CBS 6), DSC 0x29 0F1860 (CBS 5),
  *             each answering as itself; stopped (01 0D = 0); a reset takes (the owner's next 22 10 01 shows 100 %)
  *   "refuse"  the same, but the cluster refuses 2E 10 01 (NRC 22) and 22 10 02 gives reason 5 (moving)
  *   "stall"   the same, but every request after the engine's reset (request 8 of --cbs-reset 01) gets no answer

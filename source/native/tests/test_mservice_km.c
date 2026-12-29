@@ -55,7 +55,7 @@ static void deliver_msg(uint16_t src, uint16_t dst, uint8_t fb, uint8_t inst, ui
 }
 
 static int km_answer = 1;
-static uint8_t km_reply[4] = {0x00, 0x02, 0x04, 0x06};   /* the car's answer on 2026-12-08: 132,102 km */
+static uint8_t km_reply[4] = {0x00, 0x02, 0x04, 0x06};   /* 132,102 km */
 
 static void km_hook(void *app)
 {

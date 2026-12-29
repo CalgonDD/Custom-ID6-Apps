@@ -17,6 +17,11 @@ static inline void gateway_copy(char destination[16],const char* source) {
     if (source && source[i]) destination[0]=0; /* never turn an invalid long input into an address */
 }
 
+/* As the installer's usableIP (enet.go): any 169.254.x.x but the range's own two. ip in host byte order. */
+static inline int gateway_usable(unsigned long ip) {
+    return (ip >> 16) == 0xa9feul && ip != 0xa9fe0000ul && ip != 0xa9fefffful;
+}
+
 /* Copy before resetting: periodic discovery can pass selected as saved. */
 static inline void gateway_select(gateway_selection* choice,const char* saved,const char* discovered) {
     char old[16];

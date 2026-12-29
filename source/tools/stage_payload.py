@@ -15,23 +15,28 @@ APPS = (
     ("MBoost", "mboost-collector-qnx", "224"),
     ("MShift", "mshift-qnx", "226"),
     ("MHDLive", "mhdlive-qnx", "225"),
-    ("MCodes", "mcodes-qnx", "105"),
+    ("MCodes", "mcodes-qnx", "200"),
     ("MService", "mservice-qnx", "250"),   # 2026-12-08 (approved design v2)
-    ("MStrobe", "mstrobe-qnx", "243"),
+    ("MStrobe", "mstrobe-qnx", "201"),
     ("MTemps", "mtemp-qnx", "227"),
     ("MLaunch", "mlaunch-qnx", "228"),
-    # The owner's MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
-    ("MTools", "mtools-snow-qnx", "247"),
+    # Our MTools (2026-11-27), built by native/mtools/build_mtools.sh; the snow program is its worker.
+    ("MTools", "mtools-snow-qnx", "204"),
     # Airplay: its worker is the AirPlay receiver (GPL-3, a separate program: third-party/AirPlay-receiver-source.zip).
-    ("Airplay", "airplay-receiver-qnx", "248"),
+    ("Airplay", "airplay-receiver-qnx", "205"),
     # M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe in one (native/tools/make_mapps.py); MShift's
     # worker is its worker, the other four workers and the full-screen window program are extras.
-    ("MApps", "mshift-qnx", "249"),
-    # BM3 and MGFlasher (2026-12-09, docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md): full-screen only.
+    ("MApps", "mshift-qnx", "206"),
+    # BM3 and MGFlasher (2026-12-09): full-screen only.
     ("BM3", "bm3-qnx", "251"),
     ("MGFlasher", "mgflasher-qnx", "252"),
-    ("MHybrid", "mhybrid-qnx", "244"),   # 2026-12-10 docs/superpowers/specs/2026-12-10-mhybrid-design.md
-    ("SaveDiag", "savediag-snapshot.sh", "246"),   # 2026-12-12 docs/superpowers/specs/2026-12-12-save-diagnostics-design.md
+    ("MHybrid", "mhybrid-qnx", "202"),   # 2026-12-10
+    ("SaveDiag", "savediag-snapshot.sh", "203"),   # 2026-12-12
+    # 2026-12-21: the new apps, on connector IDs clear of iDriveDeck's and our own (coexist_test.go).
+    ("MDrive", "mboost-collector-qnx", "207"),   # its own copy of MBoost's collector
+    ("MxDrive", "mxdrive-qnx", "208"),
+    ("MDPF", "mdpf-qnx", "209"),
+    ("MTyres", "mboost-collector-qnx", "211"),   # 2026-12-25: MDrive's Tyres view as an app of its own; its own copy of the collector (210 is Android Auto's)
 )
 
 # Include image IDs selected at runtime, not only the XML's initial values.
@@ -57,6 +62,10 @@ RUNTIME_IMAGES = {
     "MGFlasher": set(),  # everything is in MGFlasher_screen.pak
     "MHybrid": set(),    # everything is in MHybrid_screen.pak
     "SaveDiag": set(),   # everything is in SaveDiag_screen.pak
+    "MDrive": set(),     # everything is in MDrive_screen.pak
+    "MxDrive": set(),    # everything is in MxDrive_screen.pak
+    "MDPF": set(),       # everything is in MDPF_screen.pak
+    "MTyres": set(),     # everything is in MTyres_screen.pak
     # src/mstrobe.cpp: base car 57600 + lamp layers 57601-57616, buttons, blank / hint.
     "MStrobe": set(range(57600, 57617)) | set(range(57620, 57627)) | {55998, 59000},
     "MTools": {57750, 55998, 59000},
@@ -83,19 +92,24 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
           "MTemps": (("out", "dash-screen-qnx"), ("plugin", "MTemps_screen.pak")),
           "MBoost": (("out", "dash-screen-qnx"), ("plugin", "MBoost_screen.pak")),
           "MLaunch": (("out", "dash-screen-qnx"), ("plugin", "MLaunch_screen.pak")),
-          # 2026-11-27: MStrobe full-screen (approved Previews/Fullscreen_four_2026-11-27)
+          # 2026-11-27: MStrobe full-screen
           "MCodes": (("out", "dash-screen-qnx"), ("plugin", "MCodes_screen.pak")),
           "MService": (("out", "dash-screen-qnx"), ("plugin", "MService_screen.pak")),   # 2026-12-08
           "BM3": (("out", "dash-screen-qnx"), ("plugin", "BM3_screen.pak")),               # 2026-12-09
           "MGFlasher": (("out", "dash-screen-qnx"), ("plugin", "MGFlasher_screen.pak")),   # 2026-12-09
           "MHybrid": (("out", "dash-screen-qnx"), ("plugin", "MHybrid_screen.pak")),       # 2026-12-10
           "SaveDiag": (("out", "dash-screen-qnx"), ("plugin", "SaveDiag_screen.pak")),     # 2026-12-12
+          "MDrive": (("out", "dash-screen-qnx"), ("plugin", "MDrive_screen.pak"), ("out", "mdrive-health-qnx"), ("out", "mtyres-qnx")),   # 2026-12-15
+          "MxDrive": (("out", "dash-screen-qnx"), ("plugin", "MxDrive_screen.pak")),   # 2026-12-15
+          "MDPF": (("out", "dash-screen-qnx"), ("plugin", "MDPF_screen.pak")),         # 2026-12-16
+          "MTyres": (("out", "dash-screen-qnx"), ("plugin", "MTyres_screen.pak"), ("out", "mtyres-qnx")),   # 2026-12-25
           "MStrobe": (("out", "dash-screen-qnx"), ("plugin", "MStrobe_screen.pak")),
-          # the car-picture tool (owner's app); full-screen too (2026-11-27)
+          # the car-picture tool (our app); full-screen too (2026-11-27)
           # the accent colour tool and its list of our apps' button pictures (tools/make_accent_maps.py)
           "MTools": (("out", "mtools-picture-qnx"), ("out", "dash-screen-qnx"), ("plugin", "MTools_screen.pak"),
                      ("out", "mtools-accent-qnx"), ("plugin", "accent-apps.map"),
-                     ("out", "mtools-theme-qnx")),   # the iDrive theme (2026-12-16)
+                     ("out", "mtools-theme-qnx"),    # the iDrive theme (2026-12-16)
+                     ("out", "mtools-look-qnx")),    # app themes from the hard disk (2026-12-27)
           # the full-screen waiting page the receiver shows while no iPhone mirrors
           "Airplay": (("plugin", "Airplay_screen.pak"),),
           # 2026-12-07 M Apps: the five apps' own workers, v2's one full-screen window program, one pack per app.
@@ -106,19 +120,22 @@ EXTRAS = {"MShift": (("out", "mshift-screen-qnx"), ("plugin", "MShift_screen.pak
                     ("plugin", "MApps_MTemps_screen.pak"), ("plugin", "MApps_MLaunch_screen.pak"),
                     ("plugin", "MApps_MStrobe_screen.pak"))}
 PACK_MAGIC = b"MSP1"
-# MStrobe car pictures (owner 2026-12-09; native/tools/make_mstrobe_cars.py): payload/mstrobe-cars/<car>/ holds the
+# MStrobe car pictures (2026-12-09; native/tools/make_mstrobe_cars.py): payload/mstrobe-cars/<car>/ holds the
 # three files the installer swaps in when another car than the default M240i is chosen (install.go mstrobeCarFiles).
 CARS_DIR = "mstrobe-cars"
 CAR_FILES = ("MStrobe_ALL_Images.zip", "MStrobe_screen.pak", "MApps_MStrobe_screen.pak")
 CARS = ("M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition", "M6_Competition", "7_Series_750i")
-# MHDLive's V2 look (owner 2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
+# MHDLive's V2 look (2026-12-11; native/tools/make_mhd_v2.py): payload/mhdlive-v2/ holds the page and pack the
 # installer swaps in when "V2" is chosen (install.go payloadPath). The pack is private first (MHD Tuning's logo).
 V2_DIR = "mhdlive-v2"
 V2_FILES = ("MHDLive.xml", "MHDLive_screen.pak")
+# Looks (2026-12-20; native/tools/make_design_pack.py, make_nom_current.py): plugin/looks/<App>/<Look>/<file> are
+# the files the installer swaps in for the look and the M branding chosen (install.go payloadPath).
+LOOKS_DIR = "looks"
 
 
 def source_of(native, folder, name):
-    """The folder a built file comes from: native/private/<folder> when the owner's private build has it there
+    """The folder a built file comes from: native/private/<folder> when a private build has it there
     (MHDLive's pack with MHD Tuning's logo, 2026-11-30: not published), else native/<folder>."""
     private = native / "private" / folder
     return private if (private / name).is_file() else native / folder
@@ -141,6 +158,9 @@ def check_accent_map(path, native, payload=None):
         # MStrobe's packs per car picture, the separate app and in M Apps: every car's version must be listed, and nothing else
         cars = payload / CARS_DIR if payload else native / "plugin" / "mstrobe_cars"
         versions = [target] + sorted(cars.glob(f"*/{name}"))
+        # and the app without M branding (make_accent_maps.variants: not M Apps)
+        nom = (payload / LOOKS_DIR if payload else native / "plugin" / LOOKS_DIR) / app / "Current-noM" / name
+        versions += [nom] if app != "MApps" and nom.is_file() else []
         if {hashlib.sha256(v.read_bytes()).hexdigest() for v in versions} != shas:
             raise ValueError(f"{path}: {app}/{name} is not the file the map was made from "
                              "(run native/tools/make_accent_maps.py after the packs)")
@@ -155,6 +175,8 @@ def stale_files(payload, copies):
         folder = payload / app
         if folder.is_dir():
             stale += [path for path in sorted(folder.iterdir()) if path.is_file() and path not in wanted]
+    looks = payload / LOOKS_DIR
+    stale += [path for path in sorted(looks.rglob("*")) if path.is_file() and path not in wanted] if looks.is_dir() else []
     return stale
 
 
@@ -169,31 +191,25 @@ def require_arm(path, elf_type):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    checks = parser.add_mutually_exclusive_group()
-    checks.add_argument("--check", action="store_true", help="verify the staged payload against native build outputs")
-    checks.add_argument("--check-payload", action="store_true",
-                        help="verify a complete payload without requiring native build outputs")
-    parser.add_argument("--payload-dir", type=Path, default=ROOT / "payload",
-                        help="payload directory to verify or stage (default: payload/)")
+    parser.add_argument("--check", action="store_true", help="verify the staged payload")
     args = parser.parse_args()
-    check_only = args.check or args.check_payload
-    # Owner rule (2026-11-27): the apps in alphabetical order in the iDrive list (native/tools/set_list_order.py).
+    # Rule (2026-11-27): the apps in alphabetical order in the iDrive list (native/tools/set_list_order.py).
     order = subprocess.run([sys.executable, "-B", str(ROOT / "native" / "tools" / "set_list_order.py"), "--check"],
                            capture_output=True, text=True)
     if order.returncode != 0:
         raise SystemExit("apps not in alphabetical order; run native/tools/set_list_order.py\n" + order.stdout)
     native = ROOT / "native"
-    payload = args.payload_dir.resolve()
+    payload = ROOT / "payload"
     copies = []
     for app, worker, connector in APPS:
         destination = payload / app
-        plugin = destination if check_only else native / "plugin"
-        binary = destination if check_only else native / "out"
+        plugin = destination if args.check else native / "plugin"
+        binary = destination if args.check else native / "out"
         manifest = plugin / f"{app}.manifest"
         description = plugin / f"{app}.xml"
-        # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries the owner's
-        # MG Flasher logo (native/private/plugin), the public source a text-only one.
-        images = (plugin if check_only else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
+        # The list pictures, private first like the extras (2026-12-09): MGFlasher's release zip carries a private
+        # copy of the MG Flasher logo (native/private/plugin), the public source a text-only one.
+        images = (plugin if args.check else source_of(native, "plugin", f"{app}_ALL_Images.zip")) / f"{app}_ALL_Images.zip"
         texts = plugin / f"{app}_ALL_Texts.zip"
         library = binary / f"lib{app}.so"
         # Save Diagnostics' worker is a shell script (savediag.go writes native/plugin/savediag-snapshot.sh).
@@ -220,22 +236,21 @@ def main():
             require_arm(executable, 2)
         copies.extend((path, destination / path.name) for path in (manifest, description, images, texts, library, executable))
         for folder, name in EXTRAS.get(app, ()):
-            extra = (destination if check_only else source_of(native, folder, name)) / name
+            extra = (destination if args.check else source_of(native, folder, name)) / name
             if name.endswith("-qnx"):
                 require_arm(extra, 2)
             elif name == "accent-apps.map":
-                check_accent_map(extra, native, payload if check_only else None)
+                check_accent_map(extra, native, payload if args.check else None)
             elif extra.read_bytes()[:4] != PACK_MAGIC:
                 raise ValueError(f"{extra}: not a full-screen picture pack")
             copies.append((extra, destination / name))
     for car in CARS:
         for name in CAR_FILES:
-            built = (payload / CARS_DIR if check_only else native / "plugin" / "mstrobe_cars") / car / name
+            built = (payload / CARS_DIR if args.check else native / "plugin" / "mstrobe_cars") / car / name
             if name.endswith(".pak") and built.read_bytes()[:4] != PACK_MAGIC:
                 raise ValueError(f"{built}: not a full-screen picture pack")
             if name.endswith(".zip"):
-                default = (payload / "MStrobe" / name if args.check_payload
-                           else source_of(native, "plugin", name) / name)
+                default = source_of(native, "plugin", name) / name
                 with ZipFile(built) as archive, ZipFile(default) as defaults:
                     if archive.testzip() is not None or sorted(archive.namelist()) != sorted(defaults.namelist()):
                         raise ValueError(f"{built}: invalid archive or not the default's pictures")
@@ -247,14 +262,35 @@ def main():
         if name.endswith(".xml"):
             ElementTree.parse(built)
         copies.append((built, payload / V2_DIR / name))
+    looks = payload / LOOKS_DIR if args.check else native / "plugin" / LOOKS_DIR
+    for built in sorted(looks.glob("*/*/*")) if looks.is_dir() else []:
+        if built.suffix == ".pak" and built.read_bytes()[:4] != PACK_MAGIC:
+            raise ValueError(f"{built}: not a full-screen picture pack")
+        if built.suffix == ".zip":
+            with ZipFile(built) as archive:
+                if archive.testzip() is not None:
+                    raise ValueError(f"{built}: damaged archive")
+        copies.append((built, payload / LOOKS_DIR / built.parent.parent.name / built.parent.name / built.name))
+    # A look is whole or not there: every look of an app holds the same files. The installer takes a file a look lacks
+    # from the standard app without a word (install.go payloadPath), which would leave that app half in the look.
+    whole = {}
+    for built in looks.glob("*/*/*") if looks.is_dir() else []:
+        look = built.parent.name
+        if look not in ("Current", "Current-noM"):
+            whole.setdefault((built.parent.parent.name, look.endswith("-noM")), {}).setdefault(look, set()).add(built.name)
+    for (app, _), by_look in sorted(whole.items()):
+        full = set().union(*by_look.values())
+        for look, names in sorted(by_look.items()):
+            if names != full:
+                raise ValueError(f"{app}: the look {look} lacks {', '.join(sorted(full - names))}; build that look again")
     # appinstaller-fileops: the install helper.
     for name in ("appinstaller-fileops",):
         helper = payload / "tools" / name
-        executable = helper if check_only else native / "out" / helper.name
+        executable = helper if args.check else native / "out" / helper.name
         require_arm(executable, 2)
         copies.append((executable, helper))
     stale = stale_files(payload, copies)
-    if check_only and stale:
+    if args.check and stale:
         raise ValueError("not part of the payload (stage again): " + ", ".join(str(p) for p in stale))
     if args.check:
         for staged, _ in copies:
@@ -264,16 +300,42 @@ def main():
                 current = native / "plugin" / "mstrobe_cars" / staged.parent.name / staged.name
             if staged.parent.name == V2_DIR:
                 current = source_of(native, "plugin/" + V2_DIR, staged.name) / staged.name
+            if len(staged.parts) > 3 and staged.parts[-4] == LOOKS_DIR:
+                current = native / "plugin" / LOOKS_DIR / staged.parent.parent.name / staged.parent.name / staged.name
             if not current.is_file() or current.read_bytes() != staged.read_bytes():
                 raise ValueError(f"{staged}: differs from the current native build; stage again")
-    if not check_only:
+    if not args.check:
         for path in stale:
             path.unlink()
             print(f"removed {path.relative_to(ROOT)}: not part of the payload")
         for source, destination in copies:
             destination.parent.mkdir(parents=True, exist_ok=True)
             copyfile(source, destination)
-    print(f"Verified all {len(APPS)} app payloads and the ARM helper.")
+    packed = payload_zip(payload, args.check)
+    print(f"Verified all {len(APPS)} app payloads and the ARM helper ({packed >> 20} MB compressed).")
+
+
+def payload_zip(payload, check):
+    """payload.zip beside the payload folder: what the installer carries (source/payload_embed.go), every staged file
+    compressed. Staging writes it; --check wants it to hold exactly the staged files. Returns its size."""
+    import zlib
+    from zipfile import ZIP_DEFLATED, ZipInfo
+    target = payload.parent / "payload.zip"
+    files = sorted(f for f in payload.rglob("*") if f.is_file())
+    names = [f.relative_to(payload.parent).as_posix() for f in files]
+    if check:
+        if not target.is_file():
+            raise ValueError(f"{target} is missing; stage again")
+        with ZipFile(target) as archive:
+            have = {i.filename: i.CRC for i in archive.infolist()}
+        want = {n: zlib.crc32(f.read_bytes()) for n, f in zip(names, files)}
+        if have != want:
+            raise ValueError(f"{target} does not hold the staged payload; stage again")
+    else:
+        with ZipFile(target, "w", ZIP_DEFLATED, compresslevel=6) as archive:
+            for name, f in zip(names, files):   # a fixed date: the same payload gives the same file
+                archive.writestr(ZipInfo(name, (2026, 1, 1, 0, 0, 0)), f.read_bytes(), ZIP_DEFLATED, 6)
+    return target.stat().st_size
 
 
 if __name__ == "__main__":

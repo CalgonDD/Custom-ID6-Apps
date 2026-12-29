@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -185,7 +186,13 @@ echo '=== mount ==='
 mount
 echo
 echo '=== display ==='
-/opt/sys/bin/LayerManagerControl get screen 0 2>&1
+LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1
+echo
+echo '=== picture size each installed app was fitted for (1280x480 fitted inside the "original size" above; another size here: touch misses the buttons) ==='
+for f in /var/opt/hmi/data/ID5/Plugins/*/*.xml; do
+    test -r "$f" || continue
+    echo "$f: $(sed -n 's/.*<property id="9" value="\([0-9]*\)".*/\1/p' "$f" | grep -v '^379$' | sed -n 1p)x$(sed -n 's/.*<property id="10" value="\([0-9]*\)".*/\1/p' "$f" | grep -v '^334$' | sed -n 1p)"
+done
 echo
 echo '=== touch coding ==='
 for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do
@@ -221,6 +228,10 @@ pidin 2>&1 | grep -iE 'collector|mhdlive-qnx|mhd-qnx|mshift|mhdlive-worker|mshif
 echo
 echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
 cat /dev/shmem/mtools-snow.log 2>&1
+echo
+echo '=== MTools effects (which are on, and the level) ==='
+ls -l /var/opt/hmi/data/ID5/MTools-*.on 2>&1
+cat /var/opt/hmi/data/ID5/MTools-effect-level 2>&1
 echo
 echo '=== MTools accent colour (saved colour, probation, last colour tool log) ==='
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
@@ -314,13 +325,14 @@ for f in ` + root + `/MCodes-scan.txt ` + root + `/MCodes-clear.txt ` + root + `
 done
 # Exhaust flap state: who holds it (0 car, 1 open, 2 closed) and which DME format worked
 # (1 = 60FD x100, 2 = 60FD with hold time (S55 family), 3 = 611E regulated, 0 = none / vacuum).
-for f in ` + root + `/MCodes-flap-mode ` + root + `/MCodes-flap-variant; do
+# MCodes-flap-revs: 1 = "Opens with revs" chosen. MCodes-wheel: the taught steering-wheel button.
+for f in ` + root + `/MCodes-flap-mode ` + root + `/MCodes-flap-variant ` + root + `/MCodes-flap-revs ` + root + `/MCodes-wheel; do
     test -f "$f" || { echo "($f not present)"; continue; }
     v=; read -r v < "$f"; echo "-- $f: $v --"
 done
 echo
 `},
-	// MService (2026-12-08, owner: "Make sure the relevant diagnostics are added"): what its worker did (each request
+	// MService (2026-12-08): what its worker did (each request
 	// and reply in hex, the history before and after), the files it keeps, the history itself and its trace lines.
 	// The history holds the workshop number: notes and documents mask it.
 	{"mserviceapp", "MService: its log, the service history, its copies and any unfinished job", `echo '=== MService: worker log (each job: requests, replies and the history in hex) ==='
@@ -421,6 +433,105 @@ done
 pidin 2>&1 | grep -i mhybrid-qnx
 echo
 `},
+	// MDrive Tyres (2026-12-15 MTyres, a page of MDrive since 2026-12-21, and the MTyres app again since 2026-12-25: the reader of whichever is installed): one period of its tyre reader (plain MOST Gets of 05.00.C01/C02/C09, never a
+	// Notification Set) and its saved settings.
+	{"mtyres", "MDrive / MTyres: tyre reader (read-only)", `echo '=== MDrive / MTyres: one tyre read (05.00.C01/C02/C09 Gets, read-only) ==='
+dir="` + root + `/Plugins/MDrive"
+test -x "$dir/mtyres-qnx" || dir="` + root + `/Plugins/MTyres"
+worker="$dir/mtyres-qnx"
+if ! test -x "$worker"; then
+    echo "(neither MDrive nor MTyres is installed, or the tyre reader is missing - install one, then pull this section again)"
+else
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --once 2>&1
+    echo "(tyre read exit status $?)"
+fi
+f="` + root + `/MDrive-tyre-units"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-tyre-units: $v"; else echo "MDrive-tyre-units: (not present)"; fi
+f="` + root + `/MDrive-sport"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport: $v"; else echo "MDrive-sport: (not present)"; fi
+f="` + root + `/MDrive-sport-top"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport-top: $v"; else echo "MDrive-sport-top: (not present)"; fi
+f="` + root + `/MTyres-units"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MTyres-units: $v"; else echo "MTyres-units: (not present)"; fi
+pidin 2>&1 | grep -i -e mtyres-qnx
+echo
+`},
+	// MDrive recordings (2026-12-15, issue 46): the list, then the newest recording (first 1 MB). Reads only.
+	{"mdrive", "MDrive recordings", `echo '=== MDrive recordings (newest first; the newest is printed whole, 2 MB at most) ==='
+logs="` + root + `/MDrive-logs"
+if ! test -d "$logs"; then
+    echo "(no recordings yet: MDrive > Record > Start recording)"
+else
+    ls -lt "$logs" 2>&1
+    newest=
+    for f in $(ls -t "$logs"/drive-*.csv 2>/dev/null); do newest=$f; break; done   # no "head" on the unit
+    if test -n "$newest"; then
+        echo "-- $newest --"
+        dd if="$newest" bs=1048576 count=2 2>/dev/null || echo "(dd could not read $newest)"
+    fi
+fi
+for f in ` + root + `/MDrive-health-log.txt.previous ` + root + `/MDrive-health-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+echo
+`},
+	// The recordings before the newest (MDrive keeps five of 2 MB), in a section of their own: see mdrive_test.go.
+	{"mdriveolder", "MDrive: older recordings", `echo '=== MDrive: older recordings (newest first; the newest is in the section above) ==='
+n=0
+for f in $(ls -t "` + root + `/MDrive-logs"/drive-*.csv 2>/dev/null); do
+    n=$((n+1))
+    test $n -gt 1 || continue
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=2 2>/dev/null || echo "(dd could not read $f)"
+done
+test $n -gt 1 || echo "(no older recordings)"
+echo
+`},
+	// MxDrive (2026-12-15, issue 32): reads only (--status), over OBD and over MOST, then its log. Send this
+	// before anyone tries the switch.
+	{"mxdrive", "MxDrive: xDrive modules (read-only)", `echo '=== MxDrive: xDrive modules (read-only reads, no writes) ==='
+dir="` + root + `/Plugins/MxDrive"
+worker="$dir/mxdrive-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MxDrive is not installed, or its worker is missing - install MxDrive, then pull this section again)"
+else
+    test -n "$gateway" && "$worker" --host "$gateway" --status 2>&1
+    echo '--- the same through the MOST tunnel (no OBD needed; reads only) ---'
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --status 2>&1
+fi
+for f in ` + root + `/MxDrive-log.txt.previous ` + root + `/MxDrive-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+f="` + root + `/MxDrive-accepted"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MxDrive-accepted: $v"; else echo "MxDrive-accepted: (not present)"; fi
+pidin 2>&1 | grep -i mxdrive-qnx
+echo
+`},
+	// MDPF (2026-12-16): the diesel's filter values (--status only), its log and the values saved before a new-filter reset.
+	{"mdpf", "MDPF: particulate filter (read-only)", `echo '=== MDPF: particulate filter (read-only reads, no commands) ==='
+dir="` + root + `/Plugins/MDPF"
+worker="$dir/mdpf-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MDPF is not installed, or its worker is missing - install MDPF, then pull this section again)"
+else
+    test -n "$gateway" && "$worker" --host "$gateway" --status 2>&1
+    echo '--- the same through the MOST tunnel (no OBD needed; reads only) ---'
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --status 2>&1
+fi
+for f in ` + root + `/MDPF-log.txt.previous ` + root + `/MDPF-log.txt ` + root + `/MDPF-saved.txt ` + root + `/MDPF-cancel.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+pidin 2>&1 | grep -i mdpf-qnx
+echo
+`},
 	{"trace", "App events, model calls and worker launches (shared trace)", `echo '=== HMI trace: epoch wall time, monotonic time, PID/TID, sequence/loss and call entry/return ==='
 for name in HMI-apps-trace.previous.txt HMI-apps-trace.txt; do
     f="` + root + `/"$name
@@ -443,6 +554,7 @@ done
 	// added as a profile. No session change, no write, no VIN. Needs OBD (HSFZ), like MStrobe itself.
 	{"lighting", "MStrobe: lighting module identity (read-only)", `echo '=== MStrobe: lighting module identity (read-only UDS reads, no writes) ==='
 dir="` + root + `/Plugins/MStrobe"
+test -d "$dir" || dir="` + root + `/Plugins/MApps"   # M Apps carries MStrobe's worker and gateway-ip.txt
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
 if ! test -d "$dir"; then
@@ -475,6 +587,7 @@ echo
 	// module for per-side rear lamps. Its own section: up to 127 x 200 ms, too long to share a 45 s budget.
 	{"modules", "MStrobe: module address scan (read-only, about 30 s)", `echo '=== MStrobe: module address scan (read-only UDS reads 22 F150 / 22 4500, no writes) ==='
 dir="` + root + `/Plugins/MStrobe"
+test -d "$dir" || dir="` + root + `/Plugins/MApps"   # M Apps carries MStrobe's worker and gateway-ip.txt
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
 if ! test -x "$worker"; then
@@ -489,11 +602,12 @@ fi
 echo
 `},
 	// The Vehicle data the V850 copies from CAN onto MOST (05.00.621 speed, 05.00.CD0 probably engine speed, ...;
-	// owner's findings 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening only (nothing sent on MOST).
+	// found 2026-11-20). mstrobe-qnx --vehicle-probe: 15 s listening only (nothing sent on MOST).
 	// Never --subscribe: its Notification Set rebooted an M car (issue 24). Engine speed is read over OBD once a
 	// second for comparison. The DSI client's guard keeps every other request and message from being sent.
 	{"vehicle", "MOST vehicle data probe (engine running, rev it gently; about 20 s)", `echo '=== MOST vehicle data probe (FBlock 05.00 from the V850; listen only) ==='
 dir="` + root + `/Plugins/MStrobe"
+test -d "$dir" || dir="` + root + `/Plugins/MApps"   # M Apps carries MStrobe's worker and gateway-ip.txt
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
 if ! test -x "$worker"; then
@@ -504,6 +618,21 @@ else
     # The DSI library's dependencies live in /opt/sys/lib, which the SSH shell lacks (see the lighting section).
     LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" "$@" --vehicle-probe 2>&1
     echo "(probe exit status $?)"
+fi
+echo
+`},
+	// Steering-wheel button step 1: which presses
+	// reach our process. mcodes-qnx --wheel-probe lists the MOST registry and every message but Vehicle 05.00 for
+	// 40 s; it sends nothing. Installer only (not in saveDiagPass2): someone has to press the buttons.
+	{"wheel", "Steering-wheel buttons (car on, parked; about 40 s): press volume up, volume down, skip forward, skip back, phone, voice and the diamond button, each once, a few seconds apart; then hold the diamond button 2 s", `echo '=== Steering-wheel buttons on MOST (every message but 05.00; listen only) ==='
+dir="` + root + `/Plugins/MCodes"
+worker="$dir/mcodes-qnx"
+if ! test -x "$worker"; then
+    echo "(MCodes is not installed or its worker is missing: install MCodes, then pull this section again)"
+else
+    # The DSI library's dependencies live in /opt/sys/lib, which the SSH shell lacks (see the lighting section).
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --wheel-probe 2>&1
+    echo "(wheel probe exit status $?)"
 fi
 echo
 `},
@@ -647,7 +776,7 @@ func fetchCrashDump(r longRunner) (name string, data []byte, err error) {
 		if strings.TrimSpace(string(present)) != "present" {
 			continue
 		}
-		out, runErr := r.runLong("cat "+path, nil, 32<<20)
+		out, runErr := runDownload(r, "cat "+path, 32<<20)
 		if runErr != nil {
 			return "", nil, fmt.Errorf("could not download %s: %w", path, runErr)
 		}
@@ -680,7 +809,7 @@ func fetchWatchdogLogs(r remoteRunner) (logs map[string][]byte, failed []string,
 			failed = append(failed, name+" (unexpected name, skipped)")
 			continue
 		}
-		out, runErr := runMutation(r, "cat "+p, nil, 16<<20)
+		out, runErr := runDownload(r, "cat "+p, 16<<20)
 		if runErr != nil {
 			failed = append(failed, name)
 			continue
@@ -780,7 +909,7 @@ func fetchCarLibraries(r longRunner, progress func(done, total int, name string)
 		if progress != nil {
 			progress(i, len(carLibraries), lib.name)
 		}
-		out, err := r.runLong("test -r "+lib.path+" && cat "+lib.path, nil, 24<<20)
+		out, err := runDownload(r, "test -r "+lib.path+" && cat "+lib.path, 24<<20)
 		if err != nil || len(out) == 0 {
 			missing = append(missing, lib.name)
 			continue
@@ -819,7 +948,7 @@ func deleteBackups(r remote) ([]string, error) {
 	}
 	text := strings.TrimSpace(string(out))
 	if text == "locked" {
-		return nil, errors.New("an install lock is present, so the backups may still be needed. Recover or finish the install first")
+		return nil, because("backupsneeded", errors.New("an install lock is present, so the backups may still be needed. Recover or finish the install first"))
 	}
 	removed := strings.Fields(text)
 	left, err := r.run("for d in "+root+"/AppInstaller-Backup-????????????????; do if test -d \"$d\"; then echo \"$d\"; fi; done", nil, 4096)
@@ -827,7 +956,8 @@ func deleteBackups(r remote) ([]string, error) {
 		return removed, err
 	}
 	if remaining := strings.TrimSpace(string(left)); remaining != "" {
-		return removed, errors.New("some backups could not be removed: " + strings.Join(strings.Fields(remaining), ", "))
+		names := strings.Fields(remaining)
+		return removed, because("backupsleft", errors.New("some backups could not be removed: "+strings.Join(names, ", ")), "count", strconv.Itoa(len(names)))
 	}
 	return removed, nil
 }
@@ -835,38 +965,85 @@ func deleteBackups(r remote) ([]string, error) {
 type vehicleInput struct {
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution, Password string
 	Apps, UninstallApps                                                     []string
-	MStrobeCar                                                              string // mstrobeCars; "" = default
-	MHDLiveLook                                                             string // mhdliveLooks; "" = Classic
-	TuneConfirmed                                                           bool   // the BM3 / MGFlasher warning ticked
+	MStrobeCar                                                              string              // mstrobeCars; "" = default
+	MShiftRevTop                                                            int                 // mshiftRevRanges; 0 = 8000
+	MHDLiveLook                                                             string              // mhdliveLooks; "" = Classic
+	Looks                                                                   map[string]string   // app -> look (appLooks)
+	NoMBranding                                                             bool                // every app without M branding
+	TuneConfirmed                                                           bool                // the BM3 / MGFlasher warning ticked
+	MapNames                                                                map[string]mapNames // map_names.go
+	Language                                                                appLanguage         // the apps' language; zero = English
+	StoreLooks                                                              bool                // the page's App themes switch (app_themes.go)
+	looksProgress                                                           func(done, total int64)
 }
 
 type inspection struct {
 	Version, Result, Fingerprint, Display, Touch string
-	Ready, CanRecover                            bool
+	// Resolution: the size used, as the page's radio value ("1280x480"), so the page can tick it.
+	Resolution        string
+	Ready, CanRecover bool
 	// OfferRestart: a successful install or uninstall; the page offers "Restart iDrive now" (restart_idrive.go).
 	OfferRestart bool
-	// Installed: which of M Apps and its five apps are on the car (installedApps), for the page's swap pop-ups.
+	// Installed: which apps are on the car (installedApps), for the page's "On your car" list and swap pop-ups.
 	// nil when unknown; the installer enforces the M Apps rule itself either way.
 	Installed []string
-	screen    panel
+	// NewerApps: apps this installer put on the car that the app list in use does not have (recordedApps): the page
+	// names them, as it has no row for them.
+	NewerApps []string
+	// CarLanguage is the language of the apps on the car (carLanguage); "" = not known.
+	CarLanguage string
+	// FreeMB, TotalMB: free and total space where the apps go, for the bar under My car; 0 = unknown.
+	FreeMB, TotalMB int64
+	// HddFreeMB, HddTotalMB: the same for the car's hard disk, where the iDrive themes go (themes.go).
+	HddFreeMB, HddTotalMB int64
+	// ThemesMade: this iDrive version gets iDrive themes; ThemesOnCar: those on the hard disk already (themes.go).
+	ThemesMade  bool
+	ThemesOnCar []string
+	// LooksStored: the apps whose themes this install stored on the hard disk (app_themes.go). LooksProblem, LooksResult:
+	// why not, when the switch was on and they were not (the apps themselves are installed); LooksNote: the hard disk
+	// stayed writable.
+	LooksStored                            []string
+	LooksProblem, LooksResult, LooksNote   string
+	// Problem: why it failed, as a code the page has plain texts for; Vars fill the blanks (problem.go).
+	Problem string
+	Vars    map[string]string
+	screen  panel
 }
 
-// installedCheck lists the plugin folders of M Apps and its five apps that exist on the car.
-const installedCheck = "for a in MApps MShift MBoost MTemps MLaunch MStrobe; do test -d " + root + "/Plugins/$a && echo $a; done; true"
+// installedCheck lists the plugin folders of the app list's apps that exist on the car.
+func installedCheck() string {
+	names := make([]string, len(apps))
+	for i, p := range apps {
+		names[i] = p.name
+	}
+	return "for a in " + strings.Join(names, " ") + "; do test -d " + root + "/Plugins/$a && echo $a; done; true"
+}
 
-// installedApps is which of M Apps and its five apps are installed; nil if the car could not be asked.
+// installedApps is which of the app list's apps are on the car; nil if the car could not be asked.
 func installedApps(r remoteRunner) []string {
-	out, err := r.run(installedCheck, nil, 256)
+	out, err := r.run(installedCheck(), nil, 1024)
 	if err != nil {
 		return nil
 	}
 	names := []string{}
 	for _, name := range strings.Fields(string(out)) {
-		if name == "MApps" || slices.Contains(mAppsMembers, name) {
+		if slices.ContainsFunc(apps, func(p plugin) bool { return p.name == name }) {
 			names = append(names, name)
 		}
 	}
 	return names
+}
+
+// carLanguageCheck prints the first line of the apps' language file; English has no file. The car has no head.
+const carLanguageCheck = "if test -f " + root + "/ID6-lang.bin; then sed -n 1p " + root + "/ID6-lang.bin; else echo 'ID6LANG1 en'; fi"
+
+// carLanguage is the language code of the apps on the car; "" if it could not be read.
+func carLanguage(r remoteRunner) string {
+	out, err := r.run(carLanguageCheck, nil, 128)
+	if words := strings.Fields(string(out)); err == nil && len(words) == 2 && words[0] == "ID6LANG1" {
+		return words[1]
+	}
+	return ""
 }
 
 var firmwarePattern = regexp.MustCompile(`(?i)\bNBTevo_([a-z][0-9]{5}[a-z])\b`)
@@ -976,7 +1153,7 @@ func sshConnectOnce(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 	}
 	if in.Fingerprint != "" {
 		if in.Password == "" {
-			return nil, nil, "", errors.New("Enter the root SSH password for the connected head unit.")
+			return nil, nil, "", because("nopassword", errors.New("Enter the root SSH password for the connected head unit."))
 		}
 		config.Auth = []ssh.AuthMethod{ssh.Password(in.Password)}
 	}
@@ -984,7 +1161,7 @@ func sshConnectOnce(in vehicleInput) (*ssh.Client, net.Conn, string, error) {
 	config.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		observed = ssh.FingerprintSHA256(key)
 		if observed != in.Fingerprint {
-			return errors.New("SSH fingerprint has not been confirmed")
+			return errors.New("the head unit's SSH key has not been trusted yet")
 		}
 		return nil
 	}
@@ -1013,7 +1190,8 @@ type bounded struct {
 
 func (b *bounded) Write(p []byte) (int, error) {
 	if b.data.Len()+len(p) > b.limit {
-		return 0, errors.New("SSH response exceeded expected size")
+		return 0, fmt.Errorf("the car answered with more than the %d bytes expected; the answer was cut off. Pull "+
+			"diagnostics and send them", b.limit)
 	}
 	return b.data.Write(p)
 }
@@ -1022,10 +1200,11 @@ func (r remote) run(cmd string, input []byte, limit int) ([]byte, error) {
 	return r.runDeadline(cmd, input, limit, commandTimeout(len(input), limit))
 }
 
-// commandTimeout: 8 s, plus 1 s per 128 KiB sent or read back. A flat 8 s cut off the 10 MB MTools screen pack on
+// commandTimeout: 8 s, plus 1 s per 32 KiB sent or read back. A flat 8 s cut off the 10 MB MTools screen pack on
 // a slower link (2026-12-11), which SSH reports as "remote command exited without exit status or exit signal".
+// 1 s per 128 KiB still cut off a phone's link at about 60 KB/s on a 1 MB read-back, shown as a lost car (2026-12-25).
 func commandTimeout(input, limit int) time.Duration {
-	return 8*time.Second + time.Duration((input+limit)/(128*1024))*time.Second
+	return 8*time.Second + time.Duration((input+limit)/(32*1024))*time.Second
 }
 
 // runLong is for commands that legitimately take longer than the normal
@@ -1039,6 +1218,47 @@ func (r remote) runLong(cmd string, input []byte, limit int) ([]byte, error) {
 	return r.runDeadline(cmd, input, limit, 45*time.Second)
 }
 
+// downloadTimeout is for reading a whole file back from the car: runLong's 45 s, or what run gives a file that size
+// when that is more (a 32 MB crash dump cannot come back in a flat 45 s).
+func downloadTimeout(limit int) time.Duration { return max(45*time.Second, commandTimeout(0, limit)) }
+
+func (r remote) runDownload(cmd string, limit int) ([]byte, error) {
+	return r.runDeadline(cmd, nil, limit, downloadTimeout(limit))
+}
+
+// runDownload reads a file of up to limit bytes back from the car (downloadTimeout); a runner without it uses runLong.
+func runDownload(r remoteRunner, cmd string, limit int) ([]byte, error) {
+	if d, ok := r.(interface {
+		runDownload(string, int) ([]byte, error)
+	}); ok {
+		return d.runDownload(cmd, limit)
+	}
+	return runMutation(r, cmd, nil, limit)
+}
+
+// installedRecord is a file on the car with the name of every app this installer published, one a line. "Remove all
+// apps" also removes the ones the app list in use does not have (installed from a newer list, then gone back to an
+// older one); an app is never taken for ours by its folder name alone, as other installers share Plugins/.
+const installedRecord = root + "/AppInstaller-apps"
+
+const recordedAppsCheck = "cat " + installedRecord + " 2>/dev/null; true"
+
+// recordedApps is installedRecord's apps that the app list in use does not have; none if it cannot be read.
+func recordedApps(r remoteRunner) []string {
+	out, err := r.run(recordedAppsCheck, nil, 4096)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, name := range strings.Split(string(out), "\n") { // a whole line, or it is no name
+		listed := slices.ContainsFunc(apps, func(p plugin) bool { return p.name == name })
+		if appNamePattern.MatchString(name) && !listed && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 func (r remote) runDeadline(cmd string, input []byte, limit int, timeout time.Duration) ([]byte, error) {
 	_ = r.socket.SetDeadline(time.Now().Add(timeout))
 	s, err := r.client.NewSession()
@@ -1049,13 +1269,41 @@ func (r remote) runDeadline(cmd string, input []byte, limit int, timeout time.Du
 	out, stderr := bounded{limit: limit}, bounded{limit: 2048}
 	s.Stdin = bytes.NewReader(input)
 	s.Stdout, s.Stderr = &out, &stderr
+	started := time.Now()
 	if err = s.Run(cmd); err != nil {
-		if detail := strings.TrimSpace(stderr.data.String()); detail != "" {
+		took := time.Since(started)
+		limitHit := ""
+		if took >= timeout-500*time.Millisecond {
+			limitHit = " (reached the time limit)"
+		}
+		detail := strings.TrimSpace(stderr.data.String())
+		// What failed, how long it ran and with how much data: enough to tell a dropped link from a car-side error.
+		logAction("CAR COMMAND FAILED after %d ms of %d s%s, %d bytes sent, %d read: %q: %v; car said: %q",
+			took.Milliseconds(), int(timeout.Seconds()), limitHit, len(input), out.data.Len(), firstLine([]byte(cmd)), err, detail)
+		err = timeLimitError(err, limitHit != "", out.data.Len())
+		if detail != "" {
 			return out.data.Bytes(), fmt.Errorf("%w: %s", err, detail)
 		}
 		return out.data.Bytes(), err
 	}
 	return out.data.Bytes(), nil
+}
+
+// timeLimitError: the time ran out while the car was still sending, so the link is slow, not gone (2026-12-25).
+func timeLimitError(err error, limitHit bool, read int) error {
+	if limitHit && read > 0 {
+		return because("slowlink", err)
+	}
+	return err
+}
+
+// firstLine is the first line of b, at most 160 characters, for logs and messages.
+func firstLine(b []byte) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	if len(line) > 160 {
+		line = line[:160] + "…"
+	}
+	return line
 }
 
 const appFramework = "libAppFramework.A.so"
@@ -1071,8 +1319,11 @@ type remoteRunner interface {
 
 // j5Refusal: the head unit has two QNX 6.5.0 ARM processors. iDrive and its files are on the main one (hu-omap,
 // usually 169.254.199.119); the J5 co-processor (hu-jacinto, 169.254.199.99) has none of them. Two reports on
-// 2026-12-09 (Y21432J, Q18491I) had the installer on the J5, and the owner's car gives the same error on .99. Every
+// 2026-12-09 (Y21432J, Q18491I) had the installer on the J5, and a test car gives the same error on .99. Every
 // action except Pull diagnostics stops here on the J5, before anything (even the remount) is done.
+// j5Address is the J5 co-processor on the car's 169.254 network: never the gateway (issue 66, a saved gateway-ip.txt held it).
+const j5Address = "169.254.199.99"
+
 func j5Refusal(r remoteRunner, head string) (string, bool) {
 	info, err := r.run("uname -a", nil, 1024)
 	if err != nil {
@@ -1092,24 +1343,35 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	versionFile, _ := r.run("cat /opt/sys/etc/nbt_version.txt", nil, 1024)
 	detected := firmwareName(string(versionFile))
 	entered := firmwareName(in.Version)
-	// The version is mandatory: the head unit's own version file is not always readable over SSH.
-	if entered == "" || !strings.EqualFold(in.Version, entered) {
+	// The car's own version file fills the version in; it is not always readable over SSH, so a typed one still works.
+	if in.Version == "" && detected != "" {
+		entered, in.Version = detected, detected
+	}
+	// No version at all (China cars show none, issue 108) is fine: the framework files below decide.
+	if in.Version != "" && !strings.EqualFold(in.Version, entered) {
+		result.Problem = "badversion"
 		result.Result = "Enter the full NBTevo code shown on iDrive."
 		return result
 	}
 	if detected != "" && entered != "" && entered != detected {
 		result.Version = detected
+		result.Problem, result.Vars = "wrongversion", vars("version", detected)
 		result.Result = "The entered version differs from the version reported over SSH."
 		return result
 	}
 	result.Version = entered
 	if msg, onJ5 := j5Refusal(r, in.Head); onJ5 {
+		result.Problem = "wrongpart"
 		result.Result = msg
 		return result
 	}
 	info, err := r.run("uname -a", nil, 1024)
 	platform := strings.Fields(string(info))
 	if err != nil || len(platform) < 4 || platform[0] != "QNX" || platform[2] != "6.5.0" || platform[len(platform)-1] != "armle" {
+		result.Problem = "notidrive"
+		if err != nil && connectionLost(err) {
+			result.Problem = "readfail"
+		}
 		result.Result = "The head unit must report QNX 6.5.0 ARM."
 		return result
 	}
@@ -1123,6 +1385,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		raw, err := r.run("cat /opt/hmi/ID5/lib/"+framework.name, nil, 4<<20)
 		if err != nil {
 			// Show the car's own reason (a Y21432J report, 2026-12-09: SSH and uname worked, only this read failed).
+			result.Problem = "readfail"
 			result.Result = "Could not read " + framework.name + " over SSH (" + err.Error() + "). Check the head-unit IP and temporary SSH access."
 			return result
 		}
@@ -1131,46 +1394,54 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if !approvedFrameworkPair(actual) {
 		profile, listed := profiles[result.Version]
 		switch {
+		case result.Version == "":
+			result.Problem = "noversion"
+			result.Result = "Could not read the iDrive version from the car, and its framework files are not an approved pair. Installation is disabled."
 		case listed && actual == profile && captureOnly[result.Version]:
+			result.Problem, result.Vars = "untested", vars("version", result.Version)
 			result.Result = result.Version + " matches submitted framework fingerprints but has not been checked to run these apps yet. Installation is disabled."
 		case listed:
 			name := coreFramework
 			if actual.app != profile.app {
 				name = appFramework
 			}
+			result.Problem, result.Vars = "otherfiles", vars("version", result.Version)
 			result.Result = "The on-car framework fingerprint for " + name + " differs from the listed profile for " + result.Version + ". Installation is disabled."
 		default:
+			result.Problem, result.Vars = "unsupported", vars("version", result.Version)
 			result.Result = result.Version + " has no approved framework pair. Installation is disabled."
 		}
 		return result
 	}
-	display, err := r.run("/opt/sys/bin/LayerManagerControl get screen 0", nil, 8192)
-	if err == nil {
-		result.screen = readPanel(display)
-	}
-	if result.screen == (panel{}) {
-		// GitHub issue 6 (2017 F13 M6): screen 0 gave no properties, but iDrive's layer has the size it draws at.
-		if layer, err := r.run("/opt/sys/bin/LayerManagerControl get layer 0x80000000", nil, 8192); err == nil {
-			result.screen = readLayerPanel(layer)
-		}
+	display, err := r.run(screenCommand, nil, 8192)
+	if result.screen = readPanel(display); result.screen == (panel{}) {
+		logAction("screen size not known: %v: %s", err, firstLine(display))
 	}
 	result.Display = result.screen.String()
+	// A tested size the car reports is used as it is; any other size the user picks, as it is experimental.
+	if in.DisplayResolution == "" && result.screen.automatic() {
+		in.DisplayResolution = fmt.Sprintf("%dx%d", result.screen.width, result.screen.height)
+	}
 	if in.DisplayResolution != "" {
 		selected := manualPanel(in.DisplayResolution)
 		if !selected.supported() {
+			result.Problem = "badscreen"
 			result.Result = "Choose a supported manual resolution. Custom layouts require 800–1920 pixels wide, 480–720 high, and an aspect ratio between 5:3 and 3:1."
 			return result
 		}
 		if result.screen != (panel{}) && result.screen != selected {
+			result.Problem, result.Vars = "wrongscreen", vars("screen", result.Display)
 			result.Result = "The chosen resolution differs from the active iDrive resolution (" + result.Display + "). Choose that resolution."
 			return result
 		}
 		result.screen = selected
+		result.Resolution = in.DisplayResolution
 		result.Display = result.screen.String()
 		if !selected.automatic() {
 			result.Display += " · Experimental layout"
 		}
 	} else {
+		result.Problem = "screen"
 		result.Result = "Choose the iDrive display resolution, then check compatibility again."
 		return result
 	}
@@ -1182,25 +1453,55 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	// Without a gateway address the car's apps find the gateway themselves (gatewayForCar).
 	if in.Gateway != "" {
 		if _, err := carAddr(in.Gateway); err != nil || in.Gateway == in.Head {
+			result.Problem = "gateway"
 			result.Result = "Enter separate head unit and diagnostic gateway ENET addresses, or leave the gateway empty."
+			return result
+		}
+		if in.Gateway == j5Address {
+			result.Problem = "gateway"
+			result.Result = "The gateway address (" + j5Address + ") is the head unit's J5 co-processor, not the diagnostic gateway. Use Find car or leave the gateway empty."
 			return result
 		}
 		hu, err := gatewayCheck(in.Local, in.Gateway)
 		if err != nil {
+			result.Problem = "gateway"
 			result.Result = "Could not reach the diagnostic gateway on port 6801. Check the gateway IP and the ENET cable or Wi-Fi connection, or leave the gateway empty."
 			return result
 		}
 		// Outside the car's own 169.254 network this can be the J5's address, and j5Refusal has checked the processor.
 		if _, err := usableIP(in.Head); err == nil && hu != "" && hu != in.Head {
+			result.Problem = "gateway"
 			result.Result = "The gateway reports a different head unit IP. Check the ENET cable or Wi-Fi connection."
 			return result
 		}
 	}
 	if _, err := r.run(writableCheck, nil, 128); err != nil {
+		result.Problem = "readonly"
+		if connectionLost(err) {
+			result.Problem = "readfail"
+		}
 		result.Result = "The ID5 folder is not writable, so plugins cannot be installed."
 		return result
 	}
 	result.Installed = installedApps(r)
+	result.NewerApps = recordedApps(r)
+	result.CarLanguage = carLanguage(r)
+	result.FreeMB, result.TotalMB = carSpace(r)
+	result.HddFreeMB, result.HddTotalMB = spaceOf(r, hddSpaceScript)
+	result.ThemesMade, result.ThemesOnCar = slices.Contains(themeIDrives, result.Version), themesOnCar(r)
+	// Full review M3a: a leftover lock is shown at Check, not only after Install is pressed.
+	if lock, err := r.run(installLockCheck, nil, 512); err == nil && strings.TrimSpace(string(lock)) == "locked" {
+		if state, report, err := inspectInstallLock(r, ""); err == nil {
+			result.CanRecover = state == "staged-only"
+			result.Problem = "leftoverbig" // the page shows a box only for a Problem; the apps can still be chosen (Ready)
+			if result.CanRecover {
+				result.Problem = "leftover"
+			}
+			result.Result = lockAdvice(result.CanRecover) + "\n\n" + report
+			result.Ready = true
+			return result
+		}
+	}
 	result.Result = "Frameworks matched. MCodes, MBoost, MHDLive, MShift and MStrobe are ready for a parked preview."
 	result.Ready = true
 	return result
@@ -1208,35 +1509,54 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 
 func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
 
-// mAppsMembers are the apps M Apps holds. The car has M Apps or any of these, never both (owner, 2026-12-07):
+// mAppsMembers are the apps M Apps holds. The car has M Apps or any of these, never both (2026-12-07):
 // installing one side moves the other side's plugin folders aside in the same publication (displacedApps). Their
 // settings files (appExtraFiles) are the same paths for both sides, so they stay where they are.
 var mAppsMembers = []string{"MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"}
 
-// tuneApps change a tune's live settings: a car runs one tune, so installing one moves the other's plugin folder
-// aside (displacedApps), and both together are refused. They are installed only when the user ticked the warning
+// tuneApps change a tune's live settings: a car runs one tune, so installing one moves the other tune apps' plugin
+// folders aside (displacedApps, oneTuneApps), and two together are refused. They are installed only when the user ticked the warning
 // "Needs a bootmod3 CustomROM / MG Flasher Custom Code 7.3-7.3.4..." (design 5.5).
 var tuneApps = []string{"BM3", "MGFlasher"}
 
-// tuneAppsAllowed refuses BM3 and MGFlasher together, and either of them without the confirmation tick.
-func tuneAppsAllowed(selected []plugin, confirmed bool) error {
+// oneTuneApps are each for another tune (2026-12-27): MHDLive joins the "one per car" half of the rule above.
+// Not the warning tick, whose text is about bootmod3 and MG Flasher, and not "Install everything", which keeps MHDLive.
+var oneTuneApps = []string{"MHDLive", "BM3", "MGFlasher"}
+
+// oneTuneApp refuses more than one of oneTuneApps, naming them, and returns the one chosen ("" = none).
+func oneTuneApp(selected []plugin) (string, error) {
 	var chosen []string
 	for _, app := range selected {
-		if slices.Contains(tuneApps, app.name) {
+		if slices.Contains(oneTuneApps, app.name) {
 			chosen = append(chosen, app.name)
 		}
 	}
-	switch {
-	case len(chosen) > 1:
-		return errors.New("BM3 and MGFlasher can't both be installed: a car runs one tune. Choose the app for your car's tune")
-	case len(chosen) == 1 && !confirmed:
-		return errors.New(chosen[0] + " needs the tune warning ticked to confirm: it is only for a car with that tune")
+	switch len(chosen) {
+	case 0:
+		return "", nil
+	case 1:
+		return chosen[0], nil
+	case 2:
+		return "", errors.New(chosen[0] + " and " + chosen[1] + " can't both be installed: a car runs one tune. Choose the app for your car's tune")
+	}
+	return "", errors.New(strings.Join(chosen[:len(chosen)-1], ", ") + " and " + chosen[len(chosen)-1] +
+		" can't all be installed: a car runs one tune. Choose the app for your car's tune")
+}
+
+// tuneAppsAllowed refuses more than one of oneTuneApps, and BM3 or MGFlasher without the confirmation tick.
+func tuneAppsAllowed(selected []plugin, confirmed bool) error {
+	chosen, err := oneTuneApp(selected)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(tuneApps, chosen) && !confirmed {
+		return errors.New(chosen + " needs the tune warning ticked to confirm: it is only for a car with that tune")
 	}
 	return nil
 }
 
 // displacedApps are the installed plugin folders an install of selected replaces: the five for M Apps, M Apps for
-// any of the five. Choosing M Apps together with any of the five is refused.
+// any of the five, the other two of oneTuneApps for one of them. Choosing both sides is refused.
 func displacedApps(selected []plugin) ([]string, error) {
 	mapps, member := false, false
 	for _, app := range selected {
@@ -1255,12 +1575,14 @@ func displacedApps(selected []plugin) ([]string, error) {
 	case member:
 		displaced = append(displaced, "MApps")
 	}
-	// A car runs one tune: BM3 moves MGFlasher aside and MGFlasher moves BM3 aside (tuneAppsAllowed refuses both).
-	for _, app := range selected {
-		for i, name := range tuneApps {
-			if app.name == name {
-				displaced = append(displaced, tuneApps[1-i])
-			}
+	// A car runs one tune: installing one of oneTuneApps moves the other two aside.
+	chosen, err := oneTuneApp(selected)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range oneTuneApps {
+		if chosen != "" && name != chosen {
+			displaced = append(displaced, name)
 		}
 	}
 	return displaced, nil
@@ -1278,11 +1600,13 @@ var pluginPath = regexp.MustCompile(`^/var/opt/hmi/data/ID5/Plugins/[A-Za-z0-9_.
 func checkConnectors(r remoteRunner, selected []plugin) error {
 	list, err := r.run("find "+root+"/Plugins -name '*.manifest' -type f", nil, 32768)
 	if err != nil {
-		return fmt.Errorf("could not inspect existing plugins: %w", err)
+		return fmt.Errorf("could not list the apps already on the car (looking for *.manifest in %s/Plugins): %w. "+
+			"Restart iDrive and try again; if it repeats, pull diagnostics", root, err)
 	}
 	for _, path := range strings.Fields(string(list)) {
 		if !pluginPath.MatchString(path) || strings.Contains(path, "..") {
-			return errors.New("unexpected existing plugin path")
+			return fmt.Errorf("the car has an app file at an unexpected place: %q (only %s/Plugins/<App>/<App>.manifest is "+
+				"expected). Nothing was changed; remove that folder or pull diagnostics and send them", path, root)
 		}
 		raw, err := r.run("cat "+path, nil, 65536)
 		if err != nil {
@@ -1290,11 +1614,17 @@ func checkConnectors(r remoteRunner, selected []plugin) error {
 		}
 		var m manifest
 		if err = xml.Unmarshal(raw, &m); err != nil {
-			return fmt.Errorf("could not validate existing manifest %s", path)
+			return because("damagedapp", fmt.Errorf("the app file %s on the car is damaged or not an app manifest (%v). Nothing was changed; "+
+				"remove that app with Uninstall everything, or pull diagnostics and send them", path, err), "other", strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".manifest"))
+		}
+		if slices.ContainsFunc(selected, func(a plugin) bool { return m.Name == a.name && path == root+"/Plugins/"+a.name+"/"+a.name+".manifest" }) {
+			continue // this install replaces it, and with it its slot
 		}
 		for _, app := range selected {
-			if strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
-				return fmt.Errorf("connector %s is already used by %s", app.connector, path)
+			if strings.TrimSpace(m.Connector) == app.connector {
+				return because("clash", fmt.Errorf("%s cannot be installed: another app on the car (%s, name %q) already uses its iDrive "+
+					"slot %s. Uninstall that app first, then install %s again", displayName(app.name), path, m.Name,
+					app.connector, displayName(app.name)), "app", displayName(app.name), "other", m.Name)
 			}
 		}
 	}
@@ -1304,7 +1634,7 @@ func checkConnectors(r remoteRunner, selected []plugin) error {
 // selectedApps filters the known app list down to the names the user
 // checked in the UI. An empty selection means "all apps" (keeps old
 // clients and the recover flow, which never sends Apps, working as before);
-// that is the five separate apps, not M Apps (owner, 2026-12-07).
+// that is the five separate apps, not M Apps (2026-12-07).
 func selectedApps(names []string) ([]plugin, error) {
 	if len(names) == 0 {
 		var all []plugin
@@ -1323,20 +1653,49 @@ func selectedApps(names []string) ([]plugin, error) {
 	for _, app := range apps {
 		if wanted[app.name] {
 			if app.needsNewerInstaller() {
-				return nil, fmt.Errorf("%s needs a newer installer", displayName(app.name))
+				return nil, because("newerinstaller", fmt.Errorf("%s needs a newer installer", displayName(app.name)), "app", displayName(app.name))
 			}
 			selected = append(selected, app)
 			delete(wanted, app.name)
 		}
 	}
 	if len(wanted) != 0 {
-		return nil, errors.New("the selection included an unknown app")
+		var unknown []string
+		for name := range wanted {
+			unknown = append(unknown, name)
+		}
+		slices.Sort(unknown)
+		return nil, because("newerinstaller", fmt.Errorf("this installer has no app called %s; untick it or download the newest installer",
+			strings.Join(unknown, ", ")), "app", strings.Join(unknown, ", "))
 	}
 	if len(selected) == 0 {
 		return nil, errors.New("choose at least one app to install")
 	}
 	return selected, nil
 }
+
+// installLockCheck prints "locked" while an install or uninstall lock exists.
+const installLockCheck = "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
+
+// lockAdvice says what a leftover lock means and the way out, at Check and when Install is refused.
+func lockAdvice(canRecover bool) string {
+	if canRecover {
+		return "An earlier install or uninstall left its lock behind without leaving any app half-changed. " +
+			"Press \"Clean up and install\" (below this report) to clean up and install."
+	}
+	return "An earlier install or uninstall stopped part way and needs review before anything else is changed " +
+		"(no automatic recovery for this case). The way out is Uninstall: it takes the lock over, puts back what " +
+		"it can and keeps the removed apps and their settings in a backup folder on the car. Then install again."
+}
+
+// publishedUnchecked: the apps were published (live), but the read-back after it did not finish (full review M3d).
+type publishedUnchecked struct{ err error }
+
+func (e *publishedUnchecked) Error() string {
+	return "The apps were installed, but the final check of the installed files did not finish (" + e.err.Error() +
+		"). Press Install again to check them; nothing needs to be undone."
+}
+func (e *publishedUnchecked) Unwrap() error { return e.err }
 
 type blockedInstall struct {
 	report     string
@@ -1361,6 +1720,21 @@ for p in "$lock"/* "$lock"/.[!.]* "$lock"/..?*; do
 done
 rm -r "$lock"`, nil, 512)
 }
+
+// mtoolsBusyCheck prints "busy" while one of MTools' tools that change iDrive's files runs (Restart's check too).
+const mtoolsBusyCheck = "if pidin 2>/dev/null | grep -qE '" + mtoolsToolsPattern + "'; then echo busy; fi"
+const mtoolsToolsPattern = "mtools-picture-qnx|mtools-accent-qnx|mtools-theme-qnx|mtools-look-qnx"
+
+// runLonger is for the uninstall script: MTools' three restore tools can outrun runLong's 45 s (full review S3).
+func runLonger(r remoteRunner, command string, input []byte, limit int) ([]byte, error) {
+	if long, ok := r.(interface {
+		runDeadline(string, []byte, int, time.Duration) ([]byte, error)
+	}); ok {
+		return long.runDeadline(command, input, limit, 120*time.Second)
+	}
+	return runMutation(r, command, input, limit)
+}
+
 func runMutation(r remoteRunner, command string, input []byte, limit int) ([]byte, error) {
 	if long, ok := r.(interface {
 		runLong(string, []byte, int) ([]byte, error)
@@ -1398,12 +1772,88 @@ done
 	return []byte(body.String())
 }
 
+// clearHalfUploadsScript removes other transactions that never reached publication: they hold nothing but new-*
+// folders, the staged language file and the helper (full review S2: every failed upload used to stay for ever). Run
+// only while this install holds the lock, so no other install can be staging into one of them.
+func clearHalfUploadsScript(tx string) []byte {
+	return []byte(`tx=` + tx + `
+for d in ` + root + `/AppInstaller-Backup-????????????????; do
+    test "$d" = "$tx" && continue
+    test -d "$d" && test ! -L "$d" || continue
+    only=1
+    for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+        test -e "$p" || test -L "$p" || continue
+        case "${p##*/}" in new-*|ID6-lang.bin|` + fileOpsName + `) ;; *) only=0;; esac
+    done
+    if test "$only" = 1; then rm -rf "$d"; fi
+done
+`)
+}
+
+// freeSpaceScript prints the free and the total KB where the apps go, or nothing. QNX df, as savediag reads it: one
+// line in 512-byte blocks ending total, used, available, capacity, mount.
+const freeSpaceScript = `set -- $(df ` + root + spaceScriptTail
+
+const spaceScriptTail = ` 2>/dev/null)
+test $# -ge 5 || exit 0
+while test $# -gt 5; do shift; done
+case "$1$3" in ''|*[!0-9]*) exit 0;; esac
+echo $(($3 / 2)) $(($1 / 2))
+`
+
+// carSpace is the car's free and total MB for the page's bar under My car; 0, 0 when df can't be read.
+func carSpace(r remoteRunner) (freeMB, totalMB int64) { return spaceOf(r, freeSpaceScript) }
+
+// spaceOf runs freeSpaceScript or the hard disk's (themes.go hddSpaceScript).
+func spaceOf(r remoteRunner, script string) (freeMB, totalMB int64) {
+	out, err := r.run(script, nil, 128)
+	f := strings.Fields(string(out))
+	if err != nil || len(f) != 2 {
+		return 0, 0
+	}
+	free, err1 := strconv.ParseInt(f[0], 10, 64)
+	total, err2 := strconv.ParseInt(f[1], 10, 64)
+	if err1 != nil || err2 != nil {
+		return 0, 0
+	}
+	return free / 1024, total / 1024
+}
+
+// roomCheck refuses an install the car has no room for (full review S2). The old apps are moved aside, not copied,
+// so the extra space needed is the new apps once, plus 10 MB to spare. A df that cannot be read lets it go ahead.
+func roomCheck(r remoteRunner, selected []plugin) error {
+	out, err := r.run(freeSpaceScript, nil, 128)
+	f := strings.Fields(string(out))
+	if err != nil || len(f) == 0 {
+		return nil
+	}
+	freeKB, convErr := strconv.ParseInt(f[0], 10, 64)
+	if convErr != nil {
+		return nil
+	}
+	var size int64
+	for _, app := range selected {
+		files, _ := fs.ReadDir(bundled, "payload/"+app.name)
+		for _, file := range files {
+			if info, err := file.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+	}
+	needKB := size/1024 + 10*1024
+	if freeKB < needKB {
+		return because("space", fmt.Errorf("not enough free space on the car: %d MB free, about %d MB needed. Press Delete backups "+
+			"or uninstall apps you do not use, then try again", freeKB/1024, needKB/1024+1), "free", strconv.FormatInt(freeKB/1024, 10), "need", strconv.FormatInt(needKB/1024+1, 10))
+	}
+	return nil
+}
+
 func pruneBackups(r remoteRunner, tx string, selected []plugin) {
 	_, _ = runMutation(r, "/bin/sh -s", backupRetentionScript(tx, selected), 2048)
 }
 
-// mstrobeCars are the car pictures MStrobe can draw (owner 2026-12-09: "create an options so users can change the
-// picture depending on what car they have, but the current M240i picture will stay as the default"). The default is
+// mstrobeCars are the car pictures MStrobe can draw (2026-12-09): users can change the
+// picture depending on what car they have, but the M240i picture stays as the default. The default is
 // MStrobe as built; each other car has its own three files in payload/mstrobe-cars/<car>/
 // (native/tools/make_mstrobe_cars.py), swapped in for MStrobe's and M Apps' own.
 var mstrobeCars = []string{"M240i", "M140i", "M2_Competition", "M3_Competition", "M4_Competition", "M5_Competition",
@@ -1424,8 +1874,9 @@ func mstrobeBadge(car string) string {
 const mstrobeCarsDir = "payload/mstrobe-cars"
 
 // mstrobeCarFiles swaps the chosen car's pictures into an app's files: MStrobe's images zip and pack, or M Apps'
-// MStrobe pack. Other apps, and the default car ("" or "M240i"), are left as they are.
-func mstrobeCarFiles(app, car string, files map[string][]byte) error {
+// MStrobe pack; with noM the same car's files without the M (native/tools/make_nom_current.py). In another look only
+// the car's pictures change, in the look's own pack. Other apps, and the default car ("" or "M240i"), are left as they are.
+func mstrobeCarFiles(app, car, look string, noM bool, files map[string][]byte) error {
 	if car == "" || car == mstrobeCars[0] {
 		return nil
 	}
@@ -1436,16 +1887,30 @@ func mstrobeCarFiles(app, car string, files map[string][]byte) error {
 	switch app {
 	case "MStrobe":
 		names = []string{"MStrobe_ALL_Images.zip", "MStrobe_screen.pak"}
+		if customLook(look) {
+			names = names[:1]
+			patch, err := fs.ReadFile(bundled, looksDir+"mstrobe-cars/"+car+"/"+look+"_patch.pak")
+			if err == nil {
+				files["MStrobe_screen.pak"], err = swapPictures(files["MStrobe_screen.pak"], patch)
+			}
+			if err != nil {
+				return because("badinstaller", fmt.Errorf("MStrobe: the %s car picture for the %s look is missing or damaged in this installer (%w); download the installer again", car, look, err))
+			}
+		}
 	case "MApps":
 		names = []string{"MApps_MStrobe_screen.pak"}
 	default:
 		return nil
 	}
+	dir := mstrobeCarsDir
+	if noM {
+		dir = looksDir + "mstrobe-cars"
+	}
 	for _, name := range names {
 		if _, ok := files[name]; !ok {
-			return errors.New("embedded payload is incomplete")
+			return because("badinstaller", fmt.Errorf("MStrobe's %s is missing from this installer; download the installer again", name))
 		}
-		data, err := fs.ReadFile(bundled, mstrobeCarsDir+"/"+car+"/"+name)
+		data, err := fs.ReadFile(bundled, dir+"/"+car+"/"+name)
 		if err != nil {
 			return fmt.Errorf("MStrobe car picture %s: %w", car, err)
 		}
@@ -1454,19 +1919,68 @@ func mstrobeCarFiles(app, car string, files map[string][]byte) error {
 	return nil
 }
 
-// mhdliveLooks are MHDLive's full-screen looks (owner 2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md):
+// mhdliveLooks are MHDLive's full-screen looks (2026-12-11):
 // Classic is MHDLive as built; V2 swaps in its page and picture pack from payload/mhdlive-v2/
 // (native/tools/make_mhd_v2.py) before the page is scaled.
 var mhdliveLooks = []string{"Classic", "V2"}
 
 const mhdliveV2Dir = "payload/mhdlive-v2"
 
-// payloadPath is where an app's file comes from: its payload folder, or the V2 look's folder for MHDLive's page and pack.
-func payloadPath(app, name, look string) string {
+// Looks for every app (2026-12-20): payload/looks/<App>/<Look>/ holds the files a look swaps in
+// (native/tools/make_design_pack.py), and <Look>-noM/ the same without M branding; Current-noM/ is the app as built
+// without the M logo (native/tools/make_nom_current.py). appLooks is what the installer offers: "Current" first.
+const looksDir = "payload/looks/"
+
+func appLooks(app string) []string {
+	if app == "MHDLive" {
+		return mhdliveLooks
+	}
+	looks := []string{"Current"}
+	entries, _ := fs.ReadDir(bundled, looksDir+app)
+	for _, e := range entries {
+		if n := e.Name(); e.IsDir() && n != "Current" && !strings.HasSuffix(n, "-noM") {
+			looks = append(looks, n)
+		}
+	}
+	if len(looks) == 1 {
+		return nil
+	}
+	return looks
+}
+
+// payloadPath is where an app's file comes from: the chosen look's folder (without M branding: its -noM folder,
+// then the app's Current-noM folder) when it has the file, MHDLive's V2 folder for its page and pack, else the app's
+// payload folder.
+func payloadPath(app, name, look string, noM bool) string {
 	if app == "MHDLive" && look == "V2" && (name == "MHDLive.xml" || name == "MHDLive_screen.pak") {
 		return mhdliveV2Dir + "/" + name
 	}
+	var dirs []string
+	custom := look != "" && look != "Current" && app != "MHDLive"
+	if custom && noM {
+		dirs = append(dirs, look+"-noM")
+	}
+	if custom {
+		dirs = append(dirs, look) // before Current-noM: a menu app's -noM folder only has a patch for the look's screen
+	}
+	if noM {
+		dirs = append(dirs, "Current-noM")
+	}
+	for _, d := range dirs {
+		if _, err := fs.Stat(bundled, looksDir+app+"/"+d+"/"+name); err == nil {
+			return looksDir + app + "/" + d + "/" + name
+		}
+	}
 	return "payload/" + app + "/" + name
+}
+
+// mBrandedName matches our apps' names with the M (MBoost...) as whole words; noMBrandingXML drops the M from them in
+// every text of an app's iDrive pages (the My Vehicle entry, titles, buttons). BMW's own names (M Drive, M1) stay.
+var mBrandedName = regexp.MustCompile(`\bM ?(Boost|Shift|Temps|Launch|Strobe|Codes|Service|Tools|Hybrid|Apps)\b|\bM(Drive|xDrive|DPF|Tyres)\b`)
+var xmlText = regexp.MustCompile(`text="[^"]*"`)
+
+func noMBrandingXML(data []byte) []byte {
+	return xmlText.ReplaceAllFunc(data, func(attr []byte) []byte { return mBrandedName.ReplaceAll(attr, []byte("$1$2")) })
 }
 
 func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin) (string, error) {
@@ -1483,12 +1997,12 @@ func installWithCar(r remoteRunner, gateway string, screen panel, recoverLock bo
 // Wi-Fi adapter's own range (issue 66) means nothing to them: keep an address saved earlier over the cable, or save
 // none, and the apps look for the gateway themselves or use MOST (diagnostic_worker.h, installed_gateway).
 func gatewayForCar(r remoteRunner, gateway string) string {
-	if _, err := usableIP(gateway); err == nil {
+	if _, err := usableIP(gateway); err == nil && gateway != j5Address {
 		return gateway
 	}
 	saved, _ := r.run("cat "+root+"/Plugins/*/gateway-ip.txt 2>/dev/null", nil, 4096)
 	for _, line := range strings.Fields(string(saved)) {
-		if _, err := usableIP(line); err == nil {
+		if _, err := usableIP(line); err == nil && line != j5Address {
 			return line
 		}
 	}
@@ -1498,11 +2012,103 @@ func gatewayForCar(r remoteRunner, gateway string) string {
 // installWithChoices is install with MStrobe's car picture and MHDLive's look (mhdliveLooks; "" = Classic).
 func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
 	car, look string) (string, error) {
+	return installWithLooks(r, gateway, screen, recoverLock, selected, car, map[string]string{"MHDLive": look}, false, 0)
+}
+
+// installWithLooks is install with MStrobe's car picture, each app's look (appLooks; "" = the first), with noM
+// every app without M branding, and MShift's rev range (mshiftRevRanges; 0 = 8000, as built).
+func installWithLooks(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	car string, looks map[string]string, noM bool, revTop int) (string, error) {
+	return installWithLanguage(r, gateway, screen, recoverLock, selected, car, looks, noM, revTop, appLanguage{})
+}
+
+// appFiles are the files an install sends for one app, by name, with every choice made in the installer put in: the
+// look, M branding, MStrobe's car, MShift's rev range and the language.
+func appFiles(app plugin, gateway string, screen panel, car, look string, noM bool, revTop int, lang appLanguage) (map[string][]byte, error) {
+	files, err := fs.ReadDir(bundled, "payload/"+app.name)
+	if err != nil {
+		return nil, because("", err, "app", displayName(app.name))
+	}
+	filesData := map[string][]byte{"gateway-ip.txt": []byte(gateway + "\n")}
+	froms := map[string]string{} // file name -> where it was read from
+	for _, file := range files {
+		name := file.Name()
+		switch name {
+		case app.name + ".manifest", app.name + ".xml", app.name + "_ALL_Images.zip", app.name + "_ALL_Texts.zip", "lib" + app.name + ".so", app.worker:
+		default:
+			if !slices.Contains(app.extras, name) {
+				return nil, because("badinstaller", fmt.Errorf("%s: this installer has a file it does not expect (%s); nothing was published. "+
+					"Download the installer again", app.name, name), "app", displayName(app.name))
+			}
+		}
+		from := payloadPath(app.name, name, look, noM)
+		data, err := fs.ReadFile(bundled, from)
+		if err != nil {
+			return nil, because("badinstaller", fmt.Errorf("%s: could not read %s from this installer (%w); download the installer again", app.name, from, err), "app", displayName(app.name))
+		}
+		froms[name] = from
+		if name == app.name+".xml" {
+			data = scaleLayout(data, app.name, screen)
+			// Translated before the M is dropped: the language's texts are the M-branded English ones.
+			data = translateXML(data, lang.table)
+			if noM {
+				data = noMBrandingXML(data)
+			}
+		}
+		filesData[name] = data
+	}
+	if len(filesData) != 7+len(app.extras) {
+		return nil, because("badinstaller", fmt.Errorf("%s: this installer has %d of its %d files; nothing was published. Download the "+
+			"installer again", app.name, len(filesData)-1, 6+len(app.extras)), "app", displayName(app.name))
+	}
+	if err := mstrobeCarFiles(app.name, car, look, noM, filesData); err != nil {
+		return nil, because("", err, "app", displayName(app.name))
+	}
+	if err := lookPictures(app.name, look, noM, filesData); err != nil {
+		return nil, because("", err, "app", displayName(app.name))
+	}
+	// Language first: the rev range then swaps in its own dial, which a language patch of the 8,000 dial must not cover.
+	if err := languageScreens(app.name, look, noM, froms, filesData, lang); err != nil {
+		return nil, err
+	}
+	if err := mshiftRangeFiles(app.name, look, noM, revTop, filesData, lang); err != nil {
+		return nil, because("", err, "app", displayName(app.name))
+	}
+	if err := picturesFit(app.name, filesData); err != nil {
+		return nil, because("", err, "app", displayName(app.name))
+	}
+	if app.name == "MStrobe" || app.name == "MApps" {
+		filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
+	}
+	return filesData, nil
+}
+
+// installWithLanguage is installWithLooks with the apps' language (applang_pack.go; the zero value is English): its
+// car file, its menus' texts and its letters and word pictures in the screen files.
+func installWithLanguage(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	car string, looks map[string]string, noM bool, revTop int, lang appLanguage) (string, error) {
+	return installWithNames(r, gateway, screen, recoverLock, selected, car, looks, noM, revTop, lang, nil)
+}
+
+// installWithNames is installWithLanguage with the user's names for the tune apps' map buttons (map_names.go).
+func installWithNames(r remoteRunner, gateway string, screen panel, recoverLock bool, selected []plugin,
+	car string, looks map[string]string, noM bool, revTop int, lang appLanguage, names map[string]mapNames) (string, error) {
+	for app, in := range names { // a bad name stops the install before anything is touched
+		if _, err := mapNamesFile(app, in); err != nil {
+			return "", err
+		}
+	}
+	if revTop != 0 && !slices.Contains(mshiftRevRanges, revTop) {
+		return "", fmt.Errorf("unknown MShift rev range: %d (this installer has %v)", revTop, mshiftRevRanges)
+	}
 	if car != "" && !slices.Contains(mstrobeCars, car) {
 		return "", errors.New("unknown MStrobe car picture: " + car)
 	}
-	if look != "" && !slices.Contains(mhdliveLooks, look) {
-		return "", errors.New("unknown MHDLive look: " + look)
+	for app, look := range looks {
+		if look != "" && !slices.Contains(appLooks(app), look) {
+			return "", fmt.Errorf("unknown %s look: %q (this installer has %s)", app, look,
+				strings.Join(append([]string{"none"}, appLooks(app)...), ", "))
+		}
 	}
 	if gateway != "" {
 		if _, err := carAddr(gateway); err != nil {
@@ -1514,10 +2120,10 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 		return "", err
 	}
 	if !screen.supported() {
-		return "", errors.New("no supported display layout was selected")
+		return "", because("badscreen", fmt.Errorf("the screen size %dx%d is not one the apps can be laid out for; open Advanced and pick "+
+			"1280 x 480, 1440 x 540 or 800 x 480, or enter the size iDrive's screen really has", screen.width, screen.height))
 	}
-	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
-	lock, err := r.run(lockCheck, nil, 512)
+	lock, err := r.run(installLockCheck, nil, 512)
 	if err != nil {
 		return "", fmt.Errorf("install lock check failed: %w", err)
 	}
@@ -1531,7 +2137,8 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 			return "", &blockedInstall{report: report, canRecover: state == "staged-only"}
 		}
 	} else if len(bytes.TrimSpace(lock)) != 0 {
-		return "", errors.New("unexpected response from the install-lock check")
+		return "", fmt.Errorf("the install-lock check got an answer it does not know: %q. Nothing was changed; restart "+
+			"iDrive and try again, or pull diagnostics", firstLine(lock))
 	}
 	releaseOwned := false
 	defer func() {
@@ -1578,57 +2185,45 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 		}
 		releaseOwned = true
 	}
+	_, _ = runMutation(r, "/bin/sh -s", clearHalfUploadsScript(tx), 1024)
+	if err := roomCheck(r, selected); err != nil {
+		_, _ = r.run("rm -rf "+tx, nil, 512) // only the helper is in it yet
+		return "", err
+	}
 	gateway = gatewayForCar(r, gateway)
+	if err := stageLanguageFile(r, tx, lang); err != nil {
+		return tx, err
+	}
 	verifyFiles := make(map[string][]byte)
 	for _, app := range selected {
 		stage := tx + "/new-" + app.name
 		live := root + "/Plugins/" + app.name
 		if _, err := r.run("/bin/sh -s", preparePluginPathScript(live, tx+"/"+fileOpsName, app.name), 2048); err != nil {
-			return tx, fmt.Errorf("could not prepare %s plugin path: %w", app.name, err)
+			return tx, because("", fmt.Errorf("could not prepare %s plugin path: %w", app.name, err), "app", displayName(app.name))
 		}
 		if _, err := r.run("umask 022 && mkdir "+stage, nil, 512); err != nil {
-			return tx, fmt.Errorf("could not prepare %s staging directory: %w", app.name, err)
+			return tx, because("", fmt.Errorf("could not prepare %s staging directory: %w", app.name, err), "app", displayName(app.name))
 		}
-		files, err := fs.ReadDir(bundled, "payload/"+app.name)
+		filesData, err := appFiles(app, gateway, screen, car, looks[app.name], noM, revTop, lang)
 		if err != nil {
 			return tx, err
 		}
-		filesData := map[string][]byte{"gateway-ip.txt": []byte(gateway + "\n")}
-		for _, file := range files {
-			name := file.Name()
-			switch name {
-			case app.name + ".manifest", app.name + ".xml", app.name + "_ALL_Images.zip", app.name + "_ALL_Texts.zip", "lib" + app.name + ".so", app.worker:
-			default:
-				if !slices.Contains(app.extras, name) {
-					return tx, errors.New("unexpected file in embedded payload")
-				}
-			}
-			data, err := fs.ReadFile(bundled, payloadPath(app.name, name, look))
-			if err != nil {
-				return tx, err
-			}
-			if name == app.name+".xml" {
-				data = scaleLayout(data, app.name, screen)
-			}
-			filesData[name] = data
-		}
-		if len(filesData) != 7+len(app.extras) {
-			return tx, errors.New("embedded payload is incomplete")
-		}
-		if err := mstrobeCarFiles(app.name, car, filesData); err != nil {
-			return tx, err
-		}
-		if app.name == "MStrobe" || app.name == "MApps" {
-			filesData["MStrobe-badge"] = []byte(mstrobeBadge(car) + "\n")
+		if err := mapNamesFiles(app.name, looks[app.name], names, filesData); err != nil {
+			return tx, because("badinstaller", err, "app", displayName(app.name))
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
 			if _, err := r.run("umask 022; set -C; cat > "+path, data, 512); err != nil {
-				return tx, fmt.Errorf("could not upload %s: %w", name, err)
+				return tx, because("", fmt.Errorf("could not copy %s (%d KB) to the car: %w. Nothing was published; usual causes: the "+
+					"ENET cable or Wi-Fi dropped, the ignition went off, or the car ran out of space (Delete backups frees it)",
+					name, len(data)/1024, err), "app", displayName(app.name))
 			}
 			read, err := r.run("cat "+path, nil, len(data)+1)
-			if err != nil || !bytes.Equal(read, data) {
-				return tx, fmt.Errorf("upload verification failed for %s", name)
+			if err != nil {
+				return tx, because("", fmt.Errorf("upload verification failed for %s: reading it back failed after %d of %d bytes: %w", name, len(read), len(data), err), "app", displayName(app.name))
+			}
+			if !bytes.Equal(read, data) {
+				return tx, because("copybad", fmt.Errorf("upload verification failed for %s: read back %d of %d bytes, not the same", name, len(read), len(data)), "app", displayName(app.name))
 			}
 			verifyFiles[live+"/"+name] = data
 		}
@@ -1637,7 +2232,7 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 				continue
 			}
 			if _, err := r.run("chmod 755 "+stage+"/"+program, nil, 512); err != nil {
-				return tx, fmt.Errorf("could not set execute permission on %s: %w", program, err)
+				return tx, because("", fmt.Errorf("could not set execute permission on %s: %w", program, err), "app", displayName(app.name))
 			}
 		}
 	}
@@ -1645,16 +2240,16 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	// so SSH only has to execute a short, fixed command.
 	releaseOwned = false // The shell retains the lock if rollback fails or SSH is lost.
 	if _, err := runMutation(r, "/bin/sh -s", publicationScript(tx, selected, true), 1024); err != nil {
-		return tx, fmt.Errorf("publication was interrupted: %w", err)
+		return tx, because(whenLost("switchstop", err), fmt.Errorf("publication was interrupted: %w", err))
 	}
 	releaseOwned = true
 	for path, expected := range verifyFiles {
 		actual, err := r.run("cat "+path, nil, len(expected)+1)
 		if err != nil {
-			return tx, fmt.Errorf("could not read back published file %s: %w", path, err)
+			return tx, &publishedUnchecked{fmt.Errorf("could not read back published file %s: %w", path, err)}
 		}
 		if !bytes.Equal(actual, expected) {
-			return tx, fmt.Errorf("published file differs from staged data: %s", path)
+			return tx, &publishedUnchecked{fmt.Errorf("published file differs from staged data: %s", path)}
 		}
 	}
 	// Released before the best-effort steps below: one that loses the SSH connection must not strand the lock
@@ -1677,9 +2272,97 @@ func installWithChoices(r remoteRunner, gateway string, screen panel, recoverLoc
 	return tx, nil
 }
 
+// stageLanguageFile puts the language's car file in the transaction folder and reads it back; English has none.
+func stageLanguageFile(r remoteRunner, tx string, lang appLanguage) error {
+	if lang.bin == nil {
+		return nil
+	}
+	path := tx + "/ID6-lang.bin"
+	what := appLanguageNames[lang.code] + " language file"
+	if _, err := r.run("umask 022; set -C; cat > "+path, lang.bin, 512); err != nil {
+		return because("", fmt.Errorf("could not copy the %s (%d KB) to the car: %w. Nothing was published", what,
+			len(lang.bin)/1024, err), "app", what)
+	}
+	read, err := r.run("cat "+path, nil, len(lang.bin)+1)
+	if err != nil {
+		return because("", fmt.Errorf("upload verification failed for the %s: %w", what, err), "app", what)
+	}
+	if !bytes.Equal(read, lang.bin) {
+		return because("copybad", fmt.Errorf("upload verification failed for the %s: read back %d of %d bytes, not the same",
+			what, len(read), len(lang.bin)), "app", what)
+	}
+	return nil
+}
+
+// languageScreens puts the language's word pictures (one patch: the custom look's patch when the look has one, else
+// the one made for the screen file read, which may be the look's own) and then its letters into each screen file sent,
+// each only if made from exactly the app files' unmodified file (langPart).
+func languageScreens(app, look string, noM bool, froms map[string]string, files map[string][]byte, lang appLanguage) error {
+	if lang.code == "" {
+		return nil
+	}
+	for name, from := range froms {
+		if !strings.HasSuffix(name, "_screen.pak") {
+			continue
+		}
+		key := from
+		if customLook(look) && name == app+"_screen.pak" {
+			patch := looksDir + app + "/" + look
+			if noM {
+				patch += "-noM"
+			}
+			patch += "/" + app + "_patch.pak"
+			if _, err := fs.Stat(bundled, patch); err == nil { // lookPictures put it in: its pictures are the ones shown
+				key = patch
+			}
+		}
+		for _, step := range []struct {
+			base string
+			part []byte
+			put  func(screen, part []byte) ([]byte, error)
+		}{{key, lang.pictures[key], langPictures}, {from, lang.letters[from], addLetters}} {
+			var err error
+			if files[name], err = langPart(lang, step.base, step.part, files[name], step.put); err != nil {
+				return langMismatch(app, name, lang, err)
+			}
+		}
+	}
+	return nil
+}
+
+// langPart puts a language's part for the app files' pack base (its word pictures or letters; nil: nothing to change)
+// into data. The download lists every pack of the app files it was made for (make_lang_pack.py), so a pack it does not
+// list, or lists with another hash, means it was made for other app files: refused, never sent half in English.
+func langPart(lang appLanguage, base string, part, data []byte, put func(data, part []byte) ([]byte, error)) ([]byte, error) {
+	if lang.code == "" {
+		return data, nil
+	}
+	want, listed := lang.bases[base]
+	original, err := fs.ReadFile(bundled, base)
+	switch {
+	case err != nil:
+	case !listed:
+		return nil, errors.New("it has nothing for " + base)
+	case digest(original) != want:
+		return nil, errors.New("made from another version of " + base)
+	case part == nil:
+		return data, nil
+	default:
+		return put(data, part)
+	}
+	return nil, err
+}
+
+func langMismatch(app, name string, lang appLanguage, err error) error {
+	language := appLanguageNames[lang.code]
+	return because("langbad", fmt.Errorf("%s: the %s download does not match these app files (%s: %w); nothing "+
+		"was published. Pick %s again under Language for the apps to download it again, or pick English",
+		app, language, name, err, language), "app", displayName(app), "language", language)
+}
+
 // reapplyAccentScript puts the saved accent colour back on our apps' buttons after an install has published fresh
 // (factory orange) pictures. Only when MTools and its colour tool are installed and a colour was ever chosen; the
-// tool itself does nothing for Factory orange and leaves files of other versions alone.
+// tool itself does nothing for Factory colour and leaves files of other versions alone.
 const reapplyAccentScript = `tool="` + root + `/Plugins/MTools/mtools-accent-qnx"
 if test -x "$tool" && test -f "` + root + `/MTools-accent/colour"; then
     LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --apps 2>&1 | sed -n '1,20p'
@@ -1739,7 +2422,9 @@ func stageFileOps(r remoteRunner, tx string) error {
 		return fmt.Errorf("could not read back the file operations helper: %w", err)
 	}
 	if !bytes.Equal(actual, data) {
-		return errors.New("file operations helper differs from the bundled copy")
+		return because("copybad", fmt.Errorf("the install helper read back from the car differs from what was sent (%d of %d bytes); the "+
+			"connection or the car's storage changed it. Nothing was published; try again, and pull diagnostics if it "+
+			"repeats", len(actual), len(data)), "app", "the install helper")
 	}
 	if _, err := r.run("chmod 700 "+path+" && "+path+" check", nil, 512); err != nil {
 		return fmt.Errorf("the head unit could not run the bundled file operations helper: %w", err)
@@ -1839,7 +2524,8 @@ done
 	case "cleared", "staged-only", "review":
 		return state, strings.TrimSpace(report), nil
 	default:
-		return "", "", errors.New("unexpected install recovery response")
+		return "", "", fmt.Errorf("the install recovery check got an answer it does not know: %q. Nothing was changed; "+
+			"pull diagnostics and send them", firstLine(out))
 	}
 }
 
@@ -1857,6 +2543,14 @@ func publicationScript(tx string, selected []plugin, held ...bool) []byte {
 		prelocked = 1
 	}
 	fmt.Fprintf(&script, "prelocked=%d\n", prelocked)
+	// Issue 20 / full review M3d: the old uncoloured accent copies are forgotten in this same shell, before it reports
+	// success, so a link lost afterwards cannot leave them to be written back over the new files.
+	forget := ""
+	for _, app := range selected {
+		if slices.Contains(accentApps, app.name) {
+			forget += "rm -rf '" + root + "/MTools-accent/apps/" + app.name + "'\n"
+		}
+	}
 	script.WriteString(`lock="` + installLock + `"
 fail() { echo "$1" >&2; exit 1; }
 paths() {
@@ -1876,6 +2570,8 @@ cleanup() {
                 if test ! -e "$stage" && test -d "$live"; then
                     "$ops" move "$live" "$stage" || rollback_failed=1
                 fi
+                # A first-time app that is off the car again is no longer published: without its marker the folder is a half upload.
+                if test -f "$fresh" && test ! -e "$live" && test ! -L "$live"; then rm -f "$fresh"; fi
                 if test -d "$old"; then
                     if test -e "$live" || test -L "$live"; then
                         rollback_failed=1
@@ -1896,6 +2592,8 @@ cleanup() {
                 fi
             fi
         done
+        if test "$lang_new" = 1; then "$ops" move "$lang" "$tx/ID6-lang.bin" || rollback_failed=1; fi
+        if test "$lang_old" = 1; then "$ops" move "$tx/old-ID6-lang.bin" "$lang" || rollback_failed=1; fi
     fi
     if test "$rollback_failed" = 1; then
         echo 'Rollback needs inspection. The install lock and backups were kept.' >&2
@@ -1909,8 +2607,11 @@ cleanup() {
 }
 locked=0
 done_ok=0
+lang_old=0
+lang_new=0
 trap cleanup 0
 trap 'fail "Publication received a stop signal."' HUP INT TERM
+trap '' PIPE   # a lost SSH link must not stop it half way: it finishes, rolls back or keeps the lock (as the uninstall script)
 if test "$prelocked" != 1 && ! mkdir "$lock"; then
     if test -e "$lock" || test -L "$lock"; then
         fail 'The install lock already exists. Check for an active or interrupted install before retrying.'
@@ -1918,6 +2619,18 @@ if test "$prelocked" != 1 && ! mkdir "$lock"; then
     fail 'Could not create the install lock.'
 fi
 locked=1
+# An install: the staged language file goes in, the old one aside; none staged (English) only moves the old one aside.
+lang="$root/ID6-lang.bin"
+if test "$prelocked" = 1; then
+    if test -e "$lang" || test -L "$lang"; then
+        "$ops" move "$lang" "$tx/old-ID6-lang.bin" || fail 'Could not move the old language file aside.'
+        lang_old=1
+    fi
+    if test -f "$tx/ID6-lang.bin"; then
+        "$ops" move "$tx/ID6-lang.bin" "$lang" || fail 'Could not publish the language file.'
+        lang_new=1
+    fi
+fi
 # M Apps and its five apps are never live together: move the other side aside first (its settings stay).
 for app in $swap; do
     paths
@@ -1941,6 +2654,22 @@ for entry in $apps; do
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
     test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
 done
+`)
+	// Every app just published goes into installedRecord, once. Best effort: a name that could not be written only
+	// means "Remove all apps" under an older app list does not know that app, as before.
+	script.WriteString(forget + `installed="` + installedRecord + `"
+if test ! -L "$installed"; then
+    for entry in $apps; do
+        app=${entry%%:*}
+        known=0
+        if test -f "$installed"; then
+            while read -r name; do
+                if test "$name" = "$app"; then known=1; fi
+            done < "$installed"
+        fi
+        if test "$known" = 0; then echo "$app" >> "$installed"; fi
+    done
+fi
 done_ok=1
 `)
 	return script.Bytes()
@@ -1956,17 +2685,25 @@ done_ok=1
 // selected touches only those apps' own folder and stray files, leaving
 // the rest of the install untouched.
 func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
-	// Uninstall always works, whatever lock is on the car (owner, 2026-12-09, issue #7: a car with every app
+	// Uninstall always works, whatever lock is on the car (2026-12-09, issue #7: a car with every app
 	// installed could neither reinstall nor uninstall). An existing lock is not deleted: it is moved into this
 	// uninstall's backup folder as stale-lock, next to the plugin folders it removes, and a fresh lock is taken.
-	lockCheck := "if test -e " + installLock + " || test -L " + installLock + "; then echo locked; fi"
-	lock, err := r.run(lockCheck, nil, 512)
+	lock, err := r.run(installLockCheck, nil, 512)
 	if err != nil {
 		return "", nil, fmt.Errorf("install lock check failed: %w", err)
 	}
 	locked := strings.TrimSpace(string(lock)) == "locked"
 	if !locked && len(bytes.TrimSpace(lock)) != 0 {
-		return "", nil, errors.New("unexpected response from the install-lock check")
+		return "", nil, fmt.Errorf("the install-lock check got an answer it does not know: %q. Nothing was changed; "+
+			"restart iDrive and try again, or pull diagnostics", firstLine(lock))
+	}
+	// Full review S3: a first Uninstall that ran out of time can leave MTools' tools still putting iDrive's files back.
+	// A second one must not take the lock over and start them again at the same time (Restart already waits).
+	if locked {
+		if busy, _ := r.run(mtoolsBusyCheck, nil, 512); strings.TrimSpace(string(busy)) == "busy" {
+			return "", nil, because("toolsbusy", errors.New("MTools is still putting iDrive's files back from the last uninstall. "+
+				"Wait a minute, then press Uninstall again"))
+		}
 	}
 	releaseOwned := false
 	defer func() {
@@ -2001,10 +2738,14 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 		}
 		releaseOwned = true
 	}
+	var recorded []string
+	if len(selected) == 0 {
+		recorded = recordedApps(r) // read under the lock: no install can be adding to it
+	}
 	releaseOwned = false // A failed or interrupted script owns rollback and lock retention.
-	out, err := runMutation(r, "/bin/sh -s", uninstallScript(tx, selected, true), 4096)
+	out, err := runLonger(r, "/bin/sh -s", uninstallAllScript(tx, selected, recorded, true), 4096)
 	if err != nil {
-		return tx, strings.Fields(string(out)), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err)
+		return tx, strings.Fields(string(out)), because(whenLost("removelost", err), fmt.Errorf("uninstall interrupted; inspect %s for the outcome and any rollback: %w", tx, err))
 	}
 	// Verification, retention and unlock completed in that same remote shell.
 	// There must be no follow-up SSH call needed to finish a successful removal.
@@ -2012,14 +2753,15 @@ func uninstall(r remoteRunner, selected []plugin) (string, []string, error) {
 }
 
 // uninstallNames is every plugin folder Uninstall removes for this
-// selection: the selected apps alone, or, if selected is empty, every app.
-func uninstallNames(selected []plugin) []string {
+// selection: the selected apps alone, or, if selected is empty, every app
+// and recorded (recordedApps: this installer's apps the app list lacks).
+func uninstallNames(selected []plugin, recorded []string) []string {
 	if len(selected) == 0 {
-		names := make([]string, 0, len(apps))
+		names := make([]string, 0, len(apps)+len(recorded))
 		for _, app := range apps {
 			names = append(names, app.name)
 		}
-		return names
+		return append(names, recorded...)
 	}
 	names := make([]string, len(selected))
 	for i, app := range selected {
@@ -2029,6 +2771,11 @@ func uninstallNames(selected []plugin) []string {
 }
 
 func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
+	return uninstallAllScript(tx, selected, nil, held...)
+}
+
+// uninstallAllScript is uninstallScript; "Remove all apps" (no selected) also removes recorded.
+func uninstallAllScript(tx string, selected []plugin, recorded []string, held ...bool) []byte {
 	clean := selected
 	if len(clean) == 0 {
 		clean = apps
@@ -2038,7 +2785,7 @@ func uninstallScript(tx string, selected []plugin, held ...bool) []byte {
 	if len(held) > 0 && held[0] {
 		prelocked = 1
 	}
-	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nprelocked=%d\n", root, tx, fileOpsName, strings.Join(uninstallNames(selected), " "), prelocked)
+	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nprelocked=%d\n", root, tx, fileOpsName, strings.Join(uninstallNames(selected, recorded), " "), prelocked)
 	script.WriteString(`lock="` + installLock + `"
 fail() { echo "$1" >&2; exit 1; }
 cleanup() {
@@ -2070,6 +2817,7 @@ locked=0
 done_ok=0
 trap cleanup 0
 trap 'fail "Uninstall received a stop signal."' HUP INT TERM
+trap '' PIPE   # a lost SSH link must not stop it half way: it finishes, rolls back or keeps the lock (full review S3)
 if test "$prelocked" != 1 && ! mkdir "$lock"; then fail 'The install lock already exists.'; fi
 locked=1
 case " $apps " in
@@ -2093,10 +2841,11 @@ case " $apps " in
         # BEFORE removing the app, or nothing would be left to undo it (review 2026-11-27). Only if MTools ever
         # saved a factory copy (it does so before its first write). 0 = restored or already factory,
         # 17 = restored but the partition stayed writable (a restart fixes it). The backup folder is kept.
+        # Without the app itself only its kept folder is left: nothing to put back, never a reason to stop.
         tool="$root/Plugins/MTools/mtools-picture-qnx"
-        if test -d "$root/MTools-picture"; then
+        if test -d "$root/MTools-picture" && test -d "$root/Plugins/MTools"; then
             test -x "$tool" || fail 'MTools changed the car picture but its picture tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --restore --brand "${HMI_BRAND:-00}"
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$tool" --restore --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
             case $code in
                 0|17) ;;
@@ -2106,26 +2855,40 @@ case " $apps " in
         # The same for the accent colour: factory orange back on iDrive's own files and our apps' buttons before
         # the colour tool goes. 0 = done or already factory, 17 = done, partition stayed writable.
         accent="$root/Plugins/MTools/mtools-accent-qnx"
-        if test -d "$root/MTools-accent"; then
+        if test -d "$root/MTools-accent" && test -d "$root/Plugins/MTools"; then
             test -x "$accent" || fail 'MTools changed the accent colour but its colour tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$accent" --restore --brand "${HMI_BRAND:-00}"
+            rm -f "$root/MTools-accent/gauge"   # the Sport displays' own colour goes too: --restore would keep it
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$accent" --restore --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
             case $code in
                 0|17) ;;
-                *) fail "MTools could not put the factory accent colour back (code $code); MTools was kept installed. Choose Accent colour > Factory orange in MTools, then uninstall again." ;;
+                *) fail "MTools could not put the factory accent colour back (code $code); MTools was kept installed. Choose Accent colour > Factory colour in MTools, then uninstall again." ;;
             esac
         fi
         # And the normal iDrive theme: also the way back from the laptop if the screen stays blank with the M theme.
         # 0 = done, 4 = already normal, 17 = done, partition stayed writable, 18 = a software update replaced it.
         theme="$root/Plugins/MTools/mtools-theme-qnx"
-        if test -d "$root/MTools-theme"; then
+        if test -d "$root/MTools-theme" && test -d "$root/Plugins/MTools"; then
             test -x "$theme" || fail 'MTools changed the iDrive theme but its theme tool is missing; MTools was kept installed.'
-            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}"
+            # --purge: the unpacked theme (2026-12-26) goes too once the normal theme is back; an older tool says 2
+            LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --purge --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
             code=$?
+            if test $code = 2; then
+                LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib:/fs/sda0/lib "$theme" --off --brand "${HMI_BRAND:-00}" >>"$tx/mtools-tools.log" 2>&1
+                code=$?
+            fi
             case $code in
                 0|4|17|18) ;;
                 *) fail "MTools could not put the normal iDrive theme back (code $code); MTools was kept installed. Choose iDrive theme > BMW in MTools, then uninstall again." ;;
             esac
+        fi
+        # The theme packs on the hard disk (themes.go) go with the app that uses them. BMW keeps that drive read-only:
+        # writable only for the delete, and only if it was not. Never a reason to keep MTools.
+        if test -d ` + themesDir + `; then
+            hdd_rw=0
+            if ! test -w ` + hddMount + `; then mount -u -o rw ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1 && hdd_rw=1; fi
+            rm -r ` + themesDir + ` >>"$tx/mtools-tools.log" 2>&1
+            if test $hdd_rw = 1; then mount -u -o ro ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1; fi
         fi
         ;;
 esac
@@ -2142,6 +2905,11 @@ done
 	for _, app := range clean {
 		fmt.Fprintf(&script, "mkdir \"$tx/settings-%s\" || fail 'Could not back up settings.'\n", app.name)
 		for _, name := range appExtraFiles[app.name] {
+			// MLaunch's saved times stay when chosen apps are removed (2026-12-23: a look changed by removing
+			// and adding again reset the times); "Remove all apps" takes them like every setting.
+			if len(selected) != 0 && strings.HasPrefix(name, "MLaunch.") && name != "MLaunch.mode" {
+				continue
+			}
 			fmt.Fprintf(&script, `if test -e "$root/%[1]s" || test -L "$root/%[1]s"; then
     test ! -L "$root/%[1]s" || fail 'Settings path is a symlink.'
     "$ops" move "$root/%[1]s" "$tx/settings-%[2]s/%[1]s" || fail 'Could not back up settings.'
@@ -2155,6 +2923,36 @@ fi
     fi
 done
 done_ok=1
+# The app themes stored on the hard disk (app_themes.go) go with their app, and all of them with MTools, the app that
+# switches them; the notes on the app flash too. Writable only for the delete, and only if it was not.
+looks=` + looksStore + `
+notes="` + lookNotes + `"
+looks_all=0
+case " $apps " in *" MTools "*) looks_all=1;; esac
+if test -d "$notes" && test ! -L "$notes"; then
+    if test $looks_all = 1; then rm -rf "$notes"; else for app in $apps; do rm -f "$notes/$app.look" "$notes/$app.pending"; done; fi
+fi
+if test -d $looks; then
+    looks_gone=""
+    for app in $apps; do if test -d "$looks/$app"; then looks_gone="$looks_gone $app"; fi; done
+    if test $looks_all = 1 || test -n "$looks_gone"; then
+        hdd_rw=0
+        if ! test -w ` + hddMount + `; then mount -u -o rw ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1 && hdd_rw=1; fi
+        if test $looks_all = 1; then rm -r $looks >>"$tx/mtools-tools.log" 2>&1
+        else for app in $looks_gone; do rm -r "$looks/$app" >>"$tx/mtools-tools.log" 2>&1; done; fi
+        if test $hdd_rw = 1; then mount -u -o ro ` + hddMount + ` >>"$tx/mtools-tools.log" 2>&1; fi
+    fi
+fi
+# The removed apps leave installedRecord, so a folder of that name another installer makes later is never taken for ours.
+installed="` + installedRecord + `"
+if test -f "$installed" && test ! -L "$installed"; then
+    : > "$tx/installed"
+    while read -r name; do
+        case " $apps " in *" $name "*) ;; *) echo "$name" >> "$tx/installed";; esac
+    done < "$installed"
+    cat "$tx/installed" > "$installed"
+    rm -f "$tx/installed"
+fi
 (
 `)
 	script.Write(backupRetentionScript(tx, selected))

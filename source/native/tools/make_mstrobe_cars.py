@@ -1,4 +1,4 @@
-"""MStrobe's files for each car picture the installer offers (owner 2026-12-09; tools/mstrobe_cars.py draws the cars).
+"""MStrobe's files for each car picture the installer offers (2026-12-09; tools/mstrobe_cars.py draws the cars).
 
 For every car but the default M240i it writes plugin/mstrobe_cars/<car>/:
   MStrobe_ALL_Images.zip     the M240i's zip with the car picture 57600 and lamp layers 57601-57616 swapped

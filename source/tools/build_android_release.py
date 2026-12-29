@@ -25,6 +25,13 @@ def tag_ok(tag):
     return re.fullmatch(r"v\d+\.\d+\.\d+", tag) is not None
 
 
+def version_code(tag):
+    """The phone's update number, from the tag: v2.1.1 -> 20101. It was the commit count (258 at most), which differs
+    per branch (49 on the public one), so a build from another branch could be lower and phones would refuse it."""
+    major, minor, patch = (int(n) for n in tag[1:].split("."))
+    return major * 10000 + minor * 100 + patch
+
+
 def main():
     missing = [v for v in ("ID6_RELEASE_TAG",) + SIGNING if not os.environ.get(v)]
     if missing:
@@ -38,8 +45,7 @@ def main():
     if not key_in_source and not os.environ.get("ID6_PACK_PUBLIC_KEY"):
         sys.exit("No app-files public key: set packPublicKey in appfiles_key.go (go run ./tools/packkey new KEYFILE)")
     subprocess.run([sys.executable, "-B", "tools/build_android_lib.py"], cwd=ROOT, check=True)
-    count = subprocess.check_output(["git", "rev-list", "--count", "HEAD"], cwd=ROOT, text=True).strip()
-    env = dict(os.environ, ID6_VERSION_CODE=count)
+    env = dict(os.environ, ID6_VERSION_CODE=str(version_code(os.environ["ID6_RELEASE_TAG"])))
     gradlew = ANDROID / ("gradlew.bat" if os.name == "nt" else "gradlew")
     subprocess.run([str(gradlew), "clean", "assembleRelease", "--console=plain", "-q"], cwd=ANDROID, env=env,
                    check=True)

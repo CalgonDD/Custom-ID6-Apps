@@ -103,7 +103,7 @@ run() {
     done
     if test $(used_kb) -ge $((CAP_KB - 1)); then stopped=full; echo F; echo "(stopped: 3 MB snapshot limit reached)" >> "$part"; fi
 }
-WORKERS='mboost-collector-qnx mshift-qnx mhdlive-qnx mcodes-qnx mstrobe-qnx mtemp-qnx mlaunch-qnx mservice-qnx bm3-qnx mgflasher-qnx mhybrid-qnx'
+WORKERS='mboost-collector-qnx mshift-qnx mhdlive-qnx mcodes-qnx mstrobe-qnx mtemp-qnx mlaunch-qnx mservice-qnx bm3-qnx mgflasher-qnx mhybrid-qnx mxdrive-qnx mdpf-qnx mtyres-qnx mdrive-health-qnx'
 
 section_syslog() {
 echo '=== recent system log (last 200 lines) ==='
@@ -188,6 +188,10 @@ pidin 2>&1 | grep -iE 'collector|mhdlive-qnx|mhd-qnx|mshift|mhdlive-worker|mshif
 echo
 echo '=== MTools snow log (/dev/shmem/mtools-snow.log: the screens it saw and the size it used) ==='
 cat /dev/shmem/mtools-snow.log 2>&1
+echo
+echo '=== MTools effects (which are on, and the level) ==='
+ls -l /var/opt/hmi/data/ID5/MTools-*.on 2>&1
+cat /var/opt/hmi/data/ID5/MTools-effect-level 2>&1
 echo
 echo '=== MTools accent colour (saved colour, probation, last colour tool log) ==='
 cat /var/opt/hmi/data/ID5/MTools-accent/colour /var/opt/hmi/data/ID5/MTools-accent/probation 2>&1
@@ -281,7 +285,13 @@ echo '=== mount ==='
 mount
 echo
 echo '=== display ==='
-/opt/sys/bin/LayerManagerControl get screen 0 2>&1
+LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl get layer 0x80000000 2>&1
+echo
+echo '=== picture size each installed app was fitted for (1280x480 fitted inside the "original size" above; another size here: touch misses the buttons) ==='
+for f in /var/opt/hmi/data/ID5/Plugins/*/*.xml; do
+    test -r "$f" || continue
+    echo "$f: $(sed -n 's/.*<property id="9" value="\([0-9]*\)".*/\1/p' "$f" | grep -v '^379$' | sed -n 1p)x$(sed -n 's/.*<property id="10" value="\([0-9]*\)".*/\1/p' "$f" | grep -v '^334$' | sed -n 1p)"
+done
 echo
 echo '=== touch coding ==='
 for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do
@@ -384,7 +394,8 @@ for f in /var/opt/hmi/data/ID5/MCodes-scan.txt /var/opt/hmi/data/ID5/MCodes-clea
 done
 # Exhaust flap state: who holds it (0 car, 1 open, 2 closed) and which DME format worked
 # (1 = 60FD x100, 2 = 60FD with hold time (S55 family), 3 = 611E regulated, 0 = none / vacuum).
-for f in /var/opt/hmi/data/ID5/MCodes-flap-mode /var/opt/hmi/data/ID5/MCodes-flap-variant; do
+# MCodes-flap-revs: 1 = "Opens with revs" chosen. MCodes-wheel: the taught steering-wheel button.
+for f in /var/opt/hmi/data/ID5/MCodes-flap-mode /var/opt/hmi/data/ID5/MCodes-flap-variant /var/opt/hmi/data/ID5/MCodes-flap-revs /var/opt/hmi/data/ID5/MCodes-wheel; do
     test -f "$f" || { echo "($f not present)"; continue; }
     v=; read -r v < "$f"; echo "-- $f: $v --"
 done
@@ -480,6 +491,7 @@ pass1() {
 section_lighting() {
 echo '=== MStrobe: lighting module identity (read-only UDS reads, no writes) ==='
 dir="/var/opt/hmi/data/ID5/Plugins/MStrobe"
+test -d "$dir" || dir="/var/opt/hmi/data/ID5/Plugins/MApps"   # M Apps carries MStrobe's worker and gateway-ip.txt
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
 if ! test -d "$dir"; then
@@ -544,6 +556,7 @@ echo
 section_modules() {
 echo '=== MStrobe: module address scan (read-only UDS reads 22 F150 / 22 4500, no writes) ==='
 dir="/var/opt/hmi/data/ID5/Plugins/MStrobe"
+test -d "$dir" || dir="/var/opt/hmi/data/ID5/Plugins/MApps"   # M Apps carries MStrobe's worker and gateway-ip.txt
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
 if ! test -x "$worker"; then
@@ -561,6 +574,7 @@ echo
 section_vehicle() {
 echo '=== MOST vehicle data probe (FBlock 05.00 from the V850; listen only) ==='
 dir="/var/opt/hmi/data/ID5/Plugins/MStrobe"
+test -d "$dir" || dir="/var/opt/hmi/data/ID5/Plugins/MApps"   # M Apps carries MStrobe's worker and gateway-ip.txt
 worker="$dir/mstrobe-qnx"
 gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
 if ! test -x "$worker"; then
@@ -575,12 +589,105 @@ fi
 echo
 }
 
+section_mtyres() {
+echo '=== MDrive / MTyres: one tyre read (05.00.C01/C02/C09 Gets, read-only) ==='
+dir="/var/opt/hmi/data/ID5/Plugins/MDrive"
+test -x "$dir/mtyres-qnx" || dir="/var/opt/hmi/data/ID5/Plugins/MTyres"
+worker="$dir/mtyres-qnx"
+if ! test -x "$worker"; then
+    echo "(neither MDrive nor MTyres is installed, or the tyre reader is missing - install one, then pull this section again)"
+else
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --once 2>&1
+    echo "(tyre read exit status $?)"
+fi
+f="/var/opt/hmi/data/ID5/MDrive-tyre-units"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-tyre-units: $v"; else echo "MDrive-tyre-units: (not present)"; fi
+f="/var/opt/hmi/data/ID5/MDrive-sport"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport: $v"; else echo "MDrive-sport: (not present)"; fi
+f="/var/opt/hmi/data/ID5/MDrive-sport-top"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MDrive-sport-top: $v"; else echo "MDrive-sport-top: (not present)"; fi
+f="/var/opt/hmi/data/ID5/MTyres-units"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MTyres-units: $v"; else echo "MTyres-units: (not present)"; fi
+pidin 2>&1 | grep -i -e mtyres-qnx
+echo
+}
+
+section_mdrive() {
+echo '=== MDrive recordings (newest first; the newest is printed whole, 2 MB at most) ==='
+logs="/var/opt/hmi/data/ID5/MDrive-logs"
+if ! test -d "$logs"; then
+    echo "(no recordings yet: MDrive > Record > Start recording)"
+else
+    ls -lt "$logs" 2>&1
+    newest=
+    for f in $(ls -t "$logs"/drive-*.csv 2>/dev/null); do newest=$f; break; done   # no "head" on the unit
+    if test -n "$newest"; then
+        echo "-- $newest --"
+        dd if="$newest" bs=1048576 count=2 2>/dev/null || echo "(dd could not read $newest)"
+    fi
+fi
+for f in /var/opt/hmi/data/ID5/MDrive-health-log.txt.previous /var/opt/hmi/data/ID5/MDrive-health-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+echo
+}
+
+section_mxdrive() {
+echo '=== MxDrive: xDrive modules (read-only reads, no writes) ==='
+dir="/var/opt/hmi/data/ID5/Plugins/MxDrive"
+worker="$dir/mxdrive-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MxDrive is not installed, or its worker is missing - install MxDrive, then pull this section again)"
+else
+    test -n "$gateway" && "$worker" --host "$gateway" --status 2>&1
+    echo '--- the same through the MOST tunnel (no OBD needed; reads only) ---'
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --status 2>&1
+fi
+for f in /var/opt/hmi/data/ID5/MxDrive-log.txt.previous /var/opt/hmi/data/ID5/MxDrive-log.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+f="/var/opt/hmi/data/ID5/MxDrive-accepted"
+if test -f "$f"; then v=; read -r v < "$f"; echo "MxDrive-accepted: $v"; else echo "MxDrive-accepted: (not present)"; fi
+pidin 2>&1 | grep -i mxdrive-qnx
+echo
+}
+
+section_mdpf() {
+echo '=== MDPF: particulate filter (read-only reads, no commands) ==='
+dir="/var/opt/hmi/data/ID5/Plugins/MDPF"
+worker="$dir/mdpf-qnx"
+gateway=$(cat "$dir/gateway-ip.txt" 2>/dev/null)
+if ! test -x "$worker"; then
+    echo "(MDPF is not installed, or its worker is missing - install MDPF, then pull this section again)"
+else
+    test -n "$gateway" && "$worker" --host "$gateway" --status 2>&1
+    echo '--- the same through the MOST tunnel (no OBD needed; reads only) ---'
+    LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib "$worker" --most --status 2>&1
+fi
+for f in /var/opt/hmi/data/ID5/MDPF-log.txt.previous /var/opt/hmi/data/ID5/MDPF-log.txt /var/opt/hmi/data/ID5/MDPF-saved.txt /var/opt/hmi/data/ID5/MDPF-cancel.txt; do
+    test -f "$f" || { echo "($f not present)"; continue; }
+    echo "-- $f --"
+    dd if="$f" bs=1048576 count=1 2>/dev/null || echo "(dd could not read $f)"
+done
+pidin 2>&1 | grep -i mdpf-qnx
+echo
+}
+
 pass2() {
     :
     run lighting
     run mhybrid
     run modules
     run vehicle
+    run mtyres
+    run mdrive
+    run mxdrive
+    run mdpf
 }
 
 pass1

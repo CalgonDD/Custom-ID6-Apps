@@ -1,4 +1,4 @@
-/* MHybrid's requests and reply decoders (design docs/superpowers/specs/2026-12-10-mhybrid-design.md 5.3).
+/* MHybrid's requests and reply decoders.
  * Pure: no I/O. The battery unit (ECU 0x07) is only ever asked `22 xx xx`, the DME (0x12) `01 05` / `01 42`. */
 #ifndef HYBRID_PROTO_H
 #define HYBRID_PROTO_H

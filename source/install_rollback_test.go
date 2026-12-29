@@ -168,6 +168,29 @@ func TestUninstallKeepsMCodesWhenFlapReleaseIsUnconfirmed(t *testing.T) {
 	}
 }
 
+// Tools keeps its MTools-theme, MTools-accent and MTools-picture folders when it is removed. Removing everything again
+// then stopped with "its theme tool is missing; MTools was kept installed" (log of 2026-12-28).
+func TestUninstallAgainWithoutMToolsIsNotRefused(t *testing.T) {
+	for _, left := range []string{"MTools-theme", "MTools-accent", "MTools-picture"} {
+		dir := t.TempDir()
+		testPlugin(t, dir, "MBoost")
+		if err := os.MkdirAll(filepath.Join(dir, left), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := uninstall(shellFixture{dir: dir}, []plugin{apps[0], mtoolsApp(t)}); err != nil {
+			t.Fatal(left, "without MTools stopped the uninstall:", err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "Plugins", "MBoost")); !os.IsNotExist(err) {
+			t.Fatal("MBoost was not removed", err)
+		}
+		// Installed, but without its tool: still refused.
+		testPlugin(t, dir, "MTools")
+		if _, _, err := uninstall(shellFixture{dir: dir}, []plugin{mtoolsApp(t)}); err == nil || !strings.Contains(err.Error(), "tool is missing") {
+			t.Fatal(left, "with MTools but no tool must stop the uninstall:", err)
+		}
+	}
+}
+
 func TestInterruptedUninstallIsNotOfferedAsStagedOnlyRecovery(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "AppInstaller-install-lock"), 0755); err != nil {
@@ -188,7 +211,7 @@ func TestInterruptedUninstallIsNotOfferedAsStagedOnlyRecovery(t *testing.T) {
 	}
 }
 
-// The owner's car, 2026-11-18: the laptop was locked mid-install. Every app was still live, one
+// One car, 2026-11-18: the laptop was locked mid-install. Every app was still live, one
 // transaction had staged only new-MBoost, and the previous install's transaction held old-* for every app.
 func TestInstallInterruptedWhileUploadingIsRecoverable(t *testing.T) {
 	for _, finished := range []bool{true, false} { // with and without the best-effort "complete" marker
@@ -241,7 +264,7 @@ func TestPublicationStoppedBetweenAppsStillNeedsReview(t *testing.T) {
 	}
 	// A lone empty lock with nothing staged was "review" too until issue #7 (2026-12-09): it left a car with every
 	// app installed and no way to clear the lock from the installer. It is clearable now (the person still presses
-	// "Clear lock and install", and the lock is checked again then).
+	// "Clean up and install", and the lock is checked again then).
 	if err := os.RemoveAll(tx); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +274,7 @@ func TestPublicationStoppedBetweenAppsStillNeedsReview(t *testing.T) {
 }
 
 // Issue #7 (2026-12-09): every app installed, but the lock was never released (an empty lock directory, every
-// transaction finished, or none at all). Nothing is half-done, so the install offers "Clear lock and install".
+// transaction finished, or none at all). Nothing is half-done, so the install offers "Clean up and install".
 func TestEmptyLockAfterFinishedInstallsOffersRecovery(t *testing.T) {
 	for _, withTx := range []bool{true, false} {
 		dir := t.TempDir()
@@ -292,7 +315,28 @@ func TestEmptyLockAfterFinishedInstallsOffersRecovery(t *testing.T) {
 	}
 }
 
-// Owner, 2026-12-09 (issue #7): uninstall must always work, whatever lock is left on the car. The old lock is not
+// Full review S3: a second Uninstall while MTools' tools are still putting files back from the first one waits: the
+// lock is not taken over and nothing is changed.
+func TestUninstallWaitsForRunningMToolsTools(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(dir, "AppInstaller-install-lock")
+	if err := os.MkdirAll(lock, 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := uninstall(shellFixture{dir: dir, pidin: "  1234   1 /var/opt/hmi/data/ID5/Plugins/MTools/mtools-accent-qnx 10r RECEIVE"},
+		[]plugin{apps[0]})
+	if err == nil || !strings.Contains(err.Error(), "Wait a minute") {
+		t.Fatalf("uninstall took the lock while a tool ran: %v", err)
+	}
+	if _, e := os.Stat(lock); e != nil {
+		t.Fatalf("the lock was moved: %v", e)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, backupPrefix+"*")); len(left) != 0 {
+		t.Fatalf("uninstall changed the car: %v", left)
+	}
+}
+
+// 2026-12-09 (issue #7): uninstall must always work, whatever lock is left on the car. The old lock is not
 // deleted: it is moved into the uninstall's own backup folder as stale-lock, and the uninstall takes a fresh one.
 func TestUninstallAlwaysWorksWithAnyLock(t *testing.T) {
 	for _, kind := range []string{"empty", "nonempty", "file"} {

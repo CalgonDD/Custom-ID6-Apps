@@ -15,6 +15,10 @@ class MacOSPayloadArchiveTest(unittest.TestCase):
             entries = {
                 "payload/MHybrid/MHybrid.manifest": "MHybrid",
                 "payload/SaveDiag/SaveDiag.manifest": "SaveDiag",
+                "payload/MDrive/MDrive.manifest": "MDrive",
+                "payload/MxDrive/MxDrive.manifest": "MxDrive",
+                "payload/MDPF/MDPF.manifest": "MDPF",
+                "payload/MTyres/MTyres.manifest": "MTyres",
                 "payload/mhdlive-v2/MHDLive.xml": "MHDLive V2",
                 "payload/unknown/ignored": "ignored",
             }

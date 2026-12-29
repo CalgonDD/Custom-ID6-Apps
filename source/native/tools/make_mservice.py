@@ -1,5 +1,5 @@
-"""MService (service history app, owner-approved design v2 2026-12-08: design/mservice/MSERVICE_DESIGN_v2_2026-12-08.md and
-previews_v2). Writes everything the app needs, the MCodes way (tools/make_mcodes_fullscreen.py):
+"""MService (service history app, design v2,
+2026-12-08). Writes everything the app needs, the MCodes way (tools/make_mcodes_fullscreen.py):
 
   plugin/MService_screen.pak   the full-screen pack for src/dash_screen.c: eight page backgrounds, 55 tile places with
                                their knob rings, and the text models the plugin fills in
@@ -29,7 +29,7 @@ NATIVE = Path(__file__).resolve().parents[1]
 APP = "MService"
 CONNECTOR = 250          # free: no app here or in the Doom fork uses it
 WEIGHT = 214             # tools/set_list_order.py keeps every app's weight in alphabetical order
-BG = 0x08090B
+BG = fs_tiles.BG
 W, H = 1280, 480
 TEXT, DIM = fs_tiles.TEXT, fs_tiles.DIM
 PAGES = (100, 101, 102, 103, 105, 106, 107, 108, 109, 110)
@@ -92,13 +92,13 @@ PLACES = (
     row_places(109) + bottom(["Previous page", "Next page", "Read again", "Back to the list"], 109,           # 56-65
                              [("ra", 73), ("ra", 74), ("ra", 75), ("back", 100)]) +
     [((330, 372, 300, 68), 110, ("ra", 76), "Reset"), ((650, 372, 300, 68), 110, ("back", 109), "Back to the list")])  # 66-67
-# The date-format tile (owner-approved 2026-12-09, previews in Previews/MService_date_format_2026-12-09): one push
+# The date-format tile (2026-12-09): one push
 # switches every date MService shows between UK (day.month.year) and US (month/day/year). Its UK picture is the usual
 # tile picture; the US one is DATE_US_IMAGE.
 DATE_PLACE = 32
 DATE_SUB = {"Date: UK": "day.month.year", "Date: US": "month/day/year"}
 assert PLACES[DATE_PLACE][3] == "Date: UK" and TILE_IMAGE0 + FIRST_BLOCK <= BADGE_IMAGE0
-# The units tile (owner-approved 2026-12-09, previews in Previews/MService_units_2026-12-09): one push switches the
+# The units tile (2026-12-09): one push switches the
 # mileage MService shows and takes between km and miles. The car is always written km. Its km picture is the usual
 # tile picture; the miles one is UNITS_MI_IMAGE (and Read current's is READ_MI_IMAGE).
 UNITS_PLACE, READ_PLACE = 30, 24
@@ -169,10 +169,10 @@ def background(page):
     d = ImageDraw.Draw(im)
     d.text((W - 24, 22), CORNER[page], font=fs_tiles.font(18), fill=DIM, anchor="rm")
     if page in (100, 101, 102, 105, 107, 109):
-        d.rounded_rectangle([40, 56, W - 40, 92], 8, fill=(26, 30, 38))
+        fs_tiles.panel(im, [40, 56, W - 40, 92], "bar")
     if page in (100, 109):
         for i, y in enumerate(ROW_Y):
-            d.rounded_rectangle([40, y, W - 40, y + 40], 6, fill=(20, 23, 29) if i % 2 == 0 else (16, 18, 23))
+            fs_tiles.panel(im, [40, y, W - 40, y + 40], f"row{i % 2}")
     elif page == 101:
         d.text((W // 2, 278), "Push an item to add it, push again to take it off.  Every entry is saved as done on time.",
                font=fs_tiles.font(17), fill=DIM, anchor="mm")

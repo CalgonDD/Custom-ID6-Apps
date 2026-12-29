@@ -19,6 +19,7 @@ struct diag_link {
     int fd, lock;                     /* HSFZ connection and lease lock, -1 when closed */
     int held;                         /* diag_link_hold()'s lease on MOST, else -1 */
     int on_most, most_usable, lost;
+    int busy;                         /* the last request's -3: another worker held the link, the car was not asked */
     int hsfz_seen;                    /* HSFZ has connected: never switch to MOST */
     unsigned hsfz_fails;              /* failed HSFZ connects in a row */
     uint64_t retry_at, lease_until, most_retry_at;
@@ -43,12 +44,18 @@ int  diag_link_hold(struct diag_link *);
 void diag_link_release(struct diag_link *);
 void diag_link_drop(struct diag_link *);       /* HSFZ: release fd+lock, retry later; MOST: no-op */
 int  diag_link_on_most(const struct diag_link *);
+/* A gauge worker found no OBD gateway and went to the MOST tunnel; cleared when one connects again. */
+int  diag_link_hsfz_unreachable(void);
+int  diag_link_busy(const struct diag_link *);   /* the last -3 was a busy link, not a silent car */
 /* MOST link gone, or HSFZ gone after having worked in this process: a loop worker should exit 1
    so the plugin restarts it and the fresh process can choose MOST. */
 int  diag_link_lost(const struct diag_link *);
 /* Session mode on HSFZ: 1 when the lease should go to a waiting worker; the link has then released it
    and backs off. 0 on MOST. */
 int  diag_link_should_yield(struct diag_link *, uint64_t now);
+/* Wait ms between requests; a held HSFZ link answers the gateway's alive checks meanwhile (issue 87).
+   -1 when the gateway closed the link (it is dropped). */
+int  diag_link_wait(struct diag_link *, unsigned ms);
 void diag_link_tick(struct diag_link *);       /* arms the 60 s loop alarm while on MOST */
 void diag_link_close(struct diag_link *);      /* bounded shutdown */
 /* Plain HSFZ, for workers that never use MOST: a connected fd or -1, and one request on it with
@@ -60,7 +67,7 @@ int  diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned
 /* A transport event: stderr, the system log (QNX) and ID6_DATA_ROOT/MOST-events.txt (64 KiB, one
    .previous kept), which the installer's diagnostics pull collects. For rare events only. */
 void diag_link_event(const struct diag_link *, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-/* One-shot: hold the lease for the run, retrying up to 2000 ms. 0 when not held, errno from the last try. */
+/* One-shot: hold the lease for the run, retrying up to 3000 ms. 0 when not held, errno from the last try. */
 int  diag_link_reserve_oneshot(struct diag_link *);
 
 #endif

@@ -3,28 +3,32 @@
 package main
 
 import (
-	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"os/exec"
 )
+
+const (
+	keychainAccount = "ID6AppInstaller-password"
+	keychainService = "ID6AppInstaller"
+)
+
+func init() {
+	protectPassword, unprotectPassword = dpapiProtect, dpapiUnprotect
+	clearPasswordStore = dpapiClear
+}
 
 func dpapiProtect(plain []byte) ([]byte, error) {
 	if len(plain) == 0 {
 		return nil, nil
 	}
 	encoded := base64.StdEncoding.EncodeToString(plain)
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	account := base64.RawURLEncoding.EncodeToString(nonce)
 	cmd := exec.Command("security", "add-generic-password",
-		"-a", account, "-s", "ID6AppInstaller", "-w", encoded, "-U")
+		"-a", keychainAccount, "-s", keychainService, "-w", encoded, "-U")
 	if err := cmd.Run(); err != nil {
 		return nil, err
 	}
-	return []byte(account), nil
+	return []byte(keychainAccount), nil
 }
 
 func dpapiUnprotect(cipher []byte) ([]byte, error) {
@@ -32,8 +36,11 @@ func dpapiUnprotect(cipher []byte) ([]byte, error) {
 	if account == "" {
 		return nil, errors.New("empty macOS Keychain reference")
 	}
+	if account != keychainAccount {
+		return nil, errors.New("unknown macOS Keychain reference")
+	}
 	cmd := exec.Command("security", "find-generic-password",
-		"-a", account, "-s", "ID6AppInstaller", "-w")
+		"-a", keychainAccount, "-s", keychainService, "-w")
 	encoded, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -43,4 +50,9 @@ func dpapiUnprotect(cipher []byte) ([]byte, error) {
 		encoded = encoded[:n-1]
 	}
 	return base64.StdEncoding.DecodeString(string(encoded))
+}
+
+func dpapiClear() {
+	_ = exec.Command("security", "delete-generic-password",
+		"-a", keychainAccount, "-s", keychainService).Run()
 }

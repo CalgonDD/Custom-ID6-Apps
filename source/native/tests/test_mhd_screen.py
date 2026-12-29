@@ -24,7 +24,7 @@ sys.path.insert(0, str(NATIVE / "tools"))
 import preview_fs_mhd as design  # noqa: E402
 
 BINARY = NATIVE / "build" / ("mhd-screen.exe" if os.name == "nt" else "mhd-screen")
-# The pack the build ships: the owner's private one (MHD Tuning's logo, native/private/, not published) when it
+# The pack the build ships: the private one (MHD Tuning's logo, native/private/, not published) when it
 # is there - the reference then draws the logo too - else the public one in plugin/.
 PACK = next(p for p in (NATIVE / "private" / "plugin" / "MHDLive_screen.pak", NATIVE / "plugin" / "MHDLive_screen.pak")
             if p.is_file())
@@ -43,14 +43,22 @@ def differences(got, want, box=None):
 
 
 class MHDScreenTest(unittest.TestCase):
+    # test name -> a map names file given with --names (2026-12-27: the V2 look draws the user's names); False = a
+    # path with no file
+    NAMES = {"test_classic_ignores_names": b"Street\n\nRACE GAS 1\n"}
+
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="mhd_screen_")
         env = dict(os.environ, SCREEN_FAKE_DIR=self.dir)
+        names = self.NAMES.get(self._testMethodName)
+        self.args = [] if names is None else ["--names", str(Path(self.dir) / "names")]
+        if names:
+            (Path(self.dir) / "names").write_bytes(names)
         self.status = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.status.bind(("127.0.0.1", STATUS_PORT))
         self.status.settimeout(0.05)
         self.send = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.proc = subprocess.Popen([str(BINARY), "--pack", str(PACK)], env=env)
+        self.proc = subprocess.Popen([str(BINARY), "--pack", str(PACK)] + self.args, env=env)
         time.sleep(0.3)
 
     def tearDown(self):
@@ -130,6 +138,13 @@ class MHDScreenTest(unittest.TestCase):
         seen = self.run_for(1.6)
         self.assertIn((0, 7), seen)
         self.assertEqual(self.posts()[1], "clear")
+
+    def test_classic_ignores_names(self):
+        # Map names are for the V2 look only: Classic's page is the same with a names file beside it.
+        self.run_for(0.8, "show 1 1 1 1 1 " + REST)
+        self.assertDesign(1, {"map": 0, "exhaust": 0, "cooling": 1}, REST)
+        self.run_for(0.5, "show 2 3 1 1 2 " + REST)
+        self.assertDesign(2, {"map": 2, "exhaust": 0, "cooling": 1}, REST)
 
     def test_quit_restores_render_order(self):
         self.run_for(0.6, "show 0 1 1 1 1 " + REST)

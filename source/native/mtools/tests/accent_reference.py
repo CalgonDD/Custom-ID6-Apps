@@ -1,9 +1,9 @@
-"""Compare src/accent_core.h with the owner's emulator test G tool (make_accent_all.py) for many colours.
+"""Compare src/accent_core.h with the emulator reference tool (make_accent_all.py) for many colours.
 
 usage: python -I accent_reference.py TEST_EXE FACTORY_DIR MAKE_ACCENT_ALL_DIR WORK_DIR
-Scenes and arrows use test G's own do_scene / do_png / outline_plan (imported). Its do_shader needs the USSE
-disassembler (not on this PC), so the shader expectation is test G's do_shader rules applied at the known
-instruction offsets (the same offsets its disassembly found; the C code reproduced test G's #0066FF shaders byte
+Scenes and arrows use the reference tool's own do_scene / do_png / outline_plan (imported). Its do_shader needs the USSE
+disassembler (not on this PC), so the shader expectation is its do_shader rules applied at the known
+instruction offsets (the same offsets its disassembly found; the C code reproduced the reference #0066FF shaders byte
 for byte). Every file must match exactly (PNGs: same pixels).
 """
 import colorsys

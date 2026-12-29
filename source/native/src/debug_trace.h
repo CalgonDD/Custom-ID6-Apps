@@ -3,6 +3,7 @@
 
 #include "diagnostic_worker.h"
 #include "hmi_trace_protocol.h"
+#include "lang.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -110,7 +111,7 @@ private:
 #endif
 
 // Every updateModel() of every app goes through here, so the freeze rescue (HMI_RESCUE builds) sees how
-// long each one takes. See hmi_rescue.h and Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md.
+// long each one takes. See hmi_rescue.h.
 template <class Value>
 static inline void trace_update(bmw::PluginApp* instance,const char* app,unsigned model,const Value& value) {
     HmiTraceCall call(app,"model",instance,model);
@@ -118,6 +119,21 @@ static inline void trace_update(bmw::PluginApp* instance,const char* app,unsigne
     rescue_write_begin();
 #endif
     instance->updateModel(model,value);
+#ifdef HMI_RESCUE
+    rescue_write_end();
+#endif
+}
+
+// Every text an app writes to iDrive goes through here too: shown in the language the installer chose (src/lang.h).
+static inline void trace_update(bmw::PluginApp* instance,const char* app,unsigned model,const bmw::BasicString<char>& value) {
+    const char* english=value.raw();
+    const char* shown=tr(english);
+    HmiTraceCall call(app,"model",instance,model);
+#ifdef HMI_RESCUE
+    rescue_write_begin();
+#endif
+    if (shown==english) instance->updateModel(model,value);
+    else instance->updateModel(model,bmw::BasicString<char>(shown));
 #ifdef HMI_RESCUE
     rescue_write_end();
 #endif

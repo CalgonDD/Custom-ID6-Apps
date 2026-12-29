@@ -200,7 +200,7 @@ def map_app():
     small=ImageFont.truetype(font_path,18)
 
     def heading(text, width, custom=None):
-        # The owner's own heading picture (art/mhd/<custom>), if present:
+        # A private heading picture (art/mhd/<custom>), if present:
         # fitted inside width x 48 without stretching, centred, transparent around it.
         if custom and (ROOT.parent/"art"/"mhd"/custom).exists():
             picture=Image.open(ROOT.parent/"art"/"mhd"/custom).convert("RGBA")
@@ -218,7 +218,7 @@ def map_app():
     art=ROOT.parent/"art"/"mhd"
 
     def tile(stem, label, current, size):
-        """Owner art (art/mhd/<stem>[_current].png) scaled to size, or a plain fallback."""
+        """Private art (art/mhd/<stem>[_current].png) scaled to size, or a plain fallback."""
         path=art/f"{stem}{'_current' if current else ''}.png"
         if path.is_file():
             image=Image.open(path).convert("RGBA")
@@ -258,7 +258,7 @@ def map_app():
         # Max Cooling: 56012 = none; 56013 = On current; 56014 = Off current.
         images+=[(56012,strip(COOLING_MODES))]+[(56013+i,strip(COOLING_MODES,i)) for i in range(2)]
 
-        # Hover preview: the owner's picture, or both pages' tiles with nothing highlighted.
+        # Hover preview: the private picture, or both pages' tiles with nothing highlighted.
         def rows():
             return preview.mhdlive((strip(EXHAUST_MODES+COOLING_MODES,**second_row),strip(maps)))
         images+=[(56020,preview.picture(name,rows))]
@@ -307,15 +307,15 @@ def fault_app():
     Pages 103 (Battery & service) and 104 (Exhaust flap) are unchanged.
     Text lines are Richtext models the app fills in from its own tick. Image IDs 57000+ are MCodes' own."""
     name="MCodes"
-    doc, actions, models, states, page = entry(name,"MCodes",218,105,100,images=True)
+    doc, actions, models, states, page = entry(name,"MCodes",218,200,100,images=True)
     # 50 header, 84-89 code/status column, 90-95 description column, 70/74/75 clear page, 71-73 battery,
     # 77/78 flap
-    for model in [50,70,71,72,73,74,75,77,78]+list(range(84,96)):
+    for model in [50,70,71,72,73,74,75,77,78,79]+list(range(84,96)):   # 79: the wheel button's state
         ET.SubElement(models,"raDataModel",id=str(model),modelType="Richtext")
     ET.SubElement(models,"imageIdModel",id="80",imageId="57010")   # flap tiles, "Disabled" Active
     ET.SubElement(models,"imageIdModel",id="81",imageId="57002")   # invisible button image
     ET.SubElement(models,"imageIdModel",id="82",imageId=str(FAULT_PANEL))
-    for action in range(21,29):
+    for action in list(range(21,30))+[34,35]:   # 34: the wheel button, 35: opens with revs
         ET.SubElement(actions,"raAction",id=str(action))
     for action, target in ((30,101),(31,102),(32,103),(33,104)):
         ET.SubElement(actions,"hmiAction",id=str(action),target=str(target))
@@ -336,6 +336,7 @@ def fault_app():
     button(options,312,23,"Next page")
     button(options,313,24,"Previous page")
     button(options,314,31,"Clear fault codes...")
+    button(options,316,29,"Read all modules")
     content=ET.SubElement(codes,"components")
     panel=ET.SubElement(content,"image",id="328",model="82")
     position(panel,FAULT_PANEL_X,FAULT_PANEL_Y,FAULT_PANEL_W,FAULT_PANEL_H)

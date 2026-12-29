@@ -66,7 +66,7 @@ func TestBindingsMatchThePageFunctions(t *testing.T) {
 	}
 	sort.Strings(w)
 	sort.Strings(got)
-	if len(w) < 12 || strings.Join(w, ",") != strings.Join(got, ",") {
+	if len(w) < 11 || strings.Join(w, ",") != strings.Join(got, ",") {
 		t.Fatalf("page uses %v, bindings have %v", w, got)
 	}
 	shim, err := os.ReadFile("../android/app/src/main/assets/shim.js")
@@ -90,7 +90,7 @@ func TestDiscoverUsesLocalAddrs(t *testing.T) {
 		n.IP = net.ParseIP("192.168.1.5")
 		return []net.Addr{n}, nil
 	}
-	if _, err := discover(); err == nil || err.Error() != "no 169.254.x.x network adapter found, and no car answered on this device's other networks; check the ENET cable or join the Wi-Fi ENET adapter's network" {
+	if _, err := discover(); err != errNoReply {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -131,11 +131,11 @@ func TestCarSocketsGoThroughSocketControl(t *testing.T) {
 	old := socketControl
 	defer func() { socketControl = old }()
 	calls := 0
-	socketControl = func(uintptr) error { calls++; return errors.New("stop here") }
+	socketControl = func(uintptr, netip.Addr) error { calls++; return errors.New("stop here") }
 	if _, err := enetDial("", "169.254.1.1", "22", time.Second); err == nil || !strings.Contains(err.Error(), "stop here") {
 		t.Fatalf("enetDial: %v", err)
 	}
-	if gateways, heads := broadcast(enetLink{netip.MustParseAddr("169.254.1.2"), linkLocalNet}); len(gateways)+len(heads) != 0 {
+	if gateways, heads, _ := broadcast(enetLink{netip.MustParseAddr("169.254.1.2"), linkLocalNet}); len(gateways)+len(heads) != 0 {
 		t.Fatal("broadcast went ahead")
 	}
 	if calls != 2 {

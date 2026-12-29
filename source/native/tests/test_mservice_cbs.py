@@ -1,8 +1,8 @@
 """MService service status and reset (mservice-qnx --cbs-list / --cbs-reset ID) against a fake car over HSFZ.
 
 The fake answers as the cluster (0x60), the engine (0x12) and the DSC (0x29), each with its 22 F1 50 index and its own
-22 10 01 item list (design docs/superpowers/specs/2026-12-12-mservice-service-reset-design.md). Item bytes are made
-up; the layout is the research's (12 bytes per item, no count byte).
+22 10 01 item list. Item bytes are made
+up; the layout is the researched one (12 bytes per item, no count byte).
 
 Usage (from native/): python tests/test_mservice_cbs.py [path to worker] [TestClass ...]"""
 import glob
@@ -336,7 +336,7 @@ class CbsResetTest(Base):
         second = subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, timeout=60)
         first.communicate(timeout=60)
         self.assertEqual(len(self.car.sent(prefix="2E")), 1)
-        self.assertIn("E another MService job is running; nothing changed", second.stdout.splitlines())
+        self.assertIn("E another service job is running; nothing changed", second.stdout.splitlines())
 
 
 if __name__ == "__main__":

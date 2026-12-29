@@ -16,11 +16,11 @@ enum {
     LT_TIMEOUT_MS = 60000,    /* a run slower than this is abandoned */
     LT_LIFT_KPH = 4,          /* falling this far below the run's peak aborts */
     LT_SPLIT_MKPH = 48280,    /* 30 mph in thousandths of km/h */
-    LT_SPLIT_KMH_MKPH = 50000, /* 50 km/h: the 0-100 km/h run's split (owner 2026-12-09) */
+    LT_SPLIT_KMH_MKPH = 50000, /* 50 km/h: the 0-100 km/h run's split (2026-12-09) */
     LT_TARGET_MKPH = 96561    /* 60 mph in thousandths of km/h */
 };
 
-/* The four original modes keep their numbers (saved in MLaunch.mode); the Split Stealth modes (owner-approved
+/* The four original modes keep their numbers (saved in MLaunch.mode); the Split Stealth modes (added
    2026-11-30) follow: MPH set 0-60, 0-100, 60-130, 100-200 mph; KM/H set 0-60, 0-100, 0-200, 100-200 km/h. */
 enum lt_mode { LT_0_60, LT_60_130, LT_0_100, LT_100_200, LT_0_100_MPH, LT_100_200_MPH, LT_0_60_KMH, LT_0_200_KMH,
                LT_MODE_COUNT };

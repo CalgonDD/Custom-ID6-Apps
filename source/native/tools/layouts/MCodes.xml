@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="234" text="MCodes">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="236" text="MCodes">
     <entryButton id="1" action="10" previewModel="120">
       <properties>
         <property id="23" value="2" />
@@ -16,6 +16,11 @@
       <raAction id="26" />
       <raAction id="27" />
       <raAction id="28" />
+      <raAction id="29" />
+      <raAction id="34" />
+      <raAction id="35" />
+      <raAction id="38" />
+      <raAction id="39" />
       <hmiAction id="30" target="101" />
       <hmiAction id="31" target="102" />
       <hmiAction id="32" target="103" />
@@ -31,6 +36,7 @@
       <raDataModel id="75" modelType="Richtext" />
       <raDataModel id="77" modelType="Richtext" />
       <raDataModel id="78" modelType="Richtext" />
+      <raDataModel id="79" modelType="Richtext" />
       <raDataModel id="84" modelType="Richtext" />
       <raDataModel id="85" modelType="Richtext" />
       <raDataModel id="86" modelType="Richtext" />
@@ -83,6 +89,7 @@
           <button id="312" action="23" text="Next page" />
           <button id="313" action="24" text="Previous page" />
           <button id="314" action="31" text="Clear fault codes..." />
+          <button id="316" action="29" text="Read all modules" />
         </optionComponents>
         <components>
           <image id="328" model="82">
@@ -242,6 +249,10 @@
         </components>
       </hmiState>
       <hmiState id="104" parentId="100" text="Exhaust flap">
+        <optionComponents>
+          <button id="322" action="38" text="Change opening revs" />
+          <button id="323" action="39" text="Change closing revs" />
+        </optionComponents>
         <components>
           <image id="460" model="80">
             <properties>

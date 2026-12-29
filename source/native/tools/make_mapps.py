@@ -1,4 +1,4 @@
-"""M Apps (2026-12-07, owner-approved MAPPS_DESIGN_2026-12-07.md, mockups Previews/M_Apps_2026-12-07): MShift,
+"""M Apps (2026-12-07): MShift,
 MBoost, MTemps, MLaunch and MStrobe in one iDrive app, a strip of five labelled buttons on the left.
 
 Everything is made from the five apps' own outputs in plugin/, so each app looks exactly as it does on its own:
@@ -7,13 +7,13 @@ Everything is made from the five apps' own outputs in plugin/, so each app looks
                                  models, components) moves up by OFFSET[a]; property ids do not. Each app's main
                                  page gets the strip: five real buttons (hmiActions to the other apps' main pages,
                                  selectActions so the plugin knows where the knob is) before the app's own buttons.
-                                 The entry opens MShift (owner: "Always MShift"); MShift's preview is kept, the
+                                 The entry opens MShift (always); MShift's preview is kept, the
                                  others' preview pages are left out.
   plugin/MApps_ALL_Images.zip    only the pictures the merged pages use, renumbered from 50001 (the zip must stay
                                  well under ~1 MiB): each app's plain picture redrawn with the strip,
                                  the transparent button pictures and MShift's preview
   plugin/MApps_ALL_Texts.zip     MShift's
-  plugin/MApps.manifest          connector 249
+  plugin/MApps.manifest          connector 206
   plugin/MApps_<App>_screen.pak  each app's own full-screen pack, its page under the title band scaled evenly (or only
                                  moved) to fit right of the strip, then the strip picture (this app's button lit) and
                                  five knob-ring layers. Ring models: 250-254 in MShift's version-1 pack (models are
@@ -40,9 +40,9 @@ PLUGIN = NATIVE / "plugin"
 W, H, BAND = 1280, 480, 44
 APPS = ["MShift", "MBoost", "MTemps", "MLaunch", "MStrobe"]
 OFFSET = {"MShift": 6000, "MBoost": 0, "MTemps": 7000, "MLaunch": 8000, "MStrobe": 9000}
-CONNECTOR = "249"
+CONNECTOR = "206"
 # Host ids (5400-5999 are used by none of the five apps).
-# Single page (2026-12-08, owner: "it should all be one app"; the car trace showed iDrive previewing and keeping in its
+# Single page (2026-12-08: it is all one app; the car trace showed iDrive previewing and keeping in its
 # BACK history every page a strip button opened): ONE iDrive page for all five apps. The strip buttons only tell the
 # plugin which app to draw (plain raActions, no page change), so iDrive has nothing to preview and no M Apps history.
 MAPPS_STATE = 5450        # the one M Apps page
@@ -66,7 +66,7 @@ RING_MODEL0_V1, RING_MODEL0_V2, STRIP_MODEL_V1, STRIP_MODEL_V2 = 250, 7990, 249,
 RING_OFF, RING_ON, STRIP_IMAGE = 60000, 60001, 60002
 # What each app draws under the band today (measured from the real programs' frames, tools/mockup_mapps.py):
 # x0, y0, x1, y1. The transform keeps the page's centre where it can and scales only what does not fit.
-CONTENT = {"MShift": (38, 44, 1188, 434), "MBoost": (63, 44, 1160, 478), "MTemps": (0, 46, 1280, 435),
+CONTENT = {"MShift": (68, 44, 1218, 434), "MBoost": (91, 44, 1188, 478), "MTemps": (0, 46, 1280, 435),
            "MLaunch": (0, 44, 1280, 470), "MStrobe": (75, 50, 1205, 448)}
 
 
@@ -75,13 +75,14 @@ def strip_box(k):
     return GAP, y, RAIL_W - GAP, y + BUTTON_H
 
 
-# Owner 2026-12-07: MStrobe's FRONT tile touched the strip - its page moves this much further right (still fits).
-SHIFT_X = {"MStrobe": 18}
+# 2026-12-07: MStrobe's FRONT tile touched the strip - its page moves this much further right (still fits).
+# 2026-12-21: MShift and MBoost in the middle of the room beside the strip (as much black left as right).
+SHIFT_X = {"MStrobe": 18, "MShift": 16, "MBoost": 45}
 
 
 class Transform:
-    def __init__(self, app):
-        x0, y0, x1, y1 = CONTENT[app]
+    def __init__(self, app, box=None):
+        x0, y0, x1, y1 = box or CONTENT[app]
         room_x0, room_w, room_h = RAIL_W + PAD, W - RAIL_W - 2 * PAD, H - BAND - PAD
         self.s = min(1.0, room_w / float(x1 - x0), room_h / float(y1 - y0))
         pw, ph = (x1 - x0) * self.s, (y1 - y0) * self.s
@@ -104,37 +105,45 @@ def font(size, bold=False):
     return ImageFont.truetype(str(FONTS / ("arialbd.ttf" if bold else "arial.ttf")), size)
 
 
-def strip_picture(active):
-    """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit."""
-    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), (13, 15, 19, 255))
+# The strip's colours and letters; another look gives its own (tools/make_mapps_looks.py).
+STYLE = dict(bg=(14, 15, 17), line=(46, 48, 53), off=(27, 29, 32), on=(30, 52, 78), bar=BLUE, ring=BLUE,
+             text_on=(240, 242, 246), text_off=(160, 166, 176), font=None)
+
+
+def strip_picture(active, names=APPS, style=None):
+    """The strip as drawn over the page (92 x 436 at (0, 44)): this app's button lit (names: without M branding). The lit button follows the
+    MTools accent (make_accent_maps.py, ring rule: bluish pixels), so every other colour here is a neutral grey."""
+    c = style or STYLE
+    im = Image.new("RGBA", (RAIL_W + 1, H - BAND), c["bg"] + (255,))
     d = ImageDraw.Draw(im)
-    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=(44, 48, 56, 255), width=1)
-    for k, name in enumerate(APPS):
+    d.line((RAIL_W, GAP, RAIL_W, H - BAND - GAP), fill=c["line"] + (255,), width=1)
+    letters = ImageFont.truetype(str(c["font"]), 16) if c["font"] else font(16, True)
+    for k, name in enumerate(names):
         x0, y0, x1, y1 = strip_box(k)
         box = (x0, y0 - BAND, x1, y1 - BAND)
         if k == active:
-            d.rounded_rectangle(box, radius=6, fill=(30, 52, 78, 255))
-            d.rectangle((x0, box[1] + 8, x0 + 3, box[3] - 8), fill=BLUE + (255,))
+            d.rounded_rectangle(box, radius=6, fill=c["on"] + (255,))
+            d.rectangle((x0, box[1] + 8, x0 + 3, box[3] - 8), fill=c["bar"] + (255,))
         else:
-            d.rounded_rectangle(box, radius=6, fill=(26, 29, 35, 255))
-        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=font(16, True), anchor="mm",
-               fill=(240, 242, 246, 255) if k == active else (160, 166, 176, 255))
+            d.rounded_rectangle(box, radius=6, fill=c["off"] + (255,))
+        while letters.getlength(name) > box[2] - box[0] - 10:   # a wide look font: smaller until the name fits
+            letters = letters.font_variant(size=letters.size - 1)
+        d.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), name, font=letters, anchor="mm",
+               fill=(c["text_on"] if k == active else c["text_off"]) + (255,))
     return im
 
 
-def ring_picture():
+def ring_picture(style=None):
     x0, y0, x1, y1 = strip_box(0)
     im = Image.new("RGBA", (x1 - x0 + 1, y1 - y0 + 1), (0, 0, 0, 0))
-    ImageDraw.Draw(im).rounded_rectangle((0, 0, x1 - x0, y1 - y0), radius=6, outline=BLUE + (255,), width=3)
+    ImageDraw.Draw(im).rounded_rectangle((0, 0, x1 - x0, y1 - y0), radius=6, outline=(style or STYLE)["ring"] + (255,), width=3)
     return im
 
 
 # ---- packs -----------------------------------------------------------------------------------------------------
 
 def read_words(path):
-    raw = path.read_bytes()
-    w = list(struct.unpack(f"<{len(raw) // 4}I", raw))
-    return w[:w[-3]] if w and w[-1] == pack_index.INDEX_MAGIC else w   # the pack without its index
+    return pack_index.plain(path.read_bytes())   # the pack without its index, every picture uncompressed
 
 
 def read_picture(w, at):
@@ -156,13 +165,11 @@ def read_picture(w, at):
         for _ in range(spans):
             skip, count = w[at], w[at + 1]
             x += skip
-            for i in range(count):
-                p = w[at + 2 + i]
-                o = (r * cw + x + i) * 4
-                data[o:o + 4] = bytes(((p >> 16) & 255, (p >> 8) & 255, p & 255, p >> 24))
+            o = (r * cw + x) * 4
+            data[o:o + 4 * count] = struct.pack(f"<{count}I", *w[at + 2:at + 2 + count])
             x += count
             at += 2 + count
-    return ox, oy, Image.frombytes("RGBa", (cw, ch), bytes(data)), at
+    return ox, oy, Image.frombytes("RGBa", (cw, ch), bytes(data), "raw", "BGRa"), at
 
 
 def picture_words(ox, oy, pic):
@@ -224,6 +231,10 @@ def read_pack(path):
                 glyphs.append((code, advance, ox, oy, pic))
             fonts.append((font_id, glyphs))
         pack["fonts"] = fonts
+        pack["graphs"] = []   # optional section (src/dash_view.h): slot, kind, first, count, steps, x, y, w, h, line, fill
+        if at < len(w):
+            pack["graphs"] = [list(w[at + 1 + 11 * i:at + 12 + 11 * i]) for i in range(w[at])]
+            at += 1 + 11 * w[at]
         assert at == len(w), path
     else:
         assert at == len(w), path
@@ -235,13 +246,16 @@ def header_slots(pack):
     return {c[0] for c in pack["comps"] if pack["defaults"].get(c[0]) == 55997}
 
 
-def mapps_pack(app, source=None, target=None):
-    """source / target: another version of the app's pack (MStrobe per car, tools/make_mstrobe_cars.py)."""
+def mapps_pack(app, source=None, target=None, box=None, style=None, names=APPS):
+    """source / target: another version of the app's pack (MStrobe per car, tools/make_mstrobe_cars.py). box: what
+    is fitted beside the strip when that is not the app's own CONTENT (another look, tools/make_mapps_looks.py,
+    whose pack may have no title band of ours; its title is then fitted with the page). style, names: the strip's
+    (strip_picture)."""
     k = APPS.index(app)
     pack = read_pack(source or PLUGIN / f"{app}_screen.pak")
-    t = Transform(app)
-    head = header_slots(pack)
-    assert head, app
+    t = Transform(app, box)
+    head = set() if box else header_slots(pack)
+    assert head or box, app
     comps = []
     for m, x, y, cw, ch in pack["comps"]:
         if m in head:
@@ -263,13 +277,13 @@ def mapps_pack(app, source=None, target=None):
         assert free[-5:] == list(range(ring0, ring0 + 5)) and free[-6] == ring0 - 1, app
     comps.append((strip_slot, 0, BAND, RAIL_W + 1, H - BAND))
     defaults[strip_slot] = STRIP_IMAGE
-    images[STRIP_IMAGE] = (0, 0, strip_picture(k).convert("RGBa"))
+    images[STRIP_IMAGE] = (0, 0, strip_picture(k, names, style).convert("RGBa"))
     for i in range(5):
         x0, y0, x1, y1 = strip_box(i)
         comps.append((ring0 + i, x0, y0, x1 - x0 + 1, y1 - y0 + 1))
         defaults[ring0 + i] = RING_OFF
     images[RING_OFF] = (0, 0, None)
-    images[RING_ON] = (0, 0, ring_picture().convert("RGBa"))
+    images[RING_ON] = (0, 0, ring_picture(style).convert("RGBa"))
     out = [make_screen_pack.MAGIC, pack["version"], pack["background"], len(comps), len(defaults), len(images)]
     for m, x, y, cw, ch in comps:
         out += [m, x & 0xFFFFFFFF, y & 0xFFFFFFFF, cw, ch]
@@ -293,6 +307,10 @@ def mapps_pack(app, source=None, target=None):
             for code, advance, ox, oy, pic in glyphs:
                 gx, gy, gpic = scaled(ox, oy, pic, t)
                 out += [code, t.size(advance) & 0xFFFFFFFF] + picture_words(gx, gy, gpic)
+        if pack["graphs"]:
+            out += [len(pack["graphs"])]
+            for *what, x, y, w, h, line, fill in pack["graphs"]:
+                out += what + [t.x(x), t.y(y), max(8, t.size(w)), max(8, t.size(h)), line, fill]   # 8: the car's least
     data = pack_index.with_index(struct.pack(f"<{len(out)}I", *out))
     (target or PLUGIN / f"MApps_{app}_screen.pak").write_bytes(data)
     return t, len(data)
@@ -316,7 +334,7 @@ def plain_picture(app, k, original):
     if t.s != 1.0:
         body = body.resize((t.size(W), t.size(H - BAND)), Image.LANCZOS)
     out.paste(body, (t.x(0), t.y(BAND)))
-    out.paste(Image.new("RGBA", (RAIL_W + 1, H - BAND), (13, 15, 19, 255)), (0, BAND))
+    out.paste(Image.new("RGBA", (RAIL_W + 1, H - BAND), (14, 15, 17, 255)), (0, BAND))
     out.alpha_composite(strip_picture(k), (0, BAND))
     out.paste(src.crop((0, 0, W, BAND)), (0, 0))
     return out
@@ -334,7 +352,7 @@ def build_xml():
     # (tools/set_list_order.py).
     weight = ET.parse(PLUGIN / "MBoost.xml").getroot().find("pluginApp").get("applicationWeight")
     host = ET.SubElement(root, "pluginApp", applicationType="VehicleInformation", applicationWeight=weight,
-                         text="M Apps")
+                         text="MApps")
     shift = ET.parse(PLUGIN / "MShift.xml").getroot().find("pluginApp")
     entry = ET.SubElement(host, "entryButton", id="1", action=str(ENTRY_ACTION),
                           previewModel=str(int(shift.find("entryButton").get("previewModel")) + OFFSET["MShift"]))
@@ -356,7 +374,7 @@ def build_xml():
     ET.SubElement(models, "imageIdModel", id=str(STRIP_IMAGE_MODEL),
                   imageId=str(image_id(png(Image.new("RGBA", (1, 1), (0, 0, 0, 0))))))
     plain_model = ET.SubElement(models, "imageIdModel", id=str(PLAIN_MODEL))
-    page = ET.Element("hmiState", id=str(MAPPS_STATE), text="M Apps")
+    page = ET.Element("hmiState", id=str(MAPPS_STATE), text="MApps")
     comps = ET.Element("components")
     content = []      # the apps' own main-page buttons, after the strip (MLaunch's tiles, MStrobe's buttons)
     tables = {}
@@ -445,7 +463,10 @@ def build_xml():
                     if c.get("selectAction"):
                         selects.append(int(c.get("selectAction")))
                     buttons.append(int(c.get("id")))
-                    presses.append(int(c.get("action")))
+                    # a combinedAction (MStrobe's PATTERNS: its action + page 101): the app's own action inside it
+                    combined = {x.get("id"): x for x in actions if x.tag == "combinedAction"}.get(c.get("action"))
+                    presses.append(int(combined.find("actions/raAction").get("id")) if combined is not None
+                                   else int(c.get("action")))
                     content.append(c)
                 continue   # the app's own main page is gone: the one page replaces it
             if any(c.tag == "image" and c.get("model") == str(int(plain_old) + off) for c in s.iter()):
@@ -457,7 +478,7 @@ def build_xml():
                 for c in s.iter("image"):
                     c.set("model", str(PLAIN_MODEL))
             if s.get("id") == str(int(preview_state) + off):
-                s.set("text", "M Apps")   # the title over the picture in the iDrive list
+                s.set("text", "MApps")   # the title over the picture in the iDrive list
             if s.get("parentId") == main_id:
                 s.set("parentId", str(MAPPS_STATE))
             states.append(s)
@@ -513,7 +534,7 @@ def build_xml():
     return tables
 
 
-# The OPTION menu's texts in M Apps (owner 2026-12-09, a user could not find the unit switches): every entry starts
+# The OPTION menu's texts in M Apps (2026-12-09, a user could not find the unit switches): every entry starts
 # with its app's name, and a unit entry says which units. The apps' own menus keep their own texts.
 OPTION_LABEL = {
     ("MShift", "Shift light setting"): "MShift: Shift light setting",
@@ -521,6 +542,7 @@ OPTION_LABEL = {
     ("MBoost", "MBoost settings"): "MBoost: Settings and units (bar/psi, C/F, mph/km/h)",
     ("MTemps", "Temperature units"): "MTemps: Temperature units (C / F)",
     ("MTemps", "Target temperatures"): "MTemps: Target temperatures",
+    ("MTemps", "Third dial: gearbox or M differential"): "MTemps: Third dial (gearbox / M differential)",
     ("MLaunch", "Units: mph"): "MLaunch: Units mph",
     ("MLaunch", "Units: km/h"): "MLaunch: Units km/h",
     ("MStrobe", "Button 1: choose pattern"): "MStrobe: Button 1, choose its pattern",

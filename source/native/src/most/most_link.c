@@ -26,9 +26,9 @@
 #define MOST_ROUTINE     0x0F0B
 #define MOST_DIAG_SRC    0x63
 
-#define REQ_MAX          32
+#define REQ_MAX          128    /* MDPF sends 100 bytes (2026-12-16) */
 #define REPLY_CAP_DEF    64     /* most_request's reply cap */
-#define FRAME_MAX        80     /* 9 header bytes and the inner request */
+#define FRAME_MAX        144    /* 9 header bytes and the inner request */
 #define JOIN_STEP_MS     50
 #define JOIN_MAX_MS      3000
 #define PENDING_TOTAL_MS 5000   /* responsePending may stretch one request this long in all */

@@ -79,7 +79,7 @@ func TestEveryLanguageHasThePhoneAppLines(t *testing.T) {
 // names the copy in Downloads instead.
 func TestThePhoneNamesTheDiagnosticsCopyInDownloads(t *testing.T) {
 	dir := filepath.Join("x", "Desktop", "ID6-App-Installer-diagnostics-2026-12-14_18-00-00")
-	if got := diagnosticsSavedWhere(dir); got != dir {
+	if got := diagnosticsSavedWhere(dir); got != dir+".zip" {
 		t.Fatalf("PC: %q", got)
 	}
 	old := phoneDiagnosticsInDownloads
@@ -114,5 +114,24 @@ func TestOnThePhoneAnEmptyVersionIsRefused(t *testing.T) {
 	a := &app{w: newQueueHost()}
 	if code, _ := a.useAppVersion(""); code != "err_bad_version" {
 		t.Fatalf("code = %q", code)
+	}
+}
+
+// Launcher audit 2026-12-22: the phone's apps are always a download, also when their version is the installer's
+// own, so the check before an install must not be skipped for them.
+func TestThePhonesAppsAreCheckedAgainBeforeAnInstall(t *testing.T) {
+	key := usePackKey(t)
+	noBuiltInApps(t, "v1.9.0")
+	t.Setenv("APPDATA", t.TempDir())
+	oldBundled := bundled
+	t.Cleanup(func() { bundled = oldBundled; setAppList(builtInApps) })
+	base, _ := serve(t, key, testPack{files: fullPackFiles("x"), version: "v1.9.0"})
+	if _, err := fetchAndStore(base, packDir()); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{w: newQueueHost()}
+	a.useStartupApps()
+	if a.apps.version != "v1.9.0" || !a.apps.downloaded {
+		t.Fatalf("the stored apps are not treated as a download: version %q downloaded %v", a.apps.version, a.apps.downloaded)
 	}
 }

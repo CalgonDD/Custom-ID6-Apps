@@ -1,9 +1,9 @@
 package main
 
-// App downloads (owner 2026-12-14, docs/superpowers/specs/2026-12-14-app-downloads-design.md): the installer
+// App downloads (2026-12-14): the installer
 // fetches the app files of the latest GitHub release, so an app fix reaches users without a new installer.
 // A release carries ID6-App-Files.zip (payload/ and third-party/), ID6-App-Files.json (the file list with
-// SHA-256s) and ID6-App-Files.json.sig (Ed25519 over the exact JSON bytes, made with the owner's private key by
+// SHA-256s) and ID6-App-Files.json.sig (Ed25519 over the exact JSON bytes, made with the private release key by
 // tools/packkey). Nothing is used unless the signature, the zip hash and every file hash check out; any failure
 // keeps the files already in use. Shared by Windows and (later) Android; the platform part is pickApps.
 
@@ -19,26 +19,30 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // releasesURL is where the releases' files are: <releasesURL>latest/download/<file> for the latest full release
 // (GitHub's "latest" skips pre-releases, so betas never download), <releasesURL>download/<tag>/<file> for an
 // older one the user goes back to. releasesAPI lists the releases. Set at link time only: test builds may point
-// them at a pack served from the owner's PC.
+// them at a pack served from a local PC.
 var (
 	releasesURL = "https://github.com/CalgonDD/Custom-ID6-Apps/releases/"
 	releasesAPI = "https://api.github.com/repos/CalgonDD/Custom-ID6-Apps/releases?per_page=100"
 )
 
-func latestPackBase() string        { return releasesURL + "latest/download/" }
+func latestPackBase() string         { return releasesURL + "latest/download/" }
 func packBase(version string) string { return releasesURL + "download/" + version + "/" }
 
 // installerVersion is the release tag this installer was built for (link time, tools/build_release.py). Empty
@@ -103,7 +107,7 @@ func get(c *http.Client, url string, limit int64) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return nil, fmt.Errorf("%s: %w", url, httpStatus(resp.StatusCode))
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err == nil && int64(len(data)) > limit {
@@ -114,12 +118,8 @@ func get(c *http.Client, url string, limit int64) ([]byte, error) {
 
 // verifyPackInfo checks the signature first, then reads the list and checks it fits this installer.
 func verifyPackInfo(js, sig []byte) (appPack, error) {
-	key, err := base64.StdEncoding.DecodeString(packPublicKey)
-	if packPublicKey == "" || err != nil || len(key) != ed25519.PublicKeySize {
-		return appPack{}, errPackOff
-	}
-	if !ed25519.Verify(ed25519.PublicKey(key), js, sig) {
-		return appPack{}, errPackSignature
+	if err := checkSignature(js, sig); err != nil {
+		return appPack{}, err
 	}
 	var info appPack
 	if err := json.Unmarshal(js, &info); err != nil {
@@ -141,6 +141,18 @@ func verifyPackInfo(js, sig []byte) (appPack, error) {
 		return info, errPackDoesNotFit
 	}
 	return info, nil
+}
+
+// checkSignature: js is signed with the release key (the app files and the language downloads alike).
+func checkSignature(js, sig []byte) error {
+	key, err := base64.StdEncoding.DecodeString(packPublicKey)
+	if packPublicKey == "" || err != nil || len(key) != ed25519.PublicKeySize {
+		return errPackOff
+	}
+	if !ed25519.Verify(ed25519.PublicKey(key), js, sig) {
+		return errPackSignature
+	}
+	return nil
 }
 
 // safePackPath: a plain relative path under payload/ or third-party/ (no "..", no absolute or Windows paths).
@@ -173,40 +185,7 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	resp, err := c.Get(base + packZipName)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s: %s", packZipName, resp.Status)
-	}
-	var zbuf bytes.Buffer
-	h := sha256.New()
-	// Read no more than the signed size (and one byte to notice a longer file), so a swapped zip can't fill memory.
-	reader := io.TeeReader(io.LimitReader(resp.Body, info.ZipSize+1), h)
-	buf := make([]byte, 256*1024)
-	for {
-		n, rerr := reader.Read(buf)
-		zbuf.Write(buf[:n])
-		if progress != nil && n > 0 {
-			progress(int64(zbuf.Len()))
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return "", rerr
-		}
-	}
-	if int64(zbuf.Len()) != info.ZipSize || hex.EncodeToString(h.Sum(nil)) != info.ZipSHA256 {
-		return "", errPackDamaged
-	}
-	zr, err := zip.NewReader(bytes.NewReader(zbuf.Bytes()), int64(zbuf.Len()))
-	if err != nil {
-		return "", errPackDamaged
-	}
-	tmp, err := os.MkdirTemp(dir, "tmp")
+	tmp, err := fetchZip(c, base, packZipName, info.ZipSize, info.ZipSHA256, info.Files, safePackPath, dir, progress)
 	if err != nil {
 		return "", err
 	}
@@ -216,20 +195,6 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 			os.RemoveAll(tmp)
 		}
 	}()
-	seen := map[string]bool{}
-	for _, f := range zr.File {
-		want, listed := info.Files[f.Name]
-		if !listed || seen[f.Name] || !safePackPath(f.Name) {
-			return "", errPackDamaged
-		}
-		seen[f.Name] = true
-		if err := unpackFile(f, filepath.Join(tmp, filepath.FromSlash(f.Name)), want); err != nil {
-			return "", err
-		}
-	}
-	if len(seen) != len(info.Files) {
-		return "", errPackDamaged
-	}
 	if err := os.WriteFile(filepath.Join(tmp, packJSONName), js, 0o600); err != nil {
 		return "", err
 	}
@@ -239,7 +204,10 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 	old, _ := os.ReadFile(filepath.Join(dir, "current"))
 	final := filepath.Join(dir, info.Version)
 	if string(old) == info.Version {
-		return info.Version, nil // already the current pack
+		if _, _, err := loadStoredPack(dir); err == nil {
+			return info.Version, nil // already the current pack
+		}
+		old = nil // the stored copy is damaged: the fresh one replaces it, and is not deleted below as "the old version"
 	}
 	os.RemoveAll(final) // a leftover from an interrupted earlier try of this version
 	if err := os.Rename(tmp, final); err != nil {
@@ -254,6 +222,67 @@ func storePack(c *http.Client, base string, info appPack, js, sig []byte, dir st
 		os.RemoveAll(filepath.Join(dir, string(old)))
 	}
 	return info.Version, nil
+}
+
+// fetchZip downloads base+name, checks its signed size and hash, and unpacks exactly the listed files (each checked
+// against its hash) into a new temp folder in dir, which it returns. On any error nothing is left behind.
+func fetchZip(c *http.Client, base, name string, size int64, sha string, files map[string]string, safe func(string) bool,
+	dir string, progress func(done int64)) (string, error) {
+	resp, err := c.Get(base + name)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s: %w", name, httpStatus(resp.StatusCode))
+	}
+	var zbuf bytes.Buffer
+	h := sha256.New()
+	// Read no more than the signed size (and one byte to notice a longer file), so a swapped zip can't fill memory.
+	reader := io.TeeReader(io.LimitReader(resp.Body, size+1), h)
+	buf := make([]byte, 256*1024)
+	for {
+		n, rerr := reader.Read(buf)
+		zbuf.Write(buf[:n])
+		if progress != nil && n > 0 {
+			progress(int64(zbuf.Len()))
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return "", rerr
+		}
+	}
+	if int64(zbuf.Len()) != size || hex.EncodeToString(h.Sum(nil)) != sha {
+		return "", errPackDamaged
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zbuf.Bytes()), int64(zbuf.Len()))
+	if err != nil {
+		return "", errPackDamaged
+	}
+	tmp, err := os.MkdirTemp(dir, "tmp")
+	if err != nil {
+		return "", err
+	}
+	seen := map[string]bool{}
+	for _, f := range zr.File {
+		want, listed := files[f.Name]
+		if !listed || seen[f.Name] || !safe(f.Name) {
+			os.RemoveAll(tmp)
+			return "", errPackDamaged
+		}
+		seen[f.Name] = true
+		if err := unpackFile(f, filepath.Join(tmp, filepath.FromSlash(f.Name)), want); err != nil {
+			os.RemoveAll(tmp)
+			return "", err
+		}
+	}
+	if len(seen) != len(files) {
+		os.RemoveAll(tmp)
+		return "", errPackDamaged
+	}
+	return tmp, nil
 }
 
 func unpackFile(f *zip.File, dest, want string) error {
@@ -294,24 +323,10 @@ func writeFileAtomic(name string, data []byte) error {
 // loadStoredPack is the current downloaded pack, checked again (signature, then every file's hash) so a file
 // changed on disk since the download is never sent to a car.
 func loadStoredPack(dir string) (fs.FS, string, error) {
-	version, err := os.ReadFile(filepath.Join(dir, "current"))
-	if err != nil || !packVersionName.Match(version) {
-		return nil, "", errPackOff
-	}
-	folder := filepath.Join(dir, string(version))
-	js, err1 := os.ReadFile(filepath.Join(folder, packJSONName))
-	sig, err2 := os.ReadFile(filepath.Join(folder, packSigName))
-	if err1 != nil || err2 != nil {
-		return nil, "", errPackDamaged
-	}
-	info, err := verifyPackInfo(js, sig)
+	fsys, info, err := openStoredPack(dir)
 	if err != nil {
 		return nil, "", err
 	}
-	if info.Version != string(version) {
-		return nil, "", errPackDamaged
-	}
-	fsys := os.DirFS(folder)
 	for name, want := range info.Files {
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil || sum256(data) != want {
@@ -321,6 +336,30 @@ func loadStoredPack(dir string) (fs.FS, string, error) {
 	return fsys, info.Version, nil
 }
 
+// openStoredPack is the check at start: the signed list and its version, not the files. v2.1.1 read all 3098 of
+// them (1.3 GB) before the window drew anything: blank and "not responding" for a minute on a slow disk. The files
+// are read by the check before an install (recheckApps, loadStoredPack).
+func openStoredPack(dir string) (fs.FS, appPack, error) {
+	version, err := os.ReadFile(filepath.Join(dir, "current"))
+	if err != nil || !packVersionName.Match(version) {
+		return nil, appPack{}, errPackOff
+	}
+	folder := filepath.Join(dir, string(version))
+	js, err1 := os.ReadFile(filepath.Join(folder, packJSONName))
+	sig, err2 := os.ReadFile(filepath.Join(folder, packSigName))
+	if err1 != nil || err2 != nil {
+		return nil, appPack{}, errPackDamaged
+	}
+	info, err := verifyPackInfo(js, sig)
+	if err != nil {
+		return nil, appPack{}, err
+	}
+	if info.Version != string(version) {
+		return nil, appPack{}, errPackDamaged
+	}
+	return os.DirFS(folder), info, nil
+}
+
 func sum256(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 // pickApps (Windows): the downloaded pack if it is newer than the apps built into this installer, or if the user
@@ -328,8 +367,8 @@ func sum256(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(
 // installer always uses its own.
 func pickApps(builtIn fs.FS, installer, dir string) (fs.FS, string) {
 	if !carriesApps { // Android: the downloaded apps, whatever their version, or none yet ("")
-		if fsys, v, err := loadStoredPack(dir); err == nil && downloadsAllowed(installer) {
-			return fsys, v
+		if fsys, info, err := openStoredPack(dir); err == nil && downloadsAllowed(installer) {
+			return fsys, info.Version
 		}
 		return builtIn, ""
 	}
@@ -337,8 +376,8 @@ func pickApps(builtIn fs.FS, installer, dir string) (fs.FS, string) {
 		return builtIn, installer
 	}
 	pinned, _ := os.ReadFile(filepath.Join(dir, "pinned"))
-	if fsys, v, err := loadStoredPack(dir); err == nil && (newerVersion(v, installer) || string(pinned) == installer) {
-		return fsys, v
+	if fsys, info, err := openStoredPack(dir); err == nil && (newerVersion(info.Version, installer) || string(pinned) == installer) {
+		return fsys, info.Version
 	}
 	return builtIn, installer
 }
@@ -377,6 +416,33 @@ func listAppVersions(c *http.Client, api string) ([]string, error) {
 	}
 	sort.Slice(tags, func(i, j int) bool { return newerVersion(tags[i], tags[j]) })
 	return tags, nil
+}
+
+// releaseNotes is what GitHub shows for release tag: the text of the "What's new" box. Empty when the release is not
+// published, has no text, or GitHub cannot be reached: then there is no box.
+func releaseNotes(c *http.Client, api, tag string) string {
+	data, err := get(c, api, 8<<20)
+	if err != nil || tag == "" {
+		return ""
+	}
+	var releases []struct {
+		Tag   string `json:"tag_name"`
+		Draft bool   `json:"draft"`
+		Body  string `json:"body"`
+	}
+	if json.Unmarshal(data, &releases) != nil {
+		return ""
+	}
+	for _, r := range releases {
+		if r.Tag == tag && !r.Draft {
+			return r.Body
+		}
+	}
+	return ""
+}
+
+func myReleaseNotes() string {
+	return releaseNotes(&http.Client{Timeout: 15 * time.Second}, releasesAPI, installerVersion)
 }
 
 // carriesApps is false in the Android app, which carries no apps and installs only downloaded ones.
@@ -506,6 +572,10 @@ func downloadApps(c *http.Client, base, want, dir, installer string, progress fu
 }
 
 func packErrorCode(err error) string {
+	var status httpStatus
+	var file *fs.PathError
+	var link *os.LinkError
+	var netErr net.Error
 	switch {
 	case errors.Is(err, errPackSignature):
 		return "signature"
@@ -518,6 +588,25 @@ func packErrorCode(err error) string {
 	case errors.Is(err, errPackOff):
 		return "off"
 	}
-	logAction("apps download: %v", err) // the page only says "offline"; this says why
+	logAction("apps download: %v", err)
+	switch {
+	case errors.As(err, &status) && (status == http.StatusForbidden || status == http.StatusTooManyRequests):
+		return "limit"
+	case errors.As(err, &status):
+		return "github"
+	case hasErrno(err, syscall.ENOSPC) || runtime.GOOS == "windows" && hasErrno(err, 112, 39): // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
+		return "diskfull"
+	case errors.As(err, &file) || errors.As(err, &link):
+		return "cantsave"
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return "timeout"
+	case errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF):
+		return "cutoff"
+	}
 	return "offline"
 }
+
+// httpStatus is an answer from GitHub other than the file asked for.
+type httpStatus int
+
+func (s httpStatus) Error() string { return strconv.Itoa(int(s)) + " " + http.StatusText(int(s)) }

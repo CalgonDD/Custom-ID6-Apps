@@ -1,8 +1,8 @@
-// MStrobe: exterior light patterns. No Park or speed check in the installer build (MSTROBE_GATES=0, owner 2026-11-18);
+// MStrobe: exterior light patterns. No Park or speed check in the installer build (MSTROBE_GATES=0, 2026-11-18);
 // multi-car since 2026-12-09: the worker finds the car's lighting module family itself (mstrobe_worker.c detect()).
 // mstrobe-qnx (src/mstrobe_worker.c) drives the lighting module and reports one byte per event on a pipe.
 //
-// Screen writes follow this project's freeze rules (Diagnostics/Crash_analysis_work/FINDINGS_HMI_freeze),
+// Screen writes follow this project's freeze rules,
 // never writing from the button and visibility handlers (the 10:54 freeze
 // pattern), wrote two models for every status message and one per worker byte at 20 Hz. Here:
 //  - only tick() writes; buttons and page events change state only;
@@ -12,7 +12,7 @@
 //  - several worker bytes in one tick collapse into one write of the latest state;
 //  - the HMI freeze rescue (hmi_rescue.h) times every write via trace_update().
 //
-// Track mode (OPTION > "Track mode on/off", owner's request, for track use): patterns also play while
+// Track mode (OPTION > "Track mode on/off", for track use): patterns also play while
 // moving, without the reversing lights (mstrobe-qnx --track). It can only be turned on while a one-off
 // DME speed read (--stopped) confirms the car is stationary, and it is off every time the app starts.
 #ifndef HMI_RESCUE_APP   // freeze rescue trace tag (host tests may have set it already)
@@ -26,6 +26,7 @@
 #endif
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
 #include "hmi_deadline.h"
 #include "dash_models_MStrobe.h"
 #include "dash_ctl.h"
@@ -44,8 +45,9 @@ const char kWorker[] = MSTROBE_WORKER;
 const unsigned kTickMs = 100u;          // while a pattern runs or something waits to be shown
 const unsigned kSettleMs = 1500u;       // page transition / focus back
 const unsigned kQuietMs = 400u;         // after a button press
+const unsigned kBackSettleMs = 2500u;   // BACK from the pattern page: 1.5 s passed the emulator by 10-30 ms (2026-12-18)
 const unsigned kMaxWritesPerTick = 2u;
-// Full-screen (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27): src/dash_screen.c draws the cars, the
+// Full-screen (2026-11-27): src/dash_screen.c draws the cars, the
 // lamp layers, the hint / status line and the five tiles (tools/make_mstrobe_fullscreen.py); the iDrive page is the
 // plain picture plus the five real buttons. Each button's selectAction (its action + 400) says the knob is on it:
 // the blue ring layer over that tile (models 240-244) is switched on and sent at once. Without the program and pack,
@@ -57,7 +59,7 @@ const unsigned kHiddenDashPollMs = 200u;  // hidden while the full-screen progra
 #endif
 const DashConfig kDash = {"MStrobe", MSTROBE_DASH_PROGRAM, MSTROBE_DASH_PACK, MSTROBE_SCREEN_CONTROL_PORT,
                           MSTROBE_SCREEN_STATUS_PORT, MSTROBE_SCREEN_SURFACE};
-// The owner's buttons (2026-12-12): Button 1-4 play the pattern chosen for each in OPTION ("Button N: choose pattern"
+// The user's buttons (2026-12-12): Button 1-4 play the pattern chosen for each in OPTION ("Button N: choose pattern"
 // opens page 101 to pick it), saved here for the next start (and shared with M Apps' MStrobe).
 #ifndef MSTROBE_BUTTONS_FILE
 #define MSTROBE_BUTTONS_FILE "/var/opt/hmi/data/ID5/MStrobe-buttons"
@@ -66,7 +68,7 @@ const char kButtonsFile[] = MSTROBE_BUTTONS_FILE;
 // The patterns view (plan 2026-12-12-mstrobe-patterns Task 6): page 100's second set of buttons - 6 tabs, a 3x3 grid,
 // Back, STOP - shown instead of the main six (setProperty from the tick), so it also works on M Apps' one page.
 // Layout (MStrobe.xml): model 50 the car picture (57600, all lamps off, never rewritten), 51 the status line, 66 the
-// "Select a light pattern" hint, 70-85 the 16 lamp layers over the car (owner's design, 2026-11-19): layer N shows
+// "Select a light pattern" hint, 70-85 the 16 lamp layers over the car (2026-11-19): layer N shows
 // image 57600+N when lit, the blank 57625 when not.
 const unsigned kStatusModel = 51u, kHintModel = 66u;
 const unsigned kLayerModel0 = 70u, kLayerCount = 16u, kLayerImage0 = 57601u;
@@ -93,7 +95,7 @@ class MStrobe : public bmw::PluginApp {
     // Wanted on screen, and what the screen shows now (layout defaults until our first write).
     unsigned layers_, shownLayers_;   // bit N-1 = lamp layer N lit
     unsigned hint_, shownHint_;
-    char status_[96], shownStatus_[96];
+    char status_[200], shownStatus_[200];   // 3x the longest English: translations are longer, UTF-8 2-3 bytes a letter
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
     unsigned knob_;          // the main tile the knob is on (0-5); iDrive keeps it there when the page opens again
@@ -160,10 +162,10 @@ class MStrobe : public bmw::PluginApp {
             dash_.image(kPvLabelModel0 + k, label);
             dash_.image(kPvRingModel0 + k, bg != kBlankImage && TILE_RING(k, pvKnob_) ? ring : kBlankImage);
         }
-        char title[112] = "";
-        if (pv && pick_ >= 0 && picked_) snprintf(title, sizeof title, "%s  |  Go back when done", status_);
-        else if (pv && pick_ >= 0) snprintf(title, sizeof title, "Choose a pattern for Button %d", pick_ + 1);
-        else if (pv) snprintf(title, sizeof title, "Choose a pattern");
+        char title[320] = "";
+        if (pv && picked_) snprintf(title, sizeof title, tr("%s  |  Go back when done"), tr(status_));
+        else if (pv && pick_ >= 0) snprintf(title, sizeof title, tr("Choose a pattern for Button %d"), pick_ + 1);
+        else if (pv) snprintf(title, sizeof title, "%s", tr("Choose a pattern"));
         dash_.text(kTitleModel, title);
         if (pv) return;   // the main view's values stay as they were for the iDrive fallback
         shownLayers_ = layers_;
@@ -263,14 +265,13 @@ class MStrobe : public bmw::PluginApp {
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
         ensureTick();
     }
-    // PATTERNS: the patterns view. A running pattern stops, as when the page is left.
+    // PATTERNS: just before iDrive opens page 101 (its combinedAction, tools/make_mstrobe_fullscreen.py): the patterns
+    // view as a page of its own, so knob-left / BACK come back here instead of leaving the app (emulator v17).
     bool openPatterns(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MStrobe", "openPatterns", this, 0);
-        if (!visible_) return true;
-        if (busy()) { stopWorker(); lights(0); status("Stopped"); }
-        view_ = 1u;
-        pvKnob_ = ~0u;
-        pressed();
+        pickWanted_ = ~0u;     // no Button: a tile plays its pattern
+        pvKnob_ = pickKnob_;
+        MAPPS_RING_SAVE();
         return true;
     }
     // OPTION > "Button N: choose pattern" (N = Pick + 1), just before iDrive opens page 101.
@@ -281,31 +282,38 @@ class MStrobe : public bmw::PluginApp {
         MAPPS_RING_SAVE();
         return true;
     }
+    // Page 101 is open while the knob is on it (emulator v20). iDrive's "shown" also comes when the knob only rests on
+    // PATTERNS (a preview, v19) and stays after BACK, so only "hidden" counts: it always means page 101 is gone.
+    void openPick() {
+        trace_event("MStrobe", "pick_open");
+        pickPage_ = true;
+        if (busy()) { stopWorker(); lights(0); status(N_("Stopped")); }
+        quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
+        view_ = 1u;
+        pick_ = pickWanted_ < 4u ? static_cast<int>(pickWanted_) : -1;
+        picked_ = false;
+        MAPPS_RING_SET(-1);
+        pickTab_ = -1;
+        dash_.pageShown();
+        ensureTick(0u);
+    }
+    void closePick() {
+        trace_event("MStrobe", "pick_close");
+        pickPage_ = false;
+        pickFocused_ = false;
+        quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kBackSettleMs);   // iDrive is changing pages
+        pickKnob_ = pvKnob_;
+        MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
+        view_ = 0u;
+        pick_ = -1;
+        if (!visible_) { dash_.pageHidden(); stopWorker(); }   // page 100 went first: leaving the app ends any pattern
+    }
     bool pickVisibility(const bmw::Parcel& event) {
         HmiTraceCall callback_scope("MStrobe", "pickVisibility", this, 0);
         bool shown;
-        if (!PAGE_BOOL(event, shown) || shown == pickPage_) return true;
+        if (!PAGE_BOOL(event, shown)) return true;
         trace_event("MStrobe", shown ? "pick_shown" : "pick_hidden");
-        pickPage_ = shown;
-        if (shown) {
-            if (busy()) { stopWorker(); lights(0); status("Stopped"); }
-            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);
-            view_ = 1u;
-            pick_ = static_cast<int>(pickWanted_);
-            picked_ = false;
-            MAPPS_RING_SET(-1);
-            pickTab_ = -1;
-            dash_.pageShown();
-            ensureTick(0u);
-        } else {
-            pickFocused_ = false;
-            quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs);   // iDrive is changing pages
-            pickKnob_ = pvKnob_;
-            MAPPS_RING_SET(g_mapps_ring_saved);   // back on the one page, the knob is where it was
-            view_ = 0u;
-            pick_ = -1;
-            if (!visible_) dash_.pageHidden();
-        }
+        if (!shown && pickPage_) closePick();
         return true;
     }
     bool pickFocus(const bmw::Parcel& event) {
@@ -313,6 +321,8 @@ class MStrobe : public bmw::PluginApp {
         bool focused;
         if (!PAGE_BOOL(event, focused)) return true;
         trace_event("MStrobe", focused ? "pick_focus_in" : "pick_focus_out");
+        if (focused && !pickPage_) openPick();
+        else if (!focused && pickPage_) closePick();
         pickFocused_ = focused;
         if (focused || !focused_) dash_.focus(focused);   // a late loss: page 100 has it back
         if (focused) { quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kSettleMs); ensureTick(); }
@@ -334,14 +344,15 @@ class MStrobe : public bmw::PluginApp {
         if (pick_ >= 0) {   // page 101 stays open: only BACK leaves it
             buttons_[pick_] = static_cast<unsigned>(id);
             saveWanted_ = true;
-            char text[96];
-            snprintf(text, sizeof text, "Button %d now plays %s", pick_ + 1, kPatternName[id]);
+            char text[200];
+            snprintf(text, sizeof text, tr("Button %d now plays %s"), pick_ + 1, tr(kPatternName[id]));
             picked_ = true;
             status(text);
             pressed();
             return true;
         }
-        view_ = 0u;
+        if (pickPage_) picked_ = true;   // page 101 stays (iDrive's page): BACK goes to the main page, still playing
+        else view_ = 0u;
         pressed();
         startId(static_cast<unsigned>(id));
         return true;
@@ -376,13 +387,13 @@ class MStrobe : public bmw::PluginApp {
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MStrobe, &MStrobe::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MStrobe", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MStrobe, &MStrobe::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MStrobe", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MStrobe, &MStrobe::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MStrobe", context, d);
         cdsRegistered_ = true;
         trace_event("MStrobe", "cds_registered gear pdc graphicalContext");
     }
@@ -424,9 +435,9 @@ class MStrobe : public bmw::PluginApp {
     // Starts one worker run: mode is a pattern digit (with "--track" in Track mode) or "--stopped".
     bool spawn(Job job, const char* mode) {
         char host[16];
-        if (!installed_gateway(kWorker, host)) { status("Missing gateway. Run the installer again."); return false; }
+        if (!installed_gateway(kWorker, host)) { status(N_("Missing gateway. Run the installer again.")); return false; }
         int ends[2];
-        if (pipe(ends) != 0) { status("Could not start the lighting worker"); return false; }
+        if (pipe(ends) != 0) { status(N_("Could not start the lighting worker")); return false; }
         const char* args[] = {kWorker, "--host", host, mode, 0, 0};
         if (job == kPattern && track_) { args[3] = "--track"; args[4] = mode; }
         if (fcntl(ends[0], F_SETFL, O_NONBLOCK) >= 0 && fcntl(ends[0], F_SETFD, FD_CLOEXEC) >= 0 &&
@@ -435,7 +446,7 @@ class MStrobe : public bmw::PluginApp {
         close(ends[1]);
         if (child_ <= 0) {
             close(ends[0]);
-            status("Could not start the lighting worker");
+            status(N_("Could not start the lighting worker"));
             return false;
         }
         pipe_ = ends[0];
@@ -461,8 +472,8 @@ class MStrobe : public bmw::PluginApp {
         if (busy()) {   // one run at a time; Stop ends it
             if (stopping_) {   // the stopped run is still handing the lamps back: this one starts when it has gone
                 queued_ = static_cast<int>(id);
-                char text[96];
-                snprintf(text, sizeof text, "Stopping, then %s", kPatternName[id]);
+                char text[200];
+                snprintf(text, sizeof text, tr("Stopping, then %s"), tr(kPatternName[id]));
                 status(text);
                 ensureTick();
             }
@@ -472,8 +483,8 @@ class MStrobe : public bmw::PluginApp {
         snprintf(pattern, sizeof pattern, "%u", id);
         if (!spawn(kPattern, pattern)) return;
         lights(0);
-        status(!MSTROBE_GATES ? "Checking lighting module  |  No Park or speed check" :
-               track_ ? "Track mode  |  Checking lighting module" : "Checking lighting module and vehicle status");
+        status(!MSTROBE_GATES ? N_("Checking lighting module  |  No Park or speed check") :
+               track_ ? N_("Track mode  |  Checking lighting module") : N_("Checking lighting module and vehicle status"));
     }
     // OPTION > High beam left/right test (action 26): mstrobe-qnx --high-beam-test.
     // OPTION > Rear lamp test (action 31): mstrobe-qnx --rear-test, the rear module at 0x72.
@@ -482,10 +493,10 @@ class MStrobe : public bmw::PluginApp {
         trace_event("MStrobe", "rear_test_button");
         if (!visible_) return true;
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
-        if (busy()) { status("Press Stop first, then start the rear lamp test"); return true; }
+        if (busy()) { status(N_("Press Stop first, then start the rear lamp test")); return true; }
         if (!spawn(kRear, "--rear-test")) return true;
         lights(0);
-        status("Rear lamp test  |  Checking rear module");
+        status(N_("Rear lamp test  |  Checking rear module"));
         return true;
     }
     bool highBeamTest(const bmw::Parcel&) {
@@ -493,10 +504,10 @@ class MStrobe : public bmw::PluginApp {
         trace_event("MStrobe", "high_beam_test_button");
         if (!visible_) return true;
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
-        if (busy()) { status("Press Stop first, then start the high beam test"); return true; }
+        if (busy()) { status(N_("Press Stop first, then start the high beam test")); return true; }
         if (!spawn(kHighBeam, "--high-beam-test")) return true;
         lights(0);
-        status("High beam test  |  Checking lighting module");
+        status(N_("High beam test  |  Checking lighting module"));
         return true;
     }
     // OPTION > Track mode on/off. Off: at once. On: only once a speed read confirms the car is stopped.
@@ -504,9 +515,9 @@ class MStrobe : public bmw::PluginApp {
         HmiTraceCall callback_scope("MStrobe", "toggleTrack", this, track_ ? 1u : 0u);
         trace_event("MStrobe", track_ ? "track_mode_off" : "track_mode_on_requested");
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
-        if (track_) { track_ = false; status("Track mode off  |  Park and zero speed needed again"); return true; }
-        if (busy()) { status("Press Stop first, then turn Track mode on"); return true; }
-        if (spawn(kTrackCheck, "--stopped")) status("Checking that the car is stopped");
+        if (track_) { track_ = false; status(N_("Track mode off  |  Park and zero speed needed again")); return true; }
+        if (busy()) { status(N_("Press Stop first, then turn Track mode on")); return true; }
+        if (spawn(kTrackCheck, "--stopped")) status(N_("Checking that the car is stopped"));
         return true;
     }
     bool stop(const bmw::Parcel&) {
@@ -516,7 +527,7 @@ class MStrobe : public bmw::PluginApp {
         quietUntil_ = hmi_defer_until(quietUntil_, nowMs(), kQuietMs);
         stopWorker();
         lights(0);
-        status("Stopped");
+        status(N_("Stopped"));
         return true;
     }
     // Page shown/hidden (event 11): state only. Leaving the page ends any pattern.
@@ -574,9 +585,9 @@ class MStrobe : public bmw::PluginApp {
             expectNrc_ = false;
             finished_ = true;
             lights(0);
-            char text[96];
-            snprintf(text, sizeof text, job_ == kRear ? "Rear module refused the lamp (code 0x%02X)"
-                                                      : "Lighting module refused the per-side lamp (code 0x%02X)", signal);
+            char text[200];
+            snprintf(text, sizeof text, job_ == kRear ? tr("Rear module refused the lamp (code 0x%02X)")
+                                                      : tr("Lighting module refused the per-side lamp (code 0x%02X)"), signal);
             status(text);
             return;
         }
@@ -586,17 +597,18 @@ class MStrobe : public bmw::PluginApp {
             return;
         }
         if (expectStep_) {
-            static const char *const steps[] = {"1/6  High beam LEFT", "2/6  High beam RIGHT",
-                                                "3/6  Xenon flap LEFT", "4/6  Xenon flap RIGHT",
-                                                "5/6  Front indicator LEFT", "6/6  Front indicator RIGHT",
-                                                "High beam, both sides"};
-            static const char *const rear[] = {"1/6  Brake light LEFT", "2/6  Brake light RIGHT",
-                                               "3/6  Rear indicator LEFT", "4/6  Rear indicator RIGHT",
-                                               "5/6  Reversing light LEFT", "6/6  Reversing light RIGHT"};
-            char text[96];
+            static const char *const steps[] = {N_("1/6  High beam LEFT"), N_("2/6  High beam RIGHT"),
+                                                N_("3/6  Xenon flap LEFT"), N_("4/6  Xenon flap RIGHT"),
+                                                N_("5/6  Front indicator LEFT"), N_("6/6  Front indicator RIGHT"),
+                                                N_("High beam, both sides")};
+            static const char *const rear[] = {N_("1/6  Brake light LEFT"), N_("2/6  Brake light RIGHT"),
+                                               N_("3/6  Rear indicator LEFT"), N_("4/6  Rear indicator RIGHT"),
+                                               N_("5/6  Reversing light LEFT"), N_("6/6  Reversing light RIGHT")};
+            char text[200];
             expectStep_ = false;
-            snprintf(text, sizeof text, "%s  |  %s%s", job_ == kRear ? "Rear lamp test" : "High beam test",
-                     job_ == kRear ? (signal < 6 ? rear[signal] : "?") : signal < 7 ? steps[signal] : "?", viaMost_ ? "  |  via MOST" : "");
+            snprintf(text, sizeof text, "%s  |  %s%s", job_ == kRear ? tr("Rear lamp test") : tr("High beam test"),
+                     job_ == kRear ? (signal < 6 ? tr(rear[signal]) : "?") : signal < 7 ? tr(steps[signal]) : "?",
+                     viaMost_ ? tr("  |  via MOST") : "");
             status(text);
             return;
         }
@@ -605,51 +617,51 @@ class MStrobe : public bmw::PluginApp {
         if (signal == 'O') { viaMost_ = true; return; }
         if (signal == '!') { expectNrc_ = true; return; }
         if (signal == 'H') {
-            status("High beam test  |  Headlights ON for best results");
+            status(N_("High beam test  |  Headlights ON for best results"));
             return;
         }
         if (signal == 'R') {
-            status("Rear lamp test  |  Brake, indicator, reversing: left, then right");
+            status(N_("Rear lamp test  |  Brake, indicator, reversing: left, then right"));
             return;
         }
         if (job_ == kRear && (signal == 'D' || signal == 'U')) {
             finished_ = true; lights(0);
-            status(signal == 'D' ? "Rear lamp test finished" : "Rear module did not answer (address 0x72)");
+            status(signal == 'D' ? N_("Rear lamp test finished") : N_("Rear module did not answer (address 0x72)"));
             return;
         }
         if (job_ == kHighBeam && signal == 'D') {
-            finished_ = true; lights(0); status("High beam test finished"); return;
+            finished_ = true; lights(0); status(N_("High beam test finished")); return;
         }
         if (job_ == kTrackCheck) {
             finished_ = true;
             if (signal == 'Z') {
                 track_ = true;
                 trace_event("MStrobe", "track_mode_on");
-                status("Track mode ON  |  Patterns play while moving, no reversing lights");
-            } else if (signal == 'M') status("Stop the car to turn Track mode on");
-            else if (signal == 'B') status("Diagnostics busy  |  Track mode stays off");
-            else status("Could not read the speed  |  Track mode stays off");
+                status(N_("Track mode ON  |  Patterns play while moving, no reversing lights"));
+            } else if (signal == 'M') status(N_("Stop the car to turn Track mode on"));
+            else if (signal == 'B') status(N_("Diagnostics busy  |  Track mode stays off"));
+            else status(N_("Could not read the speed  |  Track mode stays off"));
             return;
         }
         if (signal <= 15) { lights(signal); return; }
         lights(0);
         finished_ = signal != 'S';
         switch (signal) {
-        case 'S': status(viaMost_ ? "Playing exterior light pattern  |  via MOST" :
-                         track_ ? "Playing exterior light pattern  |  Track mode" : "Playing exterior light pattern"); return;
-        case 'D': status("Pattern finished"); return;
-        case 'P': status("Select Park to start a light pattern"); return;
-        case 'M': status("Stop the vehicle to start a light pattern"); return;
-        case 'T': status("Could not confirm that the transmission is in Park"); return;
-        case 'V': status("Could not confirm that vehicle speed is zero"); return;
-        case 'K': status("Pattern finished  |  An unsupported lamp was skipped"); return;
-        case 'L': status("None of the selected lamps are supported"); return;
-        case 'E': status("Lighting diagnostic session unavailable"); return;
-        case 'U': status("No supported lighting module found"); return;
-        case 'X': status("Not available on this car's lighting module yet"); return;   // FRM3 per-side (multi-car)
-        case 'B': status("Diagnostics busy  |  Try again"); return;
-        case 'G': status("Lighting gateway unavailable"); return;
-        default: status("Lighting module did not confirm the pulse"); return;
+        case 'S': status(viaMost_ ? N_("Playing exterior light pattern  |  via MOST") :
+                         track_ ? N_("Playing exterior light pattern  |  Track mode") : N_("Playing exterior light pattern")); return;
+        case 'D': status(N_("Pattern finished")); return;
+        case 'P': status(N_("Select Park to start a light pattern")); return;
+        case 'M': status(N_("Stop the vehicle to start a light pattern")); return;
+        case 'T': status(N_("Could not confirm that the transmission is in Park")); return;
+        case 'V': status(N_("Could not confirm that vehicle speed is zero")); return;
+        case 'K': status(N_("Pattern finished  |  An unsupported lamp was skipped")); return;
+        case 'L': status(N_("None of the selected lamps are supported")); return;
+        case 'E': status(N_("Lighting diagnostic session unavailable")); return;
+        case 'U': status(N_("No supported lighting module found")); return;
+        case 'X': status(N_("Not available on this car's lighting module yet")); return;   // FRM3 per-side (multi-car)
+        case 'B': status(N_("Diagnostics busy  |  Try again")); return;
+        case 'G': status(N_("Lighting gateway unavailable")); return;
+        default: status(N_("Lighting module did not confirm the pulse")); return;
         }
     }
     void writeOne(unsigned& budget) {
@@ -682,7 +694,7 @@ class MStrobe : public bmw::PluginApp {
             if (n == 1) { process(signal); continue; }
             if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) break;
             closePipe();   // worker gone
-            if (!finished_) { lights(0); status("Lighting connection ended"); }
+            if (!finished_) { lights(0); status(N_("Lighting connection ended")); }
         }
         reap();
         if (stopping_ && !busy()) {
@@ -695,7 +707,8 @@ class MStrobe : public bmw::PluginApp {
             reloadWanted_ = true;
         }
         // the buttons: only once the page has settled (the 1.5 s rule after the 2026-11 car freezes)
-        if (visible_ && focused_ && nowMs() >= quietUntil_ && propsStale()) applyView();
+        // never while page 101 is open: page 100's buttons stay as they are (emulator v18)
+        if (visible_ && focused_ && !pickPage_ && nowMs() >= quietUntil_ && propsStale()) applyView();
         if (pickPage_ && pickFocused_ && nowMs() >= quietUntil_ && pickTab_ != static_cast<int>(tab_)) applyPickPage();
         if (saveWanted_) { saveWanted_ = false; saveButtons(); }
         // the other copy (MStrobe / M Apps' MStrobe) may have chosen since: the file is the truth when the page opens
@@ -766,7 +779,7 @@ public:
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::pickFocus>;
         addHandler(kPickPage, 1u, action);
         loadButtons();
-        // Button 1-4 (actions 20-23): the owner's chosen patterns, today's FRONT, REAR, UK COVERT, CUSTOM until chosen.
+        // Button 1-4 (actions 20-23): the user's chosen patterns, today's FRONT, REAR, UK COVERT, CUSTOM until chosen.
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::playButton<0> >;
         addHandler(kMainAction[0], action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::playButton<1> >;
@@ -810,7 +823,7 @@ public:
         addHandler(28u, action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<6> >;
         addHandler(29u, action);
-        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<7> >;   // UK Covert X (owner's pattern)
+        action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<7> >;   // UK Covert X (a custom pattern)
         addHandler(30u, action);
         action.m_exec = &Action::execImpl<MStrobe, &MStrobe::start<8> >;   // Rear wig-wag (rear module 0x72)
         addHandler(32u, action);

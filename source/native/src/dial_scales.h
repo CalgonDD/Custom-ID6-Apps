@@ -5,7 +5,8 @@ static const unsigned kBarFirst = 55000;
 static const unsigned kEthanolSteps = 20;
 static const unsigned kEthanolFirst = 56100;
 static const unsigned kMulticolor = 8;
-static const char *const kColorNames[] = {"BMW Orange", "Blue", "Green", "White", "Purple", "Pink", "Cyan", "Red", "Multicolor", "Range"};
+static const char *const kColorNames[] = {N_("BMW Orange"), N_("Blue"), N_("Green"), N_("White"), N_("Purple"), N_("Pink"), N_("Cyan"), N_("Red"),
+                                         N_("Multicolor"), N_("Range")};
 static const unsigned kRangeColor = 9;
 static const struct DialScale { double minimum, maximum; const char *name, *unit; } kDialScales[] = {
     {0, 35, "Boost", "psi"},

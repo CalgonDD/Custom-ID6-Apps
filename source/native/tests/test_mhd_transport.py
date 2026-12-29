@@ -119,6 +119,26 @@ class MhdTransportTest(unittest.TestCase):
         stdout, _ = self.run_status(map_byte=2, exhaust_byte=1, cooling_byte=0)
         self.assertEqual(stdout.splitlines()[0], "STATE 3 2 1")
 
+    def test_a_read_back_known_to_be_stale_does_not_replace_the_saved_exhaust_choice(self):
+        # GitHub issue 28 (G30): the flap switches but the read-back address keeps "force open". The page marks that
+        # read as not believed (MHDLive-untrusted, bit 2); the status read still saved it over the driver's choice,
+        # so every iDrive restart came back as Forced open.
+        state = Path(BIN).parent / "state"
+        state.mkdir(exist_ok=True)
+        files = {name: state / name for name in ("MHDLive-exhaust", "MHDLive-untrusted")}
+        before = {name: f.read_bytes() if f.exists() else None for name, f in files.items()}
+        try:
+            files["MHDLive-exhaust"].write_text("3\n")      # the driver chose Force closed
+            files["MHDLive-untrusted"].write_text("2\n")
+            self.run_status(exhaust_byte=1)                  # the car still reads back Force open
+            self.assertEqual(files["MHDLive-exhaust"].read_text(), "3\n")
+            files["MHDLive-untrusted"].write_text("5\n")    # map and cooling not believed: the exhaust read still is
+            self.run_status(exhaust_byte=1)
+            self.assertEqual(files["MHDLive-exhaust"].read_text(), "2\n")
+        finally:
+            for name, f in files.items():
+                f.unlink(missing_ok=True) if before[name] is None else f.write_bytes(before[name])
+
     def test_out_of_range_reply_is_reported_unknown_not_guessed(self):
         # read_mhd_byte()'s own limit check (reply[1]<=limit) should still
         # reject a value outside the field's real range after the fix, not
@@ -132,6 +152,11 @@ class MhdTransportTest(unittest.TestCase):
         self.assertEqual(stdout.splitlines()[1], "LIVE 14200 88 92")
         self.assertEqual(sorted(r[3] for r in requests if r[2] == 0x01), [0x05, 0x42, 0x5C])
         self.assertTrue(all(len(r) == 4 for r in requests if r[2] == 0x01))   # read-only: just 01 <pid>
+
+    def test_oil_zero_with_the_engine_off_and_warm_is_unknown(self):   # 2026-12-24
+        for rpm, coolant, want in ((b"\0\0", 122, "82 -999"), (b"\0\0", 41, "1 0"), (b"\x0b\xb8", 122, "82 0")):
+            stdout, _ = self.run_status(obd={0x42: b"\x30\xd4", 0x0C: rpm, 0x05: bytes([coolant]), 0x5C: b"\x28"})
+            self.assertEqual(stdout.splitlines()[1], "LIVE 12500 " + want)
 
     def test_unanswered_readings_are_unknown(self):
         stdout, _ = self.run_status(obd={0x42: b"\x30\xd4"})

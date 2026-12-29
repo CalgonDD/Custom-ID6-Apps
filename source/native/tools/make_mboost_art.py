@@ -221,7 +221,7 @@ def strip(alert):
     return finish(big, (PAGE_W, 43))
 
 
-# Only the Range look is offered (owner, 2026-11-23: the Gauge color setting is gone so the image file stays small
+# Only the Range look is offered (2026-11-23: the Gauge color setting is gone so the image file stays small
 # enough for the head unit): Range uses BMW Orange, Blue, White and Red for bars and dials, and those plus the
 # gradient (8) for the tall tile.
 RANGE_PALETTES = (0, 1, 3, 7)

@@ -17,13 +17,13 @@
  *        mstrobe-qnx --host IPv4 [--port 6801] --identify   read-only text report of the lighting module's
  *                                                        identity, for adding this car as a profile
  *
- * Track mode (--track, owner's request, for track use): the Park and zero-speed gates are skipped, so a
+ * Track mode (--track, for track use): the Park and zero-speed gates are skipped, so a
  * pattern also plays while moving; the reversing lights are never pulsed in it (they would tell drivers
  * behind that the car is reversing). The plugin only passes --track after the user turned Track mode on
  * while --stopped confirmed the car was stationary, and it is off again every time the app starts.
  *
  * Transport (2026-11-18): patterns, the high beam test and --stopped use diag_link's AUTO transport - HSFZ
- * through OBD when it is there, otherwise the MOST UDS tunnel with any ECU allowed. The owner's car proved
+ * through OBD when it is there, otherwise the MOST UDS tunnel with any ECU allowed. A test car proved
  * the FEM answers through the tunnel (F150 and D542 reads), and DME commands work over MOST (MHDLive), so
  * MStrobe no longer needs OBD. A run over MOST reports 'O' first ("via MOST" on screen). --identify
  * stays HSFZ (it is the OBD report); --most --identify stays MOST.
@@ -34,7 +34,7 @@
  *
  * Safety: nothing is changed unless a supported lighting module answers (detect(): family A, B or D below).
  * The Park and zero-speed checks exist only in
- * builds with MSTROBE_GATES=1 (a test build); the installer's build has none (owner, 2026-11-18 and 2026-12-01).
+ * builds with MSTROBE_GATES=1 (a test build); the installer's build has none (2026-11-18 and 2026-12-01).
  * --identify and --stopped only read (UDS 22 / OBD 01): no session change, no write; --identify skips the VIN
  * on purpose. The default session is requested on every way out, even after a
  * timed-out extended-session request, and on SIGTERM (the plugin's Stop button and page exit). */
@@ -76,8 +76,8 @@ static const unsigned char lamp_functions[] = {0x08, 0x05, 0x01, 0x0f};   /* FEM
 static const unsigned char frm_functions[] = {0x04, 0x03, 0x02, 0x0e};    /* FRM3: its own codes */
 
 /* MSTROBE_GATES 1: the Park + zero-speed gate before the run and before every step (the original design,
- * and --track to skip it while keeping the reversing lights off). 0 (the current default, owner's
- * request 2026-11-18 for a track test): no Park or speed check at all, every lamp allowed, and no Track
+ * and --track to skip it while keeping the reversing lights off). 0 (the current default,
+ * 2026-11-18, for a track test): no Park or speed check at all, every lamp allowed, and no Track
  * mode. The FEM identity check, the extended/default session handling and SIGTERM stay in both.
  * Restore the gates with MSTROBE_GATES=1 in native/build.sh's environment. */
 #ifndef MSTROBE_GATES
@@ -88,21 +88,21 @@ static const unsigned char frm_functions[] = {0x04, 0x03, 0x02, 0x0e};    /* FRM
 #define ID6_DATA_ROOT "/var/opt/hmi/data/ID5"
 #endif
 
-/* Multi-car (owner 2026-12-09: "I want the MStrobe app to be like the MCodes app where its compatible with multiple
- * cars"; ids and codes from the owner's lighting pack, LIGHTING_CONTROL_IDS.md 2026-12-09, read from BMW's
+/* Multi-car (2026-12-09: compatible with multiple
+ * cars, like MCodes; ids and codes read 2026-12-09 from BMW's
  * description files). Which lighting module this car has is found by reads only, before anything is switched:
- *   'A' FEM 0x40 (front) + REM 0x72 (rear): F2x, F3x, F8x. Car-proven on the owner's F22.
+ *   'A' FEM 0x40 (front) + REM 0x72 (rear): F2x, F3x, F8x. Car-proven on an F22.
  *   'B' BDC 0x40, front and rear in one module (F15/F16, F4x, F85/F86, MINI, and early G-series G11/G12, G3x,
  *       G01/G02): the FEM's commands, and the rear lamps through the same module with 2F 45 01 03. Not car-tested.
  *   'D' FRM3 0x72 (F10/F11/F07, F06/F12/F13, F25/F26): its own D542 codes, timed in 100 ms steps. Its per-side
  *       outputs are 2F 01 (frm_set(), xenon_set()); the rear and high beam tests answer 'X'. Not car-tested.
  *   'G' BDC_G05 type 0x40 (the last ID6 cars: early G20, G29 Z4, Supra): B's lamps through 2F E3 B5 and 22 E3 B9
- *       (owner's document, 2026-12-15). Not car-tested.
+ *       (2026-12-15). Not car-tested.
  * 0x40 answers 22 F150 and 22 D542: 'G' if it also answers 22 E3B9, 'A' if 0x72 also answers the lamp status 22 4500, else 'B'.
  * Without 22 D542, 22 E3B9 alone also makes it 'G' (its patterns 0-3, which need D542, then find no lamp). 0x40 silent and
  * 0x72 answers 22 D530: 'D'. Nothing else: 'U'. Found again on every run (never taken from the file); the
  * answer is written to MStrobe-light-family for Pull diagnostics.
- * The "never dipped beam" rule of 2026-12-09 is gone (owner, 2026-12-15). Only LED headlights that cannot light their
+ * The "never dipped beam" rule of 2026-12-09 is gone (2026-12-15). Only LED headlights that cannot light their
  * high beam alone (led_module()) and FRM3 cars with xenons (xenon_set()) use it, both slowly. */
 enum { FAM_FEM = 'A', FAM_BDC = 'B', FAM_FRM = 'D', FAM_G05 = 'G' };
 static int family;
@@ -112,7 +112,7 @@ static const char family_file[] = ID6_DATA_ROOT "/MStrobe-light-family";
 static unsigned lamp_ecu(void) { return family == FAM_FRM ? 0x72u : 0x40u; }
 
 static const char *family_name(int f) {
-    return f == FAM_FEM ? "A FEM 0x40 + REM 0x72 (car-proven on the owner's F22)"
+    return f == FAM_FEM ? "A FEM 0x40 + REM 0x72 (car-proven on an F22)"
          : f == FAM_BDC ? "B BDC 0x40, front and rear in one module (not car-tested)"
          : f == FAM_G05 ? "G BDC_G05 type 0x40, front and rear in one module (not car-tested)"
          : f == FAM_FRM ? "D FRM3 0x72 (not car-tested)"
@@ -266,7 +266,7 @@ static unsigned char show(struct diag_link *link, unsigned pattern) {
 }
 
 /* STATUS_LEUCHTENAUSGANG_DIGITAL (22 45 00, fem_20.prg): byte N is output id N (TAB_AUSGANG_LEUCHTEN) -
- * 0 off, 1 on, 0xFF none or faulty. Bytes 0 and 15 are FF (no id 0x00 / 0x0F). Proven on the owner's car
+ * 0 off, 1 on, 0xFF none or faulty. Bytes 0 and 15 are FF (no id 0x00 / 0x0F). Proven on a test car
  * (2026-11-18): the byte that goes to 1 is always the element just switched, and element 0x10 lit the left
  * mirror indicator (FRA_Z_L). An earlier build labelled the bytes in the job's RESULT order, one off. */
 static const char *const output_names[] = {
@@ -311,7 +311,7 @@ static void print_outputs(struct diag_link *link, const char *prefix) {
 }
 
 
-/* --scan, read-only (owner's request 2026-11-18): which diagnostic addresses answer on this car? The rear
+/* --scan, read-only (2026-11-18): which diagnostic addresses answer on this car? The rear
  * module (REM, rem_20.prg: per-side rear outputs, brake light L 0x18 / R 0x19, rear fog, reverse, rear
  * indicators...) did not answer at 0x41-0x47, 0x4C or 0x4D, and its address is compiled into the SGBD. This
  * asks every address 0x01-0x7F for 22 F150; each one that answers (even with a refusal) is also asked for
@@ -395,7 +395,7 @@ static void identify(struct diag_link *link) {
     printf("ID family %s\n", family_name(detect(link)));
 }
 
-/* --most --identify (owner's request, 2026-11-18): can the lighting module be reached without OBD? Only
+/* --most --identify (2026-11-18): can the lighting module be reached without OBD? Only
  * the DME has ever been seen answering through the MOST tunnel. The DME read is the control: if it
  * answers, the tunnel works, so a silent FEM really is out of reach over MOST. Reads only (22). */
 static void most_identify(struct diag_link *link) {
@@ -429,7 +429,7 @@ static void most_identify(struct diag_link *link) {
 }
 
 /* --stopped: one DME speed read for the plugin's Track mode switch. */
-/* --high-beam-test (owner's request, 2026-11-18): the left and right high beam one at a time, through
+/* --high-beam-test (2026-11-18): the left and right high beam one at a time, through
  * BMW's development job 0x4501 _STEUERN_LEUCHTENAUSGANG_DIGITAL (fem_20.prg; docs/FEM_LAMP_CODES.md):
  * an IO control (service 2F, per fem_20.prg's own service column - the first build sent 2E and the FEM
  * answered NRC 0x31 on the car, 2026-11-18): 2F 45 01 03 <output> <0 off | 1 on> (03 = short-term
@@ -450,7 +450,7 @@ enum { HB_STEPS = sizeof hb_steps / sizeof hb_steps[0], HB_ON_MS = 1000, HB_GAP_
 /* One 0x4501 IO control: 0 accepted, the NRC (>0) if refused, -1 no valid answer. Never skipped on cancel:
  * an 'off' must always go out. The positive reply echoes the control bytes (6F 45 01 03 ...), so any reply
  * starting 6F 45 01 counts. */
-/* The screen's lamp layers (owner's 17-layer car picture, 2026-11-19): 'Y' + 2 bytes (low, high) = which of the 16
+/* The screen's lamp layers (17-layer car picture, 2026-11-19): 'Y' + 2 bytes (low, high) = which of the 16
  * layers are lit now; layer N is bit N-1. 1/2 high beam L/R, 3/4 front indicator L/R, 5/6 mirror indicator L/R,
  * 7 fog, 8 angel eyes, 9/10 brake L/R, 11/12 rear indicator L/R, 13/14 reverse L/R, 15 tail, 16 reverse both.
  * A plain 0 byte still means "all off". Rear outputs are given with 0x80 set (REAR_BIT below). */
@@ -596,8 +596,8 @@ static unsigned char high_beam_test(struct diag_link *link) {
     return cancelled ? 0 : 'D';
 }
 
-/* Left/right patterns (owner's request, 2026-11-18), built on the per-side outputs the owner confirmed on
- * his F22 with the six-step test: high beam = bi-xenon flap BIX_L 0x12 / BIX_R 0x13, front indicators
+/* Left/right patterns (2026-11-18), built on the per-side outputs confirmed on
+ * an F22 with the six-step test: high beam = bi-xenon flap BIX_L 0x12 / BIX_R 0x13, front indicators
  * FRA_V_L 0x0D / FRA_V_R 0x0E, mirror indicators FRA_Z_L 0x10 / FRA_Z_R 0x11 - all through 0x4501
  * (2F 45 01 03 <id> <0|1>). Same rules as the high beam test: the FEM does not time these, so every "on"
  * is followed by its "off" whatever happens, every output is switched off again at the end, and control is
@@ -728,7 +728,7 @@ static int fitted(unsigned code) {
 }
 
 /* The output to switch for a pattern's lamp on this car, or 0 to skip it. High beam: the bi-xenon flap (as on the
- * owner's F22), or FL_L/FL_R where the car has no flap (LED headlights). */
+ * F22 test car), or FL_L/FL_R where the car has no flap (LED headlights). */
 static unsigned usable(unsigned code) {
     if (!code) return 0;
     if ((code == O_HB_L || code == O_HB_R) && !fitted(code)) {
@@ -743,7 +743,7 @@ static unsigned usable(unsigned code) {
  * sees a request to 0x41-0x44); 10 03 before its first switch, 10 01 at the end. */
 static struct diag_link *led_link;
 static unsigned char led_state[4], led_ext[4];   /* led_state: 0 not asked, 1 there, 2 not there */
-/* FLM02 types that can be flashed fast (22 F150, owner's document 2026-12-15). The others can log faults (0F26C0/D0,
+/* FLM02 types that can be flashed fast (22 F150, 2026-12-15). The others can log faults (0F26C0/D0,
  * 0F26C8/D8, or a type not known), so each on and each off of theirs lasts at least LED_SLOW_MS (led_pace()). */
 enum { LED_SLOW_MS = 500, XENON_SLOW_MS = 1000 };   /* a hot xenon bulb restarts badly, and each start wears it */
 static unsigned char led_slow[6] = {0, 0, 0, 0, 1, 1};   /* 4 / 5: the FRM3's xenon bulbs, by output id (xenon_set()) */
@@ -877,7 +877,7 @@ static int led_set(struct diag_link *link, unsigned code, unsigned on) {
     }
     return n == -2 && negative ? (int)negative : -1;
 }
-/* FRM3 with xenons (owner's document, 2026-12-15; not car-tested): one shutter (0D) serves both sides, so it opens once
+/* FRM3 with xenons (2026-12-15; not car-tested): one shutter (0D) serves both sides, so it opens once
  * and stays open while the bulbs, 04 left / 05 right, flash one at a time. The other bulb goes off first, or with the
  * lights on both sides would show high beam. side_off_all() releases all three. A refusal: the lamp outputs, as before. */
 static int xenon_set(struct diag_link *link, unsigned id, unsigned on) {
@@ -976,7 +976,7 @@ static void keep_session(struct diag_link *link) {
 static const struct role_step wigwag[] = {{RB(R_HB_L), 250, 80}, {RB(R_HB_R), 250, 80}};
 static const struct role_step chase[] = {{RB(R_IND_FL) | RB(R_MIR_L), 400, 150}, {RB(R_IND_FR) | RB(R_MIR_R), 400, 150}};
 static const struct role_step police[] = {{RB(R_HB_L) | RB(R_IND_FR), 150, 60}, {RB(R_HB_R) | RB(R_IND_FL), 150, 60}};
-/* UK Covert X: the owner's own pattern (2026-11-18), from docs/MSTROBE_CUSTOM_PATTERNS.md's template. */
+/* UK Covert X: a custom pattern (2026-11-18). */
 static const struct role_step covert[] = {
     {RB(R_HB_L), 120, 50}, {RB(R_HB_L), 120, 50}, {RB(R_IND_FL) | RB(R_MIR_R), 120, 60},
     {RB(R_HB_R), 120, 50}, {RB(R_HB_R), 120, 50}, {RB(R_IND_FR) | RB(R_MIR_L), 120, 60}};
@@ -991,7 +991,7 @@ static const struct side_pattern side_patterns[] = {
     {covert, 6, 10},  /* 7: UK Covert X - double high beam flash, then front indicator + opposite mirror */
     {rear_wigwag, 2, 8}   /* 8: Rear wig-wag - left and right brake light alternating (rear module) */
 };
-/* '9' Custom (owner, 2026-11-19): Wig-wag and Side chase together, front and rear at the same time - the brake
+/* '9' Custom (2026-11-19): Wig-wag and Side chase together, front and rear at the same time - the brake
  * lights follow the high beams, the rear indicators follow the front ones. No output is in two of these. */
 static const struct side_pattern custom_parts[] = {{wigwag, 2, 8}, {chase, 2, 6}, {rear_wigwag, 2, 8}, {rear_chase, 2, 6}};
 enum { CUSTOM = 5 };
@@ -1144,7 +1144,7 @@ static unsigned char role_show(struct diag_link *link, const struct role_step *s
     return cancelled ? 0 : any ? 'D' : 'L';
 }
 
-/* Several side patterns at the same time, each on its own timing (owner's "Custom", 2026-11-19: Wig-wag and Side
+/* Several side patterns at the same time, each on its own timing ("Custom", 2026-11-19: Wig-wag and Side
  * chase merged, front and rear). Every on/off of all of them is laid on one timeline (ms from the start) and run in
  * time order against the start time, so request delays do not add up. They must not share an output. Same rules as
  * role_show: every on gets its off, a refusal or a stop switches everything off; NRC 31/12 moves that role on. */
@@ -1286,7 +1286,7 @@ static unsigned char new_show(struct diag_link *link, unsigned id) {
     return result;
 }
 
-/* --rear-test (owner's request 2026-11-18: rear brake light left / right). The module scan (pull 22:14) found
+/* --rear-test (2026-11-18: rear brake light left / right). The module scan (pull 22:14) found
  * the rear module (REM) at 0x72: 22 F150 = 0F16C0 (the FEM is 0F16B0) and 22 4500 = 16 bytes, which fit rem_20.prg's
  * STATUS_LEUCHTENAUSGANG_DIGITAL result order exactly (tail 1 L/R on, plate light on, everything else off, with the
  * lights on). Each step switches one rear output on, reads 22 4500 back, and switches it off again.
@@ -1420,7 +1420,7 @@ static int probe_rpm(void *u) {
 int main(int argc, char **argv) {
     const char *host = 0, *pattern = 0;
     int identify_only = 0, stopped_only = 0, high_beam = 0, over_most = 0, scan_only = 0, rear = 0;
-    int vehicle = 0, subscribe = 0;
+    int vehicle = 0;
     unsigned port = 6801;
     int i;
     unsigned char result;
@@ -1439,7 +1439,6 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--identify")) identify_only = 1;
         else if (!strcmp(argv[i], "--scan")) scan_only = 1;
         else if (!strcmp(argv[i], "--vehicle-probe")) vehicle = 1;
-        else if (!strcmp(argv[i], "--subscribe")) subscribe = 1;
         else if (!strcmp(argv[i], "--high-beam-test")) high_beam = 1;
         else if (!strcmp(argv[i], "--rear-test")) rear = 1;
         else if (!strcmp(argv[i], "--most")) over_most = 1;
@@ -1448,7 +1447,6 @@ int main(int argc, char **argv) {
         else if (!pattern) pattern = argv[i];
         else return 2;
     }
-    if (subscribe && !vehicle) return 2;
     if (vehicle && (identify_only + scan_only + stopped_only + high_beam + rear + over_most + (pattern != 0) + track))
         return 2;
     if (vehicle) {
@@ -1472,7 +1470,7 @@ int main(int argc, char **argv) {
             obd = diag_link_reserve_oneshot(&link) && connect_with_retry(&link);
         }
         printf("PROBE OBD engine speed for comparison: %s\n", obd ? "available (HSFZ)" : "not available");
-        vehicle_probe(15, subscribe, obd ? probe_rpm : 0, &link, &cancelled);   /* 2 x 15 s: inside the pull's 45 s */
+        vehicle_probe(15, obd ? probe_rpm : 0, &link, &cancelled);   /* inside the pull's 45 s */
         if (host && port && port <= 65535) diag_link_close(&link);
         return 0;
     }

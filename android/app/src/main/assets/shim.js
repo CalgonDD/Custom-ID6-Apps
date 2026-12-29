@@ -2,7 +2,7 @@
 // each call goes to the Go installer through the ID6Native object and comes back as a Promise.
 (function () {
   ["goBootstrap", "goSetTheme", "goSetLanguage", "goClearRemembered", "goFindCar",
-   "goConnect", "goDoAction", "goPullDiagnostics", "goQuit",
+   "goDoAction", "goPullDiagnostics", "goShowDiagnostics",
    "goCheckApps", "goAppVersions", "goUseAppVersion"].forEach(function (name) {
     window[name] = function () {
       var args = Array.prototype.slice.call(arguments);

@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 //go:embed web
@@ -34,8 +37,30 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	apiKeyBytes := make([]byte, 32)
+	if _, err := rand.Read(apiKeyBytes); err != nil {
+		fmt.Fprintln(os.Stderr, "could not create installer API key:", err)
+		os.Exit(1)
+	}
+	apiKey := fmt.Sprintf("%x", apiKeyBytes)
+
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(sub)))
+	fileServer := http.FileServer(http.FS(sub))
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" && r.URL.Path != "/index.html" {
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+		index, err := fs.ReadFile(sub, "index.html")
+		if err != nil {
+			http.Error(w, "missing installer page", http.StatusInternalServerError)
+			return
+	}
+		page := strings.ReplaceAll(string(index), "__ID6_API_KEY__", apiKey)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte(page))
+	}))
 	mux.HandleFunc("/api/bootstrap", func(w http.ResponseWriter, r *http.Request) {
 		value, err := a.bootstrap()
 		if err != nil {
@@ -80,7 +105,7 @@ func main() {
 			writeJSON(w, "")
 			return
 		}
-		value, err := a.connect(input)
+		value, err := a.doAction("connect", input)
 		writeJSON(w, map[string]interface{}{"value": value, "error": errString(err)})
 	})
 	mux.HandleFunc("/api/action", func(w http.ResponseWriter, r *http.Request) {
@@ -158,9 +183,33 @@ func main() {
 		os.Exit(1)
 	}
 	finalURL := "http://" + listener.Addr().String() + "/index.html"
+	origin := "http://" + listener.Addr().String()
+	authorized := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != listener.Addr().String() {
+			http.Error(w, "invalid installer host", http.StatusForbidden)
+			return
+		}
+		if originHeader := r.Header.Get("Origin"); originHeader != "" && originHeader != origin {
+			http.Error(w, "invalid installer origin", http.StatusForbidden)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if fetchSite := r.Header.Get("Sec-Fetch-Site"); fetchSite != "" && fetchSite != "same-origin" {
+				http.Error(w, "invalid installer site", http.StatusForbidden)
+				return
+			}
+			got := r.Header.Get("X-ID6-Key")
+			if len(got) != len(apiKey) ||
+				subtle.ConstantTimeCompare([]byte(got), []byte(apiKey)) != 1 {
+				http.Error(w, "invalid installer API key", http.StatusForbidden)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 	_ = exec.Command("open", finalURL).Start()
 	fmt.Println("ID6 App Installer is running at", finalURL)
-	_ = http.Serve(listener, mux)
+	_ = http.Serve(listener, authorized)
 }
 
 func errString(err error) string {

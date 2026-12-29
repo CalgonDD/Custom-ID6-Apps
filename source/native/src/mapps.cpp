@@ -1,4 +1,4 @@
-// M Apps (2026-12-07, owner-approved MAPPS_DESIGN_2026-12-07.md): MShift, MBoost, MTemps, MLaunch and MStrobe as one
+// M Apps (2026-12-07): MShift, MBoost, MTemps, MLaunch and MStrobe as one
 // iDrive app, a strip of five labelled buttons on the left of each app's page.
 //
 // The five apps' own sources are compiled here unchanged, each in its own namespace, on a stand-in for the plugin
@@ -14,9 +14,9 @@
 // Each app keeps its own worker, its own full-screen control port and its own visibility / focus rules: only the
 // app whose page is open shows anything. Since v2 the five share one full-screen window (below). The packs (plugin/MApps_<App>_screen.pak) draw the strip; this plugin
 // says which strip button has the knob ring (g_mapps_ring, sent with every "show": src/dash_ctl.h, src/mshift.cpp).
-// The entry opens MShift (owner, 2026-12-07: "Always MShift").
+// The entry opens MShift (2026-12-07: always MShift).
 //
-// Single page (2026-12-08, owner: "it should all be one app"): the car trace showed iDrive previewing the page behind a
+// Single page (2026-12-08: it should all be one app): the car trace showed iDrive previewing the page behind a
 // strip button while the knob rested on it (the knob then jumped back up the strip) and keeping every page a strip
 // button opened in its BACK history. So M Apps is now ONE iDrive page (kMAppsState). The strip buttons are plain
 // raActions: the plugin switches the app itself - the one page's visibility / focus go to the active app only (the
@@ -52,6 +52,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "mapps_ids.h"
+#include "lang.h"   /* before the apps' namespaces: one tr() for all five (src/lang.h) */
 
 class MApps;
 
@@ -104,6 +105,9 @@ private:
 #define PluginApp SubApp
 #include "diagnostic_worker.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
+#include "car_use.h"
+#include "cds_oil.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "small_file.h"
@@ -118,7 +122,7 @@ private:
 #include "launch_records.h"
 #include "launch_timer.h"
 
-// ---- M Apps v2 (2026-12-07, owner-approved MAPPS_V2_DESIGN_2026-12-07.md): one full-screen window for all five ----
+// ---- M Apps v2 (2026-12-07): one full-screen window for all five ----
 // mapps-screen-qnx (src/mapps_screen.c) listens on every app's own control port and draws whichever app is in front,
 // so the five apps' controllers (src/mshift.cpp, src/dash_ctl.h) keep their rules and only these hooks change under
 // MAPPS_SUB: the program is started once here (not per app), never ended by one app, told which app is in front the
@@ -128,7 +132,7 @@ private:
 #define MAPPS_SCREEN_PROGRAM MAPPS_DIR "mapps-screen-qnx"
 #endif
 static const unsigned kMAppsSwitchMs = 1500u;   // a strip press: the old page's hides are soft for this long
-// Car trace 2026-11-29 20:45: a real page open is "main_shown" then "main_focus_in" 1 ms later. Owner 2026-12-07: the
+// Car trace 2026-11-29 20:45: a real page open is "main_shown" then "main_focus_in" 1 ms later. 2026-12-07: the
 // knob resting on the MBoost strip button opened and closed the window. So inside M Apps a page that is made visible
 // without getting the focus within this long (focus first counts too) never takes the window.
 static const unsigned kMAppsFocusPairMs = 100u;
@@ -363,6 +367,9 @@ unsigned g_cds_count = 0;
 // coming back to the page then keeps the app it was on.
 const unsigned kMAppsOptionKey = 0x4D415050u;   // "MAPP": run the waiting OPTION entry
 const unsigned kMAppsPageKey = 0x4D415052u;     // "MAPR": the page's picture and buttons follow the active app
+// The page's buttons go out a few per tick (full review M1): 54 writes in one callback held up the apps' own ticks, so
+// the picture got no "show", hid after 1 s and quit after 5 s (13 s blank on the emulator). MStrobe writes 2 per tick.
+const unsigned kMAppsButtonsPerTick = 4u, kMAppsSweepGapMs = 20u;
 const unsigned kMAppsOptionRunMs = 700u, kMAppsOptionWaitMs = 5000u;
 // HMI rule (car freezes 2026-11): no iDrive writes until 1.5 s after a page opens. The page's picture / buttons are
 // written that long after it opens, at once on a switch while it is open (no transition then).
@@ -420,7 +427,7 @@ public:
     MApps(bmw::IDispatcher& dispatcher, bmw::BasicString<char> name, unsigned major, unsigned minor,
           bmw::RHMIInterfaceVersion rhmi, const bmw::Bundle& config, const bmw::Bundle& resources)
         : bmw::PluginApp(dispatcher, name, major, minor, rhmi, config, resources), applied_(0),
-          page_tick_(false) {
+          page_tick_(false), sweep_app_(-1), sweep_pos_(0), sweep_shown_(0), sweep_hidden_(0) {
         memset(main_, 0, sizeof main_);
         g_host = this;
         g_mapps_active = 0;
@@ -446,6 +453,7 @@ public:
         g_mapps_active = 0;
         g_mapps_page_visible = g_mapps_page_focused = g_mapps_keep = false;
         applied_ = 0;   // the page as described: MShift's picture, every app's own buttons hidden
+        sweep_app_ = -1;
         Action a;
         a.m_obj = this;
         a.m_exec = &Action::execImpl<MApps, &MApps::pageVisibility>;
@@ -654,7 +662,7 @@ private:
     void applyPage() {
         if (!g_mapps_page_visible) return;
         const unsigned k = static_cast<unsigned>(g_mapps_active);
-        if (applied_ == static_cast<int>(k)) return;
+        if (applied_ == static_cast<int>(k)) { sweep_app_ = -1; return; }
         if (!g_mapps_page_focused) {   // OPTION or another screen has the knob: wait for the focus to come back
             trace_event("MApps", "page_set_deferred why=no_focus");
             return;
@@ -664,23 +672,33 @@ private:
             postPage(g_mapps_calm_at + kMAppsSettleMs);
             return;
         }
-        // Every write goes through the traced path, so the trace shows it and the freeze rescue covers it.
-        {   // as trace_update() (debug_trace.h), which takes the apps' stand-in type in this file
-            HmiTraceCall call("MApps", "model", this, kMAppsPlainModel);
+        if (sweep_app_ != static_cast<int>(k)) {   // a new app: its picture first, then the buttons a few per tick
+            // Every write goes through the traced path, so the trace shows it and the freeze rescue covers it.
+            {   // as trace_update() (debug_trace.h), which takes the apps' stand-in type in this file
+                HmiTraceCall call("MApps", "model", this, kMAppsPlainModel);
 #ifdef HMI_RESCUE
-            rescue_write_begin();
+                rescue_write_begin();
 #endif
-            updateModel(kMAppsPlainModel, bmw::ImageID(kMAppsPlainImage[k]));
+                updateModel(kMAppsPlainModel, bmw::ImageID(kMAppsPlainImage[k]));
 #ifdef HMI_RESCUE
-            rescue_write_end();
+                rescue_write_end();
 #endif
+            }
+            sweep_app_ = static_cast<int>(k);
+            sweep_pos_ = sweep_shown_ = sweep_hidden_ = 0;
         }
-        unsigned shown = 0, hidden = 0;
         {
             HmiTraceCall call("MApps", "props", this, k);
+            unsigned budget = kMAppsButtonsPerTick, pos = 0;
             for (unsigned a = 0; a < kMAppsCount; ++a)
-                for (unsigned i = 0; i < kButtonCount[a]; ++i) {
-                    if (!kButtons[a][i]) continue;
+                for (unsigned i = 0; i < kButtonCount[a]; ++i, ++pos) {
+                    if (pos < sweep_pos_ || !kButtons[a][i]) continue;
+                    if (!budget) {   // the rest from the next tick
+                        sweep_pos_ = pos;
+                        postPage(mapps_now() + kMAppsSweepGapMs);
+                        return;
+                    }
+                    --budget;
                     const bool on = a == k && kButtonShown[a][i];   // MStrobe's patterns view: its own to show
                     bmw::Parcel value(on);
                     bmw::Parcel value2(on);
@@ -692,13 +710,14 @@ private:
 #ifdef HMI_RESCUE
                     rescue_write_end();
 #endif
-                    ++(on ? shown : hidden);
+                    ++(on ? sweep_shown_ : sweep_hidden_);
                 }
         }
+        sweep_app_ = -1;
         applied_ = static_cast<int>(k);
         ++g_mapps_props_seq;
         char text[64];
-        snprintf(text, sizeof text, "page_set app=%s buttons_shown=%u hidden=%u", kNames[k], shown, hidden);
+        snprintf(text, sizeof text, "page_set app=%s buttons_shown=%u hidden=%u", kNames[k], sweep_shown_, sweep_hidden_);
         trace_event("MApps", text);
     }
 
@@ -733,6 +752,8 @@ private:
     Action main_[kMAppsCount][2];   // each app's main-page visibility [0] / focus [1] handler
     int applied_;                   // the app whose picture / buttons the page has
     bool page_tick_;                // a page tick is posted
+    int sweep_app_;                 // the app whose buttons are being written, a few per tick (-1: none)
+    unsigned sweep_pos_, sweep_shown_, sweep_hidden_;   // the next button (flat index) and the counts so far
 };
 template <> void MApps::addStrip<kMAppsCount>() {}
 

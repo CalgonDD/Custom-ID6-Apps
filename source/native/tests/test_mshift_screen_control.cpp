@@ -43,7 +43,8 @@ static inline pid_t launch(const char* const* args,int,bool=false){
 }
 static inline void reap_worker(pid_t& child){if(child==4243 || (child==4242 && screen_dead) || child!=4242)child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static int gear_lines;   // a closed app must not write a line to the car's storage at every gear change (125d log, 2026-12-21)
+static inline void trace_event(const char*,const char* e){if(strstr(e,"driving.gear="))++gear_lines;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -106,9 +107,10 @@ int main(){
     assert(app->onInit());
     app->advance(hmi_test_now+1200);                                  // first (hidden, 1 s) tick: car data subscribed
     assert(app->cds("driving.gear","{\"gear\":1}") && app->cds("sensors.PDCStatus","{\"PDCStatus\":0}"));
+    assert(gear_lines==0);app->cds("driving.gear","{\"gear\":7}");app->cds("driving.gear","{\"gear\":1}");assert(gear_lines==0);
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
 
-    // Page opens (2026-11-26, owner saw ~2 s of the old page first): the program is started on the first tick, so it
+    // Page opens (2026-11-26, the car showed ~2 s of the old page first): the program is started on the first tick, so it
     // loads its pictures meanwhile, and told to show from kScreenShowMs (100 ms since 2026-12-13, was 300) on - not
     // after the 1.5 s settle.
     const unsigned writes_at_open=hmi_test_write_count;
@@ -197,8 +199,27 @@ int main(){
     drive(app,600);
     commands("");
     assert(!strncmp(last_command,"show 15 1 ",10));
+    // Speed: real (default) or like the dial (2026-12-22). The last number of "show" is the dial's speed in
+    // km/h, -1 for the real one. The car's value is used in km/h or mph, and not at all when it cannot be this speed.
+    #define LAST_IS(tail) (commands(""),strlen(last_command)>=strlen(tail) && !strcmp(last_command+strlen(last_command)-strlen(tail),tail))
+    assert(app->cds("driving.speedDisplayed","{\"speedDisplayed\":86}"));
+    drive(app,300);assert(LAST_IS(" -1"));                           // real speed until the button is pressed
+    app->event(0,99,false);drive(app,600);assert(LAST_IS(" 86"));     // like the dial: 86 on the dial at a real 80
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":53}");
+    drive(app,300);assert(LAST_IS(" 85"));                           // a dial in mph: 53 mph is 85 km/h
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":200}");
+    drive(app,300);assert(LAST_IS(" -1"));                           // not this car's speed: the real one
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":54}");
+    drive(app,300);assert(LAST_IS(" 87"));
+    // Above 400 is the car's "no value" (65535), not a speed: the real one. 2720 is a number whose mph sum overflowed to 82.
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":2720}");
+    drive(app,300);assert(LAST_IS(" -1"));
+    app->cds("driving.speedDisplayed","{\"speedDisplayed\":65535}");
+    drive(app,300);assert(LAST_IS(" -1"));
+    app->event(0,98,false);drive(app,600);assert(LAST_IS(" -1"));     // back to real
+    #undef LAST_IS
 
-    // Leaving and reopening fast, three times (owner 2026-11-26 car run: each fast reopen took longer, ~2.9 s, as
+    // Leaving and reopening fast, three times (2026-11-26 car run: each fast reopen took longer, ~2.9 s, as
     // the next start waited out the 5 s crash pause): a stop we asked for is no crash - no "--restore", and every
     // reopen starts the program on its first tick and shows it after 300 ms.
     status(SCREEN_UP);drive(app,300);
@@ -216,14 +237,14 @@ int main(){
         status(SCREEN_UP);drive(app,200);
     }
 
-    // 2026-12-15 (owner's video: half a second of empty page before the picture): resting on MShift in the iDrive
-    // list (its preview, state 106) starts the program hidden after 250 ms, so opening the page only shows it.
+    // 2026-12-15 (seen on video: half a second of empty page before the picture): resting on MShift in the iDrive
+    // list (its preview, state 106) starts the program hidden after 150 ms, so opening the page only shows it.
     {
         app->event(100,1,false);app->event(100,11,false);drive(app,300);commands("");
         const unsigned l0=screen_launches;
         app->event(106,11,true);
-        drive(app,150);assert(screen_launches==l0);                      // scrolling past it: nothing started
-        drive(app,300);assert(screen_launches==l0+1 && count("show")==0);// started, nothing shown
+        drive(app,100);assert(screen_launches==l0);                      // scrolling past it: nothing started
+        drive(app,150);assert(screen_launches==l0+1 && count("show")==0);// started, nothing shown
         drive(app,6000);assert(count("keep")>=4);                        // kept from its 5 s idle exit
         const unsigned k0=kills;
         app->event(106,11,false);
@@ -241,8 +262,8 @@ int main(){
     screen_dead=true;
     drive(app,300);
     assert(restore_launches==1);
-    // It cannot draw (FAILED): no more "show". The plain page has no fallback gauge (owner 2026-11-26: "happy to
-    // lose the backup"), so the iDrive page is still not written.
+    // It cannot draw (FAILED): no more "show". The plain page has no fallback gauge (2026-11-26: the backup was
+    // dropped), so the iDrive page is still not written.
     const unsigned launches_before_crash_pause=screen_launches;
     drive(app,2500);
     assert(screen_launches==launches_before_crash_pause);              // a real crash: no relaunch for 5 s

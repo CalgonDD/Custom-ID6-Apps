@@ -1,4 +1,4 @@
-// MHDLive with the V2 look (2026-12-11, docs/superpowers/specs/2026-12-11-mhdlive-v2-design.md), in the real plugin
+// MHDLive with the V2 look (2026-12-11), in the real plugin
 // class (src/mhdlive.cpp) with the V2 pack installed: the status line rests on "VEHICLE CONTROLS"; the worker's
 // "LIVE <mV> <coolant> <oil>" line becomes the readings after a tab in "show" ("--" when unread); the DME is read
 // again every 10 s while full-screen is up; a press that lands during that read waits for it instead of "Busy".
@@ -65,7 +65,8 @@ static inline pid_t launch(const char* const* args,int output,bool=false){
 }
 static inline void reap_worker(pid_t& child){if(child!=4242)child=-1;}
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static int gear_lines;   // a closed app must not write a line to the car's storage at every gear change (125d log, 2026-12-21)
+static inline void trace_event(const char*,const char* e){if(strstr(e,"driving.gear="))++gear_lines;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -124,6 +125,7 @@ int main(){
     assert(app->onInit());
     run(app,400);
     assert(app->cds("driving.gear","{\"gear\":1}") && app->cds("sensors.PDCStatus","{\"PDCStatus\":0}"));
+    assert(gear_lines==0);app->cds("driving.gear","{\"gear\":7}");app->cds("driving.gear","{\"gear\":1}");assert(gear_lines==0);
     assert(app->cds("hmi.graphicalContext","{\"graphicalContext\":{\"visibleContext\":55,\"focusIndex\":0}}"));
 
     // Page 100 opens: nothing known yet, then the page-open read brings the state and the readings.
@@ -169,6 +171,45 @@ int main(){
     status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";
     run(app,10500);
     assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+
+    // 2026-12-21: a read that ends without a LIVE line (gateway unavailable) keeps the last
+    // readings, asks again after 3 s, and shows "--" once they are 20 s old.
+    status_reply="STATE 0 0 0\nDiagnostic gateway unavailable\n";
+    run(app,10500);
+    count("");assert(strstr(last_command,"14.1 V     OIL: 95"));
+    const unsigned failed=status_runs;
+    run(app,3500);assert(status_runs==failed+1);
+    run(app,8000);
+    count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
+    status_reply="STATE 4 2 1\nLIVE 14100 90 95\n\n";   // back to the reply the next part expects
+    // ...and when the page is opened again later, until its own read is back (S8).
+    run(app,10500);assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+    app->event(100,11,false);run(app,2000);
+    slow=true;app->event(100,11,true);app->event(100,1,true);
+    run(app,1500);
+    count("");assert(strstr(last_command,"-- V     OIL: --     COOLANT: --"));
+    ssize_t r=write(held,status_reply,strlen(status_reply));(void)r;close(held);slow=false;
+    run(app,800);
+    assert(last_show_is(2,2,1,"VEHICLE CONTROLS\t14.1 V     OIL: 95\xb0" "C     COOLANT: 90\xb0" "C"));
+
+    // Review 2026-12-24: a worker that prints more than the plugin keeps is not taken as ended while it still runs.
+    slow=true;held=-1;
+    run(app,10500);assert(held>=0);
+    {char big[400];memset(big,'x',sizeof big);memcpy(big,"STATE 4 2 1\nLIVE 14300 90 95\n",29);
+     ssize_t w=write(held,big,sizeof big);(void)w;}
+    run(app,600);
+    count("");assert(!strstr(last_command,"14.3 V"));
+    close(held);held=-1;slow=false;
+    run(app,600);
+    count("");assert(strstr(last_command,"14.3 V"));
+
+    // Review 2026-12-24: page 100 left open in a locked, parked car. Ten minutes with no press, engine or road speed:
+    // the DME is left alone (src/car_use.h), and read again with the next sign of use.
+    app->advance(hmi_test_now+300000);app->advance(hmi_test_now+300000);   // no worker answer to wait for: straight through
+    const unsigned parked=status_runs;
+    app->advance(hmi_test_now+60000);assert(status_runs==parked);
+    assert(app->cds("engine.RPMSpeed","{\"RPMSpeed\":780}"));
+    run(app,1000);assert(status_runs==parked+1);
 
     app->event(100,11,false);
     assert(app->onFinalize());pluginAppInfo.destroy(app);

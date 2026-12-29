@@ -1,6 +1,6 @@
 package main
 
-// Save Diagnostics (docs/superpowers/specs/2026-12-12-save-diagnostics-design.md): staged like the other full-screen
+// Save Diagnostics: staged like the other full-screen
 // apps with the generated script as its worker, its snapshots folder removed on uninstall, and a pull tick box that
 // copies the finished snapshots whole and never changes anything on the car.
 
@@ -13,7 +13,7 @@ import (
 
 func TestSaveDiagStaged(t *testing.T) {
 	app := appsNamed(t, "SaveDiag")[0]
-	if app.worker != "savediag-snapshot.sh" || app.connector != "246" ||
+	if app.worker != "savediag-snapshot.sh" || app.connector != "203" ||
 		!slices.Contains(app.extras, "dash-screen-qnx") || !slices.Contains(app.extras, "SaveDiag_screen.pak") {
 		t.Fatalf("SaveDiag row: %+v", app)
 	}
@@ -93,7 +93,7 @@ func TestSaveDiagScriptIsStagedAsAShellScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `("SaveDiag", "savediag-snapshot.sh", "246")`) {
+	if !strings.Contains(string(b), `("SaveDiag", "savediag-snapshot.sh", "203")`) {
 		t.Fatal("stage_payload.py does not stage Save Diagnostics")
 	}
 }

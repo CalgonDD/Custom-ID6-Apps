@@ -35,7 +35,7 @@ func TestActionLogRecordsActionsButNeverThePassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, want := range []string{"START install head=169.254.199.119", "apps=[MBoost MStrobe]", "trusted_key=true",
+	for _, want := range []string{"START install installer=", " head=169.254.199.119", "apps=[MBoost MStrobe]", "trusted_key=true", "m_branding=true",
 		"attempt 1/4 failed after 20001 ms", "EVENT install", `Installed and verified MBoost, MStrobe.\nRestart iDrive.`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("log lacks %q:\n%s", want, text)

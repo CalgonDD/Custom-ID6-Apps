@@ -1,8 +1,7 @@
-"""MStrobe car pictures (owner 2026-12-09: "create an options so users can change the picture depending on what car
-they have, but the current M240i picture will stay as the default"; installer dropdown chosen; "Yes, do all six" after
-the approved previews in Previews/MStrobe_car_choice_2026-12-09).
+"""MStrobe car pictures (2026-12-09): the installer
+has a dropdown to change the car picture; the M240i one stays the default.
 
-From the owner's front+rear drawings in art/mstrobe_cars/<car>.webp (1344 x 756) it draws MStrobe's car picture
+From the front+rear drawings in art/mstrobe_cars/<car>.webp (1344 x 756) it draws MStrobe's car picture
 (57600, all lamps off, on the M240i picture's panel grey) and its 16 lamp layers (57601-57616) at 1056 x 252, laid out
 like the M240i: front view centred at x 262, rear view at x 790. Layer order is the M240i's (src/mstrobe.cpp):
 1/2 high beam L/R, 3/4 front indicators, 5/6 mirror indicators, 7 fog, 8 angel eyes, 9/10 brake, 11/12 rear
@@ -101,7 +100,7 @@ CARS = {
         r_ind=[(827, 361), (850, 361)],
         r_rev=(817, 370, 870, 375),
     ),
-    "M2_Competition": dict(           # owner drawing 2026-12-12; the drawing shows the angel eyes lit: dimmed
+    "M2_Competition": dict(           # drawing 2026-12-12; the drawing shows the angel eyes lit: dimmed
         f_angel=[(157, 415, 14), (195, 417, 14)],
         f_high=(195, 417, 6),
         f_ind=[(113, 393), (150, 395), (200, 400)],

@@ -33,7 +33,7 @@ func TestSaveDiagScriptIsTheGoldenFile(t *testing.T) {
 func TestSaveDiagCoversEveryPullSectionButHashes(t *testing.T) {
 	var want, got []string
 	for _, s := range diagSections {
-		if s.key != "hashes" && s.key != "savediag" {
+		if s.key != "hashes" && s.key != "savediag" && s.key != "wheel" && s.key != "mdriveolder" { // wheel: someone must press the buttons; mdriveolder: too big
 			want = append(want, s.key)
 		}
 	}
@@ -72,7 +72,7 @@ func TestSaveDiagNeverSubscribes(t *testing.T) {
 
 func TestSaveDiagWaitsForCarWorkersOnly(t *testing.T) {
 	w := strings.Join(saveDiagWorkers(), " ")
-	for _, name := range []string{"mboost-collector-qnx", "mstrobe-qnx", "mhybrid-qnx"} {
+	for _, name := range []string{"mboost-collector-qnx", "mstrobe-qnx", "mhybrid-qnx", "mtyres-qnx", "mdrive-health-qnx"} {
 		if !strings.Contains(w, name) {
 			t.Errorf("%s missing from %q", name, w)
 		}
@@ -314,7 +314,8 @@ func TestSaveDiagHostStopsAfterACutOffLeavesAWorker(t *testing.T) {
 
 // Only reading flags ever reach a worker, and the always-on pass never starts one.
 func TestSaveDiagWorkersOnlyRead(t *testing.T) {
-	allowed := map[string]bool{"--host": true, "--most": true, "--identify": true, "--probe": true, "--scan": true, "--vehicle-probe": true}
+	allowed := map[string]bool{"--host": true, "--most": true, "--identify": true, "--probe": true, "--scan": true, "--vehicle-probe": true,
+		"--status": true, "--once": true} // MxDrive / MDPF --status and the tyre reader's --once only read (2026-12-21)
 	script := saveDiagScript(diagSections, saveDiagWorkers())
 	for _, line := range strings.Split(script, "\n") {
 		if !strings.Contains(line, `"$worker"`) && !strings.Contains(line, "set -- --") {
@@ -341,6 +342,29 @@ func TestSaveDiagVehicleHeadingSaysListenOnly(t *testing.T) {
 	}
 }
 
+// The steering-wheel button's listen test: installer only (someone must press the buttons), and it only listens.
+func TestWheelSectionIsInstallerOnlyAndListens(t *testing.T) {
+	for _, s := range diagSections {
+		if s.key != "wheel" {
+			continue
+		}
+		for _, want := range []string{"--wheel-probe", "LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib",
+			"(MCodes is not installed or its worker is missing", "/Plugins/MCodes"} {
+			if !strings.Contains(s.script, want) {
+				t.Errorf("wheel section lacks %q", want)
+			}
+		}
+		if !strings.Contains(s.label, "volume up") || !strings.Contains(s.label, "hold") {
+			t.Errorf("wheel section label does not say what to press: %q", s.label)
+		}
+		if slices.Contains(saveDiagPass1, "wheel") || slices.Contains(saveDiagPass2, "wheel") {
+			t.Fatal("the wheel section runs in iDrive's Save Diagnostics, where nobody presses the buttons")
+		}
+		return
+	}
+	t.Fatal("no Pull diagnostics section \"wheel\"")
+}
+
 // The iDrive page shows a raw key for any section or worker missing from its name tables.
 func TestSaveDiagPageNamesEverySectionAndWorker(t *testing.T) {
 	page, err := os.ReadFile("native/src/savediag.cpp")
@@ -348,8 +372,19 @@ func TestSaveDiagPageNamesEverySectionAndWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range slices.Concat(saveDiagPass1, saveDiagPass2, saveDiagWorkers()) {
-		if !strings.Contains(string(page), `{"`+key+`", "`) {
+		if !strings.Contains(string(page), `{"`+key+`", "`) && !strings.Contains(string(page), `{"`+key+`", N_("`) {
 			t.Errorf("native/src/savediag.cpp has no name for %q", key)
 		}
+	}
+}
+
+// The unit has no "head" on a non-interactive shell's PATH (emulator 2026-12-22: the newest MDrive recording was missing).
+func TestSaveDiagScriptNeverPipesToHead(t *testing.T) {
+	script, err := os.ReadFile(saveDiagGolden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regexp.MustCompile(`\|\s*head\b`).Match(script) {
+		t.Error("the snapshot script pipes to head, which the unit cannot run")
 	}
 }

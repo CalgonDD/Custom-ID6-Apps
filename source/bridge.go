@@ -21,10 +21,9 @@ func bindings(a *app) map[string]interface{} {
 		"goSetLanguage":     a.setLanguage,
 		"goClearRemembered": a.clearRemembered,
 		"goFindCar":         a.findCar,
-		"goConnect":         a.connect,
 		"goDoAction":        a.doAction,
 		"goPullDiagnostics": a.pullDiagnostics,
-		"goQuit":            a.quit,
+		"goShowDiagnostics": a.showDiagnostics,
 		"goCheckApps":       a.checkApps,
 		"goAppVersions":     a.appVersions,
 		"goUseAppVersion":   a.useAppVersion,
@@ -83,6 +82,7 @@ var (
 	errNoPasswordStore = errors.New("saving the password is not available")
 	protectPassword    = func([]byte) ([]byte, error) { return nil, errNoPasswordStore }
 	unprotectPassword  = func([]byte) ([]byte, error) { return nil, errNoPasswordStore }
+	clearPasswordStore = func() {}
 )
 
 // sealWithKey is AES-256-GCM with a random 12-byte nonce in front; openWithKey undoes it.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"errors"
 	"os"
 	"path/filepath"
@@ -96,6 +97,9 @@ func TestThemeFilesKnowWhatTheThemeToolKnows(t *testing.T) {
 	got = append(got, themeMList)
 	for _, v := range themeVersions {
 		got = append(got, v.library, v.libraryM, v.longList)
+		if old := themeOldMLists[v.library]; old != "" {
+			got = append(got, old)
+		}
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("the theme tool knows\n%s\nthe installer\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
@@ -107,11 +111,24 @@ func TestDiagnosticsPullSavesTheThemeFiles(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOME", home)
 	t.Setenv("AppData", t.TempDir())
-	summary, _, err := gatherDiagnostics(&themeCar{files: themeCarFiles()}, diagChoice{sections: map[string]bool{"system": true}}, func(string) {})
+	file, summary, err := gatherDiagnostics(&themeCar{files: themeCarFiles()}, diagChoice{sections: map[string]bool{"system": true}}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, _ := filepath.Glob(filepath.Join(home, "Desktop", "*", "theme", "*"))
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var saved []string
+	for _, f := range z.File {
+		if strings.HasPrefix(f.Name, "theme/") && !strings.HasSuffix(f.Name, "/") {
+			saved = append(saved, f.Name)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Join(home, "Desktop")); len(left) != 1 {
+		t.Fatalf("one file to send, not %v", left)
+	}
 	if len(saved) != 5 || !strings.Contains(summary, "M theme") {
 		t.Fatalf("saved %v\n%s", saved, summary)
 	}

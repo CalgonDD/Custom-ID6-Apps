@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
         expect("series read from carplay.ini", hero_series(ini, series) ? series : 0, "F82");
     }
 
-    if (argc == 3) {   /* the real lists from the owner's car (NBTevo_V20153I) */
+    if (argc == 3) {   /* the real lists from a car (NBTevo_V20153I) */
         static const char* const want[][2] = {
             {"F80", "bmw/id6l/assetDB/" HERO "F30/id6hero_f30.png"}, {"F82", "bmw/id6l/assetDB/" HERO "F32/id6hero_f32.png"},
             {"F87", "bmw/id6l/assetDB/" HERO "F22/id6hero_f22.png"}, {"F22", "bmw/id6l/assetDB/" HERO "F22/id6hero_f22.png"},

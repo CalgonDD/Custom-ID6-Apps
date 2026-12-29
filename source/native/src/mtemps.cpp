@@ -2,7 +2,7 @@
 // MTemps' iDrive page;
 // data from mtemp-qnx (src/warm_worker.c) as warm_frame datagrams on WARM_PORT, once a second.
 //
-// Rewritten on this project's freeze rules (Diagnostics/Crash_analysis_work/FREEZE_AB_TEST_RESULTS_2026-11-18.md);
+// Rewritten on this project's freeze rules;
 // writing from the visibility event (calling tick() there) or from onInit() is avoided:
 //  - only tick() writes; show/hide and focus events change state only; onInit() writes nothing;
 //  - nothing until kSettleMs after the page appears or focus returns, then one write per tick for kRampMs;
@@ -19,6 +19,8 @@
 #include "warm_frame.h"
 #include "warm_progress.h"
 #include "debug_trace.h"
+#include "cds_subscribe.h"
+#include "cds_oil.h"
 #include "hmi_deadline.h"
 #include "worker_backoff.h"
 #include "small_file.h"
@@ -45,7 +47,7 @@ const unsigned kDashTickMs = 100u;        // visible, full-screen: the program h
 // Trace flood (car pull 2026-11-27 14:30: 5 apps ticking every 200 ms while hidden filled the trace in ~80 s): hidden
 // ticks only while full-screen still has something to do; opening the page posts a tick itself.
 const unsigned kHiddenDashPollMs = 200u;  // hidden while the full-screen program still runs / is up
-// Full-screen (2026-11-27, step 2 of FULLSCREEN_DESIGN_2026-11-26.md): src/dash_screen.c draws the page; the iDrive
+// Full-screen (2026-11-27): src/dash_screen.c draws the page; the iDrive
 // page is the plain page and never written. Without the program and pack, nothing is shown full-screen.
 #ifndef MTEMPS_DASH_PROGRAM   // host tests point these at files that exist
 #define MTEMPS_DASH_PROGRAM "/var/opt/hmi/data/ID5/Plugins/MTemps/dash-screen-qnx"
@@ -58,9 +60,12 @@ const unsigned kSettleMs = 1500u;
 const unsigned kRampMs = 2000u;           // one write per tick this long after settling
 const unsigned kMaxWritesPerTick = 3u;
 const uint64_t kWorkerRetryMs = 2000u;
+// Parked (GitHub battery issue: a page left on screen in a locked car, iDrive never says "hidden"): this long
+// without a sign of use, the worker and its requests to the car stop (carInUse, as MCodes' kFlapGraceMs).
+const uint64_t kIdleGraceMs = 600000u;
 // Option C (OEM thermal dial trio, 2026-11-23; art from tools/make_mtemps_art.py). Every default below is the
 // layout's own, so an empty page needs no writes.
-// The big reading (centred 2026-12-09; owner: "102" sat left of the dial and touched the ring): four cells per fluid
+// The big reading (centred 2026-12-09: "102" sat left of the dial and touched the ring): four cells per fluid
 // (models 70-72 and 79 oil, 73-75 and 82 coolant, 76-78 and 85 gearbox) hold the digits AND the unit, centred as one
 // group: an even count of symbols uses whole cells (58700 + g), an odd count the same pictures drawn half a cell to
 // the right (58720 + g); g = 0-9, 10 '-', 11 blank, 12 degC, 13 degF (tools/make_mtemps_art.py). One shared set
@@ -84,7 +89,7 @@ const unsigned kQuietMs = 400u;           // no writes this long after a button 
 enum { UNIT_C = 0, UNIT_F = 1 };
 // Each dial: steps 0-14 run up to the target mark, 15-19 the green zone up to the warning temperature, 20 red.
 const double kWarmWarn[WARM_COUNT] = {130, 110, 115};
-// Target temperatures (2026-12-07, owner approved MTEMPS_TARGETS_DESIGN_2026-12-07.md; art and pages from
+// Target temperatures (2026-12-07; art and pages from
 // tools/make_mtemps_art.py): OPTIONS > "Target temperatures" (page 102, label model 56) > one page per fluid
 // (103-105) with a button per value, 5 °C steps. The highest choice stays 10° under the red zone. Saved as
 // "oil coolant gearbox\n" in °C; a missing or damaged file means the defaults (85 / 75 / 40).
@@ -96,6 +101,10 @@ const unsigned kTargetsLabelModel = 56u;
 const unsigned kTargetLabelModel = 88u;                          // 88-90: the label next to each dial's mark
 const unsigned kTargetLabelC = 58740u, kTargetLabelF = 58760u;   // + (target - 30) / 5
 const char kTargetFile[] = "/var/opt/hmi/data/ID5/MTemps-targets";
+// Third dial (issue 52, OPTIONS > "Third dial", page 106, label model 57): gearbox (default) or the M differential,
+// for an M car whose gearbox unit answers (M2 DKG). Saved as "1\n" = differential; read by the worker from its start.
+const unsigned kThirdLabelModel = 57u, kThirdGearboxAction = 49u, kThirdDiffAction = 50u;
+const char kThirdFile[] = "/var/opt/hmi/data/ID5/MTemps-third-dial";
 
 bool validTarget(unsigned i, unsigned t) {
     return i < WARM_COUNT && t >= kTargetMin[i] && t <= kTargetMax[i] && t % 5u == 0u;
@@ -120,20 +129,27 @@ class MTemps : public bmw::PluginApp {
     unsigned generation_;
     bool visible_, focused_;
     uint64_t shown_at_, settle_until_, retry_at_;
+    bool rpm_listening_;
+    uint64_t in_use_at_;     // the last sign of use: the engine turning, a press, a page opened (carInUse)
     WorkerBackoff backoff_;
     warm_frame frame_;
     WarmProgress progress_;
     // What the screen shows now: the layout's defaults ("--", empty arcs, no guide, empty status) until we write.
-    char shownStatus_[64];
+    char shownStatus_[128];
     unsigned shownCell_[WARM_COUNT * kCells], shownBar_[WARM_COUNT], shownGuide_;
     unsigned shownBackground_;
     unsigned unit_;
     bool unit_save_pending_, settings_visible_, settings_focused_, units_label_dirty_;
+    bool third_diff_, third_save_pending_, third_label_dirty_;
+    bool frame_seen_;   // a frame came from the worker since the choice: it says which unit answers (a diesel: gearbox)
     unsigned targets_[WARM_COUNT], shownLabel_[WARM_COUNT], settingsPages_;
     bool targets_save_pending_, targets_label_dirty_;
     uint64_t label_at_;
     DashCtl dash_;           // full-screen (src/dash_ctl.h)
     bool cdsRegistered_;
+    bool oilRegistered_, oilCarSet_;    // the car's own oil temperature has come (engine.temperature)
+    double oilCar_;
+    unsigned oilLogged_;
 
     void reap() {
         const bool was_running = child_ > 0;
@@ -153,11 +169,37 @@ class MTemps : public bmw::PluginApp {
         if (socket_ >= 0) { close(socket_); socket_ = -1; }
         dash_.shutdown();
     }
-    void postPoll() {
+    bool carInUse(uint64_t now) const { return now - in_use_at_ < kIdleGraceMs; }
+    // State only: safe in every handler. After a stop the worker starts at once, as when the page opens.
+    void used() {
+        const uint64_t now = bd_mono_ms();
+        if (!carInUse(now)) { retry_at_ = 0; backoff_.reset(); }
+        in_use_at_ = now;
+    }
+    // iDrive's own engine speed, {"RPMSpeed":780} (as MCodes' onRpm; not on every car): it only ever resumes.
+    bool onRpm(const bmw::BasicString<unsigned short>& value) {
+        char t[160];
+        dash_narrow(value, t, sizeof t);
+        const char* p = strstr(t, "\"RPMSpeed\"");
+        p = p ? strchr(p, ':') : 0;
+        const int rpm = p ? atoi(p + 1) : 0;
+        if (rpm >= 400 && rpm <= 10000) used();
+        return true;
+    }
+    // Listened to from the first stop on, not before (every extra listener is a call into iDrive); tick only.
+    void listenRpm() {
+        bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> d;
+        d.m_obj = this;
+        d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MTemps, &MTemps::onRpm>;
+        bmw::BasicString<char> name("engine.RPMSpeed");
+        cds_subscribe(this, "MTemps", name, d);
+        rpm_listening_ = true;
+    }
+    void postPoll(bool at_once = false) {   // at_once: the page just opened, its first turn is not a poll later (2026-12-21)
         bmw::Parcel data;
         data.writeUInt32(kPoll);
         data.writeUInt32(generation_);
-        post(bmw::Message(0x40000003u, data), visible_ && dash_.available() ? kDashTickMs :
+        post(bmw::Message(0x40000003u, data), at_once ? 0u : visible_ && dash_.available() ? kDashTickMs :
                                             visible_ || settings_visible_ ? kTickMs :
                                             dash_.wantsFastTick() ? kHiddenDashPollMs : kHiddenPollMs);
     }
@@ -208,25 +250,26 @@ class MTemps : public bmw::PluginApp {
             }
         }
         const int eta = progress_.update(frame_, valid);
-        char status[64];
+        const bool diff = frame_seen_ ? frame_.differential != 0 : third_diff_;   // the choice until the car answers
+        char status[128];
         if (!valid) {
             snprintf(status, sizeof status, "%s",
-                     now >= settle_until_ + 4000u ? "WAITING FOR TEMPERATURE READINGS" : "");
+                     now >= settle_until_ + 4000u ? N_("WAITING FOR TEMPERATURE READINGS") : "");
         } else if (valid != (1u << WARM_COUNT) - 1u) {
             snprintf(status, sizeof status, "%s", (valid & 3u) == 3u && !(valid & 4u) ?
-                     (frame_.differential ? "DIFFERENTIAL TEMPERATURE UNAVAILABLE" : "GEARBOX TEMPERATURE UNAVAILABLE") :
-                     "WAITING FOR ALL THREE TEMPERATURES");
+                     (diff ? N_("DIFFERENTIAL TEMPERATURE UNAVAILABLE") : N_("GEARBOX TEMPERATURE UNAVAILABLE")) :
+                     N_("WAITING FOR ALL THREE TEMPERATURES"));
         } else if (!eta) {
-            snprintf(status, sizeof status, "TEMPERATURE TARGETS REACHED");
+            snprintf(status, sizeof status, "%s", N_("TEMPERATURE TARGETS REACHED"));
         } else if (eta < 0) {
-            snprintf(status, sizeof status, "MEASURING WARM-UP TREND");
+            snprintf(status, sizeof status, "%s", N_("MEASURING WARM-UP TREND"));
         } else {
-            snprintf(status, sizeof status, "ESTIMATED WARM-UP  %d:%02d", eta / 60, eta % 60);
+            snprintf(status, sizeof status, tr("ESTIMATED WARM-UP  %d:%02d"), eta / 60, eta % 60);
         }
         const unsigned guide = (valid & 1u) && eta != 0 ?
                                (frame_.celsius[WARM_OIL] < 60 ? kGuide2500 : kGuide3500) : kGuideNone;
         putImage(kBackgroundModel, shownBackground_,
-                 frame_.differential ? kBackgroundDiff : unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
+                 diff ? kBackgroundDiff : unit_ == UNIT_F ? kBackgroundF : kBackgroundC, budget);
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the digits and the unit, centred in the 4 cells
             unsigned glyph[kCells + 1], n = 0;
             for (const char* c = value[i]; *c && n < kCells - 1; ++c)
@@ -256,6 +299,7 @@ class MTemps : public bmw::PluginApp {
         ++generation_;
         if (show) {
             const uint64_t now = bd_mono_ms();
+            used();
             shown_at_ = now;
             settle_until_ = hmi_defer_until(settle_until_, now, kSettleMs);
             retry_at_ = 0;
@@ -267,7 +311,7 @@ class MTemps : public bmw::PluginApp {
             dash_.pageHidden();
             stopChild();
         }
-        postPoll();
+        postPoll(show);
         return true;
     }
     // The app's preview in the iDrive list (state 196): the full-screen program starts hidden while the knob rests
@@ -281,7 +325,7 @@ class MTemps : public bmw::PluginApp {
         if (!visible_ && dash_.available()) { ++generation_; postPoll(); }
         return true;
     }
-    // Settings pages (101-105) and their buttons: state only; the labels and the saved files are written by the
+    // Settings pages (101-106) and their buttons: state only; the labels and the saved files are written by the
     // tick. Moving between two settings pages can report the new page shown before the old one hidden, so each
     // page has its own bit.
     template <unsigned Page> bool settingsVisibility(const bmw::Parcel& event) {
@@ -290,11 +334,12 @@ class MTemps : public bmw::PluginApp {
         if (!PAGE_BOOL(event, show)) return true;
         trace_event("MTemps", show ? "settings_shown" : "settings_hidden");
         const unsigned bit = 1u << (Page - 101u);
+        if (show) used();
         settingsPages_ = show ? settingsPages_ | bit : settingsPages_ & ~bit;
         settings_visible_ = settingsPages_ != 0u;
         dash_.settings(settings_visible_);
         if (show) {
-            units_label_dirty_ = targets_label_dirty_ = true;   // a page's label is empty until written
+            units_label_dirty_ = targets_label_dirty_ = third_label_dirty_ = true;   // a page's label is empty until written
             label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kSettleMs);
             ++generation_;
             postPoll();
@@ -319,6 +364,7 @@ class MTemps : public bmw::PluginApp {
         char note[40];
         snprintf(note, sizeof note, "target_button=%u:%u", i, value);
         trace_event("MTemps", note);
+        used();
         if (targets_[i] != value) targets_save_pending_ = true;
         targets_[i] = value;
         progress_.setTarget(i, value);
@@ -361,11 +407,33 @@ class MTemps : public bmw::PluginApp {
     template <unsigned Unit> bool setUnit(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MTemps", "setUnit", this, 0);
         trace_event("MTemps", Unit == UNIT_F ? "unit_button=F" : "unit_button=C");
+        used();
         if (unit_ != Unit) unit_save_pending_ = true;
         unit_ = Unit;
         units_label_dirty_ = true;
         label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kQuietMs);
         return true;
+    }
+    template <bool Diff> bool setThird(const bmw::Parcel&) {
+        HmiTraceCall callback_scope("MTemps", "setThird", this, 0);
+        trace_event("MTemps", Diff ? "third_button=differential" : "third_button=gearbox");
+        used();
+        if (third_diff_ != Diff) {
+            third_save_pending_ = true;
+            stopChild();   // a running worker asks the other unit: the next one starts with the new choice
+        }
+        third_diff_ = Diff;
+        third_label_dirty_ = true;
+        label_at_ = hmi_defer_until(label_at_, bd_mono_ms(), kQuietMs);
+        return true;
+    }
+    static bool loadThird() {
+        const int fd = open(kThirdFile, O_RDONLY);
+        if (fd < 0) return false;
+        char text[4] = {0};
+        const ssize_t n = read(fd, text, sizeof text - 1);
+        close(fd);
+        return n > 0 && text[0] == '1';
     }
     static unsigned loadUnit() {
         const int fd = open(kUnitFile, O_RDONLY);
@@ -383,7 +451,7 @@ class MTemps : public bmw::PluginApp {
         trace_event("MTemps", focused ? "main_focus_in" : "main_focus_out");
         focused_ = focused;
         dash_.focus(focused);
-        if (focused) settle_until_ = hmi_defer_until(settle_until_, bd_mono_ms(), kSettleMs);
+        if (focused) { used(); settle_until_ = hmi_defer_until(settle_until_, bd_mono_ms(), kSettleMs); }
         return true;
     }
 
@@ -404,39 +472,73 @@ class MTemps : public bmw::PluginApp {
         }
         if (settings_visible_ && settings_focused_ && targets_label_dirty_ && now >= label_at_) {
             targets_label_dirty_ = false;
-            char text[120];
-            const char* third = frame_.differential ? "differential" : "gearbox";
+            char text[256];
+            const char* third = tr(frame_.differential ? N_("differential") : N_("gearbox"));
             if (unit_ == UNIT_F)
-                snprintf(text, sizeof text, "In use (Fahrenheit): engine oil %u, coolant %u, %s %u",
+                snprintf(text, sizeof text, tr("In use (Fahrenheit): engine oil %u, coolant %u, %s %u"),
                          toFahrenheit(targets_[0]), toFahrenheit(targets_[1]), third, toFahrenheit(targets_[2]));
             else
-                snprintf(text, sizeof text, "In use (Celsius): engine oil %u, coolant %u, %s %u",
+                snprintf(text, sizeof text, tr("In use (Celsius): engine oil %u, coolant %u, %s %u"),
                          targets_[0], targets_[1], third, targets_[2]);
             trace_update(this, "MTemps", kTargetsLabelModel, bmw::BasicString<char>(text));
+        }
+        if (third_save_pending_ && now >= label_at_) {
+            const char text[2] = {third_diff_ ? '1' : '0', '\n'};
+            if (!saveSmallFile(kThirdFile, reinterpret_cast<const unsigned char*>(text), sizeof text))
+                trace_event("MTemps", "third_not_saved");
+            third_save_pending_ = false;
+        }
+        if (settings_visible_ && settings_focused_ && third_label_dirty_ && now >= label_at_) {
+            third_label_dirty_ = false;
+            trace_update(this, "MTemps", kThirdLabelModel, bmw::BasicString<char>(
+                third_diff_ ? N_("Third dial shows: M differential") : N_("Third dial shows: gearbox")));
         }
         if (settings_visible_ && settings_focused_ && units_label_dirty_ && now >= label_at_) {
             units_label_dirty_ = false;
             trace_update(this, "MTemps", kUnitsLabelModel, bmw::BasicString<char>(
-                unit_ == UNIT_F ? "Temperatures shown in Fahrenheit" : "Temperatures shown in Celsius"));
+                unit_ == UNIT_F ? N_("Temperatures shown in Fahrenheit") : N_("Temperatures shown in Celsius")));
         }
     }
     // Car data for full-screen's step-aside rules (as MShift; registered from a tick, not onInit()).
     bool onGear(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onGear(t); return true; }
     bool onPdc(const bmw::BasicString<unsigned short>& value) { char t[160]; dash_narrow(value, t, sizeof t); dash_.onPdc(t); return true; }
     bool onContext(const bmw::BasicString<unsigned short>& value) { char t[300]; dash_narrow(value, t, sizeof t); dash_.onContext(t); return true; }
+    // The car's own oil temperature (src/cds_oil.h, issue 68): the gauge agrees with the instrument cluster.
+    bool onOil(const bmw::BasicString<unsigned short>& value) {
+        char t[200];
+        dash_narrow(value, t, sizeof t);
+        oilCarSet_ = cds_oil_celsius(t, &oilCar_) != 0;
+        if (oilLogged_ < 8u) {   // its first values: the text's shape is not confirmed on a car
+            char event[300];
+            ++oilLogged_;
+            snprintf(event, sizeof event, "cds engine.temperature='%.150s' oil=%s%.1f ecu=%s", t, oilCarSet_ ? "" : "none ",
+                     oilCarSet_ ? oilCar_ : 0.0, frame_.sample[WARM_OIL] ? "yes" : "no");
+            trace_event("MTemps", event);
+        }
+        return true;
+    }
+    void registerOil() {   // once the page has settled, like MBoost's fuel (src/cds_subscribe.h)
+        bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> d;
+        d.m_obj = this;
+        d.m_exec = &bmw::Delegate<bool, const bmw::BasicString<unsigned short>&>::execImpl<MTemps, &MTemps::onOil>;
+        bmw::BasicString<char> oil("engine.temperature");
+        cds_subscribe(this, "MTemps", oil, d);
+        oilRegistered_ = true;
+        trace_event("MTemps", "cds_registered engine.temperature");
+    }
     void registerCarData() {
         typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> Cds;
         Cds d;
         d.m_obj = this;
         bmw::BasicString<char> gear("driving.gear");
         d.m_exec = &Cds::execImpl<MTemps, &MTemps::onGear>;
-        cdsAddPropertyChangedEventHandler(gear, 0, d);
+        cds_subscribe(this, "MTemps", gear, d);
         bmw::BasicString<char> pdc("sensors.PDCStatus");
         d.m_exec = &Cds::execImpl<MTemps, &MTemps::onPdc>;
-        cdsAddPropertyChangedEventHandler(pdc, 0, d);
+        cds_subscribe(this, "MTemps", pdc, d);
         bmw::BasicString<char> context("hmi.graphicalContext");
         d.m_exec = &Cds::execImpl<MTemps, &MTemps::onContext>;
-        cdsAddPropertyChangedEventHandler(context, 0, d);
+        cds_subscribe(this, "MTemps", context, d);
         cdsRegistered_ = true;
         trace_event("MTemps", "cds_registered gear pdc graphicalContext");
     }
@@ -447,18 +549,25 @@ class MTemps : public bmw::PluginApp {
         settingsTick(bd_mono_ms());
         if (!visible_) {
             dash_.tick();
-            if (child_ > 0 || settings_visible_ || unit_save_pending_ || targets_save_pending_ || dash_.wantsFastTick())
+            if (child_ > 0 || settings_visible_ || unit_save_pending_ || targets_save_pending_ || third_save_pending_ ||
+                dash_.wantsFastTick())
                 postPoll();
             return;
         }
         const uint64_t now = bd_mono_ms();
+        if (!oilRegistered_ && now >= settle_until_) registerOil();
         // Full-screen: the worker starts with the page, not after the write settle (nothing is written to iDrive).
-        if ((dash_.available() || now >= settle_until_) && child_ <= 0 && now >= retry_at_) {
+        if ((dash_.available() || now >= settle_until_) && child_ <= 0 && now >= retry_at_ && carInUse(now)) {
             char host[16];
             if (installed_gateway(kWorker, host)) {
-                const char* args[] = {kWorker, "--host", host, 0};
+                const char* args[] = {kWorker, "--host", host, third_diff_ ? "--third" : 0, "differential", 0};
                 child_ = trace_launch("MTemps", this, args, -1);
-                if (child_ > 0) backoff_.launched(now);
+                if (child_ > 0) {
+                    backoff_.launched(now);
+                    warm_frame old;   // frames from the worker before: this one may ask the other unit
+                    while (recv(socket_, &old, sizeof old, 0) > 0) {}
+                    frame_seen_ = false;
+                }
             }
             retry_at_ = now + backoff_.pause(kWorkerRetryMs);
         }
@@ -466,7 +575,22 @@ class MTemps : public bmw::PluginApp {
             warm_frame next;
             const ssize_t n = recv(socket_, &next, sizeof next, 0);
             if (n <= 0) break;
-            if (n == static_cast<ssize_t>(sizeof next)) frame_ = next;
+            if (n != static_cast<ssize_t>(sizeof next)) continue;
+            if (next.running) in_use_at_ = now;
+            for (unsigned k = 0; k < WARM_COUNT; ++k) {   // a new worker has read nothing yet: keep the last value until it is stale
+                if (next.sample[k] || (k == WARM_TRANS && next.differential != frame_.differential)) continue;
+                next.sample[k] = frame_.sample[k];
+                next.celsius[k] = frame_.celsius[k];
+            }
+            frame_ = next, frame_seen_ = true;
+            if (oilCarSet_ && cds_oil_use(oilCar_, frame_.sample[WARM_OIL] != 0, frame_.celsius[WARM_OIL])) {
+                frame_.celsius[WARM_OIL] = oilCar_;
+                if (!frame_.sample[WARM_OIL]) frame_.sample[WARM_OIL] = now;
+            }
+        }
+        if (!carInUse(now)) {   // parked: no more requests
+            if (!rpm_listening_) listenRpm();
+            stopChild();
         }
         if (dash_.available()) {   // full-screen: every tick, no write budget (nothing goes to iDrive)
             if (focused_) flush(now, 0u);
@@ -481,10 +605,10 @@ public:
     MTemps(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned min,
              bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : PluginApp(d, name, maj, min, version, cfg, res), socket_(-1), child_(-1), generation_(0),
-          visible_(false), focused_(true), shown_at_(0), settle_until_(0), retry_at_(0), shownGuide_(kGuideNone),
+          visible_(false), focused_(true), shown_at_(0), settle_until_(0), retry_at_(0), rpm_listening_(false), in_use_at_(0), shownGuide_(kGuideNone),
           shownBackground_(kBackgroundC), unit_(UNIT_C), unit_save_pending_(false), settings_visible_(false),
-          settings_focused_(true), units_label_dirty_(true), settingsPages_(0u), targets_save_pending_(false),
-          targets_label_dirty_(true), label_at_(0), cdsRegistered_(false) {
+          settings_focused_(true), units_label_dirty_(true), third_diff_(false), third_save_pending_(false),
+          third_label_dirty_(true), frame_seen_(false), settingsPages_(0u), targets_save_pending_(false), targets_label_dirty_(true), label_at_(0), cdsRegistered_(false), oilRegistered_(false), oilCarSet_(false), oilCar_(0), oilLogged_(0u) {
         for (unsigned i = 0; i < WARM_COUNT; ++i) {   // the layout's defaults: the default targets in Celsius
             targets_[i] = static_cast<unsigned>(kWarmDefaultTarget[i]);
             shownLabel_[i] = kTargetLabelC + (targets_[i] - 30u) / 5u;
@@ -548,8 +672,14 @@ public:
         addHandler(104u, 11u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<105u> >;
         addHandler(105u, 11u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsVisibility<106u> >;
+        addHandler(106u, 11u, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::settingsFocus>;
-        for (unsigned page = 101u; page <= 105u; ++page) addHandler(page, 1u, action);
+        for (unsigned page = 101u; page <= 106u; ++page) addHandler(page, 1u, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::setThird<false> >;
+        addHandler(kThirdGearboxAction, action);
+        action.m_exec = &Action::execImpl<MTemps, &MTemps::setThird<true> >;
+        addHandler(kThirdDiffAction, action);
         action.m_exec = &Action::execImpl<MTemps, &MTemps::defaultTargets>;
         addHandler(kTargetDefaultsAction, action);
         addTargetHandlers<200u>();
@@ -558,6 +688,7 @@ public:
         action.m_exec = &Action::execImpl<MTemps, &MTemps::setUnit<UNIT_F> >;
         addHandler(42u, action);
         unit_ = loadUnit();
+        third_diff_ = loadThird();
         loadTargets();
         const bool fullscreen = dash_.init(this, kDash);
         trace_event("MTemps", fullscreen ? "build fullscreen=1" : "build fullscreen=0");

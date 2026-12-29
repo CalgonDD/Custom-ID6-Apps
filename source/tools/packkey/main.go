@@ -1,11 +1,12 @@
-// packkey makes the owner's app-files signing key and the signed app files for a release (app downloads,
-// docs/superpowers/specs/2026-12-14-app-downloads-design.md).
+// packkey makes the app-files signing key and the signed app files for a release (app downloads).
 //
 //	go run ./tools/packkey new KEYFILE      once: writes the private key (keep it outside git, never share it)
 //	                                        and prints the line for appfiles_key.go
 //	go run ./tools/packkey pack TAG OUTDIR  each release (tools/build_release.py): ID6-App-Files.zip/.json/.json.sig
 //	                                        from payload/ and third-party/, signed with the key file named in the
 //	                                        environment variable ID6_PACK_KEY
+//	go run ./tools/packkey sign FILE        each release: FILE.sig for a language download's list
+//	                                        (native/tools/make_lang_pack.py), same key
 package main
 
 import (
@@ -37,13 +38,27 @@ func main() {
 		if priv, err = readKey(os.Getenv("ID6_PACK_KEY")); err == nil {
 			err = makePack(".", os.Args[2], priv, os.Args[3])
 		}
+	case len(os.Args) == 3 && os.Args[1] == "sign":
+		var priv ed25519.PrivateKey
+		if priv, err = readKey(os.Getenv("ID6_PACK_KEY")); err == nil {
+			err = signFile(os.Args[2], priv)
+		}
 	default:
-		err = errors.New("usage: packkey new KEYFILE | packkey pack TAG OUTDIR (key file in ID6_PACK_KEY)")
+		err = errors.New("usage: packkey new KEYFILE | packkey pack TAG OUTDIR | packkey sign FILE (key file in ID6_PACK_KEY)")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "packkey:", err)
 		os.Exit(1)
 	}
+}
+
+// signFile writes file.sig: the Ed25519 signature of the file's exact bytes.
+func signFile(file string, priv ed25519.PrivateKey) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file+".sig", ed25519.Sign(priv, data), 0o644)
 }
 
 // newKey writes a new private key to keyFile (never over an existing file) and prints only the public key.
@@ -101,6 +116,14 @@ func makePack(root, tag string, priv ed25519.PrivateKey, outDir string) error {
 			return err
 		}
 	}
+	// The looks' pictures for the installer's page travel with the apps, so an installer older than the apps still
+	// has a picture of every look (v2.1.0 with the v2.1.1 apps showed 24 grey cards).
+	from := map[string]string{}
+	pictures, _ := filepath.Glob(filepath.Join(root, "web", "looks", "*.jpg"))
+	for _, p := range pictures {
+		name := "payload/look-previews/" + filepath.Base(p)
+		names, from[name] = append(names, name), p
+	}
 	sort.Strings(names)
 	appList, err := checkedAppList(root, names)
 	if err != nil {
@@ -110,7 +133,11 @@ func makePack(root, tag string, priv ed25519.PrivateKey, outDir string) error {
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
 	for _, name := range names {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		src := from[name]
+		if src == "" {
+			src = filepath.Join(root, filepath.FromSlash(name))
+		}
+		data, err := os.ReadFile(src)
 		if err != nil {
 			return err
 		}

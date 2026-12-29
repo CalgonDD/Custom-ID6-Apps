@@ -60,6 +60,11 @@ int main(void) {
     assert(!choice.selected[0] && !choice.fallback[0]);
     gateway_select(&choice,"169.254.100.100garbage",0);
     assert(!choice.selected[0]);
+    /* Issue: 169.254.0.x and 169.254.255.x are ordinary gateway addresses (enet.go usableIP). */
+    assert(gateway_usable(0xa9fe0001ul) && gateway_usable(0xa9feff01ul) && gateway_usable(0xa9fe00fful));
+    assert(gateway_usable(0xa9fefffeul) && gateway_usable(0xa9fe6464ul));
+    assert(!gateway_usable(0xa9fe0000ul) && !gateway_usable(0xa9fefffful));
+    assert(!gateway_usable(0xc0a80001ul) && !gateway_usable(0xa9ff0001ul) && !gateway_usable(0));
     puts("Gateway selection: validate before cache, bounded fallback, alias-safe rediscovery.");
     return 0;
 }

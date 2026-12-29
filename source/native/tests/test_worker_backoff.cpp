@@ -45,7 +45,8 @@ static inline void reap_worker(pid_t& child){
 static int hmi_test_kill(pid_t pid,int){ if(pid>0 && pid<=static_cast<pid_t>(launches)) launched_at[pid]=0; return 0; }
 #define kill hmi_test_kill
 #define DEBUG_TRACE_H
-static inline void trace_event(const char*,const char*){}
+static unsigned rpm_subscribes=0;   // the lazy engine.RPMSpeed subscription (src/cds_subscribe.h traces each one)
+static inline void trace_event(const char*,const char* event){if(strstr(event,"cds_subscribe engine.RPMSpeed"))++rpm_subscribes;}
 static inline void trace_start(const char*){}
 static inline void trace_stop(){}
 class HmiTraceCall{public:HmiTraceCall(const char*,const char*,const void*,unsigned,bool=true){}};
@@ -113,6 +114,31 @@ int main(){
     const unsigned at_hide=launches;
     app->event(100,11,false);app->advance(hmi_test_now+60000);
     assert(launches==at_hide);
+
+    // Parked (GitHub battery issue): the page left open and the car never answers. The worker is tried for
+    // kIdleGraceMs as before, then stopped and not launched again; a button, or the page shown again, starts it again.
+    app->event(100,11,true);app->event(100,1,true);
+    const uint64_t parked=hmi_test_now;
+    assert(rpm_subscribes==0);                        // not at start-up, page open or while polling
+    app->advance(parked+kIdleGraceMs+5000);
+    assert(launches_between(parked,parked+kIdleGraceMs)>=10);
+    unsigned at_park=launches;
+    app->advance(hmi_test_now+600000);
+    printf("%s: %u launches in the 10 minutes after the grace time\n",pluginAppInfo.name,launches-at_park);
+    assert(launches==at_park);
+    app->event(0,TEST_APP==1 ? 41 : 81,false);
+    app->advance(hmi_test_now+5000);
+    assert(launches==at_park+1);
+    app->advance(hmi_test_now+kIdleGraceMs+5000);
+    at_park=launches;
+    app->advance(hmi_test_now+600000);
+    assert(launches==at_park);
+    app->event(100,11,false);app->event(100,11,true);app->event(100,1,true);
+    app->advance(hmi_test_now+5000);
+    assert(launches==at_park+1);
+    assert(rpm_subscribes==1);                        // once, at the first stop
+    printf("%s: parked = no launches after %llu s without answers; a press or the page shown resumes.\n",
+           pluginAppInfo.name,static_cast<unsigned long long>(kIdleGraceMs/1000));
 
     assert(app->onFinalize());pluginAppInfo.destroy(app);
     printf("%s: worker relaunch back-off passed.\n",pluginAppInfo.name);

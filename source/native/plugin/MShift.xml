@@ -28,6 +28,8 @@
       <raAction id="95" />
       <raAction id="96" />
       <raAction id="97" />
+      <raAction id="98" />
+      <raAction id="99" />
     </actions>
     <models>
       <raDataModel id="53" modelType="Richtext" />
@@ -102,6 +104,8 @@
           <label id="320" model="75" />
           <button id="321" action="96" text="mph" />
           <button id="322" action="97" text="km/h" />
+          <button id="323" action="98" text="Real speed" />
+          <button id="324" action="99" text="Speed like the dial" />
         </components>
       </hmiState>
       <hmiState id="106" text="MShift">

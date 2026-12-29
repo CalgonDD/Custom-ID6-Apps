@@ -1,5 +1,5 @@
-"""Full-screen MStrobe (2026-11-27, owner-approved Previews/Fullscreen_four_2026-11-27/MStrobe_fullscreen.png, border
-fix approved the same day). Writes:
+"""Full-screen MStrobe (2026-11-27, border
+fix the same day). Writes:
 
   plugin/MStrobe_screen.pak   version-2 pack for src/dash_screen.c (format: src/dash_view.h):
                                 - the car picture (model 50) and its 16 lamp layers (70-85), scaled 1.05 and centred
@@ -7,7 +7,7 @@ fix approved the same day). Writes:
                                   rear car's own patch) becomes exactly the page black, its lines shifted by the same
                                   amount, so no border shows;
                                 - the hint picture (66) and the status line (51) centred under the cars;
-                                - six tiles (pseudo models 230-235): the owner's Button 1-4 (2026-12-12: each plays the
+                                - six tiles (pseudo models 230-235): the user's Button 1-4 (2026-12-12: each plays the
                                   pattern chosen for it in OPTION, today's FRONT / REAR / UK COVERT / CUSTOM until
                                   then; a picture per pattern), PATTERNS and STOP, and over each a knob-ring layer
                                   (240-245): blank, or the blue ring where the knob is (tools/fs_tiles.py draws them);
@@ -46,7 +46,7 @@ import pack_index  # noqa: E402  the picture index (tools/pack_index.py, 2026-12
 
 NATIVE = Path(__file__).resolve().parents[1]
 APP = "MStrobe"
-BG = 0x08090B
+BG = fs_tiles.BG
 BG_RGB = (8, 9, 11)
 PANEL = (23, 27, 30)
 CAR_MODEL, LAYERS, STATUS_MODEL, HINT_MODEL = 50, range(70, 86), 51, 66
@@ -55,7 +55,7 @@ SCALE = 1.05
 CAR_W, CAR_H = round(CAR_PAGE[2] * SCALE), round(CAR_PAGE[3] * SCALE)
 CAR_X, CAR_Y = (1280 - CAR_W) // 2, 48
 STATUS_BOX = (0, CAR_Y + CAR_H + 4, 1280, 26)  # centred under the cars
-# The main view: Button 1-4 (the owner's, default patterns 0 1 7 9), PATTERNS, STOP. 1130 px wide like the five tiles
+# The main view: Button 1-4 (the user's, default patterns 0 1 7 9), PATTERNS, STOP. 1130 px wide like the five tiles
 # before, so M Apps' page box (tools/make_mapps.py CONTENT) still fits.
 MAIN_ACTIONS = [20, 21, 22, 23, 33, 24]
 DEFAULT_BUTTONS = [0, 1, 7, 9]
@@ -67,14 +67,14 @@ MAIN_PATTERN_IMAGE0, PATTERNS_IMAGE, STOP_IMAGE = 56000, 56040, 56041
 RING_IMAGE, BLANK_IMAGE = 55978, 55979
 STATUS_STYLE = (19, False, (140, 151, 166), "lm")
 TITLE_STYLE = (22, True, (240, 242, 246), "lm")
-# The patterns view (approved preview Previews/MStrobe_patterns_2026-12-12, moved to fit inside M Apps' page box
+# The patterns view (2026-12-12), placed to fit inside M Apps' page box
 # x 75-1205): places 0-5 the tabs, 6-14 the grid, 15 Back, 16 STOP.
 TABS = ["CLASSIC", "EMERGENCY", "QUICK", "MOVING", "CALM", "PLAY"]
 TAB_X, TAB_Y0, TAB_W, TAB_H, TAB_STEP = 80, 92, 200, 54, 62
 GRID_X, GRID_Y, CELL_W, CELL_H, GAP_X, GAP_Y = 296, 92, 294, 74, 12, 16
 SMALL_Y, SMALL_H = 380, 68
 PV_TAB0, PV_GRID0, PV_BACK, PV_STOP, PV_PLACES = 0, 6, 15, 16, 17
-# Action numbers must not be model numbers too (GitHub #20, 2026-12-13: 50, 51 and 60-63 were both, and on Josh's
+# Action numbers must not be model numbers too (GitHub #20, 2026-12-13: 50, 51 and 60-63 were both, and on one
 # car none of them ever reached the plugin); main() checks this.
 PV_ACTIONS = [94, 95, 52, 53, 54, 55] + list(range(40, 49)) + [56, 57]
 PV_TILE_MODEL0, PV_RING_MODEL0, PV_SELECT0, PV_BUTTON0 = 250, 270, 440, 266
@@ -83,6 +83,8 @@ MAIN_BG, GRID_BG, TAB_BG_OFF, TAB_BG_ON, SMALL_BG = 56050, 56051, 56052, 56053, 
 # OPTION > "Button N: choose pattern": the plugin's action, then the pattern page (a combinedAction holding both)
 PICK_ACTIONS, PICK_BUTTON0, PICK_COMBINED0, PICK_HMI0 = [90, 91, 92, 93], 290, 110, 114
 PICK_PAGE, PICK_IMAGE, PICK_PAGE_BUTTON0 = 101, 300, 301   # its buttons: places 0-14 (no Back, no STOP)
+# PATTERNS opens page 101 too (emulator v17: on page 100 iDrive took knob-left / BACK as leaving the app)
+PATTERNS_COMBINED, PATTERNS_HMI = 118, 119
 TITLE_MODEL, TITLE_Y = 52, 66
 GRID_IMAGE0, TAB_OFF0, BACK_IMAGE, SMALL_STOP_IMAGE = 56100, 56200, 56220, 56221   # titles
 GRID_RING, TAB_RING, SMALL_RING = 56230, 56231, 56232
@@ -158,9 +160,17 @@ def no_border(pic):
     return pic
 
 
-def build(images_zip=None, pack=None, header=True):
+def lamp(pic):   # tools/menu_look.py has the looks' own lamp glow and hint
+    return pic
+
+
+hint = lamp
+
+
+def build(images_zip=None, pack=None, header=True, behind=None):
     """images_zip / pack: another car's pictures (tools/make_mstrobe_cars.py); header=False leaves
-    src/dash_models_MStrobe.h alone (it is the same for every car)."""
+    src/dash_models_MStrobe.h alone (it is the same for every car); behind: (model, picture number, picture) drawn
+    under everything (tools/menu_look.py)."""
     root = make_dash_pack.ET.parse(plain_page.design_xml(APP)).getroot().find("pluginApp")
     defaults = {int(m.get("id")): int(m.get("imageId")) for m in root.find("models") if m.tag == "imageIdModel"}
     archive = zipfile.ZipFile(images_zip or NATIVE / "plugin" / f"{APP}_ALL_Images.zip")
@@ -183,6 +193,8 @@ def build(images_zip=None, pack=None, header=True):
         x, y, w, h = pv_box(k)
         p = fs_tiles.RING_PAD
         comps.append((PV_RING_MODEL0 + k, x - p, y - p, w + 2 * p, h + 2 * p))
+    if behind:
+        comps.insert(0, (behind[0], 0, 0, 1280, 480))
     slots = {}
     for c in comps:
         slots.setdefault(c[0], len(slots))
@@ -197,9 +209,9 @@ def build(images_zip=None, pack=None, header=True):
         if i == defaults[CAR_MODEL]:
             images[i] = no_border(p).resize((CAR_W, CAR_H), Image.LANCZOS)
         elif p.size == (CAR_PAGE[2], CAR_PAGE[3]):
-            images[i] = p.resize((CAR_W, CAR_H), Image.LANCZOS)
+            images[i] = lamp(p).resize((CAR_W, CAR_H), Image.LANCZOS)
         elif p.size == (320, 24):
-            images[i] = p
+            images[i] = hint(p)
         elif p.size == (1, 1):
             images[i] = None
     names = pattern_names()
@@ -222,6 +234,9 @@ def build(images_zip=None, pack=None, header=True):
     images[fs_header.IMAGE_ID] = fs_header.header_for(APP, "Strobe")
 
     image_defaults = {slots[m]: defaults[m] for m in (CAR_MODEL, HINT_MODEL, *LAYERS)}
+    if behind:
+        images[behind[1]] = behind[2]
+        image_defaults[slots[behind[0]]] = behind[1]
     main_images = [MAIN_PATTERN_IMAGE0 + b for b in DEFAULT_BUTTONS] + [PATTERNS_IMAGE, STOP_IMAGE]
     for i in range(len(MAIN_ACTIONS)):
         image_defaults[slots[TILE_MODELS[i]]] = MAIN_BG
@@ -281,7 +296,8 @@ def build(images_zip=None, pack=None, header=True):
         f"static const unsigned kDashModelCount = {len(models)}u;\n"
         f"enum {{ kPatternCount = 40u, kTabCount = {len(TABS)}u, kMainTiles = {len(MAIN_ACTIONS)}u, kPvPlaces = {PV_PLACES}u,\n"
         f"       kPvTab0 = {PV_TAB0}u, kPvGrid0 = {PV_GRID0}u, kPvBack = {PV_BACK}u, kPvStop = {PV_STOP}u }};\n"
-        + arr("kPatternName", ['"%s"' % n for n in names], "char* const")
+        + "#ifndef N_   /* src/lang.h's marker (tests include this header without it) */\n#define N_(english) english\n#endif\n"
+        + arr("kPatternName", ['N_("%s")' % n for n in names], "char* const")
         + arr("kPatternTab", [pattern_tab(i) for i in range(40)])
         + arr("kDefaultButtons", DEFAULT_BUTTONS)
         + arr("kMainAction", MAIN_ACTIONS) + arr("kMainButton", list(MAIN_BUTTONS))
@@ -329,8 +345,8 @@ def plain_xml():
     new = list(MAIN_BUTTONS) + [PV_BUTTON0 + k for k in range(PV_PLACES)] + [PICK_BUTTON0 + n for n in range(4)]
     new += [PICK_IMAGE] + [PICK_PAGE_BUTTON0 + k for k in range(PV_BACK)]
     assert not used & set(new) - set(MAIN_BUTTONS), "a new component id collides"
-    buttons = "".join(button(MAIN_BUTTONS[i], a, MAIN_SELECT0 + i, (tile_x(i), TILE_Y, TILE_W, TILE_H), True)
-                      for i, a in enumerate(MAIN_ACTIONS))
+    buttons = "".join(button(MAIN_BUTTONS[i], PATTERNS_COMBINED if i == 4 else a, MAIN_SELECT0 + i,
+                             (tile_x(i), TILE_Y, TILE_W, TILE_H), True) for i, a in enumerate(MAIN_ACTIONS))
     buttons += "".join(button(PV_BUTTON0 + k, PV_ACTIONS[k], PV_SELECT0 + k, pv_box(k), False) for k in range(PV_PLACES))
     line = t.rfind("\n", 0, end) + 1   # before the line holding </components>
     t = t[:line] + buttons + t[line:]
@@ -341,7 +357,7 @@ def plain_xml():
             + "".join(button(PICK_PAGE_BUTTON0 + k, PV_ACTIONS[k], PV_SELECT0 + k, pv_box(k), True) for k in range(PV_BACK))
             + f'{tag}  </components>\n{tag}</hmiState>\n')
     t = t[:state] + page + t[state:]
-    # OPTION > "Button N: choose pattern" first (the owner's, 2026-12-12)
+    # OPTION > "Button N: choose pattern" first (2026-12-12)
     m = re.search(r'\n( *)<optionComponents>', t)
     opts = "".join(f'\n{m.group(1)}  <button id="{PICK_BUTTON0 + n}" action="{PICK_COMBINED0 + n}" text="Button {n + 1}: choose pattern" />'
                    for n in range(len(PICK_ACTIONS)))
@@ -355,7 +371,12 @@ def plain_xml():
     decl += "".join(f'\n{i}<combinedAction id="{PICK_COMBINED0 + n}">\n{i}  <actions>\n{i}    <raAction id="{a}" />'
                     f'\n{i}    <hmiAction id="{PICK_HMI0 + n}" target="{PICK_PAGE}" />\n{i}  </actions>\n{i}</combinedAction>'
                     for i in [m.group(1)] for n, a in enumerate(PICK_ACTIONS))
+    decl += (f'\n{m.group(1)}<combinedAction id="{PATTERNS_COMBINED}">\n{m.group(1)}  <actions>'
+             f'\n{m.group(1)}    <raAction id="{MAIN_ACTIONS[4]}" />\n{m.group(1)}    <hmiAction id="{PATTERNS_HMI}" target="{PICK_PAGE}" />'
+             f'\n{m.group(1)}  </actions>\n{m.group(1)}</combinedAction>')
     t = t[:m.end()] + decl + t[m.end():]
+    # PATTERNS' raAction lives only in its combinedAction: declared twice, iDrive never sends it (emulator v18)
+    t = t.replace(f'\n{m.group(1)}<raAction id="{MAIN_ACTIONS[4]}" />', "", 1)
     for a in (50, 51, 60, 61, 62, 63):   # the old shared numbers: no button uses them now
         if f'action="{a}"' not in t:
             t = re.sub(rf'\n *<raAction id="{a}" />', "", t)

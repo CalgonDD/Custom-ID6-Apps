@@ -1,4 +1,4 @@
-"""PREVIEW ONLY (MStrobe car choice, owner 2026-12-09). From one of the owner's front+rear drawings (1344 x 756),
+"""PREVIEW ONLY (MStrobe car choice, 2026-12-09). From one of the front+rear drawings (1344 x 756),
 build MStrobe's car picture (17 = all lamps off) and its 16 lamp layers at 1056 x 252, laid out like the M240i:
 front view centred at x 262, rear view at x 790.
 

@@ -16,6 +16,7 @@ NATIVE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(NATIVE, "tools"))
 import make_accent_maps as ref  # noqa: E402
 import png_small  # noqa: E402
+import pack_index  # noqa: E402
 
 FILES = [("controller/scene.pbx", "controller__scene.pbx"), ("cursor/Cursor/scene.pbx", "cursor_Cursor__scene.pbx"),
  ("cursor/CursorBG/scene.pbx", "cursor_CursorBG__scene.pbx"), ("pad/scene.pbx", "pad__scene.pbx"),
@@ -75,7 +76,7 @@ def all_original():
 
 def pak_words(data):
     """{id: {(x, y): premultiplied word}}"""
-    words = struct.unpack(f"<{len(data) // 4}I", data)
+    words = pack_index.plain(data)   # compressed pictures (2026-12-19) read as the plain layout
     ncomp, nmod, nimg = words[3], words[4], words[5]
     at = 6 + 5 * ncomp + 2 * nmod
     out = {}
@@ -146,7 +147,7 @@ fresh()
 check(run("--apply", "0066FF") == 0, "apply 0066FF (system + apps)")
 ok, worst = coloured_as_reference("0066FF")
 check(ok, f"apps = reference recolour, nothing else changed (largest difference {worst})")
-# owner 2026-12-17: these five did not follow the colour. Every knob ring in their packs becomes the colour itself.
+# 2026-12-17: these five did not follow the colour. Every knob ring in their packs becomes the colour itself.
 for app, first in (("BM3", 57210), ("MGFlasher", 57210), ("MHybrid", 57210), ("SaveDiag", 57210), ("MService", 56980)):
     before, after = (pak_words(d) for d in (ORIG.get((app, f"{app}_screen.pak"), open(ref.source(f"{app}_screen.pak"), "rb").read()),
                                             live(app, f"{app}_screen.pak") if (app, f"{app}_screen.pak") in ORIG else
@@ -171,7 +172,7 @@ run("--apply", "00C000")
 open(os.path.join(work, "plugins", "MCodes", "MCodes_screen.pak"), "wb").write(ORIG[("MCodes", "MCodes_screen.pak")])
 check(run("--apps") == 0 and coloured_as_reference("00C000")[0], "--apps after an install: colour back on")
 run("--restore")
-check(run("--apps") == 0 and all_original(), "--apps with Factory orange saved: nothing changes")
+check(run("--apps") == 0 and all_original(), "--apps with Factory colour saved: nothing changes")
 shutil.rmtree(os.path.join(work, "var"))
 check(run("--apps") == 0 and all_original(), "--apps with no colour ever saved: nothing")
 
@@ -247,7 +248,7 @@ open(os.path.join(work, "plugins", "MStrobe", "MStrobe_screen.pak"), "wb").write
 check(run("--apply", "FF0000") == 0 and strobe_as_reference(ORIG[("MStrobe", "MStrobe_screen.pak")], "FF0000"),
       "back to the default car: coloured")
 
-# MHD Live V2 installed over Classic while a colour is saved (owner's car, 2026-12-12: MHD went back to V1). V2's pack
+# MHD Live V2 installed over Classic while a colour is saved (seen on a car, 2026-12-12: MHD went back to V1). V2's pack
 # is not in the map; the saved Classic original must never be written over it by --apps, --restore or the
 # automatic restore.
 V2 = open(os.path.join(NATIVE, "plugin", "mhdlive-v2", "MHDLive_screen.pak"), "rb").read()

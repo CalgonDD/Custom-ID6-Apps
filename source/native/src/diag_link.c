@@ -108,7 +108,7 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
                        const unsigned char *prefix, unsigned prefix_size,
                        unsigned char *reply, unsigned reply_size, unsigned timeout_ms,
                        unsigned *negative) {
-    unsigned char request[48] = {0,0,0,0,0,1,0xf4,0};
+    unsigned char request[8+128] = {0,0,0,0,0,1,0xf4,0};   /* MDPF writes a 100-byte block (2026-12-16) */
     unsigned char header[6], body[4096];
     uint64_t deadline = bd_mono_ms() + timeout_ms;
     if (uds_size > sizeof request - 8) return -1;
@@ -143,10 +143,13 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
     return -1;
 }
 
+#ifndef DIAG_LOOP_WATCHDOG_S
+#define DIAG_LOOP_WATCHDOG_S 60   /* build/mstrobe-most-watchdog sets 2 to test that every request restarts it */
+#endif
 /* A DSI send has no timeout, so once MOST is in use SIGALRM's default action bounds every loop and the
  * shutdown. */
 enum { LOOP_FAILS_TO_MOST = 5, MOST_OPEN_MS = 2000, MOST_RETRY_MS = 30000, MOST_WAIT_MIN_MS = 2000,
-       LOOP_WATCHDOG_S = 60, STOP_WATCHDOG_S = 15, LOOP_LEASE_WAIT_MS = 300, ONESHOT_LEASE_WAIT_MS = 3000,
+       LOOP_WATCHDOG_S = DIAG_LOOP_WATCHDOG_S, STOP_WATCHDOG_S = 15, LOOP_LEASE_WAIT_MS = 300, ONESHOT_LEASE_WAIT_MS = 3000,
        LEASE_POLL_MS = 20, MOST_YIELD_MS = 100,
        HSFZ_LOST_AFTER = 10 };   /* failed reconnects in a row after HSFZ had worked (~3 s at 300 ms) */
 static volatile sig_atomic_t most_armed;
@@ -298,12 +301,14 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
                              unsigned timeout_ms, unsigned *negative) {
     size_t len = 0;
     enum most_rc rc;
+    diag_link_tick(l);   /* each request restarts the watchdog: one-shot jobs (a long pattern, a slow reset) have no loop to do it */
     int lock = -1;
+    l->busy = 0;
     if (l->lost) return -1;
-    if (!diag_running || (ecu != MOST_ECU_DME && !l->cfg.any_ecu) || n == 0 || n > 32) return -3;
+    if (!diag_running || (ecu != MOST_ECU_DME && !l->cfg.any_ecu) || n == 0 || n > 128) return -3;
     if (l->cfg.kind == DIAG_LOOP && l->held < 0) {
         pause_until(l->most_yield_until);
-        if ((lock = take_lease(LOOP_LEASE_WAIT_MS)) < 0) return -3;
+        if ((lock = take_lease(LOOP_LEASE_WAIT_MS)) < 0) { l->busy = 1; return -3; }
     }
     rc = most_request_wait((uint8_t)ecu, uds, n, reply, cap, &len,
                            timeout_ms > MOST_WAIT_MIN_MS ? timeout_ms : MOST_WAIT_MIN_MS);
@@ -326,7 +331,7 @@ static void log_answer(const struct diag_link *l, unsigned ecu, const unsigned c
     enum { SEEN = 64, LINES = 100 };   /* shortcut: per worker run, enough for every gauge; then it stops logging */
     static struct { uint32_t key; int outcome; } seen[SEEN];
     static unsigned used, lines;
-    const int outcome = rc >= 0 ? 1 : rc == -2 ? (int)(0x100 | negative) : rc;
+    const int outcome = rc >= 0 ? 1 : rc == -2 ? (int)(0x100 | negative) : rc == -3 && l->busy ? -4 : rc;
     uint32_t key = 2166136261u ^ ecu;
     char ask[40] = "", text[40] = "";
     unsigned i, k;
@@ -338,7 +343,7 @@ static void log_answer(const struct diag_link *l, unsigned ecu, const unsigned c
     seen[k].key = key; seen[k].outcome = outcome; ++lines;
     for (i = 0; i < n && i < 8; ++i) snprintf(ask + 3 * i, 4, " %02X", uds[i]);
     if (rc == -2) snprintf(text, sizeof text, " refused %02X", negative);
-    else if (rc < 0) snprintf(text, sizeof text, "%s", rc == -1 ? " link lost" : " no answer");
+    else if (rc < 0) snprintf(text, sizeof text, "%s", rc == -1 ? " link lost" : l->busy ? " link busy" : " no answer");
     else for (i = pn; i < (unsigned)rc && i < pn + 8; ++i) snprintf(text + 3 * (i - pn), 4, " %02X", reply[i]);
     diag_link_event(l, "%02X <%s:%s", ecu, ask, text);
 }
@@ -367,6 +372,37 @@ void diag_link_drop(struct diag_link *l) {
     if (l->cfg.session) l->retry_at = bd_mono_ms()+DIAGNOSTIC_RETRY_MS;
 }
 
+/* Issue 87: when another tester connects the gateway asks every connection whether it is alive (ctrl 0x12). An idle
+   link used to answer only at its next request, up to 3 s later on MTemps, and that loses connections. */
+int diag_link_wait(struct diag_link *l, unsigned ms) {
+    const uint64_t end = bd_mono_ms() + ms;
+    while (diag_running) {
+        const uint64_t now = bd_mono_ms();
+        const int wait = end - now > 100 ? 100 : (int)(end - now);
+        struct pollfd p;
+        if (now >= end) break;
+        p.fd = l->on_most ? -1 : l->fd;
+        p.events = POLLIN;
+        p.revents = 0;
+        if (p.fd < 0) { poll(0, 0, wait); continue; }
+        if (poll(&p, 1, wait) > 0) {
+            unsigned char header[6], body[4096];
+            const uint64_t deadline = bd_mono_ms() + 500;
+            uint32_t len;
+            if (!transfer(l->fd, header, 6, 0, deadline)) { diag_link_drop(l); return -1; }
+            len = ((uint32_t)header[0] << 24) | ((uint32_t)header[1] << 16) | ((uint32_t)header[2] << 8) | header[3];
+            if (len > sizeof body || !transfer(l->fd, body, len, 0, deadline)) { diag_link_drop(l); return -1; }
+            if (header[4] == 0 && header[5] == 0x12) {
+                unsigned char alive[8] = {0, 0, 0, 2, 0, 0x13, 0, 0xf4};
+                if (!transfer(l->fd, alive, 8, 1, deadline)) { diag_link_drop(l); return -1; }
+            }   /* anything else unasked (a late reply) is dropped, as the request path does */
+        }
+    }
+    return 0;
+}
+
+int diag_link_hsfz_unreachable(void) { return access(HSFZ_MARKER, F_OK) == 0; }
+int diag_link_busy(const struct diag_link *l) { return l->busy; }
 int diag_link_on_most(const struct diag_link *l) { return l->on_most; }
 int diag_link_lost(const struct diag_link *l) { return l->lost; }
 

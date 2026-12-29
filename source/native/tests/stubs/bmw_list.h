@@ -9,6 +9,7 @@ extern uint64_t hmi_test_now;
 struct HmiTestWrite { uint64_t at; unsigned model; unsigned image; };   // image: 0 for text
 extern HmiTestWrite hmi_test_writes[4096];
 extern unsigned hmi_test_write_count;
+static bool (*hmi_test_rescue_watching)()=0;   // set by a test: is the freeze rescue on for this call?
 namespace bmw {
 class IDispatcher {};
 class Bundle {};
@@ -97,6 +98,7 @@ public:
     void addHandler(unsigned action,const Delegate<bool,const Parcel&>& delegate){addHandler(0,action,delegate);}
     void cdsAddPropertyChangedEventHandler(BasicString<char>& property,unsigned,
                                            const Delegate<bool,const BasicString<unsigned short>&>& d){
+        assert(!hmi_test_rescue_watching || hmi_test_rescue_watching());   // iDrive makes the caller wait here
         assert(cds_count_<16);cds_[cds_count_].name=property.raw();cds_[cds_count_++].delegate=d;
     }
     // Delivers a car-data value (ASCII here, widened to UTF-16 as the car sends it). false: nobody subscribed.

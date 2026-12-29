@@ -13,7 +13,6 @@
       <raAction id="22" />
       <raAction id="23" />
       <raAction id="24" />
-      <raAction id="33" />
       <raAction id="40" />
       <raAction id="41" />
       <raAction id="42" />
@@ -76,6 +75,12 @@
         <actions>
           <raAction id="93" />
           <hmiAction id="117" target="101" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="118">
+        <actions>
+          <raAction id="33" />
+          <hmiAction id="119" target="101" />
         </actions>
       </combinedAction>
       <raAction id="26" />
@@ -174,7 +179,7 @@
               <property id="10" value="88" />
             </properties>
           </button>
-          <button id="214" action="33" selectAction="424" imageModel="65">
+          <button id="214" action="118" selectAction="424" imageModel="65">
             <properties>
               <property id="20" value="839" />
               <property id="21" value="360" />

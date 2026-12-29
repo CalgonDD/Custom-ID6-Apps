@@ -1,12 +1,12 @@
 // MService's plugin (src/mservice.cpp) on the host: the real class with a stand-in worker. List and km jobs answer at
 // once; write / delete / restore jobs stay running until the test ends them, so presses during a job can be tested.
 // Checks the page texts, the exact bytes of a write, the delete / restore picks and the design-v2 rules for pressing
-// quickly (owner 2026-12-08): 20 presses of Write entry in one tick start one job; presses during a job are ignored;
+// quickly (2026-12-08): 20 presses of Write entry in one tick start one job; presses during a job are ignored;
 // page turns: the last press wins; digits / items / date steps: every press counts; Read current: once, then 2 s
 // quiet; closing the app never kills a write job; nothing is ever written to iDrive (no updateModel at all), also in
-// a 200-press random "button bash". The date-format tile (owner 2026-12-09): UK by default, US on a push, every date
-// MService shows follows it, and the choice is kept in MServiceData for the next start. The units tile (owner
-// 2026-12-09): km by default, miles on a push; the mileage is shown and entered in miles, the car is always written km.
+// a 200-press random "button bash". The date-format tile (2026-12-09): UK by default, US on a push, every date
+// MService shows follows it, and the choice is kept in MServiceData for the next start. The units tile
+// (2026-12-09): km by default, miles on a push; the mileage is shown and entered in miles, the car is always written km.
 #include "bmw_list.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -127,7 +127,7 @@ int main(){
     MService* app=make();
     assert(!app->dash_.available());
 
-    // Page 1: opening it lists the history once; the dealer number is shown as it is (owner 2026-12-08).
+    // Page 1: opening it lists the history once; the dealer number is shown as it is (2026-12-08).
     open_page(app,100u);
     assert(n_list==1);
     expect_text(app,100u,kTBar,"1 entry in iDrive's service history, in iDrive's order");
@@ -200,7 +200,7 @@ int main(){
 
     // Delete: the row the knob was on when it was pushed; only MService's own entries.
     open_page(app,105u);
-    expect_text(app,105u,kTRow0+2u+3u,"not added in MService - can't be deleted");
+    expect_text(app,105u,kTRow0+2u+3u,"not added here - can't be deleted");
     knob(app,kFsFirstPlace[MService::pageIndex(105u)]+1u);   // the 2019 entry
     open_page(app,106u);
     expect_text(app,106u,kTTitle,"This entry can't be deleted");
@@ -271,7 +271,7 @@ int main(){
         expect_text(codes,100u,kTRow0+2u,"Engine oil, code 2, code 99");
         memcpy(list_reply,saved,sizeof saved);
     }
-    // The date-format tile (owner 2026-12-09). Until now everything was UK and no file was written.
+    // The date-format tile (2026-12-09). Until now everything was UK and no file was written.
     {
         // (the button bash above pushes the date and units tiles too, so start again from no saved choice)
         unlink(kDateFileForTest);
@@ -337,7 +337,7 @@ int main(){
         assert(kFsPlacePage[kFsDatePlace]==102u && kFsDatePlace==kFsFirstPlace[MService::pageIndex(103u)]-1u);
         unlink(kDateFileForTest);
     }
-    // The units tile (owner 2026-12-09, previews in Previews/MService_units_2026-12-09).
+    // The units tile (2026-12-09).
     {
         unlink(kUnitsFileForTest);unlink(kDateFileForTest);
         MService* u=make();
@@ -445,6 +445,8 @@ int main(){
         expect_text(s,110u,kTTitle,"MOT");
         expect_text(s,110u,kTValue0+2u,"Reset not offered for this item");
         assert(s->tilePicture(kFsResetPlace)==kFsBlank);
+        assert(!s->ringShown(kFsResetPlace) && s->ringShown(kFsResetPlace+1u));   // no empty box where Reset would be
+        assert(s->ringShown(row0+2u));                                            // an empty list row still shows the knob
         press(s,kCbsReset,3);tick(s);
         assert(n_cbs_reset==resets0 && !job_running);
         leave_page(s,110u);

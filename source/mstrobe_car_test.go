@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// MStrobe car pictures (owner 2026-12-09): the installer swaps the chosen car's files into MStrobe and M Apps only.
+// MStrobe car pictures (2026-12-09): the installer swaps the chosen car's files into MStrobe and M Apps only.
 
 func installedFile(t *testing.T, dir, app, name string) []byte {
 	t.Helper()
@@ -122,11 +122,11 @@ func TestUnknownMStrobeCarIsRefusedBeforeAnything(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "Plugins", "MStrobe")); !os.IsNotExist(err) {
 		t.Fatal("something was installed for an unknown car picture", err)
 	}
-	if err := mstrobeCarFiles("MStrobe", "Z4", map[string][]byte{}); err == nil {
+	if err := mstrobeCarFiles("MStrobe", "Z4", "", false, map[string][]byte{}); err == nil {
 		t.Fatal("mstrobeCarFiles accepted an unknown car")
 	}
 	files := map[string][]byte{"MBoost_screen.pak": []byte("x")}
-	if err := mstrobeCarFiles("MBoost", "M3_Competition", files); err != nil || string(files["MBoost_screen.pak"]) != "x" {
+	if err := mstrobeCarFiles("MBoost", "M3_Competition", "", false, files); err != nil || string(files["MBoost_screen.pak"]) != "x" {
 		t.Fatal("another app's files were changed", err)
 	}
 }

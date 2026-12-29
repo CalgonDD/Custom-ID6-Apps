@@ -1,4 +1,4 @@
-/* mhybrid-qnx: MHybrid's data worker (design docs/superpowers/specs/2026-12-10-mhybrid-design.md 5.2-5.5).
+/* mhybrid-qnx: MHybrid's data worker.
  *
  *   mhybrid-qnx --host H [--port P] [--most] [--cycles N]     loop: a frame to HYB_FRAME_PORT after every cycle
  *   mhybrid-qnx --host H [--port P] [--most] --probe          one pass, one line per request, then ROUTE
@@ -19,6 +19,7 @@
 #include "diag_link.h"
 #include "gauge_core.h"
 #include "hybrid_frame.h"
+#include "hmi_trace_sink.h"
 #include "worker_log.h"
 
 enum { CYCLE_MS = 1000, TIMEOUT_MS = 450, SILENT_CYCLES = 3, SILENT_RETRY_MS = 10000, LOGGED_CYCLES = 3 };
@@ -158,6 +159,7 @@ int main(int argc, char **argv) {
     struct diag_link link;
     struct hybrid_frame frame;
 
+    if (argc == 2 && !strcmp(argv[1], "--hmi-trace")) return hmi_trace_sink();   /* shared trace writer */
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--host") && i + 1 < argc) host = argv[++i];
         else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = (unsigned)strtoul(argv[++i], 0, 10);
@@ -279,7 +281,7 @@ int main(int argc, char **argv) {
         frame.cycle = cycle;
         (void)sendto(fd, &frame, sizeof frame, 0, (const struct sockaddr *)&address, sizeof address);
         ++count;
-        if (!cycles || count < cycles) sleep_ms(CYCLE_MS);
+        if (!cycles || count < cycles) (void)diag_link_wait(&link, CYCLE_MS);   /* answers alive checks (issue 87) */
     }
     lost = diag_link_lost(&link);
     diag_link_close(&link);

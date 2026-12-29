@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<!-- MLaunch, full-screen "Split Stealth" (owner-approved 2026-11-30; tools/make_mlaunch_fullscreen.py writes this file).
+<!-- MLaunch, full-screen "Split Stealth" (2026-11-30; tools/make_mlaunch_fullscreen.py writes this file).
      Page 100 is the plain picture plus the four mode tiles as real buttons, each with a selectAction (560-563) so the
      plugin knows where the knob is; src/dash_screen.c draws everything over it. OPTION switches the tiles between the
      MPH and KM/H mode sets. -->

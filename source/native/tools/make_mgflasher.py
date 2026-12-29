@@ -1,5 +1,5 @@
-"""MGFlasher: changes MG Flasher Custom Code 7.3 - 7.3.4 live settings (design
-docs/superpowers/specs/2026-12-09-bm3-mgflasher-design.md; owner-approved look Previews/BM3_MGFlasher_2026-12-09/v3).
+"""MGFlasher: changes MG Flasher Custom Code 7.3 - 7.3.4 live settings.
+
 Not made or supported by MG Flasher. Writes the files listed in tools/tune_app.py.
 
 Pages: 100 Live Control, 101 More (antilag, ethanol override, radiator flap), 102 the tune question
@@ -31,7 +31,8 @@ YES, NO, GEN1, GEN2, GEN_OFF = 60, 61, 62, 63, 64
 BOTTOM = [("Antilag RPM", ("goto", 101)), ("Ethanol Override", ("goto", 101)), ("Radiator Flap", ("goto", 101)),
           ("Setup...", ("goto", 102))]
 PLACES = (
-    [((42 + i * 117, 98, 107, 60), 100, ("ra", MAP0 + i), f"Slot {i}", None) for i in range(5)] +              # 0-4
+    # the map buttons are drawn empty: their names are live text (T_NAME: "Slot 0" or the user's own name, 2026-12-27)
+    [((42 + i * 117, 98, 107, 60), 100, ("ra", MAP0 + i), "", None) for i in range(5)] +                        # 0-4
     [((674 + i * 96, 98, 86, 60), 100, ("ra", BURBLE0 + i), t, None)                                         # 5-10
      for i, t in enumerate(["OEM", "App", "Lvl 1", "Lvl 2", "Lvl 3", "Off"])] +
     [((42 + i * 193, 232, 183, 60), 100, ("ra", EXHAUST0 + i), t, None)                                       # 11-13
@@ -67,24 +68,29 @@ T_HEAD, T_MSG = 60, 61
 T_NOTE0 = 62          # 62-66 page 100 card notes, 67-69 page 101 card notes
 T_SUB0 = 70           # 70-73 page 100 bottom tile subs
 T_AL_VALUE, T_ET_VALUE, T_ANSWER, T_GEN = 74, 75, 76, 77
+T_NAME, T_NAME_ON, T_NAME_GREY = 78, 83, 88   # a map button's name, 5 each: plain, lit, greyed (src/mgflasher.cpp fills one)
+_T = tune_page.THEME[KIND]
+STYLES = {"name": (20, True, _T["off_text"], "lm"), "name_on": (20, True, _T["on_text"], "lm"),
+          "name_grey": (20, True, _T["grey_text"], "lm")}   # 20, as BM3's: eight letters ("Race Gas") fit the 107 px button
 
 
-def note_x(box, name):
-    return box[0] + 28 + round(ImageDraw.Draw(Image.new("L", (1, 1))).textlength(name, font=fs_tiles.font(20, True)))
-
-
+# A card's note ends at the card's right edge: the name before it is longer in other languages (2026-12-23).
 TEXTS = ([(T_HEAD, 330, 26, 620, "note", 1), (T_MSG, 0, 444, W, "bar", 1)] +
-         [(T_NOTE0 + i, note_x(box, name), box[1] + 21, 260, "note", 0) for i, (box, name) in enumerate(CARDS[100])] +
-         [(T_NOTE0 + 5 + i, note_x(box, name), box[1] + 21, 400, "note", 0) for i, (box, name) in enumerate(CARDS[101])] +
+         [(T_NOTE0 + i, box[2] - 18 - 260, box[1] + 21, 260, "note", 2) for i, (box, _name) in enumerate(CARDS[100])] +
+         [(T_NOTE0 + 5 + i, box[2] - 18 - 400, box[1] + 21, 400, "note", 2) for i, (box, _name) in enumerate(CARDS[101])] +
          [(T_SUB0 + i, x, y + 50, w, "note", 1) for i, ((x, y, w, h), *_r) in enumerate(PLACES[18:22])] +
          [(T_AL_VALUE, 142, 126, 240, "big", 1), (T_ET_VALUE, 142, 248, 240, "big", 1),
-          (T_ANSWER, 0, 420, W, "text", 1), (T_GEN, 0, 350, W, "text", 1)])
+          (T_ANSWER, 0, 420, W, "text", 1), (T_GEN, 0, 350, W, "text", 1)] +
+         [(first + i, 44 + i * 117, 128, 103, style, 1) for first, style in   # 2 px inside the 107 px button
+          ((T_NAME, "name"), (T_NAME_ON, "name_on"), (T_NAME_GREY, "name_grey")) for i in range(5)])
 EXAMPLE = {(100, T_HEAD): "Custom Code 7.3  -  Gen 2 (R4/F4)  -  Ethanol 32 %", (100, T_NOTE0): "Slot 2",
            (100, T_NOTE0 + 1): "OEM", (100, T_NOTE0 + 2): "OEM", (100, T_NOTE0 + 3): "Off", (100, T_NOTE0 + 4): "Off",
            (100, T_SUB0): "2500 RPM", (100, T_SUB0 + 1): "Off, 80 %", (100, T_SUB0 + 2): "OEM",
            (100, T_SUB0 + 3): "Gen 2 (R4/F4)", (101, T_NOTE0 + 5): "now 2500 RPM", (101, T_NOTE0 + 6): "now Off, 80 %",
            (101, T_NOTE0 + 7): "OEM  (Gen 2 only)", (101, T_AL_VALUE): "3000 RPM", (101, T_ET_VALUE): "85 %",
-           (101, T_HEAD): "- and + choose, Set sends.  Set is the only tile that changes the car."}
+           (101, T_HEAD): "- and + choose, Set sends.  Set is the only tile that changes the car.",
+           (100, T_NAME): "Slot 0", (100, T_NAME + 1): "Slot 1", (100, T_NAME_ON + 2): "Slot 2", (100, T_NAME + 3): "Slot 3",
+           (100, T_NAME + 4): "Slot 4"}
 QUESTION = ["MGFlasher changes your MG Flasher tune's live settings: maps, burbles, cooling, antilag and more.",
             "Answer Yes only for Custom Code 7.3 to 7.3.4. Never on MHD, bootmod3 or a stock car.",
             "The app can't check this itself: your answer is the only protection. Nothing is sent until Yes."]

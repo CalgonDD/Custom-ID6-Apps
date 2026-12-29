@@ -22,8 +22,8 @@ It appears under **My vehicle → MTools** with:
 
 1. Copy the six files to `/var/opt/hmi/data/ID5/Plugins/MTools/` on the head unit.
 2. Make the two programs executable: `chmod 755 mtools-snow-qnx mtools-picture-qnx`.
-3. Check that no other app's manifest uses connector id **247**:
-   `grep -l '<id>247</id>' /var/opt/hmi/data/ID5/Plugins/*/*.manifest` must print only MTools.
+3. Check that no other app's manifest uses connector id **204**:
+   `grep -l '<id>204</id>' /var/opt/hmi/data/ID5/Plugins/*/*.manifest` must print only MTools.
 4. Restart iDrive (parked: hold the volume knob about 30 seconds), then open My vehicle → MTools.
 
 Nothing outside the app folder is changed by installing it.
@@ -68,7 +68,7 @@ the result, and makes the partition read-only again. If the check fails, the fac
 
 ## Build
 
-`powershell -ExecutionPolicy Bypass -File C:\qnxbuild\MTools\build.ps1` (QNX SDP 6.5; the folder path must
+`powershell -ExecutionPolicy Bypass -File <path>\MTools\build.ps1` (QNX SDP 6.5; the folder path must
 have no spaces). The car's `libAppFramework.A.so` and `libCoreFramework.A.so` go in `frameworks\` (from your
 own car; not for redistribution). Output: `out\MTools\`.
 
