@@ -97,5 +97,19 @@ free here.
 
 ![Facebook post in a BMW F32/F33/F36 group, 27 December 2026: our apps in German, from €99](docs/wall-of-shame/bmw-f32-group-german-2026-12-27.jpg)
 
+## Post in a BMW 4 Series group on Facebook (Lüdenscheid, Germany)
+
+- Facebook: a post in "Bmw 4er Gruppe Deutschland", 30 December 2026
+- Price asked: €50 to €70
+
+The post offers installation in Lüdenscheid and asks people to send a private message. The photos show our apps running
+in German: MTemps and MBoost. In the comments, the poster names the price: "Der Preis liegt je nach verbautem Navi
+zwischen 50 und 70 €" (the price is between 50 and 70 €, depending on the navigation unit fitted). Both apps, and
+German, are free here.
+
+**€50 to €70 is not a reasonable price for free apps, and this person is not an authorised installer.**
+
+![Facebook post in a BMW 4 Series group, 30 December 2026: our MTemps and MBoost in German, for €50 to €70](docs/wall-of-shame/bmw-4er-gruppe-2026-12-30.jpg)
+
 Our apps are free for personal use and [may not be sold or released under another name or logo](LICENSE). Versions
 published earlier under the MIT licence must keep the copyright and licence notice.
