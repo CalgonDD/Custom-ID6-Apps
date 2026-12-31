@@ -82,6 +82,7 @@ var (
 	errNoPasswordStore = errors.New("saving the password is not available")
 	protectPassword    = func([]byte) ([]byte, error) { return nil, errNoPasswordStore }
 	unprotectPassword  = func([]byte) ([]byte, error) { return nil, errNoPasswordStore }
+	clearPasswordStore = func() {}
 )
 
 // sealWithKey is AES-256-GCM with a random 12-byte nonce in front; openWithKey undoes it.

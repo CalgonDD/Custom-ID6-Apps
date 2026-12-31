@@ -186,6 +186,28 @@ kept apart), and check once a year that the copies still open.
 
 Neither file belongs in git (the root `.gitignore` refuses them), in a diagnostics zip or in a chat.
 
+## macOS release
+
+The macOS installer is a universal `x86_64`/`arm64` app that embeds the release payload. Build
+`payload.zip` first on the authorized build host, then copy it to `source/payload.zip` or pass
+`--payload-archive /path/to/payload.zip`:
+
+```sh
+cd source
+python3 tools/stage_payload.py
+python3 tools/stage_payload.py --check
+./build-macos.sh
+```
+
+The builder validates MDrive, MxDrive, MDPF, MTyres, M Apps, MHDLive's alternate look, MStrobe
+car variants, and the full staged payload before packaging. The Mac build does not need the QNX
+SDK or private BMW frameworks. `payload.zip` and individual payload directories are build products
+and must not be committed.
+
+The resulting `dist/ID6-App-Installer-macOS.dmg` is universal. The app binds its loopback server
+to `127.0.0.1`, requires a per-launch key for API requests, and validates the page Host and Origin.
+Allow macOS Local Network access when prompted.
+
 ## Windows release
 
 With the ARM outputs staged and checked, run:

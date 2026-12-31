@@ -22,7 +22,6 @@ func TestHeadUnitAddressStartsFilledIn(t *testing.T) {
 		t.Fatalf("Password = %q, want the Bavarian default", data.Password)
 	}
 }
-
 // Each app says which looks it has; the page shows a look picker for apps with two or more (2026-12-20).
 func TestAppsCarryTheirLooks(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
@@ -41,4 +40,3 @@ func TestAppsCarryTheirLooks(t *testing.T) {
 		}
 	}
 }
-

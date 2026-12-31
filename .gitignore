@@ -7,3 +7,4 @@
 *.aab
 *.exe
 *diagnostics*.zip
+.DS_Store

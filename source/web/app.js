@@ -75,6 +75,38 @@ const state = {
 const el = (id) => document.getElementById(id);
 const GUIDE_URL = "https://github.com/CalgonDD/Custom-ID6-Apps/blob/main/docs/";
 
+// macOS runs the same installer over a loopback HTTP bridge instead of
+// WebView2.  These adapters preserve the existing Go-bound function shape.
+if (!window.goBootstrap) {
+  const api = async (path, body) => {
+    const key = document.querySelector('meta[name="id6-api-key"]')?.content || "";
+    const response = await fetch("/api/" + path, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-ID6-Key": key},
+      body: body === undefined ? "{}" : JSON.stringify(body),
+    });
+    return response.json();
+  };
+  window.goBootstrap = () => api("bootstrap");
+  window.goSetTheme = (theme) => api("set-theme", {theme}).then((r) => r.value);
+  window.goSetLanguage = (language) => api("set-language", {language}).then((r) => r.value);
+  window.goClearRemembered = () => api("clear-remembered").then((r) => r.value);
+  window.goFindCar = () => api("find-car");
+  window.goConnect = (input) => api("connect", input).then((r) => r.value || r.error || "");
+  window.goDoAction = (action, input) => api("action", {action, input}).then((r) => r.value || r.error || "");
+  window.goPullDiagnostics = (input, sections, crashDump, libraries) =>
+    api("pull-diagnostics", {input, sections, crashDump, libraries}).then((r) => r.value || r.error || "");
+  window.goCheckApps = (manual) => api("check-apps", {manual});
+  window.goAppVersions = () => api("app-versions");
+  window.goUseAppVersion = (version) => api("use-app-version", {version});
+  window.goQuit = () => api("quit");
+  setInterval(async () => {
+    if (typeof window.__ipcEvent !== "function") return;
+    const events = await api("events") || [];
+    for (const event of events) window.__ipcEvent(event.kind, event.payload);
+  }, 100);
+}
+
 // ---------------- i18n ----------------
 
 // Our apps' names without the M (install.go mBrandedName). A function, so t() can use it from the first line on.

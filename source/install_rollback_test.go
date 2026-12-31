@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,7 +69,7 @@ func testPlugin(t *testing.T, dir, name string) {
 	if err := os.MkdirAll(live, 0755); err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := os.ReadFile(filepath.Join("native", "plugin", name+".manifest"))
+	manifest, err := fs.ReadFile(embeddedPayload, "payload/"+name+"/"+name+".manifest")
 	if err != nil {
 		t.Fatal(err)
 	}

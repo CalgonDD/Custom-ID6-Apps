@@ -17,7 +17,7 @@ typedef char bd_channels_fit_mask[BD_COUNT <= 63 ? 1 : -1];
 const char *bd_name(unsigned i);
 enum { BD_MAX_PACKET = 768, BD_STALE_MS = 2500, BD_TEMP_STALE_MS = 3500,
        BD_HOLD_MS = 5000, BD_TEMP_HOLD_MS = 10000,   /* a gauge keeps its last value this long without a new one */
-      
+
        BD_UDP_PORT = 42920 };
 typedef struct {
     uint32_t seq;

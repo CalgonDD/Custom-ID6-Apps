@@ -134,7 +134,7 @@ const char* moduleName(unsigned addr) {
     case 0x37: return N_("Amplifier"); case 0x38: return N_("Suspension"); case 0x39: return "EDC";
     case 0x40: return "FEM/BDC";  case 0x56: return N_("Roof");
     case 0x6d: return N_("Driver seat"); case 0x6e: return N_("Passenger seat");
-    case 0x5e: return N_("Selector"); case 0x60: return N_("Cluster");  
+    case 0x5e: return N_("Selector"); case 0x60: return N_("Cluster");
     case 0x63: return N_("Head unit"); case 0x64: return "PDC";     case 0x67: return N_("iDrive knob");
     case 0x72: return N_("Footwell"); case 0x78: return N_("Climate");
     }

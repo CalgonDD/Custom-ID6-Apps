@@ -146,6 +146,7 @@ func clearSavedConnection() {
 	if err != nil {
 		return
 	}
+	clearPasswordStore()
 	existing, _ := loadSavedConnection()
 	cleared := savedConnection{Theme: existing.Theme, Language: existing.Language, AppLanguage: existing.AppLanguage, AgreedVersion: existing.AgreedVersion}
 	data, err := json.Marshal(cleared)
