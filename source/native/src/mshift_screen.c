@@ -124,7 +124,7 @@ static void mapps_ring(uint32_t *image, const sp_pack *p, int ring) {
 typedef struct {
     int fd;
     int want;                 /* last command was "show" */
-    unsigned target, unit, seq;
+    unsigned target, unit, redline, seq;
     int gear;                 /* the plugin's CDS driving.gear value, -1 = none */
     int ring;                 /* M Apps (2026-12-07): which left-strip button has the knob ring, -1 = none */
     int dial;                 /* the dial's speed in km/h to show instead of the worker's real one, -1 = none */
@@ -148,8 +148,11 @@ static int read_control(control *c, uint64_t now) {
             /* M Apps: a fifth number is the strip button with the knob ring (only packs with a strip draw it) */
             c->ring = sscanf(msg, "show %u %u %u %d %d", &t, &u, &s, &g, &r) == 5 && r >= 0 && r < MAPPS_STRIP_N ? r : -1;
             c->dial = sscanf(msg, "show %u %u %u %d %d %d", &t, &u, &s, &g, &r, &d) == 6 && d >= 0 && d <= 400 ? d : -1;
+            unsigned redline;
+            c->redline = sscanf(msg, "show %u %u %u %d %d %d %u", &t, &u, &s, &g, &r, &d, &redline) == 7 ?
+                redline : 0u;
             c->want = 1;
-            c->target = t < kShiftTargetCount ? t : kDefaultTarget;
+            c->target = t < shift_target_count(kShiftTargetCount) ? t : kDefaultTarget;
             c->unit = u == SPEED_KMH ? SPEED_KMH : SPEED_MPH;
             c->seq = s;
             c->last_show = now;
@@ -289,6 +292,7 @@ int main(int argc, char **argv) {
         live = frame.sampled_ms && now - frame.sampled_ms < DRIVE_HOLD_MS;
         memcpy(image, pack.defaults, sizeof image);
         sv_models(image, &view, live ? frame.rpm : -1, live ? (ctl.dial >= 0 ? ctl.dial : frame.kph) : -1, ctl.gear, ctl.target, ctl.unit);
+        shift_redline_model(image, ctl.redline);
         mapps_ring(image, &pack, ctl.ring);
         if (!layer.shown) {
             uint64_t t0 = now_ms();

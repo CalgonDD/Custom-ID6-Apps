@@ -77,3 +77,7 @@ computer: read the warnings on their pages first. You use this software at your 
 ## Building
 
 Build and packaging steps are in [docs/BUILD.md](docs/BUILD.md). Licence: [free for personal use](LICENSE).
+
+### MShift shift point and display redline
+
+With the 8,000 RPM dial, **OPTION → Shift light setting** offers 5,500–8,000 RPM in 100 RPM steps. Its **Display redline** page sets the separate 7,000–8,000 RPM indicator. The default redline is 8,000. The selection is shared by MShift and M Apps and survives theme changes and reinstalls. The display redline is independent of the shift light and does not change the engine limiter. Lower-range dials retain their original settings.

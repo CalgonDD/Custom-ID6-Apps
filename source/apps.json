@@ -31,6 +31,7 @@
     "settings": [
       "MShift-shift-light",
       "MShift-shift-rpm",
+      "MShift-display-redline",
       "MShift-speed-unit",
       "MShift-speed-source"
     ]

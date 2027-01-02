@@ -32,3 +32,4 @@ __pycache__/
 .DS_Store
 # Private build inputs (BMW fault titles, MHD logo): never published.
 /native/private/
+/native/plugin/looks/*/*/MShift_extended.pak

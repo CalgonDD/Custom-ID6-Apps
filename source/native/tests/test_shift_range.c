@@ -26,8 +26,30 @@ int main(void) {
         assert(shift_lights(rpm, 6500, 0) == old_lights);
     }
     assert(sv_target_rpm(0) == 5500u && sv_target_rpm(15) == 7000u);
+    shift_extended = 1;
+    assert(shift_target_count(kShiftTargetCount) == 26u);
+    image[SHIFT_REDLINE_MODEL]=56040u;
+    shift_redline_model(image,7600u);
+    assert(image[SHIFT_REDLINE_MODEL]==56036u);
+    shift_redline_model(image,7550u);
+    assert(image[SHIFT_REDLINE_MODEL]==56036u);
+    for (unsigned point = 16; point < 26; ++point)
+        assert(sv_target_rpm(point) == 5500u + point * 100u);
+    memset(&st, 0, sizeof st);
+    sv_models(image, &st, 7599, 100, 7, 21, SPEED_KMH);
+    assert(!st.shift_on && image[55] == kLightBase + 11u);
+    assert(image[56] == 56005u && image[68] == 56015u && image[74] == 56025u);
+    sv_models(image, &st, 7600, 100, 7, 21, SPEED_KMH);
+    assert(st.shift_on && image[55] == kLightBase + 13u && image[69] == kStatusShift);
+    sv_models(image, &st, 7500, 100, 7, 21, SPEED_KMH);
+    assert(st.shift_on);
+    sv_models(image, &st, 7499, 100, 7, 21, SPEED_KMH);
+    assert(!st.shift_on);
+    sv_models(image, &st, -1, -1, -1, 21, SPEED_KMH);
+    assert(image[69] == kStatusNoData && !st.shift_on);
 
-    system("mkdir -p build/range_test");
+
+    assert(system("mkdir -p build/range_test") == 0);
     write_range("banana\n");
     shift_range_load("build/range_test/MShift_screen.pak");
     assert(shift_top == 8000u);
@@ -38,7 +60,7 @@ int main(void) {
     assert(shift_top == 8000u);
     write_range("5000\n");
     shift_range_load("build/range_test/MShift_screen.pak");
-    assert(shift_top == 5000u);
+    assert(shift_top == 5000u && shift_target_count(kShiftTargetCount) == 16u);
 
     assert(sv_target_rpm(0) == 3000u && sv_target_rpm(10) == 4000u && sv_target_rpm(15) == 4500u);
     assert(shift_bars(2500) == 16u && shift_bars(4999) == 32u && shift_bars(5000) == 32u && shift_bars(9000) == 32u);
