@@ -112,6 +112,7 @@ const unsigned kQuietMs=400u;          // no writes this long after a button pre
 // The chosen shift-light RPM and speed unit survive restarts and reinstalls; Uninstall removes them.
 // 2026-11-26: the target is saved as RPM (5,500-7,000 in 100s); the old file held an index into
 // {5800, 6000, 6250, 6500, 6700} and is read once if the new one is missing.
+const char kRedlineFile[]="/var/opt/hmi/data/ID5/MShift-display-redline";
 const char kTargetFile[]="/var/opt/hmi/data/ID5/MShift-shift-rpm";
 const char kOldTargetFile[]="/var/opt/hmi/data/ID5/MShift-shift-light";
 const char kUnitFile[]="/var/opt/hmi/data/ID5/MShift-speed-unit";
@@ -134,13 +135,14 @@ bool readNumber(const char* path,unsigned& value) {
 unsigned indexForRpm(unsigned rpm) {
     if (rpm<shift_target_min()) rpm=shift_target_min();
     unsigned index=(rpm-shift_target_min()+kShiftTargetStep/2u)/kShiftTargetStep;
-    return index<kShiftTargetCount ? index : kShiftTargetCount-1u;
+    const unsigned count=shift_target_count(kShiftTargetCount);
+    return index<count ? index : count-1u;
 }
 unsigned loadTarget(unsigned fallback) {
     unsigned value;
     // A shift point saved under another rev range (the installer's choice) is outside this one: the default then.
     if (readNumber(kTargetFile,value) && value>=shift_target_min() &&
-        value<=shift_target_min()+(kShiftTargetCount-1u)*kShiftTargetStep) return indexForRpm(value);
+        value<=shift_target_min()+(shift_target_count(kShiftTargetCount)-1u)*kShiftTargetStep) return indexForRpm(value);
     if (shift_top==8000u && readNumber(kOldTargetFile,value) && value<sizeof kOldTargets/sizeof kOldTargets[0])
         return indexForRpm(kOldTargets[value]);
     return fallback;
@@ -181,6 +183,8 @@ class MShift : public bmw::PluginApp {
     int rpm_,kph_;
     bool shift_;
     bool shiftOn_;           // the SHIFT state with hysteresis (shift_ is what the screen shows)
+    unsigned redline_;
+    bool redline_pending_;
     bool save_pending_;      // a new target to save, written by the tick after the quiet time
     bool unit_save_pending_;
     unsigned status_;        // status strip image shown (model 69)
@@ -370,7 +374,7 @@ class MShift : public bmw::PluginApp {
     }
     // Every page closed and nothing a poll would do: the worker and the full-screen program gone, nothing to save.
     bool idle() const {
-        return !visible_ && !settings_visible_ && !units_visible_ && child_<=0 && !save_pending_ && !unit_save_pending_ &&
+        return !visible_ && !settings_visible_ && !units_visible_ && child_<=0 && !save_pending_ && !redline_pending_ && !unit_save_pending_ &&
                (!screen_available_ || (cds_registered_ && !preview_ && !linger_until_ && screen_child_<=0 &&
                                        !screen_asked_ && screen_state_!=SCREEN_UP));
     }
@@ -573,7 +577,7 @@ class MShift : public bmw::PluginApp {
         }
         screenWaitTrace(now);
         if (screenAllowed(now) && screen_child_>0) {
-            char text[48];
+            char text[56];
             if (!screen_asked_) {
                 vc_shown_=vc_;
                 char event[64];
@@ -589,7 +593,9 @@ class MShift : public bmw::PluginApp {
 #else
             const int ring=-1;
 #endif
-            snprintf(text,sizeof text,"show %u %u %u %d %d %d",target_,unit_,++screen_seq_,gear_,ring,shown!=real ? shown : -1);
+            const int length=snprintf(text,sizeof text,"show %u %u %u %d %d %d",target_,unit_,++screen_seq_,gear_,ring,shown!=real ? shown : -1);
+            if (shift_extended && shift_top==8000u && length>0 && static_cast<size_t>(length)<sizeof text)
+                snprintf(text+length,sizeof text-static_cast<size_t>(length)," %u",redline_);
             screenCommand(text);
             screen_asked_=true;
         } else if (screen_asked_ || screen_state_==SCREEN_UP) {
@@ -652,8 +658,8 @@ class MShift : public bmw::PluginApp {
             --budget;
         }
         if (target_dirty_ && budget>=2) {
-            put(56u,bmw::ImageID(kTargetBase+target_));
-            put(68u,bmw::ImageID(kMarkBase+target_));
+            put(56u,bmw::ImageID(shift_target_picture(target_,kTargetBase,56000u)));
+            put(68u,bmw::ImageID(shift_target_picture(target_,kMarkBase,56010u)));
             target_dirty_=false;
             budget-=2;
         }
@@ -780,6 +786,7 @@ class MShift : public bmw::PluginApp {
     // while settings are open) and follow on its next tick.
     template <unsigned Index> bool setTarget(const bmw::Parcel&) {
         HmiTraceCall callback_scope("MShift","setTarget",this,0);
+        if (Index>=shift_target_count(kShiftTargetCount)) return false;
         char event[24];
         snprintf(event,sizeof event,"target_button=%u",Index);
         trace_event("MShift", event);
@@ -789,6 +796,15 @@ class MShift : public bmw::PluginApp {
         label_dirty_=true;
         label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
         target_dirty_=true;
+        return true;
+    }
+    template <unsigned Rpm> bool setRedline(const bmw::Parcel&) {
+        if (!shift_extended || shift_top!=8000u) return false;
+        used();
+        if (redline_!=Rpm) { redline_pending_=true; wake(); }
+        redline_=Rpm;
+        label_dirty_=true;
+        label_at_=hmi_defer_until(label_at_,bd_mono_ms(),kQuietMs);
         return true;
     }
     template <unsigned Unit> bool setUnit(const bmw::Parcel&) {
@@ -876,8 +892,13 @@ class MShift : public bmw::PluginApp {
         return true;
     }
     void targetLabel() {
-        char text[96];
+        char text[192], redline[88];
         snprintf(text,sizeof text,tr("Shift light at %u RPM"),targetRpm(target_));
+        if (shift_extended && shift_top==8000u) {
+            snprintf(redline,sizeof redline,tr("Display redline at %u RPM"),redline_);
+            const size_t length=strlen(text);
+            snprintf(text+length,sizeof text-length," / %s",redline);
+        }
         label_dirty_=false;
         label(53u,text);
     }
@@ -894,7 +915,7 @@ public:
               bmw::RHMIInterfaceVersion version,const bmw::Bundle& cfg,const bmw::Bundle& res)
         : PluginApp(d,name,maj,min,version,cfg,res),socket_(-1),child_(-1),generation_(0),
           visible_(false),target_(kDefaultTarget),unit_(SPEED_MPH),retry_at_(0),rpm_listening_(false),in_use_at_(0),bar_(0),barHigh_(0),lights_(0),
-          rpm_(-2),kph_(-2),shift_(false),shiftOn_(false),save_pending_(false),unit_save_pending_(false),
+          rpm_(-2),kph_(-2),shift_(false),shiftOn_(false),redline_(SHIFT_REDLINE_MAX),redline_pending_(false),save_pending_(false),unit_save_pending_(false),
           status_(kStatusNoData),status_number_(kStatusNumberNone),legend_(kLegendMph),speed_scale_(kSpeedScaleBase),
           settle_until_(0),target_dirty_(true),
           focused_(true),
@@ -979,6 +1000,15 @@ public:
         MSHIFT_TARGET(8); MSHIFT_TARGET(9); MSHIFT_TARGET(10); MSHIFT_TARGET(11);
         MSHIFT_TARGET(12); MSHIFT_TARGET(13); MSHIFT_TARGET(14); MSHIFT_TARGET(15);
 #undef MSHIFT_TARGET
+#define MSHIFT_EXTRA(i) action.m_exec=&Action::execImpl<MShift,&MShift::setTarget<16u+i> >; addHandler(120u+i,action)
+        MSHIFT_EXTRA(0); MSHIFT_EXTRA(1); MSHIFT_EXTRA(2); MSHIFT_EXTRA(3); MSHIFT_EXTRA(4);
+        MSHIFT_EXTRA(5); MSHIFT_EXTRA(6); MSHIFT_EXTRA(7); MSHIFT_EXTRA(8); MSHIFT_EXTRA(9);
+#undef MSHIFT_EXTRA
+#define MSHIFT_REDLINE(i) action.m_exec=&Action::execImpl<MShift,&MShift::setRedline<SHIFT_REDLINE_MIN+SHIFT_REDLINE_STEP*i> >; addHandler(130u+i,action)
+        MSHIFT_REDLINE(0); MSHIFT_REDLINE(1); MSHIFT_REDLINE(2); MSHIFT_REDLINE(3);
+        MSHIFT_REDLINE(4); MSHIFT_REDLINE(5); MSHIFT_REDLINE(6); MSHIFT_REDLINE(7);
+        MSHIFT_REDLINE(8); MSHIFT_REDLINE(9); MSHIFT_REDLINE(10);
+#undef MSHIFT_REDLINE
         action.m_exec=&Action::execImpl<MShift,&MShift::setUnit<SPEED_MPH> >;
         addHandler(96u,action);
         action.m_exec=&Action::execImpl<MShift,&MShift::setUnit<SPEED_KMH> >;
@@ -989,6 +1019,8 @@ public:
         addHandler(99u,action);
         shift_range_load(kScreenPack);   // the rev range the installer chose, before anything uses a shift point
         target_=loadTarget(kDefaultTarget);
+        redline_=SHIFT_REDLINE_MAX;
+        { unsigned v; if (readNumber(kRedlineFile,v) && shift_redline_valid(v)) redline_=v; }
         unit_=loadUnit();
         { unsigned v; dial_=readNumber(kSpeedSourceFile,v) && v==1u; }
         label_dirty_=true;  // written when the setting page is first shown
@@ -1079,6 +1111,10 @@ public:
         if (save_pending_ && now>=label_at_) {   // the button only marked it; files are written here
             if (!saveNumber(kTargetFile,targetRpm(target_))) trace_event("MShift","target_not_saved");
             save_pending_=false;
+        }
+        if (redline_pending_ && now>=label_at_) {
+            if (!saveNumber(kRedlineFile,redline_)) trace_event("MShift","redline_not_saved");
+            redline_pending_=false;
         }
         if (unit_save_pending_ && now>=label_at_) {
             if (!saveNumber(kUnitFile,unit_)) trace_event("MShift","unit_not_saved");

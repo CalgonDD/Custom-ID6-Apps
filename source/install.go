@@ -2074,6 +2074,10 @@ func appFiles(app plugin, gateway string, screen panel, car, look string, noM bo
 	if err := mshiftRangeFiles(app.name, look, noM, revTop, filesData, lang); err != nil {
 		return nil, because("", err, "app", displayName(app.name))
 	}
+	shiftPack := map[string]string{"MShift": "MShift_screen.pak", "MApps": "MApps_MShift_screen.pak"}[app.name]
+	if err := mshiftExtendedFiles(app.name, froms[shiftPack], revTop, filesData, lang); err != nil {
+		return nil, because("", err, "app", displayName(app.name))
+	}
 	if err := picturesFit(app.name, filesData); err != nil {
 		return nil, because("", err, "app", displayName(app.name))
 	}

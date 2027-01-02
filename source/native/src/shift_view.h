@@ -24,7 +24,7 @@ typedef struct {
 } sv_state;
 
 static unsigned sv_target_rpm(unsigned target) {
-    if (target >= kShiftTargetCount) target = kDefaultTarget;
+    if (target >= shift_target_count(kShiftTargetCount)) target = kDefaultTarget;
     return shift_target_min() + target * kShiftTargetStep;
 }
 
@@ -55,11 +55,11 @@ static void sv_models(uint32_t *image, sv_state *st, int rpm, int kph, int gear,
     unsigned bars, lights;
     int speed;
     char text[16];
-    if (target >= kShiftTargetCount) target = kDefaultTarget;
+    if (target >= shift_target_count(kShiftTargetCount)) target = kDefaultTarget;
     st->shift_on = rpm >= 0 && (rpm >= target_rpm || (st->shift_on && rpm >= target_rpm - SV_HYSTERESIS));
     image[57] = kShiftOff;   /* SHIFT is in the status line now: the centre holds the gear */
-    image[56] = kTargetBase + target;
-    image[68] = kMarkBase + target;
+    image[56] = shift_target_picture(target, kTargetBase, 56000u);
+    image[68] = shift_target_picture(target, kMarkBase, 56010u);
     bars = shift_bars(rpm);
     image[54] = SV_TACH_LOW + (bars < SV_TACH_HALF ? bars : SV_TACH_HALF);
     image[59] = SV_TACH_HIGH + (bars > SV_TACH_HALF ? bars - SV_TACH_HALF : 0u);
@@ -85,7 +85,7 @@ static void sv_models(uint32_t *image, sv_state *st, int rpm, int kph, int gear,
         image[58] = SV_SPEED_SCALE + lit;
     }
     image[69] = st->shift_on ? kStatusShift : live ? kStatusTarget : kStatusNoData;
-    image[74] = live && !st->shift_on ? kStatusNumberBase + target : kStatusNumberNone;
+    image[74] = live && !st->shift_on ? shift_target_picture(target, kStatusNumberBase, 56020u) : kStatusNumberNone;
     image[73] = unit == SPEED_KMH ? kLegendKmh : kLegendMph;
     image[kGearModel] = (st->shift_on ? kGearWarn : kGearBase) + sv_gear(gear);
 }

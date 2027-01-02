@@ -145,7 +145,7 @@ typedef struct {
     int want;
     unsigned seq;
     uint64_t last_show;
-    unsigned target, unit;           /* MShift */
+    unsigned target, unit, redline;           /* MShift */
     int gear, ring, dial;   /* dial: MShift's speed as the cluster shows it, km/h, -1 = the worker's (src/mshift.cpp) */
 } mapp;
 
@@ -399,7 +399,10 @@ static int read_shift(int k, uint64_t now) {
             a->gear = sscanf(msg, "show %u %u %u %d", &t, &u, &s, &g) == 4 && g >= -1 && g <= 255 ? g : -1;
             a->ring = sscanf(msg, "show %u %u %u %d %d", &t, &u, &s, &g, &r) == 5 && r >= 0 && r < MAPPS_N ? r : -1;
             a->dial = sscanf(msg, "show %u %u %u %d %d %d", &t, &u, &s, &g, &r, &d) == 6 && d >= 0 && d <= 400 ? d : -1;
-            a->target = t < kShiftTargetCount ? t : kDefaultTarget;
+            unsigned redline;
+            a->redline = sscanf(msg, "show %u %u %u %d %d %d %u", &t, &u, &s, &g, &r, &d, &redline) == 7 ?
+                redline : 0u;
+            a->target = t; /* sv_models validates against the loaded dial. */
             a->unit = u == SPEED_KMH ? SPEED_KMH : SPEED_MPH;
             app_show(k, s, now);
         } else if (sscanf(msg, "hide %u", &s) == 1) {
@@ -512,6 +515,7 @@ static int build(uint64_t now) {
         int live = g_frame.sampled_ms && now - g_frame.sampled_ms < DRIVE_HOLD_MS, k;
         memcpy(g_shift_image, a->pack.defaults, sizeof g_shift_image);
         sv_models(g_shift_image, &g_view, live ? g_frame.rpm : -1, live ? (a->dial >= 0 ? a->dial : g_frame.kph) : -1, a->gear, a->target, a->unit);
+        shift_redline_model(g_shift_image, a->redline);
         for (k = 0; k < MAPPS_N; ++k)
             if (a->pack.defaults[MAPPS_SHIFT_RING0 + (unsigned)k])
                 g_shift_image[MAPPS_SHIFT_RING0 + (unsigned)k] = k == a->ring ? MAPPS_RING_ON : MAPPS_RING_OFF;

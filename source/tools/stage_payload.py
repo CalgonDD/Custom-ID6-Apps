@@ -263,6 +263,12 @@ def main():
             ElementTree.parse(built)
         copies.append((built, payload / V2_DIR / name))
     looks = payload / LOOKS_DIR if args.check else native / "plugin" / LOOKS_DIR
+    for app, screen in (("MShift", "MShift_screen.pak"), ("MApps", "MApps_MShift_screen.pak")):
+        folder = looks / app
+        generated = [folder / "Current", *(p.parent for p in folder.glob("*/" + screen))]
+        for look in sorted(set(generated)):
+            if not (look / "MShift_extended.pak").is_file():
+                raise ValueError(f"{look}: run native/tools/mshift_theme_patches.py after building the looks")
     for built in sorted(looks.glob("*/*/*")) if looks.is_dir() else []:
         if built.suffix == ".pak" and built.read_bytes()[:4] != PACK_MAGIC:
             raise ValueError(f"{built}: not a full-screen picture pack")
